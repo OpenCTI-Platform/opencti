@@ -276,7 +276,7 @@ describe('PDF table layout', () => {
     const markdown = `| ${headers.join(' | ')} |\n| ${headers.map(() => '---').join(' | ')} |\n| ${values.join(' | ')} |`;
     const pdf = exportType === 'Fintel'
       ? await htmlToPdfReport('Report', html, 'Template', [], null, { includeCoverPage: false, includeBackPage: false })
-      : htmlToPdf(exportType === 'Markdown' ? 'report.md' : 'report.html', exportType === 'Markdown' ? markdown : html);
+      : await htmlToPdf(exportType === 'Markdown' ? 'report.md' : 'report.html', exportType === 'Markdown' ? markdown : html);
     const document = await getDocument({ data: new Uint8Array(await pdf.getBuffer()) }).promise;
     try {
       expect(document.numPages).toBe(1);
@@ -372,7 +372,7 @@ describe('PDF table layout', () => {
       ? pdfMake.createPdf({ content: htmlToPdfmake(setTableFullWidth(html)), pageMargins: [40, 40, 40, 40] })
       : exportType === 'Fintel'
         ? await htmlToPdfReport('Report', html, 'Template', [], null, { includeCoverPage: false, includeBackPage: false })
-        : htmlToPdf(exportType === 'Markdown' ? 'report.md' : 'report.html', exportType === 'Markdown' ? markdown : html);
+        : await htmlToPdf(exportType === 'Markdown' ? 'report.md' : 'report.html', exportType === 'Markdown' ? markdown : html);
     const buffer = await pdf.getBuffer();
     const document = await getDocument({ data: new Uint8Array(buffer) }).promise;
     try {

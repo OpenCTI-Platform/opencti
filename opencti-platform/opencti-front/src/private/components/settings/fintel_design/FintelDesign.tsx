@@ -16,6 +16,7 @@ import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
 import Breadcrumbs from '../../../../components/Breadcrumbs';
 import { htmlToPdfReport } from '../../../../utils/htmlToPdf/htmlToPdf';
+import { MESSAGING$ } from '../../../../relay/environment';
 import useFileFromTemplate from '../../../../utils/outcome_template/engine/useFileFromTemplate';
 import PdfViewer from '../../../../components/PdfViewer';
 import FintelDesignDeletion from './FintelDesignDeletion';
@@ -103,7 +104,10 @@ const FintelDesignComponent: FunctionComponent<FintelDesignComponentProps> = ({
     setPdf(file);
   };
   useEffect(() => {
-    buildPreview();
+    buildPreview().catch(() => {
+      setPdf(undefined);
+      MESSAGING$.notifyError(t_i18n('Error trying to export the file'));
+    });
   }, [fintelDesign]);
 
   return (

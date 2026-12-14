@@ -8,6 +8,7 @@ import { useFormatter } from '../../../../../components/i18n';
 import FintelTemplatePreviewForm, { FintelTemplatePreviewFormInputs } from './FintelTemplatePreviewForm';
 import useFileFromTemplate from '../../../../../utils/outcome_template/engine/useFileFromTemplate';
 import { htmlToPdfReport } from '../../../../../utils/htmlToPdf/htmlToPdf';
+import { MESSAGING$ } from '../../../../../relay/environment';
 import PdfViewer from '../../../../../components/PdfViewer';
 import { FintelTemplatePreview_template$key } from './__generated__/FintelTemplatePreview_template.graphql';
 import Card from '../../../../../components/common/card/Card';
@@ -100,7 +101,10 @@ const FintelTemplatePreview = ({
       fintelDesign?.value ?? null,
       (contentMaxMarkings ?? []).map((m) => m.value),
       (fileMarkings ?? []).map((m) => m.label),
-    );
+    ).catch(() => {
+      setPdf(undefined);
+      MESSAGING$.notifyError(t_i18n('Error trying to export the file'));
+    });
   }, [formValues, editorValue, isTabActive]);
 
   return (
