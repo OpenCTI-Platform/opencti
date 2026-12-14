@@ -34,8 +34,8 @@ const HUNT_FIELDS = `
   coverage { requested searched unsupported failed }
   executions { source_id source_name status searched duration_ms retention_warning fields { kind fields } }
   matches { kind value entity_id source_name events_count hosts host_events { host count } }
-  values { kind value outcome events_count hosts_count entity_id searches { kind } }
-  inputs { id }
+  values { kind value outcome events_count hosts_count entity_id searches { source_id status } }
+  inputs { entity_id }
 `;
 const LAUNCH_QUERY = gql`
   mutation HuntLaunch($input: HuntLaunchInput!) { huntLaunch(input: $input) { ${HUNT_FIELDS} } }
@@ -118,7 +118,7 @@ const fullReport = (overrides: Record<string, unknown> = {}) => ({
     host_events: [{ host: 'host-a', count: 3 }, { host: 'host-b', count: 2 }],
     first_seen: '2026-12-01T10:00:00.000Z',
     last_seen: '2026-12-02T10:00:00.000Z',
-    evidences: [{ timestamp: '2026-12-01T10:00:00.000Z', host: 'host-a', message: 'connection', fields: [{ key: 'source.ip', value: IP }] }],
+    evidences: [{ timestamp: '2026-12-01T10:00:00.000Z', host: 'host-a', index: 'logs-test', event_id: 'event-1', summary: 'connection to the hunted address' }],
     link: 'http://kibana.test/ip',
   }],
   ...overrides,
@@ -212,7 +212,7 @@ describe('Threat hunting', () => {
     expect(launched.hunt_observables_count).toEqual(2);
     expect(launched.hunt_source_ids).toEqual([SOURCE_ID]);
     expect(launched.observables.map((observable: { value: string }) => observable.value).sort()).toEqual([DOMAIN, IP].sort());
-    expect(launched.inputs.map((input: { id: string }) => input.id)).toEqual([created.report]);
+    expect(launched.inputs.map((input: { entity_id: string }) => input.entity_id)).toEqual([created.report]);
     expect(launched.values.every((value: { outcome: string }) => value.outcome === 'pending')).toBe(true);
   });
 
