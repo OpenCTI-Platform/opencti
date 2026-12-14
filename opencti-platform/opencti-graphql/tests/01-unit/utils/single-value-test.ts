@@ -61,6 +61,14 @@ describe('resolveSingleValueInputs', () => {
     expect(resolveSingleValueInputs({ entity_type: 'Incident' }, [remove('severity')])).toEqual([]);
   });
 
+  it('turns the clear of a held boolean into a replace by false, there is no empty boolean', () => {
+    const replaceFalse = { key: 'revoked', operation: EditOperation.Replace, value: [false] };
+    expect(resolveSingleValueInputs(incident, [remove('revoked', 'true')])).toEqual([replaceFalse]);
+    expect(resolveSingleValueInputs(incident, [remove('revoked')])).toEqual([replaceFalse]);
+    const notRevoked = { ...incident, revoked: false };
+    expect(resolveSingleValueInputs(notRevoked, [remove('revoked')])).toEqual([]);
+  });
+
   it('folds the inputs of a key in order into one input at the place of the first one', () => {
     expect(resolveSingleValueInputs(incident, [replace('severity', 'low'), add('aliases', 'a'), remove('severity', 'high')]))
       .toEqual([replace('severity', 'low'), add('aliases', 'a')]);

@@ -21,6 +21,13 @@ const INCIDENT_EDIT_QUERY = gql`
     }
   }
 `;
+const INCIDENT_EDIT_REVOKED_QUERY = gql`
+  mutation IncidentEditRevoked($id: ID!, $input: [EditInput]!) {
+    incidentEdit(id: $id) {
+      fieldPatch(input: $input) { id revoked }
+    }
+  }
+`;
 const INCIDENT_READ_QUERY = gql`
   query Incident($id: String!) {
     incident(id: $id) { id name aliases severity first_seen last_seen x_opencti_score revoked }
@@ -39,6 +46,11 @@ const INDICATOR_EDIT_QUERY = gql`
 const INDICATOR_READ_QUERY = gql`
   query Indicator($id: String!) {
     indicator(id: $id) { id valid_until revoked x_opencti_detection x_opencti_score confidence decay_applied_rule { decay_revoke_score } }
+  }
+`;
+const INDICATOR_EDIT_REVOKED_QUERY = gql`
+  mutation IndicatorFieldPatchRevoked($id: ID!, $input: [EditInput!]!) {
+    indicatorFieldPatch(id: $id, input: $input) { id revoked }
   }
 `;
 const INDICATOR_DELETE_QUERY = gql`
@@ -150,6 +162,16 @@ describe('Remove on a single-value attribute', () => {
     expect((await read()).revoked).toBe(true);
     await remove('revoked', ['true']);
     expect((await read()).revoked).toBe(false);
+  });
+
+  // The mutation response is built from the updated instance: it must hold the false that is stored
+  it('should return the cleared boolean in the mutation response', async () => {
+    await set('revoked', ['true']);
+    const result = await queryAsAdminWithSuccess({
+      query: INCIDENT_EDIT_REVOKED_QUERY,
+      variables: { id: incidentId, input: { key: 'revoked', value: ['true'], operation: EditOperation.Remove } },
+    });
+    expect(result.data?.incidentEdit.fieldPatch.revoked).toBe(false);
   });
 
   it('should clear a start date without value even if the end date is in the past', async () => {
@@ -287,6 +309,46 @@ describe('Remove of the valid_until of an Indicator', () => {
       { key: 'confidence', value: ['50'], operation: EditOperation.Remove },
     ]);
     expect((await read()).confidence).toEqual(30);
+  });
+
+  afterAll(async () => {
+    await queryAsAdminWithSuccess({ query: INDICATOR_DELETE_QUERY, variables: { id: indicatorId } });
+  });
+});
+
+// Clearing the revoked flag of an Indicator is a revival, as setting it to false
+describe('Remove of the revoked flag of an Indicator', () => {
+  let indicatorId: string;
+  const patchRevoked = (operation: EditOperation, value: string[]) => queryAsAdminWithSuccess({
+    query: INDICATOR_EDIT_REVOKED_QUERY,
+    variables: { id: indicatorId, input: { key: 'revoked', value, operation } },
+  });
+  const read = async () => (await queryAsAdminWithSuccess({ query: INDICATOR_READ_QUERY, variables: { id: indicatorId } })).data?.indicator;
+
+  beforeAll(async () => {
+    const created = await queryAsAdminWithSuccess({
+      query: INDICATOR_ADD_QUERY,
+      variables: { input: {
+        name: 'Indicator remove revoked',
+        pattern: "[ipv4-addr:value = '198.51.100.43']",
+        pattern_type: 'stix',
+        x_opencti_main_observable_type: 'IPv4-Addr',
+        valid_from: new Date().toISOString(),
+        x_opencti_detection: true,
+      } },
+    });
+    indicatorId = created.data?.indicatorAdd.id;
+  });
+
+  it('should restart the decay as the replace by false does', async () => {
+    const before = await read();
+    await patchRevoked(EditOperation.Replace, ['true']);
+    expect((await read()).revoked).toBe(true);
+    const result = await patchRevoked(EditOperation.Remove, ['true']);
+    expect(result.data?.indicatorFieldPatch.revoked).toBe(false);
+    const indicator = await read();
+    expect(indicator.revoked).toBe(false);
+    expect(indicator.x_opencti_score).toEqual(before.x_opencti_score);
   });
 
   afterAll(async () => {

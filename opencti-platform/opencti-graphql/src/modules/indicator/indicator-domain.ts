@@ -71,7 +71,7 @@ import { checkDecayExclusionRules, getActiveDecayExclusionRules } from '../decay
 import { getEntitySettingFromCache } from '../../modules/entitySetting/entitySetting-utils';
 import { transformCustomFieldValueAddInput } from '../customField/custom-field-validator';
 import { pushAll } from '../../utils/arrayUtil';
-import { resolveSingleValueInputs } from '../../utils/single-value';
+import { resolveSingleValueInputs, toBoolean } from '../../utils/single-value';
 import type { BasicStoreEntityEntitySetting } from '../entitySetting/entitySetting-types';
 import type { BasicStoreEntityDecayRule } from '../decayRule/decayRule-types';
 
@@ -511,8 +511,8 @@ export const indicatorEditField = async (context: AuthContext, user: AuthUser, i
 
   // Revoke value is taken only if valid until and score are not updated at the same time too.
   if (revokedEditInput && !validUntilEditInput && !scoreEditInput) {
-    hasRevokedChangedToTrue = revokedEditInput.value[0] === true && !indicatorBeforeUpdate.revoked;
-    hasRevokedChangedToFalse = revokedEditInput.value[0] === false && indicatorBeforeUpdate.revoked;
+    hasRevokedChangedToTrue = toBoolean(revokedEditInput.value[0]) && !indicatorBeforeUpdate.revoked;
+    hasRevokedChangedToFalse = !toBoolean(revokedEditInput.value[0]) && !!indicatorBeforeUpdate.revoked;
     pushAll(finalInput, rawInputsOf(REVOKED));
   }
 

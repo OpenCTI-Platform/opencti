@@ -6,7 +6,7 @@ import { type EditInput, EditOperation } from '../generated/graphql';
 
 export type SingleValueType = 'date' | 'numeric' | 'boolean' | string;
 
-const toBoolean = (value: unknown) => value === true || String(value).toLowerCase() === 'true';
+export const toBoolean = (value: unknown) => value === true || String(value).toLowerCase() === 'true';
 
 /**
  * Whether a single-value field holding `stored` holds the value `operand` of a remove, compared as the field type:
@@ -64,6 +64,7 @@ export const foldedSingleValueKeys = (entityType: string, inputs: EditInput[]): 
  * The inputs of a patch with the inputs on each registered single-value attribute resolved against its stored value.
  * A remove, or several inputs on one key, are folded in order into one input, at the place of the first one:
  * none if the stored value is left as is, a remove without value if it is left empty (so that a mandatory attribute is checked), else a replace of the resulting value.
+ * A boolean has no empty state: clearing it is a replace by false.
  * A lone add or replace and the other inputs are kept as is. Resolving the result again changes nothing.
  */
 export const resolveSingleValueInputs = (instance: { entity_type: string }, inputs: EditInput[]): EditInput[] => {
@@ -75,7 +76,10 @@ export const resolveSingleValueInputs = (instance: { entity_type: string }, inpu
     const stored: unknown = Reflect.get(instance, input.key);
     const folded = foldSingleValueOperations(type, stored, inputs.filter((e) => e.key === input.key));
     if (isEmptyField(folded)) {
-      return isEmptyField(stored) ? [] : [{ key: input.key, operation: EditOperation.Remove, value: [] }];
+      if (isEmptyField(stored)) return [];
+      // a boolean has no empty state (it is stored as false): clearing it is setting false
+      if (type === 'boolean') return isValueHeld(type, stored, false) ? [] : [{ key: input.key, operation: EditOperation.Replace, value: [false] }];
+      return [{ key: input.key, operation: EditOperation.Remove, value: [] }];
     }
     return isNotEmptyField(stored) && isValueHeld(type, stored, folded) ? [] : [{ key: input.key, operation: EditOperation.Replace, value: [folded] }];
   });

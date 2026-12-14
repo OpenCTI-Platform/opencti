@@ -55,8 +55,8 @@ testCreatedCounter.imsi = 1;
 testCreatedCounter.incident = 13; // 2 created and deleted by upsert-limit-dates-test, 3 by schema-validator-test, 1 by remove-single-value-test
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)
-// and 1 created and deleted by remove-single-value-test
-testCreatedCounter.indicator = 67;
+// and 2 created and deleted by remove-single-value-test
+testCreatedCounter.indicator = 68;
 testCreatedCounter.infrastructure = 1;
 // Counts for:
 // - 2 created and deleted by enrichment-liveness-test
@@ -186,8 +186,8 @@ testUpdatedCounter.grouping = 3;
 // 1 by upsert-limit-dates-test (severity upserted, dates kept), 4 by schema-validator-test (assignees removed and added, concurrent removals, severity cleared),
 // 17 by remove-single-value-test (single-value fields set and cleared by removes, successive operations folded, a boolean cleared,
 // an alias added beside the removal of another name)
-testUpdatedCounter.incident = 26;
-testUpdatedCounter.indicator = 39; // includes 4 by remove-single-value-test (valid_until removed, then set, score cleared, confidence capped)
+testUpdatedCounter.incident = 28; // includes 2 by remove-single-value-test (revoked cleared, returned in the mutation response)
+testUpdatedCounter.indicator = 41; // includes 6 by remove-single-value-test (valid_until removed, then set, score cleared, confidence capped, revoked set then cleared)
 // Counts for:
 // - 3 updated by killChainPhase-import-test
 testUpdatedCounter['kill-chain-phase'] = 3;
@@ -278,8 +278,8 @@ testDeletedCounter.identity = 50;
 testDeletedCounter.incident = 12; // 2 by upsert-limit-dates-test, 3 by schema-validator-test, 1 by remove-single-value-test
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)
-// Includes 1 created and deleted by remove-single-value-test
-testDeletedCounter.indicator = 39;
+// Includes 2 created and deleted by remove-single-value-test
+testDeletedCounter.indicator = 40;
 testDeletedCounter.infrastructure = 1;
 // Counts for:
 // - 2 created and deleted by enrichment-liveness-test
