@@ -46,6 +46,14 @@ const menuEntries: MenuEntry[] = [
     keywords: ['allowlist', 'whitelist', 'safelist', 'benign', 'noise', 'False', 'positive'],
     requiredCapabilities: [SETTINGS_SETCUSTOMIZATION],
   },
+  // TAS-1466 US.8
+  {
+    path: '/dashboard/settings/customization/color_palettes',
+    label: 'Color palettes',
+    keywords: ['palette', 'colors', 'Branding', 'charts', 'widgets', 'dashboard'],
+    requiredCapabilities: [SETTINGS_SETCUSTOMIZATION],
+    featureFlag: 'DASHBOARD_COLORS',
+  },
 ];
 
 export default menuEntries;

@@ -45,6 +45,7 @@ import { ENTITY_TYPE_DISSEMINATION_LIST } from '../modules/disseminationList/dis
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../modules/draftWorkspace/draftWorkspace-types';
 import { ENTITY_TYPE_PIR } from '../modules/pir/pir-types';
 import { ENTITY_TYPE_FINTEL_DESIGN } from '../modules/fintelDesign/fintelDesign-types';
+import { ENTITY_TYPE_COLOR_PALETTE } from '../modules/colorPalette/colorPalette-types';
 import { ENTITY_TYPE_EMAIL_TEMPLATE } from '../modules/emailTemplate/emailTemplate-types';
 import { ENTITY_TYPE_AUTHENTICATION_PROVIDER } from '../modules/authenticationProvider/authenticationProvider-types';
 import { ENTITY_TYPE_SECURITY_COVERAGE } from '../modules/securityCoverage/securityCoverage-types';
@@ -655,6 +656,10 @@ export const INGESTION_DEDUPLICATION_FEATURE_FLAG = 'INGESTION_DEDUPLICATION';
 // (use isFeatureEnabled(XTM_COUNTERPARTS_FEATURE_FLAG) to check activation)
 export const XTM_COUNTERPARTS_FEATURE_FLAG = 'XTM_COUNTERPARTS';
 
+// TAS-1466: consistent colors per value in the dashboard widgets, vocabulary colors in charts, palettes and gradients per
+// widget, dashboard and theme, saved color palettes (use isFeatureEnabled(DASHBOARD_COLORS_FEATURE_FLAG) to check activation)
+export const DASHBOARD_COLORS_FEATURE_FLAG = 'DASHBOARD_COLORS';
+
 // Merge entities of different types of the same group and change an entity's type in place
 // (use isFeatureEnabled(CROSS_TYPE_MERGE_FEATURE_FLAG) to check activation)
 export const CROSS_TYPE_MERGE_FEATURE_FLAG = 'CROSS_TYPE_MERGE';
@@ -862,6 +867,11 @@ export const BUS_TOPICS = {
     EDIT_TOPIC: `${TOPIC_PREFIX}DESIGN_EDIT_TOPIC`,
     ADDED_TOPIC: `${TOPIC_PREFIX}DESIGN_EDIT_TOPIC`,
     DELETE_TOPIC: `${TOPIC_PREFIX}DESIGN_EDIT_TOPIC`,
+  },
+  [ENTITY_TYPE_COLOR_PALETTE]: {
+    EDIT_TOPIC: `${TOPIC_PREFIX}COLOR_PALETTE_EDIT_TOPIC`,
+    ADDED_TOPIC: `${TOPIC_PREFIX}COLOR_PALETTE_ADDED_TOPIC`,
+    DELETE_TOPIC: `${TOPIC_PREFIX}COLOR_PALETTE_DELETE_TOPIC`,
   },
   [ENTITY_TYPE_EMAIL_TEMPLATE]: {
     EDIT_TOPIC: `${TOPIC_PREFIX}ENTITY_TYPE_EMAIL_TEMPLATE_EDIT_TOPIC`,

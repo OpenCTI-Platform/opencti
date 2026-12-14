@@ -14,6 +14,8 @@ import { useDocumentFaviconModifier, useDocumentThemeModifier } from '../utils/h
 import useFdsThemeScope from '../utils/hooks/useFdsThemeScope';
 import { isLightThemeName } from '../utils/themeName';
 import { AppThemeProvider_settings$data } from './__generated__/AppThemeProvider_settings.graphql';
+import { parseChartJson, ThemeChartColorsContext } from '../utils/hooks/useWidgetValueColors';
+import type { ColorGradient, WidgetColorPalette } from '../utils/chartPalettes';
 import { useExportTheme } from '../utils/ExportThemeContext';
 
 interface AppThemeProviderProps {
@@ -34,6 +36,9 @@ interface AppThemeType {
   theme_logo_collapsed?: string | null;
   theme_logo_login?: string | null;
   theme_text_color: string;
+  // TAS-1466 US.7: default chart palette and gradient, as JSON
+  theme_chart_palette?: string | null;
+  theme_chart_gradient?: string | null;
 }
 
 const themeBuilder = (
@@ -128,7 +133,19 @@ const AppThemeProvider: FunctionComponent<AppThemeProviderProps> = ({
   });
   useDocumentThemeModifier(themeMode);
 
-  return <ThemeProvider theme={muiTheme}>{children}</ThemeProvider>;
+  // TAS-1466 US.7: the chart palette and gradient of the theme, followed by the dashboards without their own
+  const chartPaletteJson = (themeToUse as AppThemeType | null | undefined)?.theme_chart_palette;
+  const chartGradientJson = (themeToUse as AppThemeType | null | undefined)?.theme_chart_gradient;
+  const chartColors = useMemo(() => ({
+    palette: parseChartJson<WidgetColorPalette>(chartPaletteJson),
+    gradient: parseChartJson<ColorGradient>(chartGradientJson),
+  }), [chartPaletteJson, chartGradientJson]);
+
+  return (
+    <ThemeProvider theme={muiTheme}>
+      <ThemeChartColorsContext.Provider value={chartColors}>{children}</ThemeChartColorsContext.Provider>
+    </ThemeProvider>
+  );
 };
 
 export const ConnectedThemeProvider = createFragmentContainer(
@@ -153,6 +170,8 @@ export const ConnectedThemeProvider = createFragmentContainer(
           theme_accent
           theme_background
           theme_paper
+          theme_chart_palette
+          theme_chart_gradient
         }
       }
     `,

@@ -8,6 +8,7 @@ import WidgetContainer from '../../../../components/dashboard/WidgetContainer';
 import WidgetDistributionList from '../../../../components/dashboard/WidgetDistributionList';
 import { PublicStixCoreObjectsDistributionListQuery } from './__generated__/PublicStixCoreObjectsDistributionListQuery.graphql';
 import { getMainRepresentative } from '../../../../utils/defaultRepresentatives';
+import useDistributionGraphData from '../../../../utils/hooks/useDistributionGraphData';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
 
 const publicStixCoreObjectsDistributionListQuery = graphql`
@@ -62,19 +63,24 @@ const publicStixCoreObjectsDistributionListQuery = graphql`
 
 interface PublicStixCoreObjectsDistributionListComponentProps {
   queryRef: PreloadedQuery<PublicStixCoreObjectsDistributionListQuery>;
+  groupBy?: string | null;
 }
 
 const PublicStixCoreObjectsDistributionListComponent = ({
   queryRef,
+  groupBy,
 }: PublicStixCoreObjectsDistributionListComponentProps) => {
   const { t_i18n } = useFormatter();
+  const { buildWidgetValueColors, isDashboardColors } = useDistributionGraphData();
   const { publicStixCoreObjectsDistribution } = usePreloadedQuery(
     publicStixCoreObjectsDistributionListQuery,
     queryRef,
   );
 
   if (publicStixCoreObjectsDistribution && publicStixCoreObjectsDistribution.length > 0) {
-    const data = publicStixCoreObjectsDistribution.flatMap((n) => {
+    // TAS-1466: same color as the value has in every other widget (own › vocabulary › palette, never the rank)
+    const valueColors = isDashboardColors ? buildWidgetValueColors(publicStixCoreObjectsDistribution, groupBy ?? 'entity_type') : [];
+    const data = publicStixCoreObjectsDistribution.flatMap((n, index) => {
       if (!n) return [];
       let { label } = n;
       if (t_i18n(`entity_${n.label}`) !== `entity_${n.label}`) {
@@ -86,7 +92,7 @@ const PublicStixCoreObjectsDistributionListComponent = ({
       return {
         label,
         value: n.value,
-        color: n.entity?.color ?? n.entity?.x_opencti_color,
+        color: isDashboardColors ? valueColors[index] : n.entity?.color ?? n.entity?.x_opencti_color,
         id: n.entity?.id ?? null,
         type: n.entity?.entity_type ?? n.label,
       };
@@ -104,7 +110,7 @@ const PublicStixCoreObjectsDistributionList = ({
   title,
 }: PublicWidgetContainerProps) => {
   const { t_i18n } = useFormatter();
-  const { id, parameters } = widget;
+  const { id, parameters, dataSelection } = widget;
   const queryRef = usePublicDashboardViz<PublicStixCoreObjectsDistributionListQuery>(
     publicStixCoreObjectsDistributionListQuery,
     {
@@ -121,7 +127,7 @@ const PublicStixCoreObjectsDistributionList = ({
     >
       {queryRef ? (
         <React.Suspense fallback={<Loader variant={LoaderVariant.inElement} />}>
-          <PublicStixCoreObjectsDistributionListComponent queryRef={queryRef} />
+          <PublicStixCoreObjectsDistributionListComponent queryRef={queryRef} groupBy={dataSelection?.[0]?.attribute} />
         </React.Suspense>
       ) : (
         <Loader variant={LoaderVariant.inElement} />

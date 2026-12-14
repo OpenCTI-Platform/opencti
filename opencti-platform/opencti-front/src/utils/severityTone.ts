@@ -104,3 +104,24 @@ export const markingTone = (definition?: string | null): ChipSeverity | null | u
       return undefined;
   }
 };
+
+/**
+ * TAS-1466 US.2: the colours the platform seeds on the built-in severity and priority entries
+ * (case_severity_ov, incident_severity_ov, case_priority_ov), one per tone. They stand for the tone itself.
+ */
+export const SEEDED_TONE_COLORS: Partial<Record<ChipSeverity, string>> = {
+  critical: '#f14337',
+  high: '#e6700f',
+  medium: '#f2be3a',
+  low: '#17ab1f',
+};
+
+/**
+ * The colour of a vocabulary entry that a severity or priority chip draws instead of its tone: only one an
+ * administrator changed, or set on an entry of their own. The seeded colour (or none) keeps the shared tone
+ * of the design system, so that the chip stays the same in every XTM product until the colour is customised.
+ */
+export const customizedToneColor = (tone: ChipSeverity, color?: string | null): string | undefined => {
+  if (!color) return undefined;
+  return color.toLowerCase() === SEEDED_TONE_COLORS[tone] ? undefined : color;
+};

@@ -57,6 +57,9 @@ import useCustomFieldWidgetColumns from '@components/widgets/useCustomFieldWidge
 import { getCustomFieldLabelFromFilterKeysSchema, isCustomFieldAttribute } from 'src/utils/customFields';
 import { FilterGroup } from 'src/utils/filters/filtersHelpers-types';
 import WidgetBreakdownSelection from './WidgetBreakdownSelection';
+import WidgetColorPaletteField, { WIDGET_TYPES_WITH_PALETTE } from './WidgetColorPaletteField';
+import WidgetColorGradientField, { WIDGET_TYPES_WITH_GRADIENT } from './WidgetColorGradientField';
+import { useDashboardColors, useDashboardColorsEnabled, useThemeChartColors } from '../../../utils/hooks/useWidgetValueColors';
 
 const WidgetCreationParameters = () => {
   const { metricsDefinition } = useAttributes();
@@ -224,6 +227,27 @@ const WidgetCreationParameters = () => {
         ...config.widget.parameters,
         [parameter]: value,
       },
+    });
+  };
+
+  // TAS-1466 US.3: what the "Dashboard palette" option resolves to: the dashboard's, else the viewer's theme's
+  const dashboardColors = useDashboardColors();
+  const isDashboardColors = useDashboardColorsEnabled();
+  const themeChartColors = useThemeChartColors();
+
+  // TAS-1466: null = follow the dashboard palette
+  const handleChangeColorPalette = (colorPalette: WidgetParameters['colorPalette']) => {
+    setConfigWidget({
+      ...config.widget,
+      parameters: { ...config.widget.parameters, colorPalette },
+    });
+  };
+
+  // TAS-1466 US.5: null = follow the dashboard gradient
+  const handleChangeColorGradient = (colorGradient: WidgetParameters['colorGradient']) => {
+    setConfigWidget({
+      ...config.widget,
+      parameters: { ...config.widget.parameters, colorGradient },
     });
   };
 
@@ -984,6 +1008,21 @@ const WidgetCreationParameters = () => {
             );
           })}
       </>
+
+      {isDashboardColors && WIDGET_TYPES_WITH_PALETTE.includes(type) && (
+        <WidgetColorPaletteField
+          value={parameters.colorPalette}
+          onChange={handleChangeColorPalette}
+          inherited={dashboardColors.palette ?? themeChartColors.palette}
+        />
+      )}
+      {isDashboardColors && WIDGET_TYPES_WITH_GRADIENT.includes(type) && (
+        <WidgetColorGradientField
+          value={parameters.colorGradient}
+          onChange={handleChangeColorGradient}
+          inherited={dashboardColors.gradient ?? themeChartColors.gradient}
+        />
+      )}
 
       <div style={{ display: 'flex', width: '100%', marginTop: 20 }}>
         {getCurrentAvailableParameters(type).includes('stacked') && (

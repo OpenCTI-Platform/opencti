@@ -18,7 +18,7 @@ const MIN_RENDER_SIZE = 10;
 
 const WidgetWordCloud = ({ data, groupBy }: WidgetWordCloudProps) => {
   const theme = useTheme<Theme>();
-  const { buildWidgetWordCloudOption } = useDistributionGraphData();
+  const { buildWidgetWordCloudOption, buildWidgetValueColors, isDashboardColors } = useDistributionGraphData();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const { width, height } = useResizeObserver(containerRef);
 
@@ -26,6 +26,16 @@ const WidgetWordCloud = ({ data, groupBy }: WidgetWordCloudProps) => {
     () => buildWidgetWordCloudOption(data, groupBy),
     [data, groupBy],
   );
+
+  // TAS-1466: each word in the own › vocabulary › palette color of its value, never by rank
+  const valueColors = isDashboardColors ? buildWidgetValueColors(data, groupBy) : [];
+  const colorsKey = valueColors.join(',');
+  // Without DASHBOARD_COLORS: no callback, the words take the colors of the cloud, as before
+  const callbacks: Props['callbacks'] = useMemo(() => {
+    if (!isDashboardColors) return undefined;
+    const colorOfWord = new Map(wordCloudData.map((word, index) => [word.text, valueColors[index]]));
+    return { getWordColor: (word: { text: string }) => colorOfWord.get(word.text) ?? theme.palette.primary.main };
+  }, [wordCloudData, colorsKey, theme, isDashboardColors]);
 
   const sanitizedWords = useMemo(
     // Log scale requires strictly positive finite values; 0/NaN can crash d3-wordcloud internals.
@@ -61,6 +71,7 @@ const WidgetWordCloud = ({ data, groupBy }: WidgetWordCloudProps) => {
           words={sanitizedWords}
           minSize={[1, 1]}
           options={options}
+          callbacks={callbacks}
         />
       )}
       {shouldRenderEmptyState && (

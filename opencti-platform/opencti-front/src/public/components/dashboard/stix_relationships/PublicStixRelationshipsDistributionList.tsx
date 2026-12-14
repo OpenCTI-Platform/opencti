@@ -9,6 +9,7 @@ import WidgetContainer from '../../../../components/dashboard/WidgetContainer';
 import { PublicStixRelationshipsDistributionListQuery } from './__generated__/PublicStixRelationshipsDistributionListQuery.graphql';
 import { getMainRepresentative } from '../../../../utils/defaultRepresentatives';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
+import useDistributionGraphData from '../../../../utils/hooks/useDistributionGraphData';
 import type { Widget } from '../../../../utils/widget/widget';
 
 const publicStixRelationshipsDistributionListQuery = graphql`
@@ -68,16 +69,20 @@ const PublicStixRelationshipsDistributionListComponent = ({
   );
 
   const { t_i18n } = useFormatter();
+  const { buildWidgetValueColors, isDashboardColors } = useDistributionGraphData();
 
   if (publicStixRelationshipsDistribution && publicStixRelationshipsDistribution.length > 0) {
     const finalField = dataSelection[0].attribute || 'entity_type';
-    const data = publicStixRelationshipsDistribution.flatMap((o) => {
+    // TAS-1466: same color as the value has in every other widget (own › vocabulary › palette, never the rank)
+    const valueColors = isDashboardColors ? buildWidgetValueColors(publicStixRelationshipsDistribution, finalField) : [];
+    const data = publicStixRelationshipsDistribution.flatMap((o, index) => {
       if (!o) return [];
       return {
         label: finalField.endsWith('_id')
           ? getMainRepresentative(o.entity, t_i18n('Restricted'))
           : o.label,
         value: o.value,
+        color: isDashboardColors ? valueColors[index] : undefined,
         id: o.entity?.id ?? null,
         type: o.entity?.entity_type ?? o.label,
       };

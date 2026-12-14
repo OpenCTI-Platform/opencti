@@ -2211,6 +2211,69 @@ type Cluster {
   instances_number: Int!
 }
 
+type ColorPalette implements BasicObject & InternalObject {
+  canManage: Boolean!
+  colors: [String!]!
+  created_at: DateTime
+  creators: [Creator!]
+  description: String
+  entity_type: String!
+  id: ID!
+  metrics: [Metric]
+  name: String!
+  parent_types: [String!]!
+  representative: Representative!
+  standard_id: String!
+  updated_at: DateTime
+  usage: ColorPaletteUsage!
+}
+
+input ColorPaletteAddInput {
+  colors: [String!]!
+  description: String
+
+  "*Constraints:*\n* Minimal length: `1`\n* Maximal length: `50`\n* Must match format: `not-blank`\n"
+  name: String!
+}
+
+type ColorPaletteConnection {
+  edges: [ColorPaletteEdge!]!
+  pageInfo: PageInfo!
+}
+
+type ColorPaletteDashboardUsage {
+  dashboard_palette: Boolean!
+  id: ID!
+  name: String!
+  widgets: Int!
+}
+
+type ColorPaletteEdge {
+  cursor: String!
+  node: ColorPalette!
+}
+
+enum ColorPaletteOrdering {
+  _score
+  created_at
+  name
+  updated_at
+}
+
+type ColorPaletteThemeUsage {
+  id: ID!
+  name: String!
+}
+
+type ColorPaletteUsage {
+  dashboards: [ColorPaletteDashboardUsage!]!
+  dashboards_count: Int!
+  hidden_dashboards_count: Int!
+  themes: [ColorPaletteThemeUsage!]!
+  themes_count: Int!
+  widgets_count: Int!
+}
+
 type ComplexPath {
   configuration: AttributeColumnConfiguration
   formula: String!
@@ -9480,6 +9543,9 @@ type Mutation {
   cityAdd(input: CityAddInput!): City
   cityEdit(id: ID!): CityEditMutations
   clearWorkflowPendingState(entityId: String!): WorkflowInstance!
+  colorPaletteAdd(input: ColorPaletteAddInput!): ColorPalette
+  colorPaletteDelete(id: ID!): ID
+  colorPaletteFieldPatch(id: ID!, input: [EditInput!]!): ColorPalette
   configPresetExport(bundle_name: String, selections: [ConfigPresetSelectionInput!]!): File!
   configPresetImport(credentials: [ConfigPresetItemCredentialsInput!], dry_run: Boolean, file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportOutput!
   configPresetImportDryRunStart(credentials: [ConfigPresetItemCredentialsInput!], file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportRun!
@@ -11964,6 +12030,7 @@ type PublicDashboard implements BasicObject & InternalObject {
   allowed_markings_ids: [String!]
   created_at: DateTime
   dashboard: Workspace!
+  dashboard_colors_enabled: Boolean!
   dashboard_id: String!
   description: String
   editContext: [EditUserContext!]
@@ -12144,6 +12211,8 @@ type Query {
   channels(after: ID, filters: FilterGroup, first: Int, orderBy: ChannelsOrdering, orderMode: OrderingMode, search: String): ChannelConnection
   cities(after: ID, filters: FilterGroup, first: Int, orderBy: CitiesOrdering, orderMode: OrderingMode, search: String, toStix: Boolean): CityConnection
   city(id: String): City
+  colorPalette(id: String!): ColorPalette
+  colorPalettes(after: ID, filters: FilterGroup, first: Int, orderBy: ColorPaletteOrdering, orderMode: OrderingMode, search: String): ColorPaletteConnection
   configPresetExportableItems(after: ID, excludedIds: [ID!], first: Int, ids: [ID!], search: String, type: ID!): ConfigPresetExportableItemConnection!
   configPresetExportableTypes: [ConfigPresetExportableType!]!
   configPresetImportDryRunResult(file_id: ID!, run_id: ID!): [ConfigPresetImportResult!]
@@ -16290,6 +16359,8 @@ type Theme implements BasicObject & InternalObject {
   standard_id: String!
   theme_accent: String!
   theme_background: String!
+  theme_chart_gradient: String
+  theme_chart_palette: String
   theme_login_aside_color: String
   theme_login_aside_gradient_end: String
   theme_login_aside_gradient_start: String
@@ -16312,6 +16383,8 @@ input ThemeAddInput {
   name: String!
   theme_accent: String!
   theme_background: String!
+  theme_chart_gradient: String
+  theme_chart_palette: String
   theme_login_aside_color: String
   theme_login_aside_gradient_end: String
   theme_login_aside_gradient_start: String

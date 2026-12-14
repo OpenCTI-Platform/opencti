@@ -42,6 +42,7 @@ import type { BasicStoreEntityExclusionList } from '../modules/exclusionList/exc
 import type { BasicStoreEntityFintelTemplate } from '../modules/fintelTemplate/fintelTemplate-types';
 import type { BasicStoreEntitySavedFilter } from '../modules/savedFilter/savedFilter-types';
 import type { BasicStoreEntityFintelDesign } from '../modules/fintelDesign/fintelDesign-types';
+import type { BasicStoreEntityColorPalette } from '../modules/colorPalette/colorPalette-types';
 import type { BasicStoreEntityPir } from '../modules/pir/pir-types';
 import type { BasicStoreEntitySecurityPlatform } from '../modules/securityPlatform/securityPlatform-types';
 import type { BasicStoreEntitySecurityCoverage, CoveredEntity } from '../modules/securityCoverage/securityCoverage-types';
@@ -4577,6 +4578,73 @@ export type CityEditMutationsRelationDeleteArgs = {
 export type Cluster = {
   __typename?: 'Cluster';
   instances_number: Scalars['Int']['output'];
+};
+
+export type ColorPalette = BasicObject & InternalObject & {
+  __typename?: 'ColorPalette';
+  canManage: Scalars['Boolean']['output'];
+  colors: Array<Scalars['String']['output']>;
+  created_at?: Maybe<Scalars['DateTime']['output']>;
+  creators?: Maybe<Array<Creator>>;
+  description?: Maybe<Scalars['String']['output']>;
+  entity_type: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  metrics?: Maybe<Array<Maybe<Metric>>>;
+  name: Scalars['String']['output'];
+  parent_types: Array<Scalars['String']['output']>;
+  representative: Representative;
+  standard_id: Scalars['String']['output'];
+  updated_at?: Maybe<Scalars['DateTime']['output']>;
+  usage: ColorPaletteUsage;
+};
+
+export type ColorPaletteAddInput = {
+  colors: Array<Scalars['String']['input']>;
+  description?: InputMaybe<Scalars['String']['input']>;
+  name: Scalars['String']['input'];
+};
+
+export type ColorPaletteConnection = {
+  __typename?: 'ColorPaletteConnection';
+  edges: Array<ColorPaletteEdge>;
+  pageInfo: PageInfo;
+};
+
+export type ColorPaletteDashboardUsage = {
+  __typename?: 'ColorPaletteDashboardUsage';
+  dashboard_palette: Scalars['Boolean']['output'];
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  widgets: Scalars['Int']['output'];
+};
+
+export type ColorPaletteEdge = {
+  __typename?: 'ColorPaletteEdge';
+  cursor: Scalars['String']['output'];
+  node: ColorPalette;
+};
+
+export enum ColorPaletteOrdering {
+  Score = '_score',
+  CreatedAt = 'created_at',
+  Name = 'name',
+  UpdatedAt = 'updated_at'
+}
+
+export type ColorPaletteThemeUsage = {
+  __typename?: 'ColorPaletteThemeUsage';
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+};
+
+export type ColorPaletteUsage = {
+  __typename?: 'ColorPaletteUsage';
+  dashboards: Array<ColorPaletteDashboardUsage>;
+  dashboards_count: Scalars['Int']['output'];
+  hidden_dashboards_count: Scalars['Int']['output'];
+  themes: Array<ColorPaletteThemeUsage>;
+  themes_count: Scalars['Int']['output'];
+  widgets_count: Scalars['Int']['output'];
 };
 
 export type ComplexPath = {
@@ -18043,6 +18111,9 @@ export type Mutation = {
   cityAdd?: Maybe<City>;
   cityEdit?: Maybe<CityEditMutations>;
   clearWorkflowPendingState: WorkflowInstance;
+  colorPaletteAdd?: Maybe<ColorPalette>;
+  colorPaletteDelete?: Maybe<Scalars['ID']['output']>;
+  colorPaletteFieldPatch?: Maybe<ColorPalette>;
   configPresetExport: File;
   configPresetImport: ConfigPresetImportOutput;
   configPresetImportDryRunStart: ConfigPresetImportRun;
@@ -18863,6 +18934,22 @@ export type MutationCityEditArgs = {
 
 export type MutationClearWorkflowPendingStateArgs = {
   entityId: Scalars['String']['input'];
+};
+
+
+export type MutationColorPaletteAddArgs = {
+  input: ColorPaletteAddInput;
+};
+
+
+export type MutationColorPaletteDeleteArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationColorPaletteFieldPatchArgs = {
+  id: Scalars['ID']['input'];
+  input: Array<EditInput>;
 };
 
 
@@ -25640,6 +25727,7 @@ export type PublicDashboard = BasicObject & InternalObject & {
   allowed_markings_ids?: Maybe<Array<Scalars['String']['output']>>;
   created_at?: Maybe<Scalars['DateTime']['output']>;
   dashboard: Workspace;
+  dashboard_colors_enabled: Scalars['Boolean']['output'];
   dashboard_id: Scalars['String']['output'];
   description?: Maybe<Scalars['String']['output']>;
   editContext?: Maybe<Array<EditUserContext>>;
@@ -25805,6 +25893,8 @@ export type Query = {
   channels?: Maybe<ChannelConnection>;
   cities?: Maybe<CityConnection>;
   city?: Maybe<City>;
+  colorPalette?: Maybe<ColorPalette>;
+  colorPalettes?: Maybe<ColorPaletteConnection>;
   configPresetExportableItems: ConfigPresetExportableItemConnection;
   configPresetExportableTypes: Array<ConfigPresetExportableType>;
   configPresetImportDryRunResult?: Maybe<Array<ConfigPresetImportResult>>;
@@ -26572,6 +26662,21 @@ export type QueryCitiesArgs = {
 
 export type QueryCityArgs = {
   id?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryColorPaletteArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type QueryColorPalettesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
+  filters?: InputMaybe<FilterGroup>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  orderBy?: InputMaybe<ColorPaletteOrdering>;
+  orderMode?: InputMaybe<OrderingMode>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -36688,6 +36793,8 @@ export type Theme = BasicObject & InternalObject & {
   standard_id: Scalars['String']['output'];
   theme_accent: Scalars['String']['output'];
   theme_background: Scalars['String']['output'];
+  theme_chart_gradient?: Maybe<Scalars['String']['output']>;
+  theme_chart_palette?: Maybe<Scalars['String']['output']>;
   theme_login_aside_color?: Maybe<Scalars['String']['output']>;
   theme_login_aside_gradient_end?: Maybe<Scalars['String']['output']>;
   theme_login_aside_gradient_start?: Maybe<Scalars['String']['output']>;
@@ -36708,6 +36815,8 @@ export type ThemeAddInput = {
   name: Scalars['String']['input'];
   theme_accent: Scalars['String']['input'];
   theme_background: Scalars['String']['input'];
+  theme_chart_gradient?: InputMaybe<Scalars['String']['input']>;
+  theme_chart_palette?: InputMaybe<Scalars['String']['input']>;
   theme_login_aside_color?: InputMaybe<Scalars['String']['input']>;
   theme_login_aside_gradient_end?: InputMaybe<Scalars['String']['input']>;
   theme_login_aside_gradient_start?: InputMaybe<Scalars['String']['input']>;
@@ -41657,6 +41766,7 @@ export type ResolversInterfaceTypes<_RefType extends Record<string, unknown>> = 
     | ( GraphqlCatalog )
     | ( BasicStoreEntityChannel )
     | ( Omit<City, 'administrativeArea' | 'avatar' | 'cases' | 'connectors' | 'containers' | 'country' | 'createdBy' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'filesFromTemplate' | 'fintelTemplates' | 'groupings' | 'importFiles' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'status' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'workflowInstance' | 'x_opencti_inferences'> & { administrativeArea?: Maybe<_RefType['AdministrativeArea']>, avatar?: Maybe<_RefType['OpenCtiFile']>, cases?: Maybe<_RefType['CaseConnection']>, connectors?: Maybe<Array<Maybe<_RefType['Connector']>>>, containers?: Maybe<_RefType['ContainerConnection']>, country?: Maybe<_RefType['Country']>, createdBy?: Maybe<_RefType['Identity']>, creators?: Maybe<Array<_RefType['Creator']>>, editContext?: Maybe<Array<_RefType['EditUserContext']>>, exportFiles?: Maybe<_RefType['FileConnection']>, externalReferences?: Maybe<_RefType['ExternalReferenceConnection']>, filesFromTemplate?: Maybe<_RefType['FileConnection']>, fintelTemplates?: Maybe<Array<_RefType['FintelTemplate']>>, groupings?: Maybe<_RefType['GroupingConnection']>, importFiles?: Maybe<_RefType['FileConnection']>, jobs?: Maybe<Array<Maybe<_RefType['Work']>>>, notes?: Maybe<_RefType['NoteConnection']>, objectLabel?: Maybe<Array<_RefType['Label']>>, objectMarking?: Maybe<Array<_RefType['MarkingDefinition']>>, objectOrganization?: Maybe<Array<_RefType['Organization']>>, observedData?: Maybe<_RefType['ObservedDataConnection']>, opinions?: Maybe<_RefType['OpinionConnection']>, pendingFiles?: Maybe<_RefType['FileConnection']>, reports?: Maybe<_RefType['ReportConnection']>, status?: Maybe<_RefType['Status']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, stixCoreRelationships?: Maybe<_RefType['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, workflowInstance?: Maybe<_RefType['WorkflowInstance']>, x_opencti_inferences?: Maybe<Array<Maybe<_RefType['Inference']>>> } )
+    | ( BasicStoreEntityColorPalette )
     | ( BasicStoreEntityConnector )
     | ( BasicStoreEntityConnectorManager )
     | ( Omit<Country, 'avatar' | 'cases' | 'connectors' | 'containers' | 'createdBy' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'filesFromTemplate' | 'fintelTemplates' | 'groupings' | 'importFiles' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'region' | 'reports' | 'status' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'workflowInstance' | 'x_opencti_inferences'> & { avatar?: Maybe<_RefType['OpenCtiFile']>, cases?: Maybe<_RefType['CaseConnection']>, connectors?: Maybe<Array<Maybe<_RefType['Connector']>>>, containers?: Maybe<_RefType['ContainerConnection']>, createdBy?: Maybe<_RefType['Identity']>, creators?: Maybe<Array<_RefType['Creator']>>, editContext?: Maybe<Array<_RefType['EditUserContext']>>, exportFiles?: Maybe<_RefType['FileConnection']>, externalReferences?: Maybe<_RefType['ExternalReferenceConnection']>, filesFromTemplate?: Maybe<_RefType['FileConnection']>, fintelTemplates?: Maybe<Array<_RefType['FintelTemplate']>>, groupings?: Maybe<_RefType['GroupingConnection']>, importFiles?: Maybe<_RefType['FileConnection']>, jobs?: Maybe<Array<Maybe<_RefType['Work']>>>, notes?: Maybe<_RefType['NoteConnection']>, objectLabel?: Maybe<Array<_RefType['Label']>>, objectMarking?: Maybe<Array<_RefType['MarkingDefinition']>>, objectOrganization?: Maybe<Array<_RefType['Organization']>>, observedData?: Maybe<_RefType['ObservedDataConnection']>, opinions?: Maybe<_RefType['OpinionConnection']>, pendingFiles?: Maybe<_RefType['FileConnection']>, region?: Maybe<_RefType['Region']>, reports?: Maybe<_RefType['ReportConnection']>, status?: Maybe<_RefType['Status']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, stixCoreRelationships?: Maybe<_RefType['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, workflowInstance?: Maybe<_RefType['WorkflowInstance']>, x_opencti_inferences?: Maybe<Array<Maybe<_RefType['Inference']>>> } )
@@ -41813,6 +41923,7 @@ export type ResolversInterfaceTypes<_RefType extends Record<string, unknown>> = 
     | ( BasicCapabilityEntity )
     | ( BasicStoreEntityCaseTemplate )
     | ( GraphqlCatalog )
+    | ( BasicStoreEntityColorPalette )
     | ( BasicStoreEntityConnector )
     | ( BasicStoreEntityConnectorManager )
     | ( BasicStoreEntityCsvMapper )
@@ -42288,6 +42399,14 @@ export type ResolversTypes = ResolversObject<{
   CityEdge: ResolverTypeWrapper<Omit<CityEdge, 'node'> & { node: ResolversTypes['City'] }>;
   CityEditMutations: ResolverTypeWrapper<Omit<CityEditMutations, 'contextClean' | 'contextPatch' | 'fieldPatch' | 'relationAdd' | 'relationDelete'> & { contextClean?: Maybe<ResolversTypes['City']>, contextPatch?: Maybe<ResolversTypes['City']>, fieldPatch?: Maybe<ResolversTypes['City']>, relationAdd?: Maybe<ResolversTypes['StixRefRelationship']>, relationDelete?: Maybe<ResolversTypes['City']> }>;
   Cluster: ResolverTypeWrapper<Cluster>;
+  ColorPalette: ResolverTypeWrapper<BasicStoreEntityColorPalette>;
+  ColorPaletteAddInput: ColorPaletteAddInput;
+  ColorPaletteConnection: ResolverTypeWrapper<Omit<ColorPaletteConnection, 'edges'> & { edges: Array<ResolversTypes['ColorPaletteEdge']> }>;
+  ColorPaletteDashboardUsage: ResolverTypeWrapper<ColorPaletteDashboardUsage>;
+  ColorPaletteEdge: ResolverTypeWrapper<Omit<ColorPaletteEdge, 'node'> & { node: ResolversTypes['ColorPalette'] }>;
+  ColorPaletteOrdering: ColorPaletteOrdering;
+  ColorPaletteThemeUsage: ResolverTypeWrapper<ColorPaletteThemeUsage>;
+  ColorPaletteUsage: ResolverTypeWrapper<ColorPaletteUsage>;
   ComplexPath: ResolverTypeWrapper<ComplexPath>;
   ComplexVariable: ResolverTypeWrapper<ComplexVariable>;
   ConfidenceLevel: ResolverTypeWrapper<ConfidenceLevel>;
@@ -43558,6 +43677,13 @@ export type ResolversParentTypes = ResolversObject<{
   CityEdge: Omit<CityEdge, 'node'> & { node: ResolversParentTypes['City'] };
   CityEditMutations: Omit<CityEditMutations, 'contextClean' | 'contextPatch' | 'fieldPatch' | 'relationAdd' | 'relationDelete'> & { contextClean?: Maybe<ResolversParentTypes['City']>, contextPatch?: Maybe<ResolversParentTypes['City']>, fieldPatch?: Maybe<ResolversParentTypes['City']>, relationAdd?: Maybe<ResolversParentTypes['StixRefRelationship']>, relationDelete?: Maybe<ResolversParentTypes['City']> };
   Cluster: Cluster;
+  ColorPalette: BasicStoreEntityColorPalette;
+  ColorPaletteAddInput: ColorPaletteAddInput;
+  ColorPaletteConnection: Omit<ColorPaletteConnection, 'edges'> & { edges: Array<ResolversParentTypes['ColorPaletteEdge']> };
+  ColorPaletteDashboardUsage: ColorPaletteDashboardUsage;
+  ColorPaletteEdge: Omit<ColorPaletteEdge, 'node'> & { node: ResolversParentTypes['ColorPalette'] };
+  ColorPaletteThemeUsage: ColorPaletteThemeUsage;
+  ColorPaletteUsage: ColorPaletteUsage;
   ComplexPath: ComplexPath;
   ComplexVariable: ComplexVariable;
   ConfidenceLevel: ConfidenceLevel;
@@ -45273,7 +45399,7 @@ export type BankAccountResolvers<ContextType = any, ParentType extends Resolvers
 }>;
 
 export type BasicObjectResolvers<ContextType = any, ParentType extends ResolversParentTypes['BasicObject'] = ResolversParentTypes['BasicObject']> = ResolversObject<{
-  __resolveType: TypeResolveFn<'AIPrompt' | 'AdministrativeArea' | 'Artifact' | 'AttackPattern' | 'AuthenticationProvider' | 'AutonomousSystem' | 'BankAccount' | 'Campaign' | 'Capability' | 'CaseIncident' | 'CaseRfi' | 'CaseRft' | 'CaseTemplate' | 'Catalog' | 'Channel' | 'City' | 'Connector' | 'ConnectorManager' | 'Country' | 'CourseOfAction' | 'Credential' | 'CryptocurrencyWallet' | 'CryptographicKey' | 'CsvMapper' | 'CustomFieldDefinition' | 'CustomView' | 'DataComponent' | 'DataSource' | 'DecayExclusionRule' | 'DecayRule' | 'DeleteOperation' | 'Directory' | 'DisseminationList' | 'DomainName' | 'DraftWorkspace' | 'EmailAddr' | 'EmailMessage' | 'EmailMimePartType' | 'EmailTemplate' | 'EntitySetting' | 'Event' | 'ExclusionList' | 'ExternalReference' | 'Feedback' | 'FintelDesign' | 'FintelTemplate' | 'Form' | 'Group' | 'Grouping' | 'Hostname' | 'ICCID' | 'IMEI' | 'IMSI' | 'IPv4Addr' | 'IPv6Addr' | 'Incident' | 'Indicator' | 'Individual' | 'Infrastructure' | 'IngestionCsv' | 'IngestionDeduplicationRule' | 'IngestionJson' | 'IngestionRss' | 'IngestionTaxii' | 'IngestionTaxiiCollection' | 'IntrusionSet' | 'JsonMapper' | 'KillChainPhase' | 'Label' | 'Language' | 'MacAddr' | 'Malware' | 'MalwareAnalysis' | 'ManagedConnector' | 'ManagerConfiguration' | 'MarkingDefinition' | 'MeUser' | 'MediaContent' | 'Mutex' | 'Narrative' | 'NetworkTraffic' | 'NewsFeedItem' | 'Note' | 'Notification' | 'Notifier' | 'ObservedData' | 'Opinion' | 'Organization' | 'PaymentCard' | 'Persona' | 'PhoneNumber' | 'Pir' | 'Playbook' | 'Position' | 'Process' | 'PublicDashboard' | 'Region' | 'Report' | 'Role' | 'SSHKey' | 'SavedFilter' | 'Sector' | 'SecurityCoverage' | 'SecurityCoverageResult' | 'SecurityPlatform' | 'Settings' | 'Software' | 'StixFile' | 'SupportPackage' | 'System' | 'Task' | 'TaskTemplate' | 'Text' | 'Theme' | 'ThreatActorGroup' | 'ThreatActorIndividual' | 'Tool' | 'TrackingNumber' | 'Trigger' | 'Url' | 'User' | 'UserAccount' | 'UserAgent' | 'Vocabulary' | 'Vulnerability' | 'WindowsRegistryKey' | 'WindowsRegistryValueType' | 'Workspace' | 'X509Certificate', ParentType, ContextType>;
+  __resolveType: TypeResolveFn<'AIPrompt' | 'AdministrativeArea' | 'Artifact' | 'AttackPattern' | 'AuthenticationProvider' | 'AutonomousSystem' | 'BankAccount' | 'Campaign' | 'Capability' | 'CaseIncident' | 'CaseRfi' | 'CaseRft' | 'CaseTemplate' | 'Catalog' | 'Channel' | 'City' | 'ColorPalette' | 'Connector' | 'ConnectorManager' | 'Country' | 'CourseOfAction' | 'Credential' | 'CryptocurrencyWallet' | 'CryptographicKey' | 'CsvMapper' | 'CustomFieldDefinition' | 'CustomView' | 'DataComponent' | 'DataSource' | 'DecayExclusionRule' | 'DecayRule' | 'DeleteOperation' | 'Directory' | 'DisseminationList' | 'DomainName' | 'DraftWorkspace' | 'EmailAddr' | 'EmailMessage' | 'EmailMimePartType' | 'EmailTemplate' | 'EntitySetting' | 'Event' | 'ExclusionList' | 'ExternalReference' | 'Feedback' | 'FintelDesign' | 'FintelTemplate' | 'Form' | 'Group' | 'Grouping' | 'Hostname' | 'ICCID' | 'IMEI' | 'IMSI' | 'IPv4Addr' | 'IPv6Addr' | 'Incident' | 'Indicator' | 'Individual' | 'Infrastructure' | 'IngestionCsv' | 'IngestionDeduplicationRule' | 'IngestionJson' | 'IngestionRss' | 'IngestionTaxii' | 'IngestionTaxiiCollection' | 'IntrusionSet' | 'JsonMapper' | 'KillChainPhase' | 'Label' | 'Language' | 'MacAddr' | 'Malware' | 'MalwareAnalysis' | 'ManagedConnector' | 'ManagerConfiguration' | 'MarkingDefinition' | 'MeUser' | 'MediaContent' | 'Mutex' | 'Narrative' | 'NetworkTraffic' | 'NewsFeedItem' | 'Note' | 'Notification' | 'Notifier' | 'ObservedData' | 'Opinion' | 'Organization' | 'PaymentCard' | 'Persona' | 'PhoneNumber' | 'Pir' | 'Playbook' | 'Position' | 'Process' | 'PublicDashboard' | 'Region' | 'Report' | 'Role' | 'SSHKey' | 'SavedFilter' | 'Sector' | 'SecurityCoverage' | 'SecurityCoverageResult' | 'SecurityPlatform' | 'Settings' | 'Software' | 'StixFile' | 'SupportPackage' | 'System' | 'Task' | 'TaskTemplate' | 'Text' | 'Theme' | 'ThreatActorGroup' | 'ThreatActorIndividual' | 'Tool' | 'TrackingNumber' | 'Trigger' | 'Url' | 'User' | 'UserAccount' | 'UserAgent' | 'Vocabulary' | 'Vulnerability' | 'WindowsRegistryKey' | 'WindowsRegistryValueType' | 'Workspace' | 'X509Certificate', ParentType, ContextType>;
   entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   metrics?: Resolver<Maybe<Array<Maybe<ResolversTypes['Metric']>>>, ParentType, ContextType>;
@@ -46002,6 +46128,55 @@ export type CityEditMutationsResolvers<ContextType = any, ParentType extends Res
 
 export type ClusterResolvers<ContextType = any, ParentType extends ResolversParentTypes['Cluster'] = ResolversParentTypes['Cluster']> = ResolversObject<{
   instances_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type ColorPaletteResolvers<ContextType = any, ParentType extends ResolversParentTypes['ColorPalette'] = ResolversParentTypes['ColorPalette']> = ResolversObject<{
+  canManage?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  colors?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  created_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  creators?: Resolver<Maybe<Array<ResolversTypes['Creator']>>, ParentType, ContextType>;
+  description?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  metrics?: Resolver<Maybe<Array<Maybe<ResolversTypes['Metric']>>>, ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
+  standard_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  updated_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  usage?: Resolver<ResolversTypes['ColorPaletteUsage'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
+export type ColorPaletteConnectionResolvers<ContextType = any, ParentType extends ResolversParentTypes['ColorPaletteConnection'] = ResolversParentTypes['ColorPaletteConnection']> = ResolversObject<{
+  edges?: Resolver<Array<ResolversTypes['ColorPaletteEdge']>, ParentType, ContextType>;
+  pageInfo?: Resolver<ResolversTypes['PageInfo'], ParentType, ContextType>;
+}>;
+
+export type ColorPaletteDashboardUsageResolvers<ContextType = any, ParentType extends ResolversParentTypes['ColorPaletteDashboardUsage'] = ResolversParentTypes['ColorPaletteDashboardUsage']> = ResolversObject<{
+  dashboard_palette?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  widgets?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type ColorPaletteEdgeResolvers<ContextType = any, ParentType extends ResolversParentTypes['ColorPaletteEdge'] = ResolversParentTypes['ColorPaletteEdge']> = ResolversObject<{
+  cursor?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  node?: Resolver<ResolversTypes['ColorPalette'], ParentType, ContextType>;
+}>;
+
+export type ColorPaletteThemeUsageResolvers<ContextType = any, ParentType extends ResolversParentTypes['ColorPaletteThemeUsage'] = ResolversParentTypes['ColorPaletteThemeUsage']> = ResolversObject<{
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type ColorPaletteUsageResolvers<ContextType = any, ParentType extends ResolversParentTypes['ColorPaletteUsage'] = ResolversParentTypes['ColorPaletteUsage']> = ResolversObject<{
+  dashboards?: Resolver<Array<ResolversTypes['ColorPaletteDashboardUsage']>, ParentType, ContextType>;
+  dashboards_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  hidden_dashboards_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  themes?: Resolver<Array<ResolversTypes['ColorPaletteThemeUsage']>, ParentType, ContextType>;
+  themes_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  widgets_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type ComplexPathResolvers<ContextType = any, ParentType extends ResolversParentTypes['ComplexPath'] = ResolversParentTypes['ComplexPath']> = ResolversObject<{
@@ -49762,7 +49937,7 @@ export type IngestionTaxiiEdgeResolvers<ContextType = any, ParentType extends Re
 }>;
 
 export type InternalObjectResolvers<ContextType = any, ParentType extends ResolversParentTypes['InternalObject'] = ResolversParentTypes['InternalObject']> = ResolversObject<{
-  __resolveType: TypeResolveFn<'AuthenticationProvider' | 'Capability' | 'CaseTemplate' | 'Catalog' | 'Connector' | 'ConnectorManager' | 'CsvMapper' | 'CustomFieldDefinition' | 'CustomView' | 'DecayExclusionRule' | 'DecayRule' | 'DeleteOperation' | 'DisseminationList' | 'DraftWorkspace' | 'EmailTemplate' | 'EntitySetting' | 'ExclusionList' | 'FintelDesign' | 'FintelTemplate' | 'Form' | 'Group' | 'IngestionCsv' | 'IngestionDeduplicationRule' | 'IngestionJson' | 'IngestionRss' | 'IngestionTaxii' | 'IngestionTaxiiCollection' | 'JsonMapper' | 'ManagedConnector' | 'ManagerConfiguration' | 'MeUser' | 'NewsFeedItem' | 'Notification' | 'Notifier' | 'Pir' | 'Playbook' | 'PublicDashboard' | 'Role' | 'SavedFilter' | 'Settings' | 'SupportPackage' | 'TaskTemplate' | 'Theme' | 'Trigger' | 'User' | 'Workspace', ParentType, ContextType>;
+  __resolveType: TypeResolveFn<'AuthenticationProvider' | 'Capability' | 'CaseTemplate' | 'Catalog' | 'ColorPalette' | 'Connector' | 'ConnectorManager' | 'CsvMapper' | 'CustomFieldDefinition' | 'CustomView' | 'DecayExclusionRule' | 'DecayRule' | 'DeleteOperation' | 'DisseminationList' | 'DraftWorkspace' | 'EmailTemplate' | 'EntitySetting' | 'ExclusionList' | 'FintelDesign' | 'FintelTemplate' | 'Form' | 'Group' | 'IngestionCsv' | 'IngestionDeduplicationRule' | 'IngestionJson' | 'IngestionRss' | 'IngestionTaxii' | 'IngestionTaxiiCollection' | 'JsonMapper' | 'ManagedConnector' | 'ManagerConfiguration' | 'MeUser' | 'NewsFeedItem' | 'Notification' | 'Notifier' | 'Pir' | 'Playbook' | 'PublicDashboard' | 'Role' | 'SavedFilter' | 'Settings' | 'SupportPackage' | 'TaskTemplate' | 'Theme' | 'Trigger' | 'User' | 'Workspace', ParentType, ContextType>;
   entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -50979,6 +51154,9 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   cityAdd?: Resolver<Maybe<ResolversTypes['City']>, ParentType, ContextType, RequireFields<MutationCityAddArgs, 'input'>>;
   cityEdit?: Resolver<Maybe<ResolversTypes['CityEditMutations']>, ParentType, ContextType, RequireFields<MutationCityEditArgs, 'id'>>;
   clearWorkflowPendingState?: Resolver<ResolversTypes['WorkflowInstance'], ParentType, ContextType, RequireFields<MutationClearWorkflowPendingStateArgs, 'entityId'>>;
+  colorPaletteAdd?: Resolver<Maybe<ResolversTypes['ColorPalette']>, ParentType, ContextType, RequireFields<MutationColorPaletteAddArgs, 'input'>>;
+  colorPaletteDelete?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationColorPaletteDeleteArgs, 'id'>>;
+  colorPaletteFieldPatch?: Resolver<Maybe<ResolversTypes['ColorPalette']>, ParentType, ContextType, RequireFields<MutationColorPaletteFieldPatchArgs, 'id' | 'input'>>;
   configPresetExport?: Resolver<ResolversTypes['File'], ParentType, ContextType, RequireFields<MutationConfigPresetExportArgs, 'selections'>>;
   configPresetImport?: Resolver<ResolversTypes['ConfigPresetImportOutput'], ParentType, ContextType, RequireFields<MutationConfigPresetImportArgs, 'file_id' | 'selections'>>;
   configPresetImportDryRunStart?: Resolver<ResolversTypes['ConfigPresetImportRun'], ParentType, ContextType, RequireFields<MutationConfigPresetImportDryRunStartArgs, 'file_id' | 'selections'>>;
@@ -52801,6 +52979,7 @@ export type PublicDashboardResolvers<ContextType = any, ParentType extends Resol
   allowed_markings_ids?: Resolver<Maybe<Array<ResolversTypes['String']>>, ParentType, ContextType>;
   created_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   dashboard?: Resolver<ResolversTypes['Workspace'], ParentType, ContextType>;
+  dashboard_colors_enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   dashboard_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   description?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   editContext?: Resolver<Maybe<Array<ResolversTypes['EditUserContext']>>, ParentType, ContextType>;
@@ -52925,6 +53104,8 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   channels?: Resolver<Maybe<ResolversTypes['ChannelConnection']>, ParentType, ContextType, Partial<QueryChannelsArgs>>;
   cities?: Resolver<Maybe<ResolversTypes['CityConnection']>, ParentType, ContextType, Partial<QueryCitiesArgs>>;
   city?: Resolver<Maybe<ResolversTypes['City']>, ParentType, ContextType, Partial<QueryCityArgs>>;
+  colorPalette?: Resolver<Maybe<ResolversTypes['ColorPalette']>, ParentType, ContextType, RequireFields<QueryColorPaletteArgs, 'id'>>;
+  colorPalettes?: Resolver<Maybe<ResolversTypes['ColorPaletteConnection']>, ParentType, ContextType, Partial<QueryColorPalettesArgs>>;
   configPresetExportableItems?: Resolver<ResolversTypes['ConfigPresetExportableItemConnection'], ParentType, ContextType, RequireFields<QueryConfigPresetExportableItemsArgs, 'type'>>;
   configPresetExportableTypes?: Resolver<Array<ResolversTypes['ConfigPresetExportableType']>, ParentType, ContextType>;
   configPresetImportDryRunResult?: Resolver<Maybe<Array<ResolversTypes['ConfigPresetImportResult']>>, ParentType, ContextType, RequireFields<QueryConfigPresetImportDryRunResultArgs, 'file_id' | 'run_id'>>;
@@ -55717,6 +55898,8 @@ export type ThemeResolvers<ContextType = any, ParentType extends ResolversParent
   standard_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   theme_accent?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   theme_background?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  theme_chart_gradient?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  theme_chart_palette?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   theme_login_aside_color?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   theme_login_aside_gradient_end?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   theme_login_aside_gradient_start?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -57444,6 +57627,12 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   CityEdge?: CityEdgeResolvers<ContextType>;
   CityEditMutations?: CityEditMutationsResolvers<ContextType>;
   Cluster?: ClusterResolvers<ContextType>;
+  ColorPalette?: ColorPaletteResolvers<ContextType>;
+  ColorPaletteConnection?: ColorPaletteConnectionResolvers<ContextType>;
+  ColorPaletteDashboardUsage?: ColorPaletteDashboardUsageResolvers<ContextType>;
+  ColorPaletteEdge?: ColorPaletteEdgeResolvers<ContextType>;
+  ColorPaletteThemeUsage?: ColorPaletteThemeUsageResolvers<ContextType>;
+  ColorPaletteUsage?: ColorPaletteUsageResolvers<ContextType>;
   ComplexPath?: ComplexPathResolvers<ContextType>;
   ComplexVariable?: ComplexVariableResolvers<ContextType>;
   ConfidenceLevel?: ConfidenceLevelResolvers<ContextType>;

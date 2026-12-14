@@ -1,5 +1,6 @@
 import type { BasicStoreEntityTheme } from './theme-types';
 import { themeImportSchema } from './theme-import-schema';
+import { withoutDisabledThemeChartFields } from './theme-constants';
 
 // The fields of an exported theme: the ones the import accepts, the standard id first
 const THEME_EXPORT_FIELDS = Object.keys(themeImportSchema.shape) as (keyof BasicStoreEntityTheme)[];
@@ -10,5 +11,5 @@ const THEME_EXPORT_FIELDS = Object.keys(themeImportSchema.shape) as (keyof Basic
 // where it must be the id of the item. A missing value is left out: the import format gives it its default.
 export const exportTheme = (theme: BasicStoreEntityTheme) => {
   const presentFields = THEME_EXPORT_FIELDS.filter((field) => (theme[field] ?? null) !== null);
-  return Object.fromEntries(presentFields.map((field) => [field, theme[field]]));
+  return withoutDisabledThemeChartFields(Object.fromEntries(presentFields.map((field) => [field, theme[field]])));
 };

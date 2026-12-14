@@ -5,8 +5,7 @@ import Chart from '../charts/Chart';
 import { useFormatter } from '../../../../components/i18n';
 import { horizontalBarsChartOptions } from '../../../../utils/Charts';
 import { simpleNumberFormat } from '../../../../utils/Number';
-import { getMainRepresentative, isFieldForIdentifier } from '../../../../utils/defaultRepresentatives';
-import { itemColor } from '../../../../utils/Colors';
+import { getMainRepresentative } from '../../../../utils/defaultRepresentatives';
 import WidgetNoData from '../../../../components/dashboard/WidgetNoData';
 import WidgetContainer from '../../../../components/dashboard/WidgetContainer';
 import useDashboardViz from '../../../../components/dashboard/useDashboardViz';
@@ -18,6 +17,7 @@ import { Widget, WidgetDataSelection, WidgetHost } from '../../../../utils/widge
 import { ReactNode } from 'react';
 import { DashboardConfig } from '../../../../components/dashboard/dashboard-types';
 import { computeWidgetFiltersForSelection } from '../../../../components/dashboard/dashboardVizUtils';
+import useDistributionGraphData, { legacyDistributionNodeColor } from '../../../../utils/hooks/useDistributionGraphData';
 import { ApexOptions } from 'apexcharts';
 
 const stixCoreObjectsMultiHorizontalBarsDistributionQuery = graphql`
@@ -400,6 +400,7 @@ const StixCoreObjectsMultiHorizontalBarsComponent = ({
     stixCoreObjectsMultiHorizontalBarsDistributionQuery,
     queryRef,
   );
+  const { buildWidgetValueColors, isDashboardColors } = useDistributionGraphData();
   const selection = dataSelection[0];
   const data = stixCoreObjectsDistribution ?? [];
 
@@ -407,31 +408,11 @@ const StixCoreObjectsMultiHorizontalBarsComponent = ({
     return <WidgetNoData />;
   }
 
-  const chartData = (data ?? [])
-    .filter((n): n is NonNullable<typeof n> => n != null)
-    .map((n) => {
-      let color = isFieldForIdentifier(selection.attribute ?? '')
-        ? itemColor(n.entity?.entity_type)
-        : itemColor(n.label);
-
-      if (n.entity?.color) {
-        color = theme.palette.mode === 'light' && n.entity.color === '#ffffff'
-          ? '#000000'
-          : n.entity.color;
-      }
-
-      if (n.entity?.x_opencti_color) {
-        color = theme.palette.mode === 'light' && n.entity.x_opencti_color === '#ffffff'
-          ? '#000000'
-          : n.entity.x_opencti_color;
-      }
-
-      if (n.entity?.template?.color) {
-        color = theme.palette.mode === 'light' && n.entity.template.color === '#ffffff'
-          ? '#000000'
-          : n.entity.template.color;
-      }
-
+  const nodes = (data ?? []).filter((n): n is NonNullable<typeof n> => n != null);
+  // TAS-1466: own › vocabulary › palette color of each value, never its rank
+  const valueColors = isDashboardColors ? buildWidgetValueColors(nodes, selection.attribute) : [];
+  const chartData = nodes
+    .map((n, index) => {
       return {
         x:
           selection.attribute?.endsWith('_id')
@@ -440,7 +421,8 @@ const StixCoreObjectsMultiHorizontalBarsComponent = ({
               ? t_i18n(`entity_${n.label}`)
               : n.label,
         y: n.value,
-        fillColor: color,
+        // Without DASHBOARD_COLORS: the color of before
+        fillColor: isDashboardColors ? valueColors[index] : legacyDistributionNodeColor(n, selection.attribute, theme.palette.mode),
       };
     });
 

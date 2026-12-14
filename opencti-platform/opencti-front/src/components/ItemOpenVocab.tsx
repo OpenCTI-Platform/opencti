@@ -80,7 +80,7 @@ const ItemOpenVocab: FunctionComponent<ItemOpenVocabProps> = ({
 
   if (displayMode === 'chip') {
     if (type === 'case_severity_ov' || type === 'incident_severity_ov') {
-      tag = <ItemSeverity label={value} severity={value} />;
+      tag = <ItemSeverity label={value} severity={value} vocabulary={type} />;
     } else if (type === 'case_priority_ov') {
       tag = <ItemPriority label={value} priority={value} />;
     } else {

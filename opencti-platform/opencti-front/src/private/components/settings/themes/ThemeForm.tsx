@@ -11,6 +11,9 @@ import { useFormatter } from '../../../../components/i18n';
 import TextField from '../../../../components/TextField';
 import { Theme } from '../../../../components/Theme';
 import ThemeDetectDuplicate from './ThemeDetectDuplicate';
+import DashboardColorsSection from '../../../../components/dashboard/DashboardColorsSection';
+import { parseChartJson, useDashboardColorsEnabled } from '../../../../utils/hooks/useWidgetValueColors';
+import type { ColorGradient, WidgetColorPalette } from '../../../../utils/chartPalettes';
 import ThemeType from './ThemeType';
 
 interface ThemeFormProps {
@@ -30,6 +33,8 @@ interface ThemeFormProps {
     theme_login_aside_gradient_start?: string | null;
     theme_login_aside_gradient_end?: string | null;
     theme_login_aside_image?: string | null;
+    theme_chart_palette?: string | null;
+    theme_chart_gradient?: string | null;
   };
   errors?: Record<string, string>;
   isSubmitting: boolean;
@@ -62,6 +67,7 @@ const ThemeForm: FunctionComponent<ThemeFormProps> = ({
   withButtons = true,
 }) => {
   const { t_i18n } = useFormatter();
+  const isDashboardColors = useDashboardColorsEnabled();
   const theme = useTheme<Theme>();
 
   const fieldRef = useRef<HTMLDivElement>(null);
@@ -347,6 +353,29 @@ const ThemeForm: FunctionComponent<ThemeFormProps> = ({
           </div>
         </Stack>
       </Stack>
+
+      {/* TAS-1466 US.7: default chart palette and gradient of the dashboards for the users of this theme */}
+      {isDashboardColors && (
+        <DashboardColorsSection
+          title="Charts"
+          paletteLabel="Default color palette"
+          gradientLabel="Default color gradient (heatmap, map)"
+          withInherit={false}
+          disabled={isDefaultTheme}
+          config={{
+            colorPalette: parseChartJson<WidgetColorPalette>(formikValues.theme_chart_palette),
+            colorGradient: parseChartJson<ColorGradient>(formikValues.theme_chart_gradient),
+          }}
+          onChange={(patch) => {
+            const next: ThemeType = { ...formikValues };
+            if ('colorPalette' in patch) next.theme_chart_palette = patch.colorPalette ? JSON.stringify(patch.colorPalette) : '';
+            if ('colorGradient' in patch) next.theme_chart_gradient = patch.colorGradient ? JSON.stringify(patch.colorGradient) : '';
+            setFieldValue('theme_chart_palette', next.theme_chart_palette);
+            setFieldValue('theme_chart_gradient', next.theme_chart_gradient);
+            onChange?.(next);
+          }}
+        />
+      )}
 
       {withButtons && (
         <FormButtonContainer>

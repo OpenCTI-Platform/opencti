@@ -1,4 +1,4 @@
-import { BUS_TOPICS, logApp } from '../../config/conf';
+import { BUS_TOPICS, DASHBOARD_COLORS_FEATURE_FLAG, logApp } from '../../config/conf';
 import { updateAttribute } from '../../database/middleware';
 import { type EntityOptions, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
 import { notify } from '../../database/redis';
@@ -9,8 +9,16 @@ import type { AuthContext, AuthUser } from '../../types/user';
 import { type BasicStoreEntityTheme, type StoreEntityTheme } from './theme-types';
 import { FunctionalError } from '../../config/errors';
 import { createInternalObject, deleteInternalObject } from '../../domain/internalObject';
-import { SYSTEM_USER } from '../../utils/access';
-import { BUILT_IN_THEME_STANDARD_IDS, DARK_DEFAULTS, FILIGRAN_DARK_THEME_NAME, FILIGRAN_LIGHT_THEME_NAME, LIGHT_DEFAULTS } from './theme-constants';
+import { enforceEnableFeatureFlag, SYSTEM_USER } from '../../utils/access';
+import {
+  BUILT_IN_THEME_STANDARD_IDS,
+  DARK_DEFAULTS,
+  FILIGRAN_DARK_THEME_NAME,
+  FILIGRAN_LIGHT_THEME_NAME,
+  isThemeChartField,
+  LIGHT_DEFAULTS,
+  withoutDisabledThemeChartFields,
+} from './theme-constants';
 
 export const findById = (context: AuthContext, user: AuthUser, id: string) => {
   return storeLoadById<BasicStoreEntityTheme>(context, user, id, ENTITY_TYPE_THEME);
@@ -67,11 +75,13 @@ export const addTheme = async (context: AuthContext, user: AuthUser, input: Them
     theme_login_aside_gradient_start: input.theme_login_aside_gradient_start ?? null,
     theme_login_aside_gradient_end: input.theme_login_aside_gradient_end ?? null,
     theme_login_aside_image: input.theme_login_aside_image ?? null,
+    theme_chart_palette: input.theme_chart_palette ?? null,
+    theme_chart_gradient: input.theme_chart_gradient ?? null,
     built_in: input.built_in ?? false,
     ...(input.standard_id ? { standard_id: input.standard_id } : {}),
   };
 
-  return createInternalObject<StoreEntityTheme>(context, user, themeToCreate, ENTITY_TYPE_THEME);
+  return createInternalObject<StoreEntityTheme>(context, user, withoutDisabledThemeChartFields(themeToCreate), ENTITY_TYPE_THEME);
 };
 
 export const initDefaultTheme = async (context: AuthContext, user = SYSTEM_USER) => {
@@ -145,6 +155,10 @@ export const fieldPatchTheme = async (context: AuthContext, user: AuthUser, them
   }
   if (theme.built_in && user.id !== SYSTEM_USER.id) { // built-in themes cannot be updated, except during internal migrations
     throw FunctionalError('System default themes cannot be updated', { themeId });
+  }
+  // TAS-1466 US.7: the chart palette and gradient only exist with DASHBOARD_COLORS
+  if (input.some(({ key }) => isThemeChartField(key))) {
+    enforceEnableFeatureFlag(DASHBOARD_COLORS_FEATURE_FLAG);
   }
   // check the new theme name is not already used by another theme
   const nameInput = input.find((i) => i.key === 'name');

@@ -6,6 +6,7 @@ import { verticalBarsChartOptions, getSeriesMaxValue, withChartAnimations, withC
 import { simpleNumberFormat } from '../../utils/Number';
 import type { Theme } from '../Theme';
 import useTimeSeriesAxisFormatter from '../../utils/hooks/useTimeSeriesAxisFormatter';
+import { useSeriesColors } from '../../utils/hooks/useWidgetValueColors';
 
 interface WidgetVerticalBarsProps {
   series: ApexAxisChartSeries;
@@ -39,6 +40,8 @@ const WidgetVerticalBars = ({
 }: WidgetVerticalBarsProps) => {
   const theme = useTheme<Theme>();
   const formatter = useTimeSeriesAxisFormatter(interval);
+  // TAS-1466: the color of a series comes from its name in the palette of the widget, not from its position
+  const coloredSeries = useSeriesColors(series);
 
   const maxValue = useMemo(() => (hasIntegerTicks ? getSeriesMaxValue(series, isStacked) : 0), [hasIntegerTicks, series, isStacked]);
   const options: ApexOptions = useMemo(() => {
@@ -68,7 +71,7 @@ const WidgetVerticalBars = ({
   return (
     <Chart
       options={options}
-      series={series}
+      series={coloredSeries}
       type="bar"
       width="100%"
       height="100%"

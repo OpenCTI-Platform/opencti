@@ -6,6 +6,7 @@ import type { Theme } from '../Theme';
 import { lineChartOptions, getSeriesMaxValue, withChartAnimations, withCompactLegend, withIntegerYAxis } from '../../utils/Charts';
 import { simpleNumberFormat } from '../../utils/Number';
 import useTimeSeriesAxisFormatter from '../../utils/hooks/useTimeSeriesAxisFormatter';
+import { useSeriesColors } from '../../utils/hooks/useWidgetValueColors';
 
 interface WidgetMultiLinesProps {
   series: ApexAxisChartSeries;
@@ -33,6 +34,8 @@ const WidgetMultiLines = ({
 }: WidgetMultiLinesProps) => {
   const theme = useTheme<Theme>();
   const formatter = useTimeSeriesAxisFormatter(interval);
+  // TAS-1466: the color of a series comes from its name in the palette of the widget, not from its position
+  const coloredSeries = useSeriesColors(series);
 
   const maxValue = useMemo(() => (hasIntegerTicks ? getSeriesMaxValue(series) : 0), [hasIntegerTicks, series]);
   const options: ApexOptions = useMemo(() => {
@@ -53,7 +56,7 @@ const WidgetMultiLines = ({
   return (
     <Chart
       options={options}
-      series={series}
+      series={coloredSeries}
       type="line"
       width="100%"
       height="100%"

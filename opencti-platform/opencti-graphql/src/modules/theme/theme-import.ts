@@ -5,7 +5,7 @@ import type { AuthContext, AuthUser } from '../../types/user';
 import { ConfigImportMode, type ConfigImportOptions, type ConfigImportResult } from '../configImport/configImport-types';
 import { configImportReasonValue, configImportValidationReason, freeConfigImportName } from '../configImport/configImport-utils';
 import { extractContentFrom } from '../../utils/fileToContent';
-import { BUILT_IN_THEME_STANDARD_IDS } from './theme-constants';
+import { BUILT_IN_THEME_STANDARD_IDS, withoutDisabledThemeChartFields } from './theme-constants';
 import { addTheme, checkExistingTheme, fieldPatchTheme, findById } from './theme-domain';
 import { THEME_NAME_MAX_LENGTH, THEME_STANDARD_ID_PATTERN, type ThemeImportConfiguration, themeImportSchema } from './theme-import-schema';
 
@@ -65,7 +65,8 @@ export const importTheme = async (
   if (!parsed.success) {
     return refused('failed', 'invalid', configImportValidationReason(parsed.error), false);
   }
-  const { standard_id: standardId, ...theme } = parsed.data;
+  // TAS-1466 US.7: without DASHBOARD_COLORS, the chart palette and gradient of the file are left out, not refused
+  const { standard_id: standardId, ...theme } = withoutDisabledThemeChartFields(parsed.data);
   if (mode === ConfigImportMode.Overwrite && !standardId) {
     return refused('failed', 'standard_id_required', 'The standard id of the theme is required to overwrite it', false, parsed.data);
   }

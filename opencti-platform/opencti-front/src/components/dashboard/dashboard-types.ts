@@ -1,3 +1,4 @@
+import type { ColorGradient, WidgetColorPalette } from '../../utils/chartPalettes';
 import type { Widget } from '../../utils/widget/widget';
 import type { FilterGroup } from '../../utils/filters/filtersHelpers-types';
 
@@ -9,6 +10,9 @@ export interface DashboardConfig {
   allowViewersToEditTimeFilters?: boolean;
   allowViewersToChangeVariables?: boolean;
   allowViewersToSwitchPresets?: boolean;
+  // TAS-1466 US.6: palette and gradient every widget without its own follows; absent = the theme default
+  colorPalette?: WidgetColorPalette | null;
+  colorGradient?: ColorGradient | null;
 }
 
 // When used in dashboards widgets must have a layout

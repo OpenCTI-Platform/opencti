@@ -19,6 +19,8 @@ export interface BasicStoreEntityTheme extends BasicStoreEntity {
   theme_login_aside_gradient_start: string;
   theme_login_aside_gradient_end: string;
   theme_login_aside_image: string;
+  theme_chart_palette?: string;
+  theme_chart_gradient?: string;
   built_in: boolean;
 }
 
@@ -38,6 +40,8 @@ export interface StoreEntityTheme extends StoreEntity {
   theme_login_aside_gradient_start: string;
   theme_login_aside_gradient_end: string;
   theme_login_aside_image: string;
+  theme_chart_palette?: string;
+  theme_chart_gradient?: string;
   built_in: boolean;
 }
 // endregion
@@ -59,6 +63,8 @@ export interface StixTheme extends StixObject {
   theme_login_aside_gradient_start: string;
   theme_login_aside_gradient_end: string;
   theme_login_aside_image: string;
+  theme_chart_palette?: string;
+  theme_chart_gradient?: string;
   built_in: boolean;
   extensions: {
     [STIX_EXT_OCTI]: StixOpenctiExtensionSDO;

@@ -10,6 +10,7 @@ import { insertNode } from '../../../../utils/store';
 import Drawer from '../../common/drawer/Drawer';
 import { ThemeCreationCreateMutation } from './__generated__/ThemeCreationCreateMutation.graphql';
 import { LoginAsideType, ThemeCreationInput } from './ThemeType';
+import { useDashboardColorsEnabled } from '../../../../utils/hooks/useWidgetValueColors';
 
 export const createThemeMutation = graphql`
   mutation ThemeCreationCreateMutation($input: ThemeAddInput!) {
@@ -34,6 +35,7 @@ const ThemeCreation: FunctionComponent<ThemeCreationProps> = ({
   paginationOptions,
 }) => {
   const { t_i18n } = useFormatter();
+  const isDashboardColors = useDashboardColorsEnabled();
 
   const [commit] = useApiMutation<ThemeCreationCreateMutation>(
     createThemeMutation,
@@ -60,6 +62,8 @@ const ThemeCreation: FunctionComponent<ThemeCreationProps> = ({
     theme_login_aside_gradient_start: '',
     theme_login_aside_gradient_end: '',
     theme_login_aside_image: '',
+    theme_chart_palette: '',
+    theme_chart_gradient: '',
   };
 
   const handleSubmit = async (
@@ -86,6 +90,11 @@ const ThemeCreation: FunctionComponent<ThemeCreationProps> = ({
             theme_login_aside_gradient_start: values.theme_login_aside_gradient_start || null,
             theme_login_aside_gradient_end: values.theme_login_aside_gradient_end || null,
             theme_login_aside_image: values.theme_login_aside_image || null,
+            // TAS-1466 US.7: only with DASHBOARD_COLORS
+            ...(isDashboardColors ? {
+              theme_chart_palette: values.theme_chart_palette || null,
+              theme_chart_gradient: values.theme_chart_gradient || null,
+            } : {}),
           },
         },
         updater: (store: RecordSourceSelectorProxy) => insertNode(

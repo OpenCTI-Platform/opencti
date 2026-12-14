@@ -36,10 +36,13 @@ import Security from 'src/utils/Security';
 import { CustomDashboard_workspace$key } from './__generated__/CustomDashboard_workspace.graphql';
 import { CustomDashboardWidgetExportQuery$data } from './__generated__/CustomDashboardWidgetExportQuery.graphql';
 import { WIDGET_WORKSPACE_HOST } from './custom-dashboards-utils';
+import { refreshSavedColorPalettes, savedPaletteReferencesOf } from '../../../../utils/hooks/useSavedColorPalettes';
 import { CustomDashboardExportQuery } from './__generated__/CustomDashboardExportQuery.graphql';
 import { WorkspaceEditionOverviewFieldPatchMutation } from '../__generated__/WorkspaceEditionOverviewFieldPatchMutation.graphql';
 import { CustomDashboardLayoutMutation } from './__generated__/CustomDashboardLayoutMutation.graphql';
 import { Box } from '@mui/material';
+import DashboardColorsSection from '../../../../components/dashboard/DashboardColorsSection';
+import { DashboardColorsContext, useDashboardColorsEnabled } from '../../../../utils/hooks/useWidgetValueColors';
 import { useFormatter } from 'src/components/i18n';
 
 const dashboardExportWidgetQuery = graphql`
@@ -172,9 +175,14 @@ const CustomDashboard = ({ data, noToolbar = false }: CustomDashboardProps) => {
   // Both mutations report every failure, network ones included: the next dashboard write waits for this one to end.
   const onSave = (id: string, newManifestEncoded: string, noRefresh: boolean, onCompleted: () => void, onError: (error: Error) => void) => {
     const commit = noRefresh ? commitLayoutPatch : commitManifestPatch;
+    // US.4: a palette taken or left by the dashboard or a widget changes its usage, shown in the Color palette menu
+    const isPaletteUsageChanged = savedPaletteReferencesOf(workspace.manifest) !== savedPaletteReferencesOf(newManifestEncoded);
     commit({
       variables: { id, input: [{ key: 'manifest', value: [newManifestEncoded] }] },
-      onCompleted,
+      onCompleted: () => {
+        onCompleted();
+        if (isPaletteUsageChanged) refreshSavedColorPalettes();
+      },
       onError,
     });
   };
@@ -416,145 +424,160 @@ const CustomDashboard = ({ data, noToolbar = false }: CustomDashboardProps) => {
   const { startDate, endDate, relativeDate } = timeRange.range;
   const contentConfig = useMemo(() => ({ startDate, endDate, relativeDate }), [startDate, endDate, relativeDate]);
   const contentHelpers = { ...helpers, config: contentConfig };
+  // TAS-1466 US.6: the palette and gradient the widgets without their own follow
+  const isDashboardColors = useDashboardColorsEnabled();
+  const dashboardColors = useMemo(
+    () => ({ palette: config.colorPalette, gradient: config.colorGradient }),
+    [JSON.stringify(config.colorPalette ?? null), JSON.stringify(config.colorGradient ?? null)],
+  );
 
   return (
     // Around the whole page: the Create widget entry point lives in the header.
     <DashboardVariablesProvider variables={variableDefinitions}>
-      <Stack sx={{
-        gap: 2,
-      }}
-      >
-        {!noToolbar && (
-          <Stack sx={{
-            gap: 1,
-          }}
-          >
-            <WorkspaceHeader
-              handleAddWidget={handleAddWidget}
-              handleImportWidget={handleImportWidget}
-              handleExport={handleExport}
-              data={workspace}
-              variant="dashboard"
-              editionExtra={(
-                <DashboardViewerPermissions
-                  config={{ ...config, ...pendingPermissions }}
-                  pending={Object.keys(pendingPermissions) as (keyof ViewerPermissions)[]}
-                  onChange={onPermissionChange}
+      {/* TAS-1466 US.6: around the header too, whose Create widget shows what the "Dashboard palette" resolves to */}
+      <DashboardColorsContext.Provider value={dashboardColors}>
+        <Stack sx={{
+          gap: 2,
+        }}
+        >
+          {!noToolbar && (
+            <Stack sx={{
+              gap: 1,
+            }}
+            >
+              <WorkspaceHeader
+                handleAddWidget={handleAddWidget}
+                handleImportWidget={handleImportWidget}
+                handleExport={handleExport}
+                data={workspace}
+                variant="dashboard"
+                editionExtra={(
+                  <>
+                    <DashboardViewerPermissions
+                      config={{ ...config, ...pendingPermissions }}
+                      pending={Object.keys(pendingPermissions) as (keyof ViewerPermissions)[]}
+                      onChange={onPermissionChange}
+                    />
+                    {/* TAS-1466 US.6 */}
+                    {isDashboardColors && (
+                      <DashboardColorsSection config={config} onChange={(patch) => handleConfigChange(patch).catch(() => {})} />
+                    )}
+                  </>
+                )}
+              />
+            </Stack>
+          )
+          }
+          <div id="container">
+            <DashboardRefreshProvider refreshToken={refreshToken}>
+              {showTimeFilters && (
+                <Box
+                  sx={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: 1.5,
+                  }}
+                >
+                  <DashboardTimeFilters
+                    config={timeRange.range}
+                    handleDateChange={timeRange.setDate}
+                  />
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                    {/* Without the bar the actions close this row: only a reader, who never sets the defaults. */}
+                    {!isBarVisible && (timeRange.isModified || isPresetSelected) && (
+                      <DashboardValuesActions resetTargetName={defaultPreset?.name} onReset={onReset} />
+                    )}
+                    <Security
+                      needs={[EXPLORE_EXUPDATE, INVESTIGATION_INUPDATE]}
+                      hasAccess={userCanEdit}
+                    >
+                      {refreshControl}
+                    </Security>
+                  </Box>
+                </Box>
+              )}
+              {/* A viewer who may switch presets but not change the variables gets the selector on its own row. */}
+              {!showVariablesBar && presetSelector && (
+                <Stack direction="row" sx={{ alignItems: 'center', gap: 1, marginBottom: 1.5 }}>
+                  {presetSelector}
+                </Stack>
+              )}
+              {showVariablesBar && (
+                <DashboardVariablesBar
+                  leading={presetSelector}
+                  variables={variables}
+                  values={variableControls.values}
+                  defaults={variableControls.defaults}
+                  usedInWidgetIdsByVariable={usedInWidgetIdsByVariable}
+                  canManage={canManageVariables}
+                  isSaving={isPresetSubmitting}
+                  canSetAsDefaults={isDepartedFromManifest}
+                  isTimeRangeModified={timeRange.isModified}
+                  isPresetSelected={isPresetSelected}
+                  resetTargetName={defaultPreset?.name}
+                  activePresetName={activePreset?.name}
+                  isActivePresetModified={isActivePresetModified}
+                  onSetValue={variableControls.setValue}
+                  onReset={onReset}
+                  onSetAsDefaults={onSetAsDefaults}
+                  onUpdatePreset={canManageVariables ? onUpdatePreset : undefined}
+                  onSavePresetAs={canManageVariables ? () => setPresetNameDialog(null) : undefined}
+                  onCreate={canManageVariables ? () => setDialogVariable(null) : undefined}
+                  onEdit={canManageVariables ? setDialogVariable : undefined}
+                  onDelete={canManageVariables ? setVariableToDelete : undefined}
                 />
               )}
-            />
-          </Stack>
-        )
-        }
-        <div id="container">
-          <DashboardRefreshProvider refreshToken={refreshToken}>
-            {showTimeFilters && (
-              <Box
-                sx={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: 1.5,
-                }}
-              >
-                <DashboardTimeFilters
-                  config={timeRange.range}
-                  handleDateChange={timeRange.setDate}
+              {showVariablesBar && variableToDelete && (
+                <DashboardVariableDeletion
+                  workspaceId={workspace.id}
+                  variable={variableToDelete}
+                  usedInWidgetIds={usedInWidgetIdsByVariable.get(variableToDelete.id) ?? []}
+                  widgets={widgetsArray}
+                  presets={presets}
+                  onClose={() => setVariableToDelete(undefined)}
                 />
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                  {/* Without the bar the actions close this row: only a reader, who never sets the defaults. */}
-                  {!isBarVisible && (timeRange.isModified || isPresetSelected) && (
-                    <DashboardValuesActions resetTargetName={defaultPreset?.name} onReset={onReset} />
-                  )}
-                  <Security
-                    needs={[EXPLORE_EXUPDATE, INVESTIGATION_INUPDATE]}
-                    hasAccess={userCanEdit}
-                  >
-                    {refreshControl}
-                  </Security>
-                </Box>
-              </Box>
-            )}
-            {/* A viewer who may switch presets but not change the variables gets the selector on its own row. */}
-            {!showVariablesBar && presetSelector && (
-              <Stack direction="row" sx={{ alignItems: 'center', gap: 1, marginBottom: 1.5 }}>
-                {presetSelector}
-              </Stack>
-            )}
-            {showVariablesBar && (
-              <DashboardVariablesBar
-                leading={presetSelector}
-                variables={variables}
-                values={variableControls.values}
-                defaults={variableControls.defaults}
-                usedInWidgetIdsByVariable={usedInWidgetIdsByVariable}
-                canManage={canManageVariables}
-                isSaving={isPresetSubmitting}
-                canSetAsDefaults={isDepartedFromManifest}
-                isTimeRangeModified={timeRange.isModified}
-                isPresetSelected={isPresetSelected}
-                resetTargetName={defaultPreset?.name}
-                activePresetName={activePreset?.name}
-                isActivePresetModified={isActivePresetModified}
-                onSetValue={variableControls.setValue}
-                onReset={onReset}
-                onSetAsDefaults={onSetAsDefaults}
-                onUpdatePreset={canManageVariables ? onUpdatePreset : undefined}
-                onSavePresetAs={canManageVariables ? () => setPresetNameDialog(null) : undefined}
-                onCreate={canManageVariables ? () => setDialogVariable(null) : undefined}
-                onEdit={canManageVariables ? setDialogVariable : undefined}
-                onDelete={canManageVariables ? setVariableToDelete : undefined}
-              />
-            )}
-            {showVariablesBar && variableToDelete && (
-              <DashboardVariableDeletion
-                workspaceId={workspace.id}
-                variable={variableToDelete}
-                usedInWidgetIds={usedInWidgetIdsByVariable.get(variableToDelete.id) ?? []}
-                widgets={widgetsArray}
-                presets={presets}
-                onClose={() => setVariableToDelete(undefined)}
-              />
-            )}
-            {presetNameDialog !== undefined && (
-              <DashboardPresetNameDialog
-                open
-                existingPresets={presets}
-                preset={presetNameDialog ?? undefined}
-                onConfirm={(name) => (presetNameDialog ? onRenamePreset(presetNameDialog, name) : onSavePresetAs(name))}
-                onClose={() => setPresetNameDialog(undefined)}
-              />
-            )}
-            {presetToDelete && (
-              <DashboardPresetDeleteDialog
-                open
-                preset={presetToDelete}
-                onConfirm={() => onDeletePreset(presetToDelete)}
-                onClose={() => setPresetToDelete(undefined)}
-              />
-            )}
-            {showVariablesBar && dialogVariable !== undefined && (
-              <DashboardVariableDialog
-                open
-                workspaceId={workspace.id}
-                variable={dialogVariable ?? undefined}
-                existingVariables={variables}
-                onClose={() => setDialogVariable(undefined)}
-              />
-            )}
-            <DashboardVariableValuesProvider values={variableControls.values} dateVariableIds={dateVariableIds}>
-              <DashboardContent
-                helpers={contentHelpers}
-                variableNamesByWidget={!noToolbar ? variableNamesByWidget : undefined}
-                isEditable={userCanEdit}
-                entity={workspace}
-                host={WIDGET_WORKSPACE_HOST}
-                refreshRate={refreshRate}
-              />
-            </DashboardVariableValuesProvider>
-          </DashboardRefreshProvider>
-        </div>
-      </Stack>
+              )}
+              {presetNameDialog !== undefined && (
+                <DashboardPresetNameDialog
+                  open
+                  existingPresets={presets}
+                  preset={presetNameDialog ?? undefined}
+                  onConfirm={(name) => (presetNameDialog ? onRenamePreset(presetNameDialog, name) : onSavePresetAs(name))}
+                  onClose={() => setPresetNameDialog(undefined)}
+                />
+              )}
+              {presetToDelete && (
+                <DashboardPresetDeleteDialog
+                  open
+                  preset={presetToDelete}
+                  onConfirm={() => onDeletePreset(presetToDelete)}
+                  onClose={() => setPresetToDelete(undefined)}
+                />
+              )}
+              {showVariablesBar && dialogVariable !== undefined && (
+                <DashboardVariableDialog
+                  open
+                  workspaceId={workspace.id}
+                  variable={dialogVariable ?? undefined}
+                  existingVariables={variables}
+                  onClose={() => setDialogVariable(undefined)}
+                />
+              )}
+              <DashboardVariableValuesProvider values={variableControls.values} dateVariableIds={dateVariableIds}>
+                <DashboardContent
+                  helpers={contentHelpers}
+                  variableNamesByWidget={!noToolbar ? variableNamesByWidget : undefined}
+                  isEditable={userCanEdit}
+                  entity={workspace}
+                  host={WIDGET_WORKSPACE_HOST}
+                  refreshRate={refreshRate}
+                />
+              </DashboardVariableValuesProvider>
+            </DashboardRefreshProvider>
+          </div>
+        </Stack>
+      </DashboardColorsContext.Provider>
     </DashboardVariablesProvider>
   );
 };

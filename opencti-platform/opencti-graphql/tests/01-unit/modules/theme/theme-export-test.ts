@@ -60,3 +60,31 @@ describe('theme file exported before the standard id was added', () => {
     expect(themeImportSchema.safeParse({ ...exportTheme(storedTheme()), standard_id: 'not-a-standard-id' }).success).toBe(false);
   });
 });
+
+describe('theme chart palette and gradient (TAS-1466 US.7)', () => {
+  const palette = JSON.stringify({ id: 'custom', colors: ['#00897b', '#ffb300'] });
+  const gradient = JSON.stringify({ id: 'custom', start: '#004d40', end: '#ffd54f' });
+
+  it('exports them and imports them back', () => {
+    const file = exportTheme(storedTheme({ theme_chart_palette: palette, theme_chart_gradient: gradient }));
+    expect(file.theme_chart_palette).toBe(palette);
+    expect(themeImportSchema.safeParse(file).success).toBe(true);
+  });
+
+  it('keeps the snapshot of a saved palette', () => {
+    const saved = JSON.stringify({ id: 'saved', paletteId: 'p-1', name: 'Client A', colors: ['#7c4dff'] });
+    expect(themeImportSchema.safeParse({ ...themeConfiguration(), theme_chart_palette: saved }).success).toBe(true);
+  });
+
+  it('refuses what is not a chart palette or gradient', () => {
+    const invalid = [
+      { theme_chart_palette: 'not json' },
+      { theme_chart_palette: JSON.stringify({ id: 'unknown' }) },
+      { theme_chart_palette: JSON.stringify({ id: 'custom', colors: ['red'] }) },
+      { theme_chart_gradient: JSON.stringify({ id: 'custom', start: '#000000', end: 'url(x)' }) },
+    ];
+    invalid.forEach((fields) => {
+      expect(themeImportSchema.safeParse({ ...themeConfiguration(), ...fields }).success).toBe(false);
+    });
+  });
+});

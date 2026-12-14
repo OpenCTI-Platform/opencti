@@ -8,6 +8,7 @@ import { entriesUnder } from '../../nav/menuEntries';
 import useSettingsFallbackUrl from '../useSettingsFallbackUrl';
 
 const Notifiers = lazy(() => import('../Notifiers'));
+const ColorPalettes = lazy(() => import('../color_palettes/ColorPalettes'));
 const Retention = lazy(() => import('../Retention'));
 const Rules = lazy(() => import('../rules/Rules'));
 const RootSubType = lazy(() => import('../sub_types/Root'));
@@ -110,6 +111,14 @@ const RootCustomization = () => {
             element={(
               <EntryGuard path="/dashboard/settings/customization/fintel_designs" placeholder={<Navigate to={fallbackUrl} />}>
                 <FintelDesign />
+              </EntryGuard>
+            )}
+          />
+          <Route
+            path="/color_palettes"
+            element={(
+              <EntryGuard path="/dashboard/settings/customization/color_palettes" placeholder={<Navigate to={fallbackUrl} />}>
+                <ColorPalettes />
               </EntryGuard>
             )}
           />

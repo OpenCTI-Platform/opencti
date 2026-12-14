@@ -19,6 +19,18 @@ const imageValue = z.union([
 const colorValue = z.string().regex(/^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, 'Must be a hex color');
 const optionalColor = z.union([z.literal(''), colorValue]).nullable().optional();
 
+const hexColor = /^#[0-9a-fA-F]{6}$/;
+const chartJson = (ids: string[]) => z.string().max(4096).refine((value) => {
+  try {
+    const parsed = JSON.parse(value);
+    if (!parsed || !ids.includes(parsed.id)) return false;
+    const colors = [...(parsed.colors ?? []), ...(parsed.start ? [parsed.start] : []), ...(parsed.end ? [parsed.end] : [])];
+    return colors.length <= 20 && colors.every((color: unknown) => typeof color === 'string' && hexColor.test(color));
+  } catch {
+    return false;
+  }
+}, 'Must be a chart palette or gradient');
+
 export const themeImportSchema = z.strictObject({
   // Always exported, but optional: a theme file exported before it was added has none, and the platform gives the theme its own.
   // Checked where it is needed: required to overwrite a theme, and the id of the item in a configuration preset bundle.
@@ -38,6 +50,10 @@ export const themeImportSchema = z.strictObject({
   theme_login_aside_gradient_start: optionalColor,
   theme_login_aside_gradient_end: optionalColor,
   theme_login_aside_image: imageValue.nullable().optional(),
+  // TAS-1466 US.7: JSON of the chart palette ({ id, colors? }) and gradient ({ id, start?, end? }); a saved palette
+  // travels with the snapshot of its colors, so that the theme renders the same on another platform
+  theme_chart_palette: chartJson(['default', 'colorblind', 'custom', 'saved']).nullable().optional(),
+  theme_chart_gradient: chartJson(['default', 'custom']).nullable().optional(),
 });
 
 export type ThemeImportConfiguration = z.infer<typeof themeImportSchema>;
