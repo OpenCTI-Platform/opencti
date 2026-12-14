@@ -454,8 +454,7 @@ describe('Pir manager', () => {
       expect(batchLogs()).toEqual([expect.objectContaining({
         pirId: 'pir-ignored-batch',
         events: 1,
-        elements: 0,
-        candidates: 0,
+        elasticQueries: 0,
         flags: 0,
         unflags: 0,
       })]);

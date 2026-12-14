@@ -22,9 +22,8 @@ import type { BasicStoreObject, BasicStoreRelation } from '../../../types/store'
 import { FilterMode, type PirFlagElementInput, type PirUnflagElementInput } from '../../../generated/graphql';
 import type { BasicStoreRelationPir, ParsedPir, ParsedPirCriterion, ParsedPirRule, PirExplanation, PirSubjectSide } from '../pir-types';
 import { extractRestrictingRelationshipTypes } from '../pir-relationship-types';
-import { isSameExplanation } from '../pir-utils';
 import type { BatchElement, Candidate, RuleProfile } from './pir-engine-types';
-import { type PirEngineMetrics, setAsideRuleCounters, snapshotRuleCounters, timeElastic } from './pir-engine-metrics';
+import { type PirEngineMetrics, timeElastic } from './pir-engine-metrics';
 import { collectCandidates, containerChangedObjectIds, containerMembershipChangedObjectIds, prepareBatch } from './pir-engine-batch';
 import { buildPirRuleProfiles, getRuleProfile, rulesToRecheck } from './pir-engine-rules';
 import { isTypeMatching } from './pir-engine-type-matching';
@@ -321,7 +320,6 @@ const expandReach = async (
   metrics: PirEngineMetrics,
 ) => {
   const changedEnds = changedOtherEndSources(reach, elements, containerObjects);
-  metrics.secondStepTriggers += changedEnds.size;
   const endSources = new Map<string, BatchElement>();
   elements
     .filter((element) => {
@@ -348,10 +346,6 @@ const expandReach = async (
       queryTypes,
       args,
     ));
-    metrics.otherEndExpansions += 1;
-    if (idsChunk.some((endId) => changedEnds.has(endId))) {
-      metrics.secondStepExpansions += 1;
-    }
     relationships.forEach((relationship) => {
       const subject: Candidate = subjectSide === 'from'
         ? { id: relationship.fromId, entityType: relationship.fromType }
@@ -700,8 +694,7 @@ const isBatchWideError = (err: unknown) => err instanceof GraphQLError && err.ex
 
 /**
  * Step 5, with errors isolated per candidate: when the evaluation of a criterion fails for another reason than
- * Elasticsearch, it is run again candidate by candidate (the rule evaluations of the failed run are set aside in
- * metrics.retriedRuleEvaluations, not counted twice), and the candidates that still fail are logged, counted and
+ * Elasticsearch, it is run again candidate by candidate, and the candidates that still fail are logged, counted and
  * skipped (no decision for that criterion). An Elasticsearch failure fails the whole batch, and so does a failure
  * of every candidate: a deterministic error must not silently drop the decisions of the whole batch.
  *
@@ -744,7 +737,6 @@ const evaluateCriterionIsolatingErrors = async (
     payloadDecidesNo,
     metrics,
   );
-  const countersBeforeRun = snapshotRuleCounters(metrics);
   try {
     return {
       matched: await run(candidates),
@@ -754,7 +746,6 @@ const evaluateCriterionIsolatingErrors = async (
     if (isBatchWideError(err)) {
       throw err;
     }
-    setAsideRuleCounters(metrics, countersBeforeRun);
   }
 
   const matched: RuleResult = new Map();
@@ -798,16 +789,15 @@ const evaluateCriterionIsolatingErrors = async (
  *    with dynamicFrom / dynamicTo, to an entity of the batch or to an end whose relationships the rule reads changed
  *    in the batch, become candidates for that rule's criterion.
  * 3. Select the criteria to re-check per candidate; all rules of a selected criterion are evaluated.
- * 4. Read the explanations of the candidates stored in Elasticsearch. They feed the payload gate of step 5 and
- *    metrics.unchanged only, never the decisions: they lag behind the messages still in the queue of the PIR.
+ * 4. Read the explanations of the candidates stored in Elasticsearch. They feed the payload gate of step 5 only,
+ *    never the decisions: they lag behind the messages still in the queue of the PIR.
  * 5. Evaluate each criterion once over all its candidates, rules in cheap-first order (short-circuit under AND only,
  *    every rule under OR), and build one explanation per matched (candidate, criterion) from the evidence of all its
  *    satisfied rules, dependencies deduplicated by element.
  * 6. Decide per candidate the full state of each re-checked criterion, whatever is stored: a matched criterion is
- *    flagged with its explanation (counted in metrics.unchanged too when it equals the stored one), a criterion that
- *    does not match is unflagged, unless the pair is eligible for the payload gate (see below): then nothing is sent.
- *    The apply writes nothing when the state does not change. Nothing is sent either for a criterion whose
- *    evaluation failed for the candidate.
+ *    flagged with its explanation, a criterion that does not match is unflagged, unless the pair is eligible for the
+ *    payload gate (see below): then nothing is sent. The apply writes nothing when the state does not change.
+ *    Nothing is sent either for a criterion whose evaluation failed for the candidate.
  *
  * The payload gate: payloadDecidesNo is set for a (criterion, rule, candidate) when the rule allows it (see
  * canPayloadDecideNo), the candidate is not flagged for the criterion in Elasticsearch, and every source of the
@@ -837,7 +827,6 @@ export const evaluatePirBatch = async (
 ): Promise<PirDecision[]> => {
   metrics.events += events.length;
   const elements = prepareBatch(events);
-  metrics.elements += elements.length;
   if (elements.length === 0) {
     return [];
   }
@@ -866,14 +855,12 @@ export const evaluatePirBatch = async (
     metrics,
   );
   selectCriteria(pir, profiles, entries);
-  metrics.candidates += entries.size;
   const rechecked = [...entries.values()].filter((entry) => entry.criterionIds.size > 0);
-  metrics.criteriaRechecked += rechecked.reduce((total, entry) => total + entry.criterionIds.size, 0);
   if (rechecked.length === 0) {
     return [];
   }
 
-  // 4: stored flags, read by the payload gate and metrics.unchanged only.
+  // 4: stored flags, read by the payload gate only.
   const storedExplanations = await loadCurrentExplanations(
     context,
     pir,
@@ -935,7 +922,6 @@ export const evaluatePirBatch = async (
   const decisions: PirDecision[] = [];
   rechecked.forEach((entry) => {
     const candidateId = entry.candidate.id;
-    const stored = storedExplanations.get(candidateId) ?? [];
     const decision: PirDecision = {
       sourceId: candidateId,
       flag: [],
@@ -947,12 +933,8 @@ export const evaluatePirBatch = async (
         const evidence = results.get(criterion.id)?.get(candidateId);
         if (evidence) {
           const explanation = toExplanation(criterion.id, evidence);
-          const storedExplanation = stored.find((item) => item.criterion.id === criterion.id);
           decision.flag.push(explanation);
           metrics.flags += 1;
-          if (storedExplanation && isSameExplanation(explanation, storedExplanation)) {
-            metrics.unchanged += 1;
-          }
         } else if (!gated.has(`${criterion.id}:${candidateId}`)) {
           decision.unflagCriterionIds.push(criterion.id);
           metrics.unflags += 1;

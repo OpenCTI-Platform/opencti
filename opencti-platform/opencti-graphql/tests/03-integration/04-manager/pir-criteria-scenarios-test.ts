@@ -1453,7 +1453,6 @@ describe('Pir manager: criteria scenarios and scoring', () => {
       } = await decide(managed, events);
       expect(decisions).toEqual(flagDecisions);
       expect(metrics.flags).toBe(1);
-      expect(metrics.unchanged).toBe(1);
 
       const streamCursor = await currentCursor();
       await apply(managed, decisions);

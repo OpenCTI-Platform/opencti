@@ -314,7 +314,6 @@ const lookupDynamicFilters = async (
           baseData: true,
         },
       ));
-      metrics.dynamicEndLookups += 1;
       entities.forEach((entity) => lookup.found.add(entity.internal_id));
     }
   }
@@ -457,8 +456,6 @@ const evaluateEntityRule = async (
   metrics: PirEngineMetrics,
 ): Promise<RuleResult> => {
   if (profile.idsOnly) {
-    metrics.rulesFromCandidate += 1;
-
     return evaluateFromCandidate(rule, subjects, elements);
   }
 
@@ -475,14 +472,10 @@ const evaluateEntityRule = async (
         addEvidence(result, subject.id, { elementId: subject.id });
       }
     }
-    if (fromPayload.length > 0) {
-      metrics.rulesFromPayload += 1;
-    }
     remaining = subjects.filter((subject) => !ownElements.has(subject.id));
   }
 
   if (remaining.length > 0) {
-    metrics.rulesFromElastic += 1;
     for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, remaining.map((subject) => subject.id))) {
       const entities = await timeElastic(metrics, () => fullEntitiesList<BasicStoreEntity>(
         context,
@@ -528,7 +521,7 @@ export const isRelationshipPayloadAnswerable = async (context: AuthContext, prof
  * rule without them is tested first, the ends of the survivors are looked up, then the whole rule is tested with
  * each dynamic filter replaced by a filter known to be true or false for that payload (entity_type equal to its
  * own type, or to a value no element has).
- * The gate only tells which subjects a payload satisfies (counted in metrics.rulesFromPayload): a payload that does
+ * The gate only tells which subjects a payload satisfies: a payload that does
  * not satisfy the rule (or a deleted relationship) says nothing about the subject's other relationships, and one
  * that satisfies it does not list them either, so it never gives complete evidence.
  *
@@ -591,9 +584,6 @@ const gateRelationshipPayloads = async (
   }
 
   const passed = new Set(matched.map((element) => endIdOf(elementToRelationshipRecord(element), subjectSide)));
-  if (passed.size > 0) {
-    metrics.rulesFromPayload += 1;
-  }
 
   return passed;
 };
@@ -738,14 +728,12 @@ const evaluateRelationshipRule = async (
   if (!hasTextOperator(pir.pir_filters) && await isRelationshipPayloadAnswerable(context, profile)) {
     const passed = await gateRelationshipPayloads(context, pir, rule, subjectSide, dynamicFilters, subjects, elements, lookups, metrics);
     toQuery = subjectsToQuery(subjects, passed, payloadDecidesNo);
-    metrics.payloadDecidedNo += subjects.length - toQuery.length;
   }
 
   const result: RuleResult = new Map();
   if (toQuery.length === 0) {
     return result;
   }
-  metrics.rulesFromElastic += 1;
   const relationships = await listMatchingRelationships(context, pir, criterion, rule, subjectSide, dynamicFilters, toQuery, lookups, metrics);
   relationships.forEach((relationship) => {
     addEvidence(result, endIdOf(relationship, subjectSide), {
@@ -794,7 +782,7 @@ const resolveStandardIds = async (
 /**
  * Container rule: a subject satisfies it when a container holding it (inferred references included) matches
  * the rule and pir_filters. The containers of the batch are a gate only: those matching are attributed to the
- * subjects among their objects (counted in metrics.rulesFromPayload). The explanation is replaced as a whole on
+ * subjects among their objects. The explanation is replaced as a whole on
  * each check, so every subject, passed by the gate or not, is sent to Elasticsearch to collect all its containers,
  * older ones included, in one query per chunk. A subject in payloadDecidesNo that the gate does not pass is
  * not satisfied, without query.
@@ -840,20 +828,15 @@ const evaluateContainerRule = async (
         return listObjectRefs(container.stix).includes(standardIds.get(subject.id) ?? '');
       }))
       .forEach((subject) => passed.add(subject.id));
-    if (passed.size > 0) {
-      metrics.rulesFromPayload += 1;
-    }
   }
   const toQuery = payloadAnswerable
     ? subjectsToQuery(subjects, passed, payloadDecidesNo)
     : subjects;
-  metrics.payloadDecidedNo += subjects.length - toQuery.length;
 
   const result: RuleResult = new Map();
   if (toQuery.length === 0) {
     return result;
   }
-  metrics.rulesFromElastic += 1;
   for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, toQuery.map((subject) => subject.id))) {
     // The objects of the containers are read to attribute each container to its subjects.
     const args = {
@@ -905,8 +888,6 @@ const evaluateContainerRule = async (
  * looked up twice.
  * - dynamicFrom / dynamicTo: never sent to Elasticsearch, see listMatchingRelationships.
  * pir_filters applies to the relationships and containers, never to the subject.
- * metrics.rulesFrom* count this rule once per path that answered at least one candidate.
- * metrics.payloadDecidedNo counts the candidates a failed payload check decided "not satisfied" without a query.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.

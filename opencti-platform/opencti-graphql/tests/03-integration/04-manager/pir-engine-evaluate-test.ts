@@ -346,7 +346,6 @@ describe('Pir engine: evaluateRule()', () => {
     expect([...result.keys()]).toEqual([m1.id]);
     expect(result.get(m1.id)).toEqual([{ elementId: m1.id }]);
     expect(metrics.elasticQueries).toBe(1);
-    expect(metrics.rulesFromElastic).toBe(1);
   });
 
   it('entity rule from payload: confidence answers M1 from its payload and M2 from Elasticsearch', async () => {
@@ -357,9 +356,12 @@ describe('Pir engine: evaluateRule()', () => {
     const result = await evaluate(pir, [candidateOf(m1), candidateOf(m2)], elements, metrics);
 
     expect([...result.keys()]).toEqual([m1.id]);
-    expect(metrics.rulesFromPayload).toBe(1);
-    expect(metrics.rulesFromElastic).toBe(1);
     expect(metrics.elasticQueries).toBe(1);
+    // M1 alone is answered from its payload, without any query.
+    const m1Metrics = newPirEngineMetrics(pir.id);
+    const m1Result = await evaluate(pir, [candidateOf(m1)], elements, m1Metrics);
+    expect([...m1Result.keys()]).toEqual([m1.id]);
+    expect(m1Metrics.elasticQueries).toBe(0);
   });
 
   it('ids-only rule answers from the candidate without querying', async () => {
@@ -374,7 +376,6 @@ describe('Pir engine: evaluateRule()', () => {
     expect([...result.keys()]).toEqual([m1.id]);
     expect(result.get(m1.id)).toEqual([{ elementId: m1.id }]);
     expect(metrics.elasticQueries).toBe(0);
-    expect(metrics.rulesFromCandidate).toBe(1);
   });
 
   it('relationship rule from payload: uses ∧ fromId=A1, side to, matches M1 with evidence A1-uses-M1', async () => {
@@ -396,8 +397,6 @@ describe('Pir engine: evaluateRule()', () => {
     expect([...result.keys()]).toEqual([m1.id]);
     expect(result.get(m1.id)).toEqual([{ elementId: a1UsesM1.id, authorId: null }]);
     // The payload is the gate, Elasticsearch collects the complete evidence.
-    expect(metrics.rulesFromPayload).toBe(1);
-    expect(metrics.rulesFromElastic).toBe(1);
     expect(metrics.elasticQueries).toBe(1);
   });
 
@@ -414,8 +413,6 @@ describe('Pir engine: evaluateRule()', () => {
 
     expect([...result.keys()]).toEqual([m1.id]);
     expect(new Set(result.get(m1.id)?.map(({ elementId }) => elementId))).toEqual(new Set([m1UsesP1.id, m1UsesP2.id]));
-    expect(metrics.rulesFromPayload).toBe(1);
-    expect(metrics.rulesFromElastic).toBe(1);
   });
 
   it('payloadDecidesNo skips Elasticsearch when the payload fails', async () => {
@@ -437,16 +434,13 @@ describe('Pir engine: evaluateRule()', () => {
     const reportDecided = await evaluate(reportPir, [candidateOf(m2)], reportElements, decidedMetrics, { payloadDecidesNo: new Set([m2.id]) });
     const usesFallback = await evaluate(usesPir, [candidateOf(m1)], usesElements, fallbackMetrics);
 
+    // Both candidates are decided "not satisfied" by the payload gate, without any query.
     expect(usesDecided.size).toBe(0);
     expect(reportDecided.size).toBe(0);
     expect(decidedMetrics.elasticQueries).toBe(0);
-    expect(decidedMetrics.rulesFromElastic).toBe(0);
-    // Both candidates are decided "not satisfied" by the payload gate.
-    expect(decidedMetrics.payloadDecidedNo).toBe(2);
     // Without the option, the failed payload check falls back to Elasticsearch.
     expect(usesFallback.size).toBe(0);
     expect(fallbackMetrics.elasticQueries).toBe(1);
-    expect(fallbackMetrics.payloadDecidedNo).toBe(0);
   });
 
   it('payloadDecidesNo still queries Elasticsearch for complete evidence when the payload passes', async () => {
@@ -460,9 +454,7 @@ describe('Pir engine: evaluateRule()', () => {
     const result = await evaluate(pir, [candidateOf(m1)], elements, metrics, { payloadDecidesNo: new Set([m1.id]) });
 
     expect(new Set(result.get(m1.id)?.map(({ elementId }) => elementId))).toEqual(new Set([m1UsesP1.id, m1UsesP2.id]));
-    expect(metrics.rulesFromPayload).toBe(1);
     expect(metrics.elasticQueries).toBe(1);
-    expect(metrics.payloadDecidedNo).toBe(0);
   });
 
   it('relationship rule from Elasticsearch when the event is about the subject', async () => {
@@ -477,7 +469,6 @@ describe('Pir engine: evaluateRule()', () => {
 
     expect([...result.keys()]).toEqual([m1.id]);
     expect(result.get(m1.id)).toEqual([{ elementId: a1UsesM1.id, authorId: null }]);
-    expect(metrics.rulesFromElastic).toBe(1);
     expect(metrics.elasticQueries).toBe(1);
   });
 
@@ -521,7 +512,6 @@ describe('Pir engine: evaluateRule()', () => {
     expect(new Set(result.keys())).toEqual(new Set([m1.id, a1.id]));
     expect(result.get(m1.id)).toEqual([{ elementId: r1.id, authorId: o1.id }]);
     expect(result.get(a1.id)).toEqual([{ elementId: r1.id, authorId: o1.id }]);
-    expect(metrics.rulesFromElastic).toBe(1);
 
     // The other objects of R1 are not candidates: they get nothing.
     const withoutA1 = await evaluate(pir, [candidateOf(m1), candidateOf(m2)], [], metrics);
@@ -541,9 +531,7 @@ describe('Pir engine: evaluateRule()', () => {
 
     expect(new Set(result.keys())).toEqual(new Set([m1.id, a1.id]));
     expect(result.get(a1.id)).toEqual([{ elementId: r1.id, authorId: o1.id }]);
-    expect(metrics.rulesFromPayload).toBe(1);
     // A1's standard id is not in the batch (one query), then one query collects the complete evidence.
-    expect(metrics.rulesFromElastic).toBe(1);
     expect(metrics.elasticQueries).toBe(2);
   });
 
@@ -559,7 +547,8 @@ describe('Pir engine: evaluateRule()', () => {
     expect([...result.keys()]).toEqual([m2.id]);
     // The author is read from the relationship stored in Elasticsearch.
     expect(result.get(m2.id)).toEqual([{ elementId: m2ExploitsV1.id, authorId: o1.id }]);
-    expect(metrics.dynamicEndLookups).toBe(1);
+    // One query for the relationships, one lookup of their ends.
+    expect(metrics.elasticQueries).toBe(2);
   });
 
   it('dynamicTo from payload: the payload check and the evidence query share one lookup', async () => {
@@ -573,9 +562,7 @@ describe('Pir engine: evaluateRule()', () => {
     const result = await evaluate(pir, [candidateOf(m2)], elements, metrics);
 
     expect([...result.keys()]).toEqual([m2.id]);
-    expect(metrics.rulesFromPayload).toBe(1);
     // Payload check: one lookup. Evidence: the relationships, whose end was already looked up.
-    expect(metrics.dynamicEndLookups).toBe(1);
     expect(metrics.elasticQueries).toBe(2);
   });
 
@@ -588,11 +575,17 @@ describe('Pir engine: evaluateRule()', () => {
     const payloadMetrics = newPirEngineMetrics(pir.id);
 
     const fromElastic = await evaluate(pir, [candidateOf(m2)], [], elasticMetrics);
-    const fromPayload = await evaluate(pir, [candidateOf(m2)], toElements([await loadStix(m2ExploitsV1.id)]), payloadMetrics);
+    // With payloadDecidesNo, a payload gate that failed would leave M2 unsatisfied.
+    const fromPayload = await evaluate(
+      pir,
+      [candidateOf(m2)],
+      toElements([await loadStix(m2ExploitsV1.id)]),
+      payloadMetrics,
+      { payloadDecidesNo: new Set([m2.id]) },
+    );
 
     expect(fromElastic.get(m2.id)).toEqual([{ elementId: m2ExploitsV1.id, authorId: o1.id }]);
     expect(fromPayload.get(m2.id)).toEqual([{ elementId: m2ExploitsV1.id, authorId: o1.id }]);
-    expect(payloadMetrics.rulesFromPayload).toBe(1);
   });
 
   it('dynamicTo alone in a nested and group: exploits ∧ (dynamicTo{label x}) matches M2', async () => {
@@ -610,7 +603,6 @@ describe('Pir engine: evaluateRule()', () => {
 
     expect(fromElastic.get(m2.id)).toEqual([{ elementId: m2ExploitsV1.id, authorId: o1.id }]);
     expect(fromPayload.get(m2.id)).toEqual([{ elementId: m2ExploitsV1.id, authorId: o1.id }]);
-    expect(payloadMetrics.rulesFromPayload).toBe(1);
   });
 
   it('dynamicTo negated: exploits ∧ dynamicTo not {label x} does not match M2', async () => {
@@ -627,7 +619,6 @@ describe('Pir engine: evaluateRule()', () => {
     // V1, the target of M2 exploits V1, is labelled x.
     expect(fromElastic.size).toBe(0);
     expect(fromPayload.size).toBe(0);
-    expect(metrics.dynamicEndLookups).toBeGreaterThan(0);
   });
 
   it('dynamicTo after unlabel: V1 loses x then M2 no longer matches', async () => {
@@ -687,7 +678,6 @@ describe('Pir engine: evaluateRule()', () => {
     const result = await evaluate(pir, [candidateOf(m1), candidateOf(m2)], [], metrics);
 
     expect([...result.keys()]).toEqual([m2.id]);
-    expect(metrics.rulesFromElastic).toBe(1);
     expect(m1UsesP1.toId).toBe(p1.id);
   });
 
@@ -769,7 +759,7 @@ describe('Pir engine: evaluateRule() text conditions', () => {
    *
    * @param filters The filters of the rule.
    * @param malwares The malwares to evaluate.
-   * @returns The ids satisfying the rule from payloads and from ids only, and the metrics of the payload run.
+   * @returns The ids satisfying the rule from payloads and from ids only.
    */
   const evaluateBothWays = async (filters: FilterGroup, malwares: BasicStoreEntity[]) => {
     const { pir } = buildPir([ENTITY_TYPE_MALWARE], buildRule('entity', filters));
@@ -786,14 +776,12 @@ describe('Pir engine: evaluateRule() text conditions', () => {
     const fromPayloads = await evaluateRule(testContext, pir, criterion, 0, profile, candidates, elements, payloadMetrics);
     const fromIds = await evaluateRule(testContext, pir, criterion, 0, profile, candidates, [], idsMetrics);
 
-    // A text operator is never answered from a payload.
-    expect(payloadMetrics.rulesFromPayload).toBe(0);
-    expect(idsMetrics.rulesFromPayload).toBe(0);
+    // A text operator is never answered from a payload: Elasticsearch is queried with every payload in the batch.
+    expect(payloadMetrics.elasticQueries).toBeGreaterThan(0);
 
     return {
       fromPayloads: new Set(fromPayloads.keys()),
       fromIds: new Set(fromIds.keys()),
-      payloadMetrics,
     };
   };
 
@@ -814,7 +802,6 @@ describe('Pir engine: evaluateRule() text conditions', () => {
     const {
       fromPayloads,
       fromIds,
-      payloadMetrics,
     } = await evaluateBothWays(
       buildFilters([['description', ['"quantum computing"'], FilterOperator.Search]]),
       [match, other],
@@ -822,7 +809,6 @@ describe('Pir engine: evaluateRule() text conditions', () => {
 
     expect(fromPayloads).toEqual(new Set([match.id]));
     expect(fromIds).toEqual(fromPayloads);
-    expect(payloadMetrics.rulesFromElastic).toBe(1);
   });
 
   it('starts_with matches the beginning of the name only', async () => {
@@ -918,9 +904,6 @@ describe('Pir engine: evaluateRule() text conditions', () => {
     );
 
     expect(new Set(result.keys())).toEqual(new Set([source.internal_id]));
-    expect(metrics.rulesFromPayload).toBe(0);
-    expect(metrics.payloadDecidedNo).toBe(0);
-    expect(metrics.rulesFromElastic).toBe(1);
   });
 
   it('a text operator in pir_filters on a container rule never decides from a payload', async () => {
@@ -943,9 +926,6 @@ describe('Pir engine: evaluateRule() text conditions', () => {
     const result = await evaluate(pir, [{ id: subject.internal_id, entityType: subject.entity_type }], elements, metrics, { payloadDecidesNo: new Set([subject.internal_id]) });
 
     expect([...result.keys()]).toEqual([subject.internal_id]);
-    expect(metrics.rulesFromPayload).toBe(0);
-    expect(metrics.payloadDecidedNo).toBe(0);
-    expect(metrics.rulesFromElastic).toBe(1);
   });
 
   it('a text operator in pir_filters on a relationship rule never decides from a payload', async () => {
@@ -968,8 +948,5 @@ describe('Pir engine: evaluateRule() text conditions', () => {
     const result = await evaluate(pir, [{ id: source.internal_id, entityType: source.entity_type }], elements, metrics, { payloadDecidesNo: new Set([source.internal_id]) });
 
     expect([...result.keys()]).toEqual([source.internal_id]);
-    expect(metrics.rulesFromPayload).toBe(0);
-    expect(metrics.payloadDecidedNo).toBe(0);
-    expect(metrics.rulesFromElastic).toBe(1);
   });
 });

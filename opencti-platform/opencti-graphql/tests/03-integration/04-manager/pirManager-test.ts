@@ -504,29 +504,20 @@ describe('Pir manager: evaluatePirBatch()', () => {
 
   it('or criterion explanation is stable across batches answered by different paths', async () => {
     // First batch: M1's own event is in the batch, its entity rule is answered from the payload.
-    const {
-      decisions: firstDecisions,
-      metrics: firstMetrics,
-    } = await evaluate(pirOr, firstBatch);
+    const { decisions: firstDecisions } = await evaluate(pirOr, firstBatch);
     expect(flaggedElementIds(decisionOf(firstDecisions, m1.id))).toEqual(new Set([m1.id, m1UsesP1.id]));
-    expect(firstMetrics.rulesFromElastic).toBe(1);
     await applyDecisions(pirOr, firstDecisions);
 
     // Second batch: only an update of M1 uses P1, re-checking the relationship rule. Every rule of the criterion is
-    // evaluated, the entity rule from Elasticsearch this time: same explanation, sent again and counted as unchanged.
+    // evaluated, the entity rule from Elasticsearch this time: same explanation, sent again.
     const cursor = await currentCursor();
     await updateAttribute(testContext, ADMIN_USER, m1UsesP1.id, 'uses', [{
       key: 'description',
       value: [`${PREFIX} updated`],
     }]);
-    const {
-      decisions,
-      metrics,
-    } = await evaluate(pirOr, await readEventsSince(cursor));
+    const { decisions } = await evaluate(pirOr, await readEventsSince(cursor));
 
-    expect(metrics.rulesFromElastic).toBe(2);
     expect(decisions).toEqual([decisionOf(firstDecisions, m1.id)]);
-    expect(metrics.unchanged).toBe(1);
   });
 
   it('AND criterion: trojan that uses P1 needs both rules', async () => {
@@ -728,7 +719,6 @@ describe('Pir manager: evaluatePirBatch()', () => {
     } = await evaluate(pirE8, firstBatch);
 
     expect(decisions).toEqual(firstDecisions);
-    expect(metrics.unchanged).toBe(1);
     expect(metrics.flags).toBe(1);
   });
 
@@ -746,10 +736,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       toId: label.id,
       relationship_type: RELATION_OBJECT_LABEL,
     });
-    const {
-      decisions,
-      metrics,
-    } = await evaluate(pirLabelled, await readEventsSince(secondCursor));
+    const { decisions } = await evaluate(pirLabelled, await readEventsSince(secondCursor));
 
     expect(decisions).toEqual([{
       sourceId: m5.id,
@@ -762,7 +749,6 @@ describe('Pir manager: evaluatePirBatch()', () => {
       }],
       unflagCriterionIds: [],
     }]);
-    expect(metrics.otherEndExpansions).toBe(1);
   });
 
   it('negative sighting removes its evidence', async () => {
@@ -801,7 +787,6 @@ describe('Pir manager: evaluatePirBatch()', () => {
     expect(decisions).toEqual([]);
     // The current flags lookup only: M1 is not flagged and only this relationship made it a candidate.
     expect(metrics.elasticQueries).toBe(1);
-    expect(metrics.rulesFromElastic).toBe(0);
   });
 
   it('sends nothing for a pair the payload gate decided', async () => {
@@ -822,7 +807,6 @@ describe('Pir manager: evaluatePirBatch()', () => {
       // Not flagged, made a candidate only by a relationship of the rule whose only event is its create: the payload
       // decides no, and no "no flag" is sent, as a flag of the malware still in the queue would rest on other objects.
       expect(decisions).toEqual([]);
-      expect(metrics.payloadDecidedNo).toBeGreaterThanOrEqual(1);
       expect(metrics.unflags).toBe(0);
     } finally {
       await deleteElementById(testContext, ADMIN_USER, mGated.id, ENTITY_TYPE_MALWARE);
@@ -1312,7 +1296,6 @@ describe('Pir manager: evaluatePirBatch()', () => {
 
     // Deleting an entity deletes its in-pir relationship: nothing to evaluate, nothing to send.
     expect(decisions).toEqual([]);
-    expect(metrics.candidates).toBe(0);
     expect(metrics.elasticQueries).toBe(0);
   });
 
@@ -1430,7 +1413,6 @@ describe('Pir manager: evaluatePirBatch()', () => {
         expect(decisions).toEqual(flagDecisions.filter((decision) => decision.sourceId === mHealthy.id));
         expect(metrics.candidateErrors).toBe(1);
         expect(metrics.unflags).toBe(0);
-        expect(metrics.unchanged).toBe(1);
       } finally {
         evaluateSpy.mockRestore();
       }
@@ -1482,54 +1464,29 @@ describe('Pir manager: evaluatePirBatch()', () => {
     }
   });
 
-  it('the rule evaluations of a failed criterion run are counted apart from those of its retry', async () => {
-    const originalEvaluateRule = evaluateModule.evaluateRule;
-    const ruleCounters = ['rulesFromCandidate', 'rulesFromPayload', 'rulesFromElastic', 'payloadDecidedNo'] as const;
-
-    /**
-     * Evaluate the first batch for E9, the first run of its criterion (over several candidates) failing, so that it
-     * is run again candidate by candidate.
-     *
-     * @param evaluateBeforeFailing True to evaluate the rule (and count it) before failing.
-     * @returns The decisions and the metrics of the batch.
-     */
-    const evaluateWithFailedFirstRun = async (evaluateBeforeFailing: boolean) => {
-      const evaluateSpy = vi.spyOn(evaluateModule, 'evaluateRule').mockImplementation(async (...args) => {
-        const [, , , , , candidates] = args;
-        if (candidates.length > 1) {
-          if (evaluateBeforeFailing) {
-            await originalEvaluateRule(...args);
-          }
-          throw FunctionalError('First run failure for the test');
-        }
-
-        return originalEvaluateRule(...args);
-      });
-      try {
-        return await evaluate(pirE9, firstBatch);
-      } finally {
-        evaluateSpy.mockRestore();
-      }
-    };
-
-    /**
-     * Read the rule evaluation counters of some metrics.
-     *
-     * @param metrics The metrics.
-     * @returns The counters.
-     */
-    const countersOf = (metrics: PirEngineMetrics) => ruleCounters.map((counter) => metrics[counter]);
-
+  it('a criterion run that fails is run again candidate by candidate, with the same decisions', async () => {
     const { decisions: expectedDecisions } = await evaluate(pirE9, firstBatch);
-    const failedBefore = await evaluateWithFailedFirstRun(false);
-    const failedAfter = await evaluateWithFailedFirstRun(true);
+    const originalEvaluateRule = evaluateModule.evaluateRule;
+    // The first run of the criterion, over several candidates, fails; the runs of one candidate succeed.
+    const evaluateSpy = vi.spyOn(evaluateModule, 'evaluateRule').mockImplementation(async (...args) => {
+      const [, , , , , candidates] = args;
+      if (candidates.length > 1) {
+        throw FunctionalError('First run failure for the test');
+      }
 
-    expect(failedAfter.decisions).toEqual(expectedDecisions);
-    expect(failedAfter.metrics.candidateErrors).toBe(0);
-    // The evaluations of the failed run are not counted twice: only those of the retry are in the rule counters.
-    expect(countersOf(failedAfter.metrics)).toEqual(countersOf(failedBefore.metrics));
-    expect(failedBefore.metrics.retriedRuleEvaluations).toBe(0);
-    expect(failedAfter.metrics.retriedRuleEvaluations).toBeGreaterThan(0);
+      return originalEvaluateRule(...args);
+    });
+    try {
+      const {
+        decisions,
+        metrics,
+      } = await evaluate(pirE9, firstBatch);
+
+      expect(decisions).toEqual(expectedDecisions);
+      expect(metrics.candidateErrors).toBe(0);
+    } finally {
+      evaluateSpy.mockRestore();
+    }
   });
 
   describe('pirManagerHandler()', () => {

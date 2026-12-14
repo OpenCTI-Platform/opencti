@@ -471,10 +471,7 @@ describe('Pir engine: second step of relationship rules', () => {
 
   it('creating "A targets Europe" flags V', async () => {
     const aTargetsEurope = await relate(a, 'targets', europe);
-    const {
-      decisions,
-      metrics,
-    } = await evaluate(pirEurope, [toEvent('create', await loadStix(aTargetsEurope.id))]);
+    const { decisions } = await evaluate(pirEurope, [toEvent('create', await loadStix(aTargetsEurope.id))]);
     await deleteElementById(testContext, ADMIN_USER, aTargetsEurope.id, 'targets');
 
     expect(decisions).toEqual([{
@@ -488,8 +485,6 @@ describe('Pir engine: second step of relationship rules', () => {
       }],
       unflagCriterionIds: [],
     }]);
-    expect(metrics.secondStepTriggers).toBe(1);
-    expect(metrics.secondStepExpansions).toBe(1);
   });
 
   it('deleting "A targets Europe" unflags V', async () => {
@@ -499,17 +494,13 @@ describe('Pir engine: second step of relationship rules', () => {
     expect(firstDecisions.map((decision) => decision.sourceId)).toEqual([v.id]);
     await applyDecisions(pirEurope, firstDecisions);
 
-    const {
-      decisions,
-      metrics,
-    } = await evaluate(pirEurope, [await deleteRelationship(aTargetsEurope)]);
+    const { decisions } = await evaluate(pirEurope, [await deleteRelationship(aTargetsEurope)]);
 
     expect(decisions).toEqual([{
       sourceId: v.id,
       flag: [],
       unflagCriterionIds: [criterion.id],
     }]);
-    expect(metrics.secondStepTriggers).toBe(1);
     await applyDecisions(pirEurope, decisions);
   });
 
@@ -522,9 +513,7 @@ describe('Pir engine: second step of relationship rules', () => {
     await deleteElementById(testContext, ADMIN_USER, aTargetsAsia.id, 'targets');
 
     expect(decisions).toEqual([]);
-    expect(metrics.candidates).toBe(0);
-    expect(metrics.secondStepTriggers).toBe(0);
-    expect(metrics.secondStepExpansions).toBe(0);
+    expect(metrics.elasticQueries).toBe(0);
   });
 
   it('two events touching A in one batch re-check V once', async () => {
@@ -537,13 +526,13 @@ describe('Pir engine: second step of relationship rules', () => {
       decisions,
       metrics,
     } = await evaluate(pirEurope, events);
+    const { metrics: relationshipOnlyMetrics } = await evaluate(pirEurope, [events[0]]);
     await deleteElementById(testContext, ADMIN_USER, aTargetsEurope.id, 'targets');
 
     expect(decisions.map((decision) => decision.sourceId)).toEqual([v.id]);
-    expect(metrics.criteriaRechecked).toBe(1);
-    // A is listed once: as the entity of the batch and as the changed other end of the relationship.
-    expect(metrics.otherEndExpansions).toBe(1);
-    expect(metrics.secondStepExpansions).toBe(1);
+    // A is listed once, as the entity of the batch and as the changed other end of the relationship: the update of A
+    // costs no query more than the relationship alone.
+    expect(metrics.elasticQueries).toBe(relationshipOnlyMetrics.elasticQueries);
   });
 
   it('creating "A targets Europe" unflags V when the condition is negated', async () => {
@@ -566,17 +555,12 @@ describe('Pir engine: second step of relationship rules', () => {
 
   it('a condition without ids re-checks V on any "targets" event of an actor', async () => {
     const aTargetsAsia = await relate(a, 'targets', asia);
-    const {
-      decisions,
-      metrics,
-    } = await evaluate(pirAnyTargets, [toEvent('create', await loadStix(aTargetsAsia.id))]);
+    const { decisions } = await evaluate(pirAnyTargets, [toEvent('create', await loadStix(aTargetsAsia.id))]);
     await deleteElementById(testContext, ADMIN_USER, aTargetsAsia.id, 'targets');
 
     expect(decisions.map((decision) => decision.sourceId)).toEqual([v.id]);
     expect(decisions[0].flag.map((explanation) => explanation.criterion.id)).toEqual([pirAnyTargets.pir_criteria[0].id]);
     // Both ends are candidates, only A fits the types of the other end.
-    expect(metrics.secondStepTriggers).toBe(1);
-    expect(metrics.secondStepExpansions).toBeGreaterThanOrEqual(1);
   });
 
   it('subject side: "S has V" re-checks V and flags it', async () => {
@@ -608,16 +592,11 @@ describe('Pir engine: second step of relationship rules', () => {
 
   it('container: R adding A to its objects flags V', async () => {
     const event = await addToContainer(r, a);
-    const {
-      decisions,
-      metrics,
-    } = await evaluate(pirContainer, [event]);
+    const { decisions } = await evaluate(pirContainer, [event]);
     await stixDomainObjectDeleteRelation(testContext, ADMIN_USER, r.id, a.id, RELATION_OBJECT);
 
     expect(decisions.map((decision) => decision.sourceId)).toEqual([v.id]);
     expect(decisions[0].flag.map((explanation) => explanation.criterion.id)).toEqual([pirContainer.pir_criteria[0].id]);
-    expect(metrics.secondStepTriggers).toBe(1);
-    expect(metrics.secondStepExpansions).toBe(1);
   });
 
   it('container: R removing A from its objects unflags V', async () => {
@@ -626,18 +605,13 @@ describe('Pir engine: second step of relationship rules', () => {
     expect(firstDecisions.map((decision) => decision.sourceId)).toEqual([v.id]);
     await applyDecisions(pirContainer, firstDecisions);
 
-    const {
-      decisions,
-      metrics,
-    } = await evaluate(pirContainer, [await removeFromContainer(r, a)]);
+    const { decisions } = await evaluate(pirContainer, [await removeFromContainer(r, a)]);
 
     expect(decisions).toEqual([{
       sourceId: v.id,
       flag: [],
       unflagCriterionIds: [criterion.id],
     }]);
-    expect(metrics.secondStepTriggers).toBe(1);
-    expect(metrics.secondStepExpansions).toBe(1);
     await applyDecisions(pirContainer, decisions);
   });
 
