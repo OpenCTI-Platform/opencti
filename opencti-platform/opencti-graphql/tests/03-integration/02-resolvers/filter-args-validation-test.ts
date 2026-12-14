@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
-import { queryAsAdminWithError, queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
-import { BAD_USER_INPUT_ERROR } from '../../../src/config/errors';
+import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUser } from '../../utils/testQueryHelper';
+import { BAD_USER_INPUT_ERROR, FORBIDDEN_ACCESS } from '../../../src/config/errors';
+import { USER_PARTICIPATE } from '../../utils/testQuery';
 
 const groupOf = (key: string, values: unknown[] = ['Malware']) => ({
   mode: 'and',
@@ -139,5 +140,30 @@ describe('Filter arguments validation at the API boundary', () => {
       variables: { dynamicFrom: groupOf('entity_type', ['Intrusion-Set']) },
     });
     expect(data.stixRelationships).toBeDefined();
+  });
+
+  describe('with a user who is not an administrator', () => {
+    const RETENTION_RULES_QUERY = gql`
+      query RetentionRulesFilterArgs($filters: FilterGroup) {
+        retentionRules(filters: $filters, first: 5) {
+          edges { node { id } }
+        }
+      }
+    `;
+    it('should reject user_email in a top level filters argument', async () => {
+      const result = await queryAsUser(USER_PARTICIPATE, { query: STIX_CORE_OBJECTS_QUERY, variables: { filters: groupOf('user_email', ['admin@opencti.io']) } });
+      expect(result.errors?.[0].message).toContain('Restricted filter keys');
+      expect(result.errors?.[0].extensions?.code).toBe(BAD_USER_INPUT_ERROR);
+    });
+    it('should reject a non filterable key for this user too', async () => {
+      const result = await queryAsUser(USER_PARTICIPATE, { query: STIX_CORE_OBJECTS_QUERY, variables: { filters: groupOf('x_opencti_graph_data') } });
+      expect(result.errors?.[0].message).toContain(NOT_FILTERABLE_MESSAGE);
+      expect(result.errors?.[0].extensions?.code).toBe(BAD_USER_INPUT_ERROR);
+    });
+    it('should check the capability of the field before the filters', async () => {
+      // the filters check runs inside the auth check: a user who cannot read the field gets FORBIDDEN_ACCESS, not a filters error
+      const result = await queryAsUser(USER_PARTICIPATE, { query: RETENTION_RULES_QUERY, variables: { filters: groupOf('x_opencti_graph_data') } });
+      expect(result.errors?.[0].extensions?.code).toBe(FORBIDDEN_ACCESS);
+    });
   });
 });

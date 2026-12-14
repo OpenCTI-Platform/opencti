@@ -15,6 +15,17 @@ import { playbookDuplicate } from '../../../src/modules/playbook/playbook-domain
 import { ENTITY_TYPE_PLAYBOOK } from '../../../src/modules/playbook/playbook-types';
 import { importConfigPresetPlaybook } from '../../../src/modules/playbook/playbook-import';
 import { ConfigImportMode } from '../../../src/modules/configImport/configImport-types';
+import type { AuthUser } from '../../../src/types/user';
+import { createFeed, editFeed } from '../../../src/modules/dataSharing/feed-domain';
+import { createTaxiiCollection, taxiiCollectionEditField } from '../../../src/modules/dataSharing/taxiiCollection-domain';
+import { createStreamCollection, streamCollectionEditField } from '../../../src/modules/dataSharing/streamCollection-domain';
+import { checkRetentionRule, createRetentionRule, retentionRuleEditField } from '../../../src/modules/retentionRules/retentionRules-domain';
+import { getMassWorkflowTransitions } from '../../../src/modules/workflow/domain/workflow-domain';
+import { duplicateWorkspace, workspaceEditField } from '../../../src/modules/workspace/workspace-domain';
+import { addPublicDashboard } from '../../../src/modules/publicDashboard/publicDashboard-domain';
+import { addSavedFilter, deleteSavedFilter } from '../../../src/modules/savedFilter/savedFilter-domain';
+import { playbookEdit } from '../../../src/modules/playbook/playbook-domain';
+import taskResolvers from '../../../src/resolvers/backgroundTask';
 
 // Stored filters (retention rules, feeds, collections, background tasks...) are executed later by the server.
 // They must go through the same filter key validation as the filters given directly to the API (#20945).
@@ -33,6 +44,11 @@ const nestedBadFilters = JSON.stringify({
   filterGroups: [JSON.parse(badFilters)],
 });
 const goodFilters = filtersOn('entity_type', ['Report']);
+const userEmailFilters = filtersOn('user_email');
+const RESTRICTED_MESSAGE = 'Restricted filter keys';
+// the writer of a stored filter: no capability gives access to the user_email key
+const WITHOUT_ACCESSES_USER: AuthUser = { ...ADMIN_USER, capabilities: [{ name: 'KNOWLEDGE_KNUPDATE_KNDELETE' }] };
+const twoInputs = (good: string, bad: string, key = 'filters') => [{ key, value: [good] }, { key, value: [bad] }];
 
 describe('Stored filters validation', () => {
   describe('retention rules', () => {
@@ -414,6 +430,111 @@ describe('Stored filters validation', () => {
       // a definition stored before the check exists
       await updateAttribute(testContext, ADMIN_USER, playbookId, ENTITY_TYPE_PLAYBOOK, [{ key: 'playbook_definition', value: [definitionWith(badFilters)] }]);
       await expect(playbookDuplicate(testContext, ADMIN_USER, playbookId)).rejects.toThrow(NOT_FILTERABLE_MESSAGE);
+    });
+    it('checks the capabilities of the writing user when editing a definition', async () => {
+      const input = [{ key: 'playbook_definition', value: [definitionWith(userEmailFilters)] }];
+      await expect(async () => playbookEdit(testContext, WITHOUT_ACCESSES_USER, playbookId, input)).rejects.toThrow(RESTRICTED_MESSAGE);
+    });
+    it('checks the capabilities of the writing user when duplicating a playbook', async () => {
+      await updateAttribute(testContext, ADMIN_USER, playbookId, ENTITY_TYPE_PLAYBOOK, [{ key: 'playbook_definition', value: [definitionWith(userEmailFilters)] }]);
+      await expect(async () => playbookDuplicate(testContext, WITHOUT_ACCESSES_USER, playbookId)).rejects.toThrow(RESTRICTED_MESSAGE);
+    });
+  });
+
+  describe('writers without the capability on user_email', () => {
+    const manifestOf = (filters: string) => toB64({
+      widgets: { w1: { id: 'w1', type: 'number', dataSelection: [{ label: 'x', date_attribute: 'created_at', perspective: 'entities', filters: JSON.parse(filters) }], parameters: {}, layout: {} } },
+      config: {},
+    }) as string;
+    const feedInput = {
+      name: 'user email feed',
+      separator: ',',
+      feed_date_attribute: 'created_at',
+      rolling_time: 60,
+      include_header: true,
+      feed_types: ['Report'],
+      feed_attributes: [{ attribute: 'value', mappings: [{ type: 'Report', attribute: 'name' }] }],
+      filters: userEmailFilters,
+    };
+    const retentionInput = { name: 'user email retention', max_retention: 30, retention_unit: 'days', scope: 'knowledge', filters: userEmailFilters };
+    const editFilters = [{ key: 'filters', value: [userEmailFilters] }];
+    // each write path checks the filters with the user who writes them
+    const WRITE_PATHS: [string, () => Promise<unknown> | unknown][] = [
+      ['feed creation', () => createFeed(testContext, WITHOUT_ACCESSES_USER, feedInput as any)],
+      ['feed edition', () => editFeed(testContext, WITHOUT_ACCESSES_USER, 'unknown-id', feedInput as any)],
+      ['taxii collection creation', () => createTaxiiCollection(testContext, WITHOUT_ACCESSES_USER, { name: 'user email taxii', filters: userEmailFilters } as any)],
+      ['taxii collection edition', () => taxiiCollectionEditField(testContext, WITHOUT_ACCESSES_USER, 'unknown-id', editFilters)],
+      ['stream collection creation', () => createStreamCollection(testContext, WITHOUT_ACCESSES_USER, { name: 'user email stream', filters: userEmailFilters } as any)],
+      ['stream collection edition', () => streamCollectionEditField(testContext, WITHOUT_ACCESSES_USER, 'unknown-id', editFilters)],
+      ['retention rule check', () => checkRetentionRule(testContext, WITHOUT_ACCESSES_USER, retentionInput as any)],
+      ['retention rule creation', () => createRetentionRule(testContext, WITHOUT_ACCESSES_USER, retentionInput as any)],
+      ['retention rule edition', () => retentionRuleEditField(testContext, WITHOUT_ACCESSES_USER, 'unknown-id', editFilters)],
+      ['workflow mass transitions', () => getMassWorkflowTransitions(testContext, WITHOUT_ACCESSES_USER, 'Report', { filters: userEmailFilters })],
+      ['query task creation', () => taskResolvers.Mutation.queryTaskAdd(null, { input: { scope: 'KNOWLEDGE', filters: userEmailFilters, actions: [] } }, { ...testContext, user: WITHOUT_ACCESSES_USER })],
+      ['security coverage task', () => createHasCoveredRelTask(testContext, WITHOUT_ACCESSES_USER, 'unknown-id', { filters: userEmailFilters })],
+      ['dashboard creation', () => addWorkspace(testContext, { ...WITHOUT_ACCESSES_USER, capabilities: [{ name: 'EXPLORE_EXUPDATE' }] }, { type: 'dashboard', name: 'user email dashboard', manifest: manifestOf(userEmailFilters) } as any)],
+      ['dashboard edition', () => workspaceEditField(testContext, WITHOUT_ACCESSES_USER, 'unknown-id', [{ key: 'manifest', value: [manifestOf(userEmailFilters)] }])],
+      ['dashboard duplication', () => duplicateWorkspace(testContext, WITHOUT_ACCESSES_USER, { type: 'dashboard', name: 'user email copy', manifest: manifestOf(userEmailFilters) } as any)],
+    ];
+    it.each(WRITE_PATHS)('refuses user_email on %s', async (_label, write) => {
+      await expect(async () => write()).rejects.toThrow(RESTRICTED_MESSAGE);
+    });
+  });
+
+  describe('patches with several inputs', () => {
+    // the last input for a key is the one stored: each of them must be checked
+    it('checks every filters input of a taxii collection patch', async () => {
+      await expect(async () => taxiiCollectionEditField(testContext, ADMIN_USER, 'unknown-id', twoInputs(goodFilters, badFilters))).rejects.toThrow(NOT_FILTERABLE_MESSAGE);
+    });
+    it('checks every filters input of a retention rule patch', async () => {
+      await expect(async () => retentionRuleEditField(testContext, ADMIN_USER, 'unknown-id', twoInputs(goodFilters, badFilters))).rejects.toThrow(NOT_FILTERABLE_MESSAGE);
+    });
+    it('checks every manifest input of a dashboard patch', async () => {
+      const manifestOf = (filters: string) => toB64({
+        widgets: { w1: { id: 'w1', type: 'number', dataSelection: [{ label: 'x', date_attribute: 'created_at', perspective: 'entities', filters: JSON.parse(filters) }], parameters: {}, layout: {} } },
+        config: {},
+      }) as string;
+      const inputs = twoInputs(manifestOf(goodFilters), manifestOf(badFilters), 'manifest');
+      await expect(async () => workspaceEditField(testContext, ADMIN_USER, 'unknown-id', inputs)).rejects.toThrow(NOT_FILTERABLE_MESSAGE);
+    });
+  });
+
+  describe('publication of a dashboard using saved filters', () => {
+    const PUBLISH_INPUT = { name: 'saved filter publication', uri_key: 'saved-filter-publication', enabled: true };
+    const manifestWithSavedFilter = (savedFilterId: string) => toB64({
+      widgets: { w1: { id: 'w1', type: 'number', dataSelection: [{ label: 'x', date_attribute: 'created_at', perspective: 'entities', filters_id: savedFilterId }], parameters: {}, layout: {} } },
+      config: {},
+    }) as string;
+    let dashboardId: string;
+    const savedFilterIds: string[] = [];
+    // a saved filter is not checked when it is written: it is resolved in the manifest when the dashboard is published
+    const publishWithSavedFilter = async (filters: string, publisher: AuthUser) => {
+      const savedFilter = await addSavedFilter(testContext, ADMIN_USER, { name: 'saved filter publication', scope: 'dashboard', filters });
+      savedFilterIds.push(savedFilter.id);
+      await updateAttribute(testContext, ADMIN_USER, dashboardId, ENTITY_TYPE_WORKSPACE, [{ key: 'manifest', value: [manifestWithSavedFilter(savedFilter.id)] }]);
+      return addPublicDashboard(testContext, publisher, { ...PUBLISH_INPUT, dashboard_id: dashboardId } as any);
+    };
+    beforeAll(async () => {
+      const created = await addWorkspace(testContext, ADMIN_USER, { type: 'dashboard', name: 'saved filter publication dashboard' } as any);
+      dashboardId = created.id;
+    });
+    afterAll(async () => {
+      await Promise.all(savedFilterIds.map((id) => deleteSavedFilter(testContext, ADMIN_USER, id)));
+      await queryAsAdmin({ query: gql`mutation WorkspaceDelete($id: ID!) { workspaceDelete(id: $id) }`, variables: { id: dashboardId } });
+    });
+    it('rejects a non-filterable attribute in a saved filter of a widget', async () => {
+      await expect(async () => publishWithSavedFilter(badFilters, ADMIN_USER)).rejects.toThrow(NOT_FILTERABLE_MESSAGE);
+    });
+    it('rejects user_email in a saved filter for a publisher without the capability', async () => {
+      await expect(async () => publishWithSavedFilter(userEmailFilters, WITHOUT_ACCESSES_USER)).rejects.toThrow(RESTRICTED_MESSAGE);
+    });
+    it('rejects user_email in the manifest for a publisher without the capability', async () => {
+      const manifest = toB64({
+        widgets: { w1: { id: 'w1', type: 'number', dataSelection: [{ label: 'x', date_attribute: 'created_at', perspective: 'entities', filters: JSON.parse(userEmailFilters) }], parameters: {}, layout: {} } },
+        config: {},
+      });
+      await updateAttribute(testContext, ADMIN_USER, dashboardId, ENTITY_TYPE_WORKSPACE, [{ key: 'manifest', value: [manifest] }]);
+      await expect(async () => addPublicDashboard(testContext, WITHOUT_ACCESSES_USER, { ...PUBLISH_INPUT, dashboard_id: dashboardId } as any)).rejects.toThrow(RESTRICTED_MESSAGE);
     });
   });
 });
