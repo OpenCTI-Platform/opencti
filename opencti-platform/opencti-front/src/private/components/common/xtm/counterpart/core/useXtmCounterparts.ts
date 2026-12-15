@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { graphql } from 'react-relay';
 import { fetchQuery } from '../../../../../../relay/environment';
+import useHelper from '../../../../../../utils/hooks/useHelper';
 import type { useXtmCounterpartsOfQuery, useXtmCounterpartsOfQuery$data } from './__generated__/useXtmCounterpartsOfQuery.graphql';
 import type { useXtmCounterpartsConnectionsQuery } from './__generated__/useXtmCounterpartsConnectionsQuery.graphql';
 
@@ -39,6 +40,15 @@ export const xtmCounterpartsOfQuery = graphql`
     }
   }
 `;
+
+// Dedicated feature flag, off by default (Sam, 23 Nov 2026): it gates the emblem, its surface, the
+// list row marks and every counterpart call. Same id as on the server (XTM_COUNTERPARTS_FEATURE_FLAG).
+export const XTM_COUNTERPARTS_FEATURE_FLAG = 'XTM_COUNTERPARTS';
+
+export const useXtmCounterpartsEnabled = (): boolean => {
+  const { isFeatureEnable } = useHelper();
+  return isFeatureEnable(XTM_COUNTERPARTS_FEATURE_FLAG);
+};
 
 export const XTM_COUNTERPART_TTL_MS = 2 * 60 * 1000;
 const BATCH_DELAY_MS = 30;
@@ -168,15 +178,17 @@ const statesOf = (products: ReadonlyArray<string>, state: XtmCounterpartState): 
 
 /**
  * The counterparts of one OpenCTI object in several products, from one connections read and one
- * batched lookup.
+ * batched lookup. Behind the dedicated feature flag XTM_COUNTERPARTS: while it is off, every
+ * product is 'none' and nothing is sent (the server refuses the lookup too).
  */
 export const useXtmCounterpartStates = (products: ReadonlyArray<string>, objectId: string | null | undefined): XtmCounterpartStates => {
+  const enabled = useXtmCounterpartsEnabled();
   const productsKey = products.join(',');
-  const [states, setStates] = useState<XtmCounterpartStates>(() => statesOf(products, { status: 'loading' }));
+  const [states, setStates] = useState<XtmCounterpartStates>(() => statesOf(products, { status: enabled ? 'loading' : 'none' }));
   useEffect(() => {
     const keys = productsKey ? productsKey.split(',') : [];
     let active = true;
-    if (keys.length === 0) {
+    if (!enabled || keys.length === 0) {
       setStates(statesOf(keys, { status: 'none' }));
       return () => {
         active = false;
@@ -203,7 +215,7 @@ export const useXtmCounterpartStates = (products: ReadonlyArray<string>, objectI
     return () => {
       active = false;
     };
-  }, [productsKey, objectId]);
+  }, [enabled, productsKey, objectId]);
   return states;
 };
 
