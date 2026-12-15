@@ -79,3 +79,28 @@ describe('DataTableHeaders: "+" at the end of the headers', () => {
     expect(plusButton()).not.toBeInTheDocument();
   });
 });
+
+describe('DataTableHeaders: "Columns" action of the menu of a column', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockContext();
+  });
+
+  it('opens the panel of the columns and closes the menu', () => {
+    testRender(<DataTableHeaders dataTableToolBarComponent={null} />);
+    fireEvent.click(screen.getByRole('button', { name: 'menu of Name' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Columns' }));
+    expect(screen.getByRole('dialog', { name: 'panel' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Sort Asc' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['the list has no attributes to add', { hasColumnsCatalog: false }],
+    ['the table is a compact one', { variant: DataTableVariant.inline }],
+  ])('is not in the menu when %s', (_, overrides) => {
+    mockContext(overrides);
+    testRender(<DataTableHeaders dataTableToolBarComponent={null} />);
+    fireEvent.click(screen.getByRole('button', { name: 'menu of Name' }));
+    expect(screen.queryByRole('menuitem', { name: 'Columns' })).not.toBeInTheDocument();
+  });
+});

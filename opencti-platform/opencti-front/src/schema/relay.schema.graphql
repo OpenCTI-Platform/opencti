@@ -231,7 +231,6 @@ enum AdministrativeAreasOrdering {
   objectMarking
   updated_at
   x_opencti_aliases
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -605,7 +604,6 @@ enum AttackPatternsOrdering {
   x_mitre_id
   x_mitre_permissions_required
   x_mitre_platforms
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -1253,7 +1251,6 @@ enum CampaignsOrdering {
   objective
   role_played
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -1566,7 +1563,6 @@ enum CaseIncidentsOrdering {
   response_types
   severity
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -1716,7 +1712,6 @@ enum CaseRfisOrdering {
   priority
   severity
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -1863,7 +1858,6 @@ enum CaseRftsOrdering {
   severity
   takedown_types
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -1928,7 +1922,6 @@ enum CasesOrdering {
   severity
   takedown_types
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -2112,7 +2105,6 @@ enum ChannelsOrdering {
   objectLabel
   objectMarking
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -2135,7 +2127,6 @@ enum CitiesOrdering {
   objectMarking
   updated_at
   x_opencti_aliases
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -2895,7 +2886,6 @@ enum ContainersOrdering {
   severity
   takedown_types
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -2934,7 +2924,6 @@ enum CountriesOrdering {
   objectMarking
   updated_at
   x_opencti_aliases
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -3196,7 +3185,6 @@ enum CoursesOfActionOrdering {
   updated_at
   x_mitre_id
   x_opencti_aliases
-  x_opencti_closing_reason
   x_opencti_log_sources
   x_opencti_threat_hunting
   x_opencti_workflow_id
@@ -3919,7 +3907,6 @@ enum DataComponentsOrdering {
   objectMarking
   revoked
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -4086,11 +4073,11 @@ enum DataSourcesOrdering {
   revoked
   updated_at
   x_mitre_platforms
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
 type DataTableAttributeDefinition {
+  label: String
   name: String!
   sortable: Boolean!
 }
@@ -5184,7 +5171,6 @@ enum EventsOrdering {
   start_time
   stop_time
   updated_at
-  x_opencti_closing_reason
   x_opencti_score
   x_opencti_workflow_id
 }
@@ -5579,7 +5565,6 @@ enum FeedbacksOrdering {
   objectMarking
   rating
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -6113,7 +6098,6 @@ enum GroupingsOrdering {
   name
   objectMarking
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -6613,6 +6597,7 @@ input IPv6AddrAddInput {
 
 enum IdentitiesOrdering {
   _score
+  authorized_authorities
   confidence
   contact_information
   created
@@ -6626,7 +6611,6 @@ enum IdentitiesOrdering {
   security_platform_type
   updated_at
   x_opencti_aliases
-  x_opencti_closing_reason
   x_opencti_criticality
   x_opencti_environment
   x_opencti_internet_facing
@@ -6936,7 +6920,6 @@ enum IncidentsOrdering {
   severity
   source
   updated_at
-  x_opencti_closing_reason
   x_opencti_score
   x_opencti_workflow_id
 }
@@ -7154,7 +7137,6 @@ enum IndicatorsOrdering {
   valid_from
   valid_until
   x_mitre_platforms
-  x_opencti_closing_reason
   x_opencti_detection
   x_opencti_main_observable_type
   x_opencti_score
@@ -7306,7 +7288,6 @@ enum IndividualsOrdering {
   objectMarking
   updated_at
   x_opencti_aliases
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -7462,7 +7443,6 @@ enum InfrastructuresOrdering {
   name
   objectMarking
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -8175,7 +8155,6 @@ enum IntrusionSetsOrdering {
   resource_level
   secondary_motivations
   updated_at
-  x_opencti_closing_reason
   x_opencti_score
   x_opencti_workflow_id
 }
@@ -8553,7 +8532,6 @@ enum LanguagesOrdering {
   objectLabel
   objectMarking
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -8801,7 +8779,6 @@ enum LocationsOrdering {
   street_address
   updated_at
   x_opencti_aliases
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -9047,7 +9024,6 @@ enum MalwareAnalysesOrdering {
   submitted
   updated_at
   version
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -9226,7 +9202,6 @@ enum MalwaresOrdering {
   objectLabel
   objectMarking
   updated_at
-  x_opencti_closing_reason
   x_opencti_score
   x_opencti_workflow_id
 }
@@ -10412,7 +10387,6 @@ enum NarrativesOrdering {
   objectLabel
   objectMarking
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -10716,7 +10690,6 @@ enum NotesOrdering {
   note_types
   objectMarking
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -10993,7 +10966,6 @@ enum ObservedDatasOrdering {
   number_seen
   objectMarking
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -11206,7 +11178,6 @@ enum OpinionsOrdering {
   objectMarking
   opinion
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -11366,6 +11337,7 @@ input OrganizationsMappingInput {
 
 enum OrganizationsOrdering {
   _score
+  authorized_authorities
   confidence
   contact_information
   created
@@ -11378,7 +11350,6 @@ enum OrganizationsOrdering {
   objectMarking
   updated_at
   x_opencti_aliases
-  x_opencti_closing_reason
   x_opencti_organization_type
   x_opencti_score
   x_opencti_workflow_id
@@ -12141,7 +12112,6 @@ enum PositionsOrdering {
   street_address
   updated_at
   x_opencti_aliases
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -13135,7 +13105,6 @@ enum RegionsOrdering {
   objectMarking
   updated_at
   x_opencti_aliases
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -13322,7 +13291,6 @@ enum ReportsOrdering {
   published
   report_types
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -13908,7 +13876,6 @@ enum SectorsOrdering {
   objectMarking
   updated_at
   x_opencti_aliases
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -14073,7 +14040,6 @@ enum SecurityCoverageOrdering {
   platforms_affinity
   type_affinity
   updated_at
-  x_opencti_closing_reason
 }
 
 type SecurityCoverageResult implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
@@ -14221,7 +14187,6 @@ enum SecurityCoverageResultOrdering {
   name
   objectMarking
   updated_at
-  x_opencti_closing_reason
 }
 
 input SecurityCoverageSelectedEntitiesInput {
@@ -14355,7 +14320,6 @@ enum SecurityPlatformOrdering {
   objectMarking
   security_platform_type
   updated_at
-  x_opencti_closing_reason
 }
 
 input SendUserMailInput {
@@ -14882,6 +14846,7 @@ enum StixCoreObjectsOrdering {
   attribute_date
   attribute_key
   authority_key_identifier
+  authorized_authorities
   authorized_members_activation_date
   basic_constraints
   bic
@@ -15087,7 +15052,6 @@ enum StixCoreObjectsOrdering {
   x_opencti_additional_names
   x_opencti_aliases
   x_opencti_cisa_kev
-  x_opencti_closing_reason
   x_opencti_criticality
   x_opencti_cvss_attack_complexity
   x_opencti_cvss_attack_vector
@@ -15714,6 +15678,7 @@ enum StixDomainObjectsOrdering {
   architecture_execution_envs
   attribute_abstract
   attribute_count
+  authorized_authorities
   bornIn
   capabilities
   channel_types
@@ -15814,7 +15779,6 @@ enum StixDomainObjectsOrdering {
   x_opencti_aliases
   x_opencti_base_severity
   x_opencti_cisa_kev
-  x_opencti_closing_reason
   x_opencti_criticality
   x_opencti_cvss_attack_complexity
   x_opencti_cvss_attack_vector
@@ -16844,7 +16808,6 @@ enum SystemsOrdering {
   objectMarking
   updated_at
   x_opencti_aliases
-  x_opencti_closing_reason
   x_opencti_criticality
   x_opencti_environment
   x_opencti_internet_facing
@@ -17020,7 +16983,6 @@ enum TasksOrdering {
   objectMarking
   objectParticipant
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -17633,7 +17595,6 @@ enum ThreatActorsIndividualOrdering {
   sophistication
   threat_actor_types
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -17669,7 +17630,6 @@ enum ThreatActorsOrdering {
   sophistication
   threat_actor_types
   updated_at
-  x_opencti_closing_reason
   x_opencti_score
   x_opencti_workflow_id
 }
@@ -17897,7 +17857,6 @@ enum ToolsOrdering {
   tool_types
   tool_version
   updated_at
-  x_opencti_closing_reason
   x_opencti_workflow_id
 }
 
@@ -18765,7 +18724,6 @@ enum VulnerabilitiesOrdering {
   updated_at
   x_opencti_aliases
   x_opencti_cisa_kev
-  x_opencti_closing_reason
   x_opencti_cvss_attack_complexity
   x_opencti_cvss_attack_vector
   x_opencti_cvss_availability_impact

@@ -184,6 +184,17 @@ const DataTableHeaders: FunctionComponent<DataTableHeadersProps> = ({
                   {t_i18n('Add filtering')}
                 </MenuItem>
               )}
+              {canAddColumns && (
+                <MenuItem
+                  onClick={() => {
+                    // The panel opens under the button of the column, that stays when the menu closes.
+                    setColumnsPanelAnchor(anchorEl as HTMLElement);
+                    handleClose();
+                  }}
+                >
+                  {t_i18n('Columns')}
+                </MenuItem>
+              )}
             </Menu>
           )}
 

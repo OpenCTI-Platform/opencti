@@ -27,7 +27,15 @@ const definitions = new Map([
 const defaultColumns: DataTableProps['dataColumns'] = { name: { percentWidth: 25, isSortable: true } };
 // The attributes as the backend gives them: the lists can be sorted by some of them.
 const attributes = (names: string[], sortable: string[] = []) => names.map((name) => ({ name, sortable: sortable.includes(name) }));
-const helpers = { t_i18n: (s: string) => s, ftd: (d: string) => `day ${d}` };
+const helpers = {
+  t_i18n: (s: string) => s,
+  ftd: (d: string) => `day ${d}`,
+  fsd: (d: string) => `day ${d}`,
+  len: (n: number) => `${n * 100}`,
+  wgt: (n: number) => `${n}`,
+  lengthPrimaryUnit: 'cm',
+  weightPrimaryUnit: 'kg',
+};
 
 describe('buildAvailableColumns', () => {
   const columns = buildAvailableColumns(
@@ -66,6 +74,21 @@ describe('buildAvailableColumns', () => {
     expect(phases.container.textContent).toContain('persistence, execution');
     const review = render(<>{columns.x_opencti_cf_review?.render?.({ x_opencti_cf_review: false }, helpers)}</>);
     expect(review.container.textContent).toContain('False');
+  });
+
+  it('shows the latest measure of a height or a weight in the units of the user, with its date', () => {
+    const measures = buildAvailableColumns(attributes(['height', 'weight']), {}, definitions);
+    const height = render(<>{measures.height?.render?.({ height: { measure: 1.8, date_seen: '2024-03-01' } }, helpers)}</>);
+    expect(height.container.textContent).toContain('180 cm (day 2024-03-01)');
+    const weight = render(<>{measures.weight?.render?.({ weight: { measure: 75 } }, helpers)}</>);
+    expect(weight.container.textContent).toContain('75 kg');
+    const none = render(<>{measures.height?.render?.({ height: null }, helpers)}</>);
+    expect(none.container.textContent).not.toContain('cm');
+  });
+
+  it('labels a custom field with the label of its definition, even when the filter schema of the session does not know it', () => {
+    const labelled = buildAvailableColumns([{ name: 'x_opencti_cf_test', label: 'TEST', sortable: false }], {}, definitions);
+    expect(labelled.x_opencti_cf_test?.label).toBe('TEST');
   });
 
   it('does not offer twice an attribute the list shows in a default column of another id', () => {

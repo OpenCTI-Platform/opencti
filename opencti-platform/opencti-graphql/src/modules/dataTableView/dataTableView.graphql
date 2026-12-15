@@ -35,6 +35,8 @@ type DataTableAttributeRef {
 # An attribute of an entity type that a list can display in a column.
 type DataTableAttributeDefinition {
     name: String!
+    # The label of a custom field, as its definition gives it (null for the other attributes: their label comes from the data model).
+    label: String
     # Whether the lists of the entity type can be sorted by this attribute (orderBy = the id of its column).
     sortable: Boolean!
 }

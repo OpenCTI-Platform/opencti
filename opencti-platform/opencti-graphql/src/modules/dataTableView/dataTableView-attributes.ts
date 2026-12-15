@@ -6,7 +6,7 @@ import { RUNTIME_ATTRIBUTES } from '../../database/engine-query-builder';
 import type { AttributeDefinition } from '../../schema/attribute-definition';
 import { schemaAttributesDefinition } from '../../schema/schema-attributes';
 import { schemaRelationsRefDefinition } from '../../schema/schema-relationsRef';
-import { ABSTRACT_STIX_CORE_OBJECT, INPUT_ASSIGNEE, INPUT_PARTICIPANT } from '../../schema/general';
+import { ABSTRACT_STIX_CORE_OBJECT, INPUT_ASSIGNEE, INPUT_GRANTED_REFS, INPUT_PARTICIPANT } from '../../schema/general';
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { BasicStoreBase, BasicStoreEntity, BasicStoreObject } from '../../types/store';
 import { enforceEnableFeatureFlag } from '../../utils/access';
@@ -21,10 +21,12 @@ import type { DataTableAttribute, DataTableAttributeValueSource } from './dataTa
 export const MAX_ROWS = 500;
 export const MAX_ATTRIBUTES = 100;
 
-// References too numerous to be shown in a cell: the content of a container.
-const NOT_DISPLAYABLE_REFS = ['objects'];
+// References too numerous to be shown in a cell (the content of a container), or that belong to access control, not to the data (the organizations an object is shared with).
+const NOT_DISPLAYABLE_REFS = ['objects', INPUT_GRANTED_REFS];
 // Attributes users can filter on that a cell cannot show: a whole document, a technical date.
-const NOT_DISPLAYABLE_ATTRIBUTES = ['content', 'refreshed_at'];
+const NOT_DISPLAYABLE_ATTRIBUTES = ['content', 'refreshed_at', 'x_opencti_closing_reason'];
+// The history of measures of an individual (nested objects): a cell shows the latest one. The other nested attributes are technical.
+const MEASURE_ATTRIBUTES = ['height', 'weight'];
 // Attributes users see that are filtered with a key of their own (the aliases filter), so not marked as filterable.
 const DISPLAYABLE_NOT_FILTERABLE_ATTRIBUTES = ['aliases', 'x_opencti_aliases'];
 // Users referenced by an object: the API filters them by organization, so they are loaded as the API does.
@@ -69,15 +71,17 @@ export const getDataTableAttributes = (entityType: string): Map<string, DataTabl
   const attributes = new Map<string, DataTableAttribute>();
   schemaAttributesDefinition.getAttributes(entityType).forEach((attribute) => {
     if (attribute.name === CREATOR_ATTRIBUTE) {
-      attributes.set(attribute.name, { name: attribute.name, members: 'creators', sortBy: runtimeSort(CREATOR_SORT) });
+      attributes.set(attribute.name, { name: attribute.name, label: attribute.label, members: 'creators', sortBy: runtimeSort(CREATOR_SORT) });
+    } else if (attribute.type === 'object' && attribute.format === 'nested' && MEASURE_ATTRIBUTES.includes(attribute.name)) {
+      attributes.set(attribute.name, { name: attribute.name, label: attribute.label, measure: true });
     } else if (isDisplayableAttribute(attribute)) {
       const sortBy = isSortableValue(attribute) ? { value: attribute.name, runtime: false } : undefined;
-      attributes.set(attribute.name, { name: attribute.name, sortBy });
+      attributes.set(attribute.name, { name: attribute.name, label: attribute.label, sortBy });
     }
   });
   schemaRelationsRefDefinition.getRelationsRef(entityType).forEach((ref) => {
     if (ref.isFilterable && !NOT_DISPLAYABLE_REFS.includes(ref.name)) {
-      attributes.set(ref.name, { name: ref.name, ref, members: MEMBERS_REFS[ref.name], sortBy: runtimeSort(ref.name) });
+      attributes.set(ref.name, { name: ref.name, label: ref.label, ref, members: MEMBERS_REFS[ref.name], sortBy: runtimeSort(ref.name) });
     }
   });
   attributesByType.set(entityType, attributes);
@@ -88,7 +92,7 @@ export const getDataTableAttributes = (entityType: string): Map<string, DataTabl
 const getDataTableAttributesWithCustomFields = async (context: AuthContext, user: AuthUser, entityType: string) => {
   const attributes = new Map(getDataTableAttributes(entityType));
   const customFields = await getCustomFieldDefinitionsForEntityType(context, user, entityType);
-  customFields.forEach(({ name }) => attributes.set(name, { name, customField: true }));
+  customFields.forEach(({ name, label }) => attributes.set(name, { name, label, customField: true }));
   return attributes;
 };
 
@@ -112,7 +116,7 @@ export const findDataTableAttributes = async (context: AuthContext, user: AuthUs
     throw FunctionalError('Unknown entity type', { entityType });
   }
   const attributes = await getDataTableAttributesWithCustomFields(context, user, entityType);
-  return Array.from(attributes.values()).map((attribute) => ({ name: attribute.name, sortable: isDataTableAttributeSortable(attribute) }));
+  return Array.from(attributes.values()).map((attribute) => ({ name: attribute.name, label: attribute.label, sortable: isDataTableAttributeSortable(attribute) }));
 };
 
 type StoredCustomFieldValue = {
@@ -178,10 +182,20 @@ export const findDataTableAttributeValues = async (context: AuthContext, user: A
   return rows;
 };
 
+/** The latest measure (by date) of the history of an attribute, as the biography of the individual shows it. */
+export const getLatestMeasure = (element: BasicStoreObject, name: string) => {
+  const measures = ((element as unknown as Record<string, { measure: number; date_seen?: string }[] | undefined>)[name] ?? []);
+  return measures.reduce<{ measure: number; date_seen?: string } | null>(
+    (latest, current) => (!latest || (current.date_seen ?? '') > (latest.date_seen ?? '') ? current : latest),
+    null,
+  ) ?? null;
+};
+
 /** The value of a cell for an attribute that holds a value of its own (references have none). */
 export const getDataTableAttributeValue = ({ element, attribute }: DataTableAttributeValueSource) => {
   if (attribute.ref || attribute.members) return null;
   if (attribute.customField) return getCustomFieldValue(element, attribute.name);
+  if (attribute.measure) return getLatestMeasure(element, attribute.name);
   return (element as unknown as Record<string, unknown>)[attribute.name] ?? null;
 };
 

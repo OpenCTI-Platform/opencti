@@ -39,6 +39,10 @@ export interface DataTableAttribute {
   members?: 'creators' | 'assignees' | 'participants';
   /** Set for a custom field: its value is one of the custom field values of the object. */
   customField?: boolean;
+  /** The label of the attribute in the data model (the custom fields: the label of their definition). */
+  label?: string;
+  /** Set for a history of measures (height, weight): the cell shows the latest one. */
+  measure?: boolean;
   /**
    * Set when the lists can be sorted by this attribute: the value of orderBy (the id of its column),
    * and whether the search engine computes it with a script (runtime mappings, Elasticsearch only).

@@ -12,6 +12,7 @@ const dataTableAttributesQuery = graphql`
   query useDataTableAvailableColumnsQuery($entityType: String!) {
     dataTableAttributes(entityType: $entityType) {
       name
+      label
       sortable
     }
   }
@@ -28,7 +29,24 @@ const ATTRIBUTE_DEFAULT_COLUMNS: Record<string, string> = {
   workflow_id: 'x_opencti_workflow_id',
 };
 
-type RenderHelpers = { t_i18n: (s: string) => string; ftd: (d: string) => string };
+type RenderHelpers = {
+  t_i18n: (s: string) => string;
+  ftd: (d: string) => string;
+  fsd: (d: string) => string;
+  len: (n: number) => string;
+  wgt: (n: number) => string;
+  lengthPrimaryUnit: string;
+  weightPrimaryUnit: string;
+};
+
+// The history of measures of an individual: the backend gives the latest one, shown in the units of the user, with its date.
+const MEASURE_ATTRIBUTES = ['height', 'weight'];
+const renderMeasure = (attribute: string, value: unknown, helpers: RenderHelpers) => {
+  const { measure, date_seen: date } = (value ?? {}) as { measure?: number; date_seen?: string };
+  if (measure === undefined || measure === null) return defaultRender(null);
+  const text = attribute === 'height' ? `${helpers.len(measure)} ${helpers.lengthPrimaryUnit}` : `${helpers.wgt(measure)} ${helpers.weightPrimaryUnit}`;
+  return defaultRender(date ? `${text} (${helpers.fsd(date)})` : text);
+};
 
 // A value in the formats of the platform, for the attributes that have no column of their own.
 const renderAttributeValue = (value: unknown, definition: FilterDefinition | undefined, helpers: RenderHelpers) => {
@@ -43,7 +61,7 @@ const renderReferences = (value: unknown) => {
   return defaultRender(names);
 };
 
-export type DataTableAttribute = { readonly name: string; readonly sortable: boolean };
+export type DataTableAttribute = { readonly name: string; readonly label?: string | null; readonly sortable: boolean };
 
 /**
  * The columns a user can add to the list of an entity type: every attribute the backend gives for the type
@@ -59,7 +77,7 @@ export const buildAvailableColumns = (
   definitions: Map<string, FilterDefinition> | undefined,
 ): DataTableProps['dataColumns'] => {
   const availableColumns: DataTableProps['dataColumns'] = {};
-  attributes.forEach(({ name: attribute, sortable }) => {
+  attributes.forEach(({ name: attribute, label, sortable }) => {
     const id = ATTRIBUTE_TO_COLUMN[attribute] ?? attribute;
     if (dataColumns[id] || (ATTRIBUTE_DEFAULT_COLUMNS[attribute] && dataColumns[ATTRIBUTE_DEFAULT_COLUMNS[attribute]])) return;
     const definition = definitions?.get(attribute);
@@ -69,12 +87,14 @@ export const buildAvailableColumns = (
     const isRegisteredRender = !!registeredColumn?.render && (!isReference || isRegisteredReference(attribute));
     const column: Partial<DataTableColumn> = {
       id,
-      label: definition?.label ?? registeredColumn?.label ?? attribute,
+      label: label ?? definition?.label ?? registeredColumn?.label ?? attribute,
       percentWidth: registeredColumn?.percentWidth ?? 12,
       isSortable: sortable,
       onDemandField: attribute,
     };
-    if (!isRegisteredRender) {
+    if (MEASURE_ATTRIBUTES.includes(attribute)) {
+      column.render = (data: Record<string, unknown>, helpers: RenderHelpers) => renderMeasure(attribute, data[attribute], helpers);
+    } else if (!isRegisteredRender) {
       column.render = isReference
         ? (data: Record<string, unknown>) => renderReferences(data[attribute])
         : (data: Record<string, unknown>, helpers: RenderHelpers) => renderAttributeValue(data[attribute], definition, helpers);
