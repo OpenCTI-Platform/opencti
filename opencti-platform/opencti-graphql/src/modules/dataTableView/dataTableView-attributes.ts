@@ -4,6 +4,7 @@ import { internalFindByIdsMapped } from '../../database/middleware-loader';
 import { isRuntimeSortEnable } from '../../database/engine';
 import { REL_DEFAULT_FETCH, RUNTIME_ATTRIBUTES } from '../../database/engine-query-builder';
 import type { AttributeDefinition } from '../../schema/attribute-definition';
+import { ENTITY_TYPE_MALWARE } from '../../schema/stixDomainObject';
 import { ENTITY_TYPE_VULNERABILITY } from '../vulnerability/vulnerability-types';
 import { schemaAttributesDefinition } from '../../schema/schema-attributes';
 import { schemaRelationsRefDefinition } from '../../schema/schema-relationsRef';
@@ -27,8 +28,9 @@ export const MAX_ATTRIBUTES = 100;
 // numerous for a cell (the content of a container, the organizations an object is shared with).
 const ALL_TYPES = '*';
 const HIDDEN_COLUMNS: Record<string, string[]> = {
-  [ALL_TYPES]: ['content', 'refreshed_at', 'x_opencti_closing_reason', 'objects', INPUT_GRANTED_REFS],
+  [ALL_TYPES]: ['content', 'refreshed_at', 'x_opencti_closing_reason', 'objects', INPUT_GRANTED_REFS, 'authorized_authorities'],
   [ENTITY_TYPE_VULNERABILITY]: ['x_opencti_aliases'],
+  [ENTITY_TYPE_MALWARE]: ['samples'],
 };
 const isHiddenColumn = (entityType: string, name: string) => HIDDEN_COLUMNS[ALL_TYPES].includes(name) || !!HIDDEN_COLUMNS[entityType]?.includes(name);
 // The history of measures of an individual (nested objects): a cell shows the latest one. The other nested attributes are technical.

@@ -17,7 +17,7 @@ const OFFERED_ATTRIBUTES: [string, string[]][] = [
   ['Malware', [
     'aliases', 'architecture_execution_envs', 'capabilities', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id',
     'description', 'entity_type', 'first_seen', 'implementation_languages', 'is_family', 'killChainPhases',
-    'last_seen', 'malware_types', 'name', 'objectLabel', 'objectMarking', 'samples', 'updated_at', 'x_opencti_score',
+    'last_seen', 'malware_types', 'name', 'objectLabel', 'objectMarking', 'updated_at', 'x_opencti_score',
   ]],
   ['Indicator', [
     'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'indicator_types',
@@ -54,7 +54,7 @@ const OFFERED_ATTRIBUTES: [string, string[]][] = [
     'objectAssignee', 'objectLabel', 'objectMarking', 'objectParticipant', 'priority', 'response_types', 'severity', 'updated_at',
   ]],
   ['Organization', [
-    'authorized_authorities', 'confidence', 'contact_information', 'created', 'createdBy', 'created_at', 'creator_id', 'description',
+    'confidence', 'contact_information', 'created', 'createdBy', 'created_at', 'creator_id', 'description',
     'entity_type', 'name', 'objectLabel', 'objectMarking', 'updated_at', 'x_opencti_aliases',
     'x_opencti_organization_type', 'x_opencti_score',
   ]],
@@ -101,7 +101,7 @@ const OFFERED_ATTRIBUTES: [string, string[]][] = [
 ];
 
 // What no list offers, for any type: access control, technical data, and what a cell cannot show.
-const HIDDEN_ATTRIBUTES = ['objectOrganization', 'x_opencti_closing_reason', 'restricted_members', 'history_changes', 'metrics', 'pir_information', 'content'];
+const HIDDEN_ATTRIBUTES = ['objectOrganization', 'x_opencti_closing_reason', 'restricted_members', 'authorized_authorities', 'history_changes', 'metrics', 'pir_information', 'content'];
 
 describe('Attributes offered as columns of the lists', () => {
   describe.each(OFFERED_ATTRIBUTES)('of %s', (type, expected) => {
