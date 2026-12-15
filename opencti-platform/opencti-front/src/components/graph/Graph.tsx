@@ -32,7 +32,7 @@ import { isPathDrawable, relationshipCounts } from './utils/graphFocus';
 import { badgesOfNode, graphNodeActionsFor, useGraphBadgeRegistryVersion, useGraphNodeActionRegistryVersion, useGraphSelectionActionRegistryVersion } from './badges';
 import { downloadCanvasAsPng, renderGraphImage } from './utils/graphExport';
 import { APP_BASE_PATH, MESSAGING$ } from '../../relay/environment';
-import useGraphStartInvestigation from './utils/useGraphStartInvestigation';
+import useStartInvestigation from '@components/workspaces/investigations/useStartInvestigation';
 import { graphNodeTitle } from './utils/useGraphParser';
 import useReaderActed from './utils/useReaderActed';
 import useGranted, { KNOWLEDGE_KNFRONTENDEXPORT } from '../../utils/hooks/useGranted';
@@ -83,7 +83,7 @@ const Graph = ({
   const { width, height } = useResizeObserver(parentRef);
   const nodeClicked = useRef<{ node?: GraphNode; time?: number }>({});
   const pointer = useRef({ x: 0, y: 0 });
-  const startInvestigation = useGraphStartInvestigation();
+  const { startInvestigation } = useStartInvestigation();
   const canExport = useGranted([KNOWLEDGE_KNFRONTENDEXPORT]);
   const knowledgeLocked = useKnowledgeLocked();
 

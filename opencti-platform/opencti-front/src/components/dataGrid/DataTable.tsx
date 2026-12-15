@@ -135,6 +135,7 @@ type DataTableInternalToolbarProps = Pick<DataTableProps,
   | 'disableBulkEnroll'
   | 'deleteDisable'
   | 'container'
+  | 'knowledgeEntityId'
 > & {
   taskScope?: string;
   globalSearch?: string;
@@ -156,6 +157,7 @@ const DataTableInternalToolbar = ({
   disableBulkEnroll,
   deleteDisable,
   container,
+  knowledgeEntityId,
   toolbarWarningMessage,
 }: DataTableInternalToolbarProps) => {
   const theme = useTheme<Theme>();
@@ -200,6 +202,7 @@ const DataTableInternalToolbar = ({
         disableBulkEnroll={disableBulkEnroll}
         deleteDisable={deleteDisable}
         container={container}
+        knowledgeEntityId={knowledgeEntityId}
         warning={!!toolbarWarningMessage}
         warningMessage={toolbarWarningMessage}
       />
@@ -271,6 +274,7 @@ const DataTable = (props: OCTIDataTableProps) => {
     disableBulkEnroll,
     deleteDisable,
     container,
+    knowledgeEntityId,
     toolbarWarningMessage,
   } = props;
 
@@ -334,6 +338,7 @@ const DataTable = (props: OCTIDataTableProps) => {
             trashOperationsEnabled={trashOperationsEnabled}
             disableBulkEnroll={disableBulkEnroll}
             deleteDisable={deleteDisable}
+            knowledgeEntityId={knowledgeEntityId}
             toolbarWarningMessage={toolbarWarningMessage}
           />
         )}

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import useGraphStartInvestigation from './useGraphStartInvestigation';
+import useStartInvestigation from './useStartInvestigation';
 
 type CommitConfig = {
   variables: unknown;
@@ -9,6 +9,7 @@ type CommitConfig = {
 
 const mocks = vi.hoisted(() => ({
   commit: vi.fn<(config: CommitConfig) => void>(),
+  inFlight: false,
   navigate: vi.fn(),
   notifyError: vi.fn(),
   granted: true,
@@ -16,24 +17,25 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('react-router', () => ({ useNavigate: () => mocks.navigate }));
-vi.mock('../../../utils/hooks/useApiMutation', () => ({ default: () => [mocks.commit] }));
-vi.mock('../../../utils/hooks/useGranted', () => ({ default: () => mocks.granted, INVESTIGATION_INUPDATE: 'INVESTIGATION_INUPDATE' }));
-vi.mock('../../../utils/hooks/useDraftContext', () => ({ default: () => mocks.draft }));
-vi.mock('../../../relay/environment', () => ({ MESSAGING$: { notifyError: mocks.notifyError } }));
-vi.mock('../../i18n', () => ({ useFormatter: () => ({ t_i18n: (key: string) => (key === 'entity_Investigation' ? 'Investigation' : key) }) }));
+vi.mock('../../../../utils/hooks/useApiMutation', () => ({ default: () => [mocks.commit, mocks.inFlight] }));
+vi.mock('../../../../utils/hooks/useGranted', () => ({ default: () => mocks.granted, INVESTIGATION_INUPDATE: 'INVESTIGATION_INUPDATE' }));
+vi.mock('../../../../utils/hooks/useDraftContext', () => ({ default: () => mocks.draft }));
+vi.mock('../../../../relay/environment', () => ({ MESSAGING$: { notifyError: mocks.notifyError } }));
+vi.mock('../../../../components/i18n', () => ({ useFormatter: () => ({ t_i18n: (key: string) => (key === 'entity_Investigation' ? 'Investigation' : key) }) }));
 
-describe('useGraphStartInvestigation', () => {
+describe('useStartInvestigation', () => {
   beforeEach(() => {
     mocks.commit.mockReset();
     mocks.navigate.mockReset();
     mocks.notifyError.mockReset();
+    mocks.inFlight = false;
     mocks.granted = true;
     mocks.draft = null;
   });
 
   const start = (name = 'Investigation of Emotet') => {
-    const { result } = renderHook(() => useGraphStartInvestigation());
-    result.current?.(name, ['malware--1']);
+    const { result } = renderHook(() => useStartInvestigation());
+    result.current.startInvestigation?.(name, ['malware--1']);
     return mocks.commit.mock.calls[0][0];
   };
 
@@ -53,18 +55,23 @@ describe('useGraphStartInvestigation', () => {
     expect(mocks.notifyError).not.toHaveBeenCalled();
   });
 
-  it('tells the user why the investigation was not created and stays on the graph', () => {
+  it('tells the user why the investigation was not created and stays on the page', () => {
     const config = start();
     config.onCompleted({ workspaceAdd: null }, [{ message: 'You are not allowed to do this.' }]);
     expect(mocks.notifyError).toHaveBeenCalledWith('You are not allowed to do this.');
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
 
+  it('says when the investigation is being created', () => {
+    mocks.inFlight = true;
+    expect(renderHook(() => useStartInvestigation()).result.current.creating).toBe(true);
+  });
+
   it('offers nothing to users who may not investigate or work in a draft', () => {
     mocks.granted = false;
-    expect(renderHook(() => useGraphStartInvestigation()).result.current).toBeNull();
+    expect(renderHook(() => useStartInvestigation()).result.current.startInvestigation).toBeNull();
     mocks.granted = true;
     mocks.draft = { id: 'draft-1' };
-    expect(renderHook(() => useGraphStartInvestigation()).result.current).toBeNull();
+    expect(renderHook(() => useStartInvestigation()).result.current.startInvestigation).toBeNull();
   });
 });

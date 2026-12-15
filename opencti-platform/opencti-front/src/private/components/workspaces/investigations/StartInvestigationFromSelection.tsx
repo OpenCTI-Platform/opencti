@@ -1,0 +1,188 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { graphql } from 'react-relay';
+import type { Subscription } from 'relay-runtime';
+import IconButton from '@common/button/IconButton';
+import { ExploreOutlined } from '@mui/icons-material';
+import { useFormatter } from '../../../../components/i18n';
+import { fetchQuery, handleError } from '../../../../relay/environment';
+import { getMainRepresentative } from '../../../../utils/defaultRepresentatives';
+import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
+import { addFilter, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
+import useDraftContext from '../../../../utils/hooks/useDraftContext';
+import useStartInvestigation from './useStartInvestigation';
+import { investigationDefaultName, investigationEntityIds, InvestigationSelectionElement } from './investigationFromSelection';
+import type { StartInvestigationFromSelectionQuery } from './__generated__/StartInvestigationFromSelectionQuery.graphql';
+
+// The ids of every selected element, and the name of the first one only (the default name of the investigation)
+const startInvestigationFromSelectionQuery = graphql`
+  query StartInvestigationFromSelectionQuery($count: Int!, $search: String, $filters: FilterGroup) {
+    elements: stixObjectOrStixRelationships(first: $count, search: $search, filters: $filters) {
+      edges {
+        node {
+          ... on StixCoreObject {
+            id
+          }
+          ... on StixCoreRelationship {
+            id
+            from {
+              ... on BasicObject {
+                id
+              }
+              ... on BasicRelationship {
+                id
+              }
+            }
+            to {
+              ... on BasicObject {
+                id
+              }
+              ... on BasicRelationship {
+                id
+              }
+            }
+          }
+          ... on StixSightingRelationship {
+            id
+            from {
+              ... on BasicObject {
+                id
+              }
+              ... on BasicRelationship {
+                id
+              }
+            }
+            to {
+              ... on BasicObject {
+                id
+              }
+              ... on BasicRelationship {
+                id
+              }
+            }
+          }
+        }
+      }
+    }
+    firstElement: stixObjectOrStixRelationships(first: 1, search: $search, filters: $filters) {
+      edges {
+        node {
+          ... on StixObject {
+            representative {
+              main
+            }
+          }
+          ... on StixRelationship {
+            representative {
+              main
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
+interface StartInvestigationFromSelectionProps {
+  selectedElements: Record<string, InvestigationSelectionElement>;
+  deSelectedElements?: Record<string, unknown>;
+  selectAll: boolean;
+  numberOfSelectedElements: number;
+  maxNumberOfElements: number;
+  filters?: FilterGroup;
+  search?: string;
+  knowledgeEntityId?: string;
+  disabled?: boolean;
+}
+
+const StartInvestigationFromSelection = ({
+  selectedElements,
+  deSelectedElements,
+  selectAll,
+  numberOfSelectedElements,
+  maxNumberOfElements,
+  filters,
+  search,
+  knowledgeEntityId,
+  disabled = false,
+}: StartInvestigationFromSelectionProps) => {
+  const { t_i18n, smhd } = useFormatter();
+  const draftContext = useDraftContext();
+  const { startInvestigation, creating } = useStartInvestigation();
+  const [fetching, setFetching] = useState(false);
+  const request = useRef<Subscription | null>(null);
+
+  // Leaving the list during a select all creates no investigation
+  useEffect(() => () => request.current?.unsubscribe(), []);
+  const tooManyElements = numberOfSelectedElements > maxNumberOfElements;
+
+  let tooltip = t_i18n('Start an investigation');
+  if (draftContext) {
+    tooltip = t_i18n('Not available in draft');
+  } else if (tooManyElements) {
+    tooltip = t_i18n('An investigation can be started from {max} elements at most', { values: { max: maxNumberOfElements } });
+  }
+
+  // `firstElement` gives the name: the selected element itself, or the first one fetched on select all
+  const start = (elements: InvestigationSelectionElement[], firstElement: unknown) => {
+    if (!startInvestigation || elements.length === 0) {
+      return;
+    }
+    const fallbackName = t_i18n('entity_Investigation');
+    const firstName = getMainRepresentative(firstElement, fallbackName) || fallbackName;
+    startInvestigation(
+      investigationDefaultName(firstName, elements.length, smhd(new Date())),
+      investigationEntityIds(elements, knowledgeEntityId),
+    );
+  };
+
+  const handleClick = () => {
+    if (!selectAll) {
+      const elements = Object.values(selectedElements);
+      start(elements, elements[0]);
+      return;
+    }
+    // The list's filters and search, without the deselected elements (as the tasks of the toolbar exclude them)
+    const excludedIds = Object.keys(deSelectedElements ?? {});
+    const selectionFilters = excludedIds.length > 0 ? addFilter(filters, 'internal_id', excludedIds, 'not_eq', 'and') : filters;
+    setFetching(true);
+    fetchQuery<StartInvestigationFromSelectionQuery>(startInvestigationFromSelectionQuery, {
+      count: numberOfSelectedElements,
+      search,
+      filters: normalizeFilterGroupForBackend(selectionFilters),
+    }).subscribe({
+      start: (subscription) => {
+        request.current = subscription;
+      },
+      next: (data) => {
+        // Elements other than entities, observables, relationships and sightings come back without an id
+        const elements = (data?.elements?.edges ?? [])
+          .map((edge) => edge?.node)
+          .filter((node): node is InvestigationSelectionElement => !!node?.id);
+        start(elements, data?.firstElement?.edges?.[0]?.node);
+      },
+      complete: () => {
+        request.current = null;
+        setFetching(false);
+      },
+      error: (error: Error) => {
+        request.current = null;
+        setFetching(false);
+        handleError(error);
+      },
+    });
+  };
+
+  return (
+    <IconButton
+      tooltip={tooltip}
+      aria-label={t_i18n('Start an investigation')}
+      disabled={disabled || !startInvestigation || tooManyElements || numberOfSelectedElements === 0 || creating || fetching}
+      onClick={handleClick}
+      size="small"
+    >
+      <ExploreOutlined fontSize="small" />
+    </IconButton>
+  );
+};
+
+export default StartInvestigationFromSelection;

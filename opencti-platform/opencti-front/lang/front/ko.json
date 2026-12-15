@@ -524,6 +524,7 @@
   "An error occurred while updating the connector": "커넥터를 업데이트하는 동안 오류가 발생했습니다",
   "An import is already running": "이미 가져오기가 실행 중입니다",
   "An instance trigger on an entity X notifies the following events: update/deletion of X, creation/deletion of a relationship from/to X, creation/deletion of an entity that has X in its refs (for instance contains X, is shared with X, is created by X...), adding/removing X in the ref of an entity.": "엔터티 X에 대한 인스턴스 트리거는 다음 이벤트를 알립니다: X의 업데이트/삭제, X로부터/로의 관계 생성/삭제, 참조에 X를 포함하는 엔터티의 생성/삭제 (예: X를 포함함, X와 공유됨, X에 의해 생성됨...), 엔터티의 참조에 X 추가/제거.",
+  "An investigation can be started from {max} elements at most": "조사는 최대 {max}개의 요소로 시작할 수 있습니다",
   "An open vocabulary of User Account types": "사용자 계정 유형에 대한 개방형 어휘",
   "An unknown error has occurred!  Please try again later.": "알 수 없는 오류가 발생했습니다! 나중에 다시 시도하십시오.",
   "An unknown error has occurred! Please try again later.": "알 수 없는 오류가 발생했습니다! 나중에 다시 시도하십시오.",

@@ -524,6 +524,7 @@
   "An error occurred while updating the connector": "Beim Aktualisieren des Verbinders ist ein Fehler aufgetreten",
   "An import is already running": "Ein Import läuft bereits",
   "An instance trigger on an entity X notifies the following events: update/deletion of X, creation/deletion of a relationship from/to X, creation/deletion of an entity that has X in its refs (for instance contains X, is shared with X, is created by X...), adding/removing X in the ref of an entity.": "Ein Instanz-Trigger auf eine Entität X meldet die folgenden Ereignisse: Aktualisierung/Löschung von X, Erstellung/Löschung einer Beziehung von/zu X, Erstellung/Löschung einer Entität, die X in ihren Referenzen hat (z.B. enthält X, wird mit X geteilt, wird von X erstellt...), Hinzufügen/Entfernen von X in der Referenz einer Entität.",
+  "An investigation can be started from {max} elements at most": "Eine Untersuchung kann mit höchstens {max} Elementen gestartet werden",
   "An open vocabulary of User Account types": "Ein offenes Vokabular von Benutzerkontotypen",
   "An unknown error has occurred!  Please try again later.": "Es ist ein unbekannter Fehler aufgetreten!  Bitte versuchen Sie es später noch einmal.",
   "An unknown error has occurred! Please try again later.": "Es ist ein unbekannter Fehler aufgetreten! Bitte versuchen Sie es später noch einmal.",
