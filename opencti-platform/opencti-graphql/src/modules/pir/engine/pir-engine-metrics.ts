@@ -54,21 +54,15 @@ export const newPirEngineMetrics = (pirId: string): PirEngineMetrics => ({
 });
 
 /**
- * Run one logical Elasticsearch list call, counting it and its duration in the metrics (failed calls included).
- * The call may page internally: elasticQueries counts the calls, not the Elasticsearch requests they send.
+ * The callback of elTimed counting one logical Elasticsearch list call and its duration in the metrics. The call
+ * may page internally: elasticQueries counts the calls, not the Elasticsearch requests they send.
  *
- * @param metrics The metrics of the batch.
- * @param query The call to run.
- * @returns The result of the call.
+ * @param metrics The metrics of the batch, completed in place.
+ * @returns The callback, given the duration of the call in milliseconds.
  */
-export const timeElastic = async <T>(metrics: PirEngineMetrics, query: () => Promise<T>): Promise<T> => {
-  const start = Date.now();
-  try {
-    return await query();
-  } finally {
-    metrics.elasticQueries += 1;
-    metrics.elasticMs += Date.now() - start;
-  }
+export const countElastic = (metrics: PirEngineMetrics) => (durationMs: number) => {
+  metrics.elasticQueries += 1;
+  metrics.elasticMs += durationMs;
 };
 
 /**

@@ -22,7 +22,7 @@ import { STIX_EXT_OCTI } from '../../../types/stix-2-1-extensions';
 import { type Filter, type FilterGroup, FilterMode, FilterOperator } from '../../../generated/graphql';
 import type { ParsedPir, ParsedPirCriterion, ParsedPirRule, PirSubjectSide } from '../pir-types';
 import type { BatchElement, Candidate, RuleProfile } from './pir-engine-types';
-import { type PirEngineMetrics, timeElastic } from './pir-engine-metrics';
+import { countElastic, type PirEngineMetrics } from './pir-engine-metrics';
 import { hasTextOperator } from './pir-engine-rules';
 import { isTypeMatching } from './pir-engine-type-matching';
 import { listObjectRefs } from './pir-engine-batch';
@@ -43,6 +43,7 @@ import {
   TYPE_FILTER,
 } from '../../../utils/filtering/filtering-constants';
 import { fullEntitiesList, fullRelationsList, internalFindByIds } from '../../../database/middleware-loader';
+import { elTimed } from '../../../database/engine';
 import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP, ENTITY_TYPE_CONTAINER } from '../../../schema/general';
 import { STIX_SIGHTING_RELATIONSHIP } from '../../../schema/stixSightingRelationship';
 import { RELATION_CREATED_BY, RELATION_OBJECT } from '../../../schema/stixRefRelationship';
@@ -304,16 +305,19 @@ const lookupDynamicFilters = async (
       .filter((endId) => !lookup.checked.has(endId));
     endIds.forEach((endId) => lookup.checked.add(endId));
     for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, endIds)) {
-      const entities = await timeElastic(metrics, () => fullEntitiesList<BasicStoreEntity>(
-        context,
-        PIR_MANAGER_USER,
-        [ABSTRACT_STIX_CORE_OBJECT],
-        {
-          ids: idsChunk,
-          filters: innerFilters,
-          baseData: true,
-        },
-      ));
+      const entities = await elTimed(
+        () => fullEntitiesList<BasicStoreEntity>(
+          context,
+          PIR_MANAGER_USER,
+          [ABSTRACT_STIX_CORE_OBJECT],
+          {
+            ids: idsChunk,
+            filters: innerFilters,
+            baseData: true,
+          },
+        ),
+        countElastic(metrics),
+      );
       entities.forEach((entity) => lookup.found.add(entity.internal_id));
     }
   }
@@ -477,16 +481,19 @@ const evaluateEntityRule = async (
 
   if (remaining.length > 0) {
     for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, remaining.map((subject) => subject.id))) {
-      const entities = await timeElastic(metrics, () => fullEntitiesList<BasicStoreEntity>(
-        context,
-        PIR_MANAGER_USER,
-        criterion.subject_types,
-        {
-          ids: idsChunk,
-          filters: rule.filters,
-          baseData: true,
-        },
-      ));
+      const entities = await elTimed(
+        () => fullEntitiesList<BasicStoreEntity>(
+          context,
+          PIR_MANAGER_USER,
+          criterion.subject_types,
+          {
+            ids: idsChunk,
+            filters: rule.filters,
+            baseData: true,
+          },
+        ),
+        countElastic(metrics),
+      );
       entities.forEach((entity) => addEvidence(result, entity.internal_id, { elementId: entity.internal_id }));
     }
   }
@@ -623,15 +630,18 @@ const listMatchingRelationships = async (
     const sideArgs = subjectSide === 'from'
       ? { fromId: idsChunk, fromTypes: criterion.subject_types }
       : { toId: idsChunk, toTypes: criterion.subject_types };
-    const found = await timeElastic(metrics, () => fullRelationsList<BasicStoreRelation>(
-      context,
-      PIR_MANAGER_USER,
-      RELATIONSHIP_QUERY_TYPES,
-      {
-        ...sideArgs,
-        filters: relaxedFilters,
-      },
-    ));
+    const found = await elTimed(
+      () => fullRelationsList<BasicStoreRelation>(
+        context,
+        PIR_MANAGER_USER,
+        RELATIONSHIP_QUERY_TYPES,
+        {
+          ...sideArgs,
+          filters: relaxedFilters,
+        },
+      ),
+      countElastic(metrics),
+    );
     relationships.push(...found.map(toRelationshipRecord));
   }
   if (dynamicFilters.length === 0 || relationships.length === 0) {
@@ -657,14 +667,17 @@ const listMatchingRelationships = async (
   });
   const matched: RelationshipRecord[] = [];
   for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, relationships.map((relationship) => relationship.id))) {
-    const found = await timeElastic(metrics, () => fullRelationsList<BasicStoreRelation>(
-      context,
-      PIR_MANAGER_USER,
-      RELATIONSHIP_QUERY_TYPES,
-      {
-        filters: andFilterGroups(singleFilterGroup(IDS_FILTER, idsChunk), resolvedFilters, pir.pir_filters, NOT_NEGATIVE_FILTERS),
-      },
-    ));
+    const found = await elTimed(
+      () => fullRelationsList<BasicStoreRelation>(
+        context,
+        PIR_MANAGER_USER,
+        RELATIONSHIP_QUERY_TYPES,
+        {
+          filters: andFilterGroups(singleFilterGroup(IDS_FILTER, idsChunk), resolvedFilters, pir.pir_filters, NOT_NEGATIVE_FILTERS),
+        },
+      ),
+      countElastic(metrics),
+    );
     matched.push(...found.map(toRelationshipRecord));
   }
 
@@ -767,12 +780,15 @@ const resolveStandardIds = async (
     .forEach((subject) => standardIds.set(subject.id, subject.standardId as string));
   const missing = subjects.filter((subject) => !standardIds.has(subject.id)).map((subject) => subject.id);
   for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, missing)) {
-    const found = await timeElastic(metrics, () => internalFindByIds<BasicStoreObject>(
-      context,
-      PIR_MANAGER_USER,
-      idsChunk,
-      { baseData: true },
-    )) as BasicStoreObject[];
+    const found = await elTimed(
+      () => internalFindByIds<BasicStoreObject>(
+        context,
+        PIR_MANAGER_USER,
+        idsChunk,
+        { baseData: true },
+      ),
+      countElastic(metrics),
+    ) as BasicStoreObject[];
     found.forEach((element) => standardIds.set(element.internal_id, element.standard_id));
   }
 
@@ -843,12 +859,15 @@ const evaluateContainerRule = async (
       filters: andFilterGroups(singleFilterGroup(OBJECT_CONTAINS_FILTER, idsChunk), evidenceFilters),
       withoutRels: false,
     };
-    const found = await timeElastic(metrics, () => fullEntitiesList<BasicStoreEntity>(
-      context,
-      PIR_MANAGER_USER,
-      [ENTITY_TYPE_CONTAINER],
-      args,
-    ));
+    const found = await elTimed(
+      () => fullEntitiesList<BasicStoreEntity>(
+        context,
+        PIR_MANAGER_USER,
+        [ENTITY_TYPE_CONTAINER],
+        args,
+      ),
+      countElastic(metrics),
+    );
     const chunkIds = new Set(idsChunk);
     found.forEach((container) => {
       (container[RELATION_OBJECT] ?? [])

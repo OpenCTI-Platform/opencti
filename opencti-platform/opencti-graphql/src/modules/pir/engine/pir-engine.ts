@@ -23,7 +23,7 @@ import { FilterMode, type PirFlagElementInput, type PirUnflagElementInput } from
 import type { BasicStoreRelationPir, ParsedPir, ParsedPirCriterion, ParsedPirRule, PirExplanation, PirSubjectSide } from '../pir-types';
 import { extractRestrictingRelationshipTypes } from '../pir-relationship-types';
 import type { BatchElement, Candidate, RuleProfile } from './pir-engine-types';
-import { type PirEngineMetrics, timeElastic } from './pir-engine-metrics';
+import { countElastic, type PirEngineMetrics } from './pir-engine-metrics';
 import { collectCandidates, containerChangedObjectIds, containerMembershipChangedObjectIds, prepareBatch } from './pir-engine-batch';
 import { buildPirRuleProfiles, getRuleProfile, rulesToRecheck } from './pir-engine-rules';
 import { isTypeMatching } from './pir-engine-type-matching';
@@ -34,6 +34,7 @@ import { getFullFilterKeyTestersMap } from '../../../utils/filtering/filtering-s
 import { STIX_RESOLUTION_MAP_PATHS } from '../../../utils/filtering/filtering-resolution';
 import { extractFilterGroupValues } from '../../../utils/filtering/filtering-utils';
 import { fullRelationsList, internalFindByIds } from '../../../database/middleware-loader';
+import { elTimed } from '../../../database/engine';
 import { getEntitiesMapFromCache } from '../../../database/cache';
 import { ENTITY_TYPE_RESOLVED_FILTERS } from '../../../schema/stixDomainObject';
 import { RELATION_IN_PIR } from '../../../schema/internalRelationship';
@@ -122,12 +123,15 @@ const resolveContainerObjects = async (
 ): Promise<Map<string, Candidate>> => {
   const resolved = new Map<string, Candidate>();
   for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, standardIds)) {
-    const found = await timeElastic(metrics, () => internalFindByIds<BasicStoreObject>(
-      context,
-      PIR_MANAGER_USER,
-      idsChunk,
-      { baseData: true },
-    )) as BasicStoreObject[];
+    const found = await elTimed(
+      () => internalFindByIds<BasicStoreObject>(
+        context,
+        PIR_MANAGER_USER,
+        idsChunk,
+        { baseData: true },
+      ),
+      countElastic(metrics),
+    ) as BasicStoreObject[];
     found
       .forEach((object) => resolved.set(object.standard_id, {
         id: object.internal_id,
@@ -340,12 +344,15 @@ const expandReach = async (
       ...(subjectSide === 'from' ? { fromTypes: criterion.subject_types } : { toTypes: criterion.subject_types }),
       baseData: true,
     };
-    const relationships = await timeElastic(metrics, () => fullRelationsList<BasicStoreRelation>(
-      context,
-      PIR_MANAGER_USER,
-      queryTypes,
-      args,
-    ));
+    const relationships = await elTimed(
+      () => fullRelationsList<BasicStoreRelation>(
+        context,
+        PIR_MANAGER_USER,
+        queryTypes,
+        args,
+      ),
+      countElastic(metrics),
+    );
     relationships.forEach((relationship) => {
       const subject: Candidate = subjectSide === 'from'
         ? { id: relationship.fromId, entityType: relationship.fromType }
@@ -444,15 +451,18 @@ export const loadCurrentExplanations = async (
 ): Promise<Map<string, PirExplanation[]>> => {
   const current = new Map<string, PirExplanation[]>();
   for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, candidateIds)) {
-    const inPirs = await timeElastic(metrics, () => fullRelationsList<BasicStoreRelationPir>(
-      context,
-      PIR_MANAGER_USER,
-      RELATION_IN_PIR,
-      {
-        fromId: idsChunk,
-        toId: pir.id,
-      },
-    ));
+    const inPirs = await elTimed(
+      () => fullRelationsList<BasicStoreRelationPir>(
+        context,
+        PIR_MANAGER_USER,
+        RELATION_IN_PIR,
+        {
+          fromId: idsChunk,
+          toId: pir.id,
+        },
+      ),
+      countElastic(metrics),
+    );
     inPirs.forEach((inPir) => current.set(inPir.fromId, inPir.pir_explanation ?? []));
   }
 

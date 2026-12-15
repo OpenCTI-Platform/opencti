@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { logApp } from '../../../../../src/config/conf';
 import { meterManager } from '../../../../../src/config/tracing';
-import { newPirEngineMetrics, reportPirBatchMetrics, timeElastic } from '../../../../../src/modules/pir/engine/pir-engine-metrics';
+import { countElastic, newPirEngineMetrics, reportPirBatchMetrics } from '../../../../../src/modules/pir/engine/pir-engine-metrics';
 
 /**
  * Build the metrics of a batch of a PIR, with the given overrides.
@@ -79,11 +79,14 @@ describe('PIR engine metrics reporting', () => {
     }));
   });
 
-  it('counts a rejected Elasticsearch query in timeElastic', async () => {
+  it('counts each Elasticsearch call and its duration in countElastic', () => {
     const metrics = newPirEngineMetrics('pir-id');
+    const onDone = countElastic(metrics);
 
-    await expect(timeElastic(metrics, () => Promise.reject(new Error('down')))).rejects.toThrow('down');
+    onDone(40);
+    onDone(2);
 
-    expect(metrics.elasticQueries).toBe(1);
+    expect(metrics.elasticQueries).toBe(2);
+    expect(metrics.elasticMs).toBe(42);
   });
 });
