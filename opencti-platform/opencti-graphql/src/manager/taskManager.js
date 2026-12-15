@@ -23,6 +23,7 @@ import {
   ACTION_TYPE_ADD_GROUPS,
   ACTION_TYPE_ADD_ORGANIZATIONS,
   ACTION_TYPE_CHANGE_TYPE,
+  ACTION_TYPE_LABEL_MERGE,
   ACTION_TYPE_COMPLETE_DELETE,
   ACTION_TYPE_DELETE,
   ACTION_TYPE_ENRICHMENT,
@@ -77,6 +78,7 @@ import { objects as getContainerObjects } from '../domain/container';
 import { doYield } from '../utils/eventloop-utils';
 import { setWorkflowStatus, triggerWorkflowEvent } from '../modules/workflow/domain/workflow-domain';
 import { changeEntityType, isChangeTypeTransientError } from '../database/change-type';
+import { executeLabelMerge } from '../modules/label/label-merge';
 
 // Task manager responsible to execute long manual tasks
 // Each API will start is task manager.
@@ -164,7 +166,8 @@ const throwErrorInDraftContext = (context, user, actionType) => {
     || actionType === ACTION_TYPE_RULE_ELEMENT_RESCAN
     || actionType === ACTION_TYPE_SEND_EMAIL
     || actionType === ACTION_TYPE_ENROLL_PLAYBOOK
-    || actionType === ACTION_TYPE_CHANGE_TYPE) {
+    || actionType === ACTION_TYPE_CHANGE_TYPE
+    || actionType === ACTION_TYPE_LABEL_MERGE) {
     throw FunctionalError('Cannot execute this task type in draft', { actionType });
   }
 };
@@ -698,6 +701,19 @@ export const workflowTransitionOperationCallback = (context, user, task, operati
 // The task itself completes, as every list task does, so it never blocks the queue.
 const CHANGE_TYPE_MAX_ATTEMPTS = 3;
 
+// The work of a task run here: one expectation per element, with its error if it failed
+const reportAppliedOnWork = async (context, user, task, appliedCount, errors) => {
+  if (!task.work_id) return;
+  if (appliedCount === 0) {
+    await updateProcessedTime(context, user, task.work_id, 'No element to process');
+    return;
+  }
+  await updateExpectationsNumber(context, user, task.work_id, appliedCount);
+  for (let index = 0; index < appliedCount; index += 1) {
+    await reportExpectation(context, user, task.work_id, errors[index]);
+  }
+};
+
 // Change of type: run here, not by the workers. The progress counts the relations to convert, so it moves
 // while a heavy entity is processed. A failure is listed as a work error.
 export const changeTypeOperationCallback = (context, user, task, operations) => {
@@ -731,17 +747,41 @@ export const changeTypeOperationCallback = (context, user, task, operations) => 
       appliedCount += 1;
     }
   };
-  callback.reportOnWork = async () => {
-    if (!task.work_id) return;
-    if (appliedCount === 0) {
-      await updateProcessedTime(context, user, task.work_id, 'No element to process');
-      return;
-    }
-    await updateExpectationsNumber(context, user, task.work_id, appliedCount);
-    for (let index = 0; index < appliedCount; index += 1) {
-      await reportExpectation(context, user, task.work_id, errors[index]);
+  callback.reportOnWork = () => reportAppliedOnWork(context, user, task, appliedCount, errors);
+  return callback;
+};
+
+// Label merge: run here, not by the workers, as a change of type. The progress counts the refs to move.
+export const labelMergeOperationCallback = (context, user, task, operations) => {
+  const { values: sourceIds, options } = operations[0].context;
+  const attempt = options?.attempt ?? 1;
+  let appliedCount = 0;
+  const errors = [];
+  const callback = async (elements) => {
+    for (let index = 0; index < elements.length; index += 1) {
+      const target = elements[index];
+      try {
+        await executeLabelMerge(context, user, target.internal_id, sourceIds, async ({ processed, expected }) => {
+          await updateTask(context, task.id, { task_processed_number: processed, task_expected_number: expected });
+        });
+      } catch (error) {
+        logApp.error('[OPENCTI-MODULE][TASK-MANAGER] Label merge error', { cause: error, id: target.internal_id, sourceIds, attempt });
+        let message = error.message;
+        if (isChangeTypeTransientError(error) && attempt < CHANGE_TYPE_MAX_ATTEMPTS) {
+          const retry = await createListTask(context, user, {
+            description: task.description,
+            actions: [{ type: ACTION_TYPE_LABEL_MERGE, context: { values: sourceIds, options: { attempt: attempt + 1 } } }],
+            ids: [target.internal_id],
+            scope: task.scope,
+          });
+          message = `${error.message} (resumed by the task ${retry.id})`;
+        }
+        errors.push({ error: message, source: target.internal_id });
+      }
+      appliedCount += 1;
     }
   };
+  callback.reportOnWork = () => reportAppliedOnWork(context, user, task, appliedCount, errors);
   return callback;
 };
 
@@ -770,6 +810,9 @@ const computeOperationCallback = async (context, user, task, actionType, operati
   }
   if (actionType === ACTION_TYPE_CHANGE_TYPE) {
     return changeTypeOperationCallback(context, user, task, operations);
+  }
+  if (actionType === ACTION_TYPE_LABEL_MERGE) {
+    return labelMergeOperationCallback(context, user, task, operations);
   }
   // Handle specific sharing operation, as container must share inner object
   if (isShareAction(actionType) || isUnshareAction(actionType)) {
