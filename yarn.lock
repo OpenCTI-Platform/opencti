@@ -15500,10 +15500,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"js-base64@npm:3.9.9":
-  version: 3.9.9
-  resolution: "js-base64@npm:3.9.9"
-  checksum: 10c0/fb527d1ad75575b5ab99fd5b82f3ecba5dcec20d60806c7a9cd24129f0b0a774aba0db3ba4b157ca44f1aef304b324c617908a65d61f045ac4132eba2bff1b4d
+"js-base64@npm:3.9.10":
+  version: 3.9.10
+  resolution: "js-base64@npm:3.9.10"
+  checksum: 10c0/7a8aa453e715f86dfa33ce6f4643010a4c48dfb8aaa9c71cc79170efc364c07e528d252183c2be4ac2f6bc9f990a26c7c19b11e66b5b54dac5d687d9e0dda329
   languageName: node
   linkType: hard
 
@@ -18528,7 +18528,7 @@ __metadata:
     ipaddr.js: "npm:2.5.0"
     is-svg: "npm:6.1.0"
     jiti: "npm:2.7.0"
-    js-base64: "npm:3.9.9"
+    js-base64: "npm:3.9.10"
     js-file-download: "npm:0.4.12"
     jsdom: "npm:31.2.0"
     json5: "npm:2.2.3"
