@@ -38,6 +38,21 @@ export const buildClientAuthentication = (
   return undefined;
 };
 
+// OpenID Connect Core 1.0 §5.3.2 states: "The sub Claim in the UserInfo Response MUST be
+// verified to exactly match the sub Claim in the ID Token." openid-client exposes a
+// skipSubjectCheck sentinel that disables this verification. We pass the ID token sub by
+// default so the library runs the §5.3.2 check, and only fall back to skipSubjectCheck
+// when the ID token is missing a sub, when the operator opts out via extra_conf, or when
+// the ID token itself is not parseable (an older IdP returning a non-JWT access-token-only
+// response reaches this verify before fetchUserInfo runs).
+export const resolveExpectedSubject = (
+  extraConf: Record<string, unknown>,
+  idTokenSub: string | undefined,
+): string | typeof skipSubjectCheck => {
+  if (extraConf.skip_userinfo_subject_check === true) return skipSubjectCheck;
+  return typeof idTokenSub === 'string' && idTokenSub.length > 0 ? idTokenSub : skipSubjectCheck;
+};
+
 export const createOpenIdStrategy = async (logger: AuthenticationProviderLogger, meta: ProviderMeta, conf: OidcStoreConfiguration) => {
   const secretsProvider = await retrieveSecrets(conf);
   const client_secret = await secretsProvider.mandatory('client_secret');
@@ -48,6 +63,13 @@ export const createOpenIdStrategy = async (logger: AuthenticationProviderLogger,
   const issuer = new URL(conf.issuer);
   const customFetchImpl = conf.use_proxy ? buildProxiedFetch(issuer) : undefined;
   const clientAuthentication = buildClientAuthentication(logger, extraConf, client_secret);
+
+  if (extraConf.skip_userinfo_subject_check === true) {
+    logger.warn(
+      'skip_userinfo_subject_check is enabled: the OIDC Core §5.3.2 UserInfo sub check is bypassed for this provider',
+      { identifier: meta.identifier },
+    );
+  }
 
   const config = await oidcDiscovery(
     issuer,
@@ -95,13 +117,22 @@ export const createOpenIdStrategy = async (logger: AuthenticationProviderLogger,
     const sessionNonce = req.session?.nonce;
     const state = decodeOidcState(req.query?.state as string);
     if (sessionNonce !== state?.nonce) {
-      logger.info('Nonce mismatch in OIDC state parameter', { sessionNonce, stateNonce: state?.nonce });
+      logger.warn('Nonce mismatch in OIDC state parameter', { sessionNonce, stateNonce: state?.nonce });
       return verified(new Error('Invalid state parameter'));
     }
 
     try {
+      // OIDC Core 1.0 §5.3.2: match the UserInfo sub against the ID token sub when both are available.
+      // `tryJwtDecode` returns `{ error: ... }` without a `sub` on decode failures, so reading
+      // `sub` directly surfaces the claim on success and falls through to skipSubjectCheck
+      // otherwise, without conflating a decode-failure sentinel with a legitimate ID token
+      // that happens to carry its own `error` claim.
+      const idTokenClaims = tokens.id_token ? (tryJwtDecode(tokens.id_token) as { sub?: string } | undefined) : undefined;
+      const idTokenSub = typeof idTokenClaims?.sub === 'string' ? idTokenClaims.sub : undefined;
+      const expectedSubject = resolveExpectedSubject(extraConf, idTokenSub);
+
       const user_info = memoize(async () => {
-        const userInfo = await fetchUserInfo(config, tokens.access_token, skipSubjectCheck);
+        const userInfo = await fetchUserInfo(config, tokens.access_token, expectedSubject);
         logger.info('User info fetched', userInfo);
         return userInfo;
       });
