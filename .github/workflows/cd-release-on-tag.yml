@@ -428,7 +428,7 @@ jobs:
           - { variant: standard, suffix: "", arch: arm64, runner: ubuntu-26.04-arm }
           - { variant: ubi9, suffix: "_ubi9", arch: amd64, runner: ubuntu-26.04 }
           - { variant: ubi9, suffix: "_ubi9", arch: arm64, runner: ubuntu-26.04-arm }
-          # fips is amd64 only, as with CircleCI
+          # fips is amd64 only
           - { variant: fips, suffix: "_fips", arch: amd64, runner: ubuntu-26.04 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -459,7 +459,7 @@ jobs:
           - { variant: standard, suffix: "", arch: arm64, runner: ubuntu-26.04-arm }
           - { variant: ubi9, suffix: "_ubi9", arch: amd64, runner: ubuntu-26.04 }
           - { variant: ubi9, suffix: "_ubi9", arch: arm64, runner: ubuntu-26.04-arm }
-          # fips is amd64 only, as with CircleCI
+          # fips is amd64 only
           - { variant: fips, suffix: "_fips", arch: amd64, runner: ubuntu-26.04 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
