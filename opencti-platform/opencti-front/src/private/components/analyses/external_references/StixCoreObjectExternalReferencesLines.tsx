@@ -254,7 +254,7 @@ const StixCoreObjectExternalReferencesLinesContainer: FunctionComponent<
         {(
           externalReferencesEdges ? externalReferencesEdges.length > 0 : false
         ) ? (
-              <List style={{ marginBottom: 0 }}>
+              <List sx={{ pt: 0, mb: 0 }}>
                 {externalReferencesEdges
                   ?.slice(0, visibleCount)
                   .map((externalReferenceEdge) => {

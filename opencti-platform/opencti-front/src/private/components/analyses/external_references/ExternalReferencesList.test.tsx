@@ -1,11 +1,12 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act, screen } from '@testing-library/react';
-import { graphql, QueryRenderer, RelayPaginationProp, useRelayEnvironment } from 'react-relay';
+import { graphql, QueryRenderer, useRelayEnvironment } from 'react-relay';
 import { MockPayloadGenerator } from 'relay-test-utils';
 import testRender, { createMockUserContext } from '../../../../utils/tests/test-render';
 import { NO_DATA_WIDGET_MESSAGE } from '../../../../components/dashboard/WidgetNoData';
 import ExternalReferencesList from './ExternalReferencesList';
+import { ExternalReferencesPagination } from './useExternalReferencesShowMore';
 import { ExternalReferencesListTestQuery } from './__generated__/ExternalReferencesListTestQuery.graphql';
 
 const ENTITY_ID = 'malware--test';
@@ -32,12 +33,12 @@ const testQuery = graphql`
 const admin = createMockUserContext({ me: { id: 'user-1', capabilities: [{ name: 'BYPASS' }] } });
 
 // Everything the test displays is already loaded: the pagination is never asked
-const fakeRelay = {
-  isLoading: vi.fn(() => false),
-  hasMore: vi.fn(() => false),
-  loadMore: vi.fn(() => null),
-  refetchConnection: vi.fn(() => null),
-} as unknown as RelayPaginationProp;
+const fakePagination: ExternalReferencesPagination = {
+  hasNext: false,
+  isLoadingNext: false,
+  loadNext: vi.fn(),
+  refetch: vi.fn(),
+};
 
 const Panel = () => {
   const environment = useRelayEnvironment();
@@ -52,7 +53,7 @@ const Panel = () => {
               objectId={ENTITY_ID}
               edges={props.stixCoreObject.externalReferences?.edges ?? []}
               globalCount={props.stixCoreObject.externalReferences?.pageInfo.globalCount}
-              relay={fakeRelay}
+              pagination={fakePagination}
             />
           )
         : <span>loading</span>

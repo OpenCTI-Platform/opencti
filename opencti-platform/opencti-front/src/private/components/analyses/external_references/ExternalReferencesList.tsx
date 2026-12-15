@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { RelayPaginationProp } from 'react-relay';
 import { RecordSourceSelectorProxy } from 'relay-runtime';
 import List from '@mui/material/List';
 import ShowMoreButton from '@common/button/ShowMoreButton';
@@ -16,7 +15,7 @@ import { deleteNodeFromId } from '../../../../utils/store';
 import AddExternalReferences from './AddExternalReferences';
 import { externalReferenceMutationRelationDelete } from './AddExternalReferencesLines';
 import ExternalReferenceLine, { ExternalReferenceFileImport } from './ExternalReferenceLine';
-import useExternalReferencesShowMore from './useExternalReferencesShowMore';
+import useExternalReferencesShowMore, { ExternalReferencesPagination } from './useExternalReferencesShowMore';
 import { ExternalReferenceLine_externalReference$key } from './__generated__/ExternalReferenceLine_externalReference.graphql';
 
 interface ExternalReferencesListProps {
@@ -26,7 +25,7 @@ interface ExternalReferencesListProps {
   edges: ReadonlyArray<{ readonly node: { readonly id: string } & ExternalReferenceLine_externalReference$key } | null | undefined>;
   // Total of the references, from the connection pageInfo
   globalCount: number | null | undefined;
-  relay: RelayPaginationProp;
+  pagination: ExternalReferencesPagination;
   // Refetch the loaded references every pollInterval ms; no polling when absent
   pollInterval?: number;
   // Import of the files attached to the references, where the panel offers it
@@ -39,7 +38,7 @@ const ExternalReferencesList = ({
   objectId,
   edges,
   globalCount,
-  relay,
+  pagination,
   pollInterval,
   fileImport,
   cardPadding,
@@ -47,7 +46,7 @@ const ExternalReferencesList = ({
   const { t_i18n } = useFormatter();
   const references = edges.flatMap((edge) => (edge?.node ? [edge.node] : []));
   const { visibleCount, expanded, hiddenCount, toggle, refetchLoaded } = useExternalReferencesShowMore({
-    relay,
+    pagination,
     loadedCount: references.length,
     globalCount,
     pollInterval,
@@ -109,7 +108,7 @@ const ExternalReferencesList = ({
         )}
       >
         {references.length > 0 ? (
-          <List style={{ marginBottom: 0 }}>
+          <List sx={{ pt: 0, mb: 0 }}>
             {references.slice(0, visibleCount).map((reference) => (
               <ExternalReferenceLine
                 key={reference.id}
