@@ -1,3 +1,5 @@
+import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
+
 // Abstract types lists filter on: the schema gives only the concrete ones
 const INVESTIGABLE_ABSTRACT_TYPES = [
   'Stix-Core-Object',
@@ -12,6 +14,18 @@ const INVESTIGABLE_ABSTRACT_TYPES = [
   'stix-core-relationship',
   'stix-sighting-relationship',
 ];
+
+// Checked by the platform after the search, which drops the entities whose relationship the user cannot see
+const POST_FILTERED_KEYS = ['regardingOf', 'dynamicRegardingOf'];
+
+// These filters exist on entity lists only, whose query fetches more pages to make up for the dropped entities
+export const hasPostFilteredKey = (filters?: FilterGroup | null): boolean => {
+  if (!filters) {
+    return false;
+  }
+  return filters.filters.some(({ key }) => POST_FILTERED_KEYS.includes(key))
+    || filters.filterGroups.some((group) => hasPostFilteredKey(group));
+};
 
 export interface InvestigationSelectionElement {
   id: string;

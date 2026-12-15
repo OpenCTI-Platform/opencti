@@ -116,10 +116,33 @@ describe('StartInvestigationFromSelection', () => {
         filters: [{ key: ['internal_id'], values: ['malware-2'], operator: 'not_eq', mode: 'and' }],
         filterGroups: [{ mode: 'and', filters: [{ key: ['entity_type'], values: ['Malware'], operator: 'eq', mode: 'or' }], filterGroups: [] }],
       },
+      entitiesOnly: false,
     });
     const [name, ids] = mocks.startInvestigation.mock.lastCall ?? [];
     expect(name).toMatch(/^Emotet \+1 \(.+\)$/);
     expect(ids).toEqual(['malware-1', 'rel-1', 'tool-9']);
+  });
+
+  it('fetches with the query of the list on a Knowledge tab, which makes up for the entities the platform drops', async () => {
+    mocks.fetchQuery.mockReturnValue(platformAnswer({
+      entities: { edges: [{ node: { id: 'malware-1' } }, { node: { id: 'tool-1' } }] },
+      firstEntity: { edges: [{ node: { representative: { main: 'Emotet' } } }] },
+    }));
+    const regardingOf = { key: 'regardingOf', values: [{ key: 'id', values: ['intrusion-set-1'] }] as never, operator: 'eq', mode: 'and' };
+
+    fireEvent.click(button({
+      selectAll: true,
+      selectedElements: {},
+      numberOfSelectedElements: 2,
+      knowledgeEntityId: 'intrusion-set-1',
+      filters: { mode: 'and', filters: [regardingOf], filterGroups: [] },
+    }).startButton);
+
+    await waitFor(() => expect(mocks.startInvestigation).toHaveBeenCalled());
+    expect(mocks.fetchQuery.mock.lastCall?.[1]).toMatchObject({ count: 2, entitiesOnly: true });
+    const [name, ids] = mocks.startInvestigation.mock.lastCall ?? [];
+    expect(name).toMatch(/^Emotet \+1 \(.+\)$/);
+    expect(ids).toEqual(['malware-1', 'tool-1', 'intrusion-set-1']);
   });
 
   it('keeps the list filters as they are on select all when nothing was deselected', async () => {
@@ -128,7 +151,7 @@ describe('StartInvestigationFromSelection', () => {
     fireEvent.click(button({ selectAll: true, selectedElements: {}, numberOfSelectedElements: 1 }).startButton);
 
     await waitFor(() => expect(mocks.startInvestigation).toHaveBeenCalled());
-    expect(mocks.fetchQuery.mock.lastCall?.[1]).toEqual({ count: 1, search: undefined, filters: undefined });
+    expect(mocks.fetchQuery.mock.lastCall?.[1]).toEqual({ count: 1, search: undefined, filters: undefined, entitiesOnly: false });
     expect(mocks.startInvestigation.mock.lastCall?.[0]).toMatch(/^Investigation \(.+\)$/);
   });
 

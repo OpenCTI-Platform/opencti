@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { investigationDefaultName, investigationEntityIds, isInvestigableSelection } from './investigationFromSelection';
+import { hasPostFilteredKey, investigationDefaultName, investigationEntityIds, isInvestigableSelection } from './investigationFromSelection';
 
 describe('investigationEntityIds', () => {
   it('adds the source and target of relationships and sightings, so the graph can draw them', () => {
@@ -51,5 +51,28 @@ describe('investigationDefaultName', () => {
 
   it('names it after the only element selected', () => {
     expect(investigationDefaultName('APT28', 1, '14/12/2026 11:32')).toBe('APT28 (14/12/2026 11:32)');
+  });
+});
+
+describe('hasPostFilteredKey', () => {
+  const regardingOf = { key: 'regardingOf', values: [], operator: 'eq', mode: 'and' };
+  const entityType = { key: 'entity_type', values: ['Malware'], operator: 'eq', mode: 'or' };
+
+  it('finds the filters of a Knowledge tab Entities view', () => {
+    expect(hasPostFilteredKey({ mode: 'and', filters: [entityType, regardingOf], filterGroups: [] })).toBe(true);
+  });
+
+  it('finds them in a nested group of the user filters', () => {
+    expect(hasPostFilteredKey({
+      mode: 'and',
+      filters: [entityType],
+      filterGroups: [{ mode: 'or', filters: [{ ...regardingOf, key: 'dynamicRegardingOf' }], filterGroups: [] }],
+    })).toBe(true);
+  });
+
+  it('finds none in other lists', () => {
+    expect(hasPostFilteredKey({ mode: 'and', filters: [entityType], filterGroups: [{ mode: 'and', filters: [], filterGroups: [] }] })).toBe(false);
+    expect(hasPostFilteredKey(undefined)).toBe(false);
+    expect(hasPostFilteredKey(null)).toBe(false);
   });
 });

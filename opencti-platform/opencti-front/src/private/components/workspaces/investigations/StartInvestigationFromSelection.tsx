@@ -10,13 +10,29 @@ import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types
 import { addFilter, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
 import useDraftContext from '../../../../utils/hooks/useDraftContext';
 import useStartInvestigation from './useStartInvestigation';
-import { investigationDefaultName, investigationEntityIds, InvestigationSelectionElement } from './investigationFromSelection';
+import { hasPostFilteredKey, investigationDefaultName, investigationEntityIds, InvestigationSelectionElement } from './investigationFromSelection';
 import type { StartInvestigationFromSelectionQuery } from './__generated__/StartInvestigationFromSelectionQuery.graphql';
 
 // The ids of every selected element, and the name of the first one only (the default name of the investigation)
 const startInvestigationFromSelectionQuery = graphql`
-  query StartInvestigationFromSelectionQuery($count: Int!, $search: String, $filters: FilterGroup) {
-    elements: stixObjectOrStixRelationships(first: $count, search: $search, filters: $filters) {
+  query StartInvestigationFromSelectionQuery($count: Int!, $search: String, $filters: FilterGroup, $entitiesOnly: Boolean!) {
+    entities: stixCoreObjects(first: $count, search: $search, filters: $filters) @include(if: $entitiesOnly) {
+      edges {
+        node {
+          id
+        }
+      }
+    }
+    firstEntity: stixCoreObjects(first: 1, search: $search, filters: $filters) @include(if: $entitiesOnly) {
+      edges {
+        node {
+          representative {
+            main
+          }
+        }
+      }
+    }
+    elements: stixObjectOrStixRelationships(first: $count, search: $search, filters: $filters) @skip(if: $entitiesOnly) {
       edges {
         node {
           ... on StixCoreObject {
@@ -63,7 +79,7 @@ const startInvestigationFromSelectionQuery = graphql`
         }
       }
     }
-    firstElement: stixObjectOrStixRelationships(first: 1, search: $search, filters: $filters) {
+    firstElement: stixObjectOrStixRelationships(first: 1, search: $search, filters: $filters) @skip(if: $entitiesOnly) {
       edges {
         node {
           ... on StixObject {
@@ -144,21 +160,26 @@ const StartInvestigationFromSelection = ({
     // The list's filters and search, without the deselected elements (as the tasks of the toolbar exclude them)
     const excludedIds = Object.keys(deSelectedElements ?? {});
     const selectionFilters = excludedIds.length > 0 ? addFilter(filters, 'internal_id', excludedIds, 'not_eq', 'and') : filters;
+    // Same query as the list for these filters: the other one returns a single page, short of the entities the platform drops
+    const entitiesOnly = hasPostFilteredKey(filters);
     setFetching(true);
     fetchQuery<StartInvestigationFromSelectionQuery>(startInvestigationFromSelectionQuery, {
       count: numberOfSelectedElements,
       search,
       filters: normalizeFilterGroupForBackend(selectionFilters),
+      entitiesOnly,
     }).subscribe({
       start: (subscription) => {
         request.current = subscription;
       },
       next: (data) => {
+        const edges = (entitiesOnly ? data?.entities?.edges : data?.elements?.edges) ?? [];
         // Elements other than entities, observables, relationships and sightings come back without an id
-        const elements = (data?.elements?.edges ?? [])
+        const elements = edges
           .map((edge) => edge?.node)
           .filter((node): node is InvestigationSelectionElement => !!node?.id);
-        start(elements, data?.firstElement?.edges?.[0]?.node);
+        const firstElement = entitiesOnly ? data?.firstEntity?.edges?.[0]?.node : data?.firstElement?.edges?.[0]?.node;
+        start(elements, firstElement);
       },
       complete: () => {
         request.current = null;
