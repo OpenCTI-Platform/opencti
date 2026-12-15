@@ -219,7 +219,7 @@ describe('catalog-sync-source-gateway', () => {
       kind: 'local',
       filepath: '/tmp/catalog-invalid.json',
       uri: 'file:///tmp/catalog-invalid.json',
-    })).rejects.toThrowError('Unsupported catalog schema version');
+    })).rejects.toMatchObject({ message: expect.stringContaining('Unsupported catalog schema version'), extensions: { code: 'FUNCTIONAL_ERROR' } });
   });
 
   it('should reject unrecognized formats', async () => {
@@ -244,7 +244,7 @@ describe('catalog-sync-source-gateway', () => {
       kind: 'local',
       filepath: '/tmp/catalog-invalid-contract.json',
       uri: 'file:///tmp/catalog-invalid-contract.json',
-    })).rejects.toThrowError('Contract must define container_image field');
+    })).rejects.toMatchObject({ message: 'Contract must define container_image field', extensions: { code: 'FUNCTIONAL_ERROR', data: { http_status: 400 } } });
   });
 
   it('should return revision hint from remote ETag header', async () => {

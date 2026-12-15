@@ -1,5 +1,5 @@
 import { logApp } from '../../../config/conf';
-import { FunctionalError, UnsupportedError } from '../../../config/errors';
+import { FunctionalError, ResourceNotFoundError, UnsupportedError } from '../../../config/errors';
 import { extractEntityRepresentativeName } from '../../../database/entity-representative';
 import { updateAttribute } from '../../../database/middleware';
 import { internalLoadById, storeLoadById } from '../../../database/middleware-loader';
@@ -102,7 +102,7 @@ export const applyRequestAccessOutcome = async (
       // Read the request fresh: the RFI handed in can predate the transition lock, and the patch rewrites the whole JSON.
       const currentRfi = await storeLoadById<BasicStoreEntityCaseRfi>(context, SYSTEM_USER, rfiId, ENTITY_TYPE_CONTAINER_CASE_RFI);
       if (!currentRfi) {
-        throw UnsupportedError('Request access RFI not found', { id: rfiId });
+        throw ResourceNotFoundError('Request access RFI not found', { id: rfiId });
       }
       const action: RequestAccessAction = JSON.parse(currentRfi.x_opencti_request_access);
       const decided = { ...action, status: outcome, executionDate: new Date() };
@@ -145,7 +145,7 @@ export const applyRequestAccessOutcome = async (
   }
   try {
     if (!requestedEntity) {
-      throw UnsupportedError('Requested entity not found', { requestedEntityId });
+      throw ResourceNotFoundError('Requested entity not found', { requestedEntityId });
     }
     const { ActionStatus, notifyRequestAccessResult } = await import('../../requestAccess/requestAccess-domain');
     await notifyRequestAccessResult(context, user, requestedEntity, requestAccessAction.applicant_id, mainRepresentative, ActionStatus[outcome]);
@@ -216,7 +216,7 @@ export const mirrorRequestAccessStatus = async (
   try {
     const currentRfi = await storeLoadById<BasicStoreEntityCaseRfi>(context, SYSTEM_USER, rfiId, ENTITY_TYPE_CONTAINER_CASE_RFI);
     if (!currentRfi) {
-      throw UnsupportedError('Request access RFI not found', { id: rfiId });
+      throw ResourceNotFoundError('Request access RFI not found', { id: rfiId });
     }
     const action: RequestAccessAction = JSON.parse(currentRfi.x_opencti_request_access);
     if (action.status === status) {

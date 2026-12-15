@@ -78,7 +78,7 @@ describe('otpUserActivation()', () => {
     expect(untouchedUser.otp_activated).toBeFalsy();
   });
 
-  it('should throw UnsupportedError when OTP is already activated', async () => {
+  it('should refuse when OTP is already activated', async () => {
     const setupContext = executionContext('otp-test-setup-already') as any;
     await patchAttribute(setupContext, ADMIN_USER, ADMIN_USER.id, ENTITY_TYPE_USER, {
       otp_activated: false,
@@ -128,7 +128,7 @@ describe('otpUserDeactivation()', () => {
     expect(deactivatedUser.otp_secret).toEqual('');
   });
 
-  it('should throw UnsupportedError when there is no valid user session', async () => {
+  it('should refuse when there is no valid user session', async () => {
     const context = executionContext('otp-test-deactivation-no-session') as any;
     context.user_with_session = false;
 

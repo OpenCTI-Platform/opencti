@@ -1,6 +1,6 @@
 import * as R from 'ramda';
 import { isDraftIndex, READ_INDEX_DRAFT_OBJECTS, READ_INDEX_HISTORY, READ_INDEX_INTERNAL_OBJECTS } from './utils';
-import { DatabaseError, UnsupportedError } from '../config/errors';
+import { DatabaseError, FunctionalError, UnsupportedError } from '../config/errors';
 import {
   BULK_TIMEOUT,
   computeDeleteElementsImpacts,
@@ -225,7 +225,7 @@ export const elRemoveElementFromDraft = async (context: AuthContext, user: AuthU
       return elRemoveDeleteElementFromDraft(context, user, element);
     case DRAFT_OPERATION_UPDATE_LINKED:
     case DRAFT_OPERATION_DELETE_LINKED:
-      throw UnsupportedError('Cannot remove linked elements from draft', { id: element.id });
+      throw FunctionalError('Cannot remove linked elements from draft', { id: element.id });
     default:
       throw UnsupportedError('Draft operation not recognized', { id: element.id, operation: element.draft_change.draft_operation });
   }

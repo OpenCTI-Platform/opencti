@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { logApp } from '../../../config/conf';
 import { isEmptyField } from '../../../database/utils';
-import { UnsupportedError } from '../../../config/errors';
+import { FunctionalError, UnsupportedError } from '../../../config/errors';
 import { getOrCompileValidator } from '../catalog-domain';
 import { getHttpClient } from '../../../utils/http-client';
 import type { CatalogContract, CatalogDefinition, TypedProperty } from '../catalog-types';
@@ -156,10 +156,10 @@ const validateSyncSource = (syncSource: CatalogSyncSource) => {
         logApp.warn('A contract has manager_supported=true but is missing config_schema', { contractTitle: contract.title });
       } else {
         if (isEmptyField(contract.container_image)) {
-          throw UnsupportedError('Contract must define container_image field', { contractTitle: contract.title });
+          throw FunctionalError('Contract must define container_image field', { contractTitle: contract.title });
         }
         if (isEmptyField(contract.container_type)) {
-          throw UnsupportedError('Contract must define container_type field', { contractTitle: contract.title });
+          throw FunctionalError('Contract must define container_type field', { contractTitle: contract.title });
         }
 
         if (contract.config_schema) {
@@ -172,7 +172,7 @@ const validateSyncSource = (syncSource: CatalogSyncSource) => {
           try {
             getOrCompileValidator(`catalog-contract:${syncSource.id}:${contract.slug}`, jsonValidation);
           } catch (err) {
-            throw UnsupportedError('Contract must be a valid json schema definition', { cause: err });
+            throw FunctionalError('Contract must be a valid json schema definition', { cause: err });
           }
         }
       }
@@ -295,12 +295,12 @@ const mapCatalogDtoToCatalogSyncSource = (catalog: unknown): CatalogSyncSource =
     return mapCatalogDtoV0ToCatalogSyncSource(catalog);
   }
   if (!isCatalogDtoWithExplicitSchemaVersion(catalog)) {
-    throw UnsupportedError('Unrecognized catalog format: no manifest_schema_version');
+    throw FunctionalError('Unrecognized catalog format: no manifest_schema_version');
   }
   if (isCatalogDtoV1(catalog)) {
     return mapCatalogDtoV1ToCatalogSyncSource(catalog);
   }
-  throw UnsupportedError('Unsupported catalog schema version', {
+  throw FunctionalError('Unsupported catalog schema version', {
     cause: {
       manifest_schema_version: catalog.manifest_schema_version,
     },

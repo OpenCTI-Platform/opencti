@@ -25,6 +25,7 @@ import {
   ForbiddenAccess,
   FunctionalError,
   PasswordChangeRequired,
+  ResourceNotFoundError,
   UnsupportedError,
   ValidationError,
 } from '../../config/errors';
@@ -1087,12 +1088,12 @@ export const sendEmailToUser = async (context: AuthContext, user: AuthUser, inpu
   const targetUser = users.find((usr) => input.target_user_id === usr.id || input.target_user_id === usr.standard_id);
 
   if (!targetUser) {
-    throw UnsupportedError('Target user not found', { id: input.target_user_id });
+    throw ResourceNotFoundError('Target user not found', { id: input.target_user_id });
   }
 
   const emailTemplate = await internalLoadById<BasicStoreEntityEmailTemplate>(context, user, input.email_template_id);
   if (!emailTemplate || emailTemplate.entity_type !== ENTITY_TYPE_EMAIL_TEMPLATE) {
-    throw UnsupportedError('Invalid email template', { id: input.email_template_id });
+    throw ResourceNotFoundError('Invalid email template', { id: input.email_template_id });
   }
 
   // If the template asks for a user token, we need to generate a new one.
@@ -2177,7 +2178,7 @@ type OtpSessionRequest = { ip?: string; session: { user: { otp_validated?: boole
 export const otpUserActivation = async (context: AuthContext & { req: OtpSessionRequest }, user: AuthUser, { secret, code }: UserOtpActivationInput) => {
   // User activation can only be done if otp is not already activated
   if (user.otp_activated) {
-    throw UnsupportedError('You need to deactivate your current 2FA before generating a new one');
+    throw FunctionalError('You need to deactivate your current 2FA before generating a new one');
   }
   const { valid } = await totp.verify({ secret, token: code });
   if (valid) {
@@ -2191,7 +2192,7 @@ export const otpUserActivation = async (context: AuthContext & { req: OtpSession
 
 export const otpUserDeactivation = async (context: AuthContext, user: AuthUser, id: string) => {
   if (!context.user_with_session) {
-    throw UnsupportedError('You need to deactivate your current 2FA in a valid user session');
+    throw FunctionalError('You need to deactivate your current 2FA in a valid user session');
   }
   const patch = { otp_activated: false, otp_secret: '' };
   const { element } = await patchAttribute(context, user, id, ENTITY_TYPE_USER, patch);

@@ -1,7 +1,7 @@
 import { getEntityFromCache } from '../../../database/cache';
 import { ENTITY_TYPE_SETTINGS } from '../../../schema/internalObject';
 import type { BasicStoreSettings } from '../../../types/settings';
-import { ClientAbortError, ForbiddenAccess, FunctionalError, UnsupportedError } from '../../../config/errors';
+import { ClientAbortError, ForbiddenAccess, FunctionalError } from '../../../config/errors';
 import { BYPASS, isUserHasCapability, SYSTEM_USER } from '../../../utils/access';
 import { getDraftContext } from '../../../utils/draftContext';
 import type { AuthContext, AuthUser } from '../../../types/user';
@@ -129,7 +129,7 @@ export const checkConfigPresetImportAccess = (context: AuthContext, user: AuthUs
     throw ForbiddenAccess();
   }
   if (getDraftContext(context, user)) {
-    throw UnsupportedError('Cannot import configuration presets in draft');
+    throw FunctionalError('Cannot import configuration presets in draft');
   }
 };
 

@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { finished } from 'node:stream/promises';
 import { ZipArchive } from 'archiver';
 import { logApp, PLATFORM_VERSION } from '../../../config/conf';
-import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../../../config/errors';
+import { ForbiddenAccess, FunctionalError } from '../../../config/errors';
 import { BYPASS, isUserHasCapability } from '../../../utils/access';
 import { getDraftContext } from '../../../utils/draftContext';
 import type { AuthContext, AuthUser } from '../../../types/user';
@@ -57,7 +57,7 @@ const findConfigPresetFamily = (type: string) => {
 const findAvailableConfigPresetFamily = async (context: AuthContext, type: string) => {
   const family = findConfigPresetFamily(type);
   if (!(await isConfigPresetFamilyAvailable(context, family))) {
-    throw UnsupportedError('Enterprise edition is not enabled', { type });
+    throw FunctionalError('Enterprise edition is not enabled', { type });
   }
   return family;
 };
@@ -160,7 +160,7 @@ export const addConfigPresetDependencies = async (
       const family = getConfigPresetFamilies().find(({ id }) => id === reference.type);
       // The items of a family the platform cannot export are never read, a dependency on one included: the export is refused for its license
       if (family && !(await isConfigPresetFamilyAvailable(context, family))) {
-        throw UnsupportedError('Enterprise edition is not enabled', { type: reference.type, item: reference.id });
+        throw FunctionalError('Enterprise edition is not enabled', { type: reference.type, item: reference.id });
       }
       const [item] = family ? await family.resolveItems(context, user, [reference.id], []) : [];
       if (!item) {
@@ -318,7 +318,7 @@ export const configPresetExport = async (
     throw ForbiddenAccess();
   }
   if (getDraftContext(context, user)) {
-    throw UnsupportedError('Cannot export configuration presets in draft');
+    throw FunctionalError('Cannot export configuration presets in draft');
   }
   const families = await addConfigPresetDependencies(context, user, await resolveConfigPresetSelections(context, user, selections));
   const generatedAt = new Date();
