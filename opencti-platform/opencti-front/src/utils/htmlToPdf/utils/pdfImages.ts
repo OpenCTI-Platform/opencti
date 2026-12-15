@@ -26,7 +26,7 @@ const readChunkType = (bytes: Uint8Array, offset: number) => String.fromCharCode
  * Walk the PNG chunks: IHDR first, chunk lengths within the file, an IEND chunk.
  * Returns the concatenated IDAT (compressed pixel) data, or null when the file is malformed.
  */
-export const extractPngImageData = (bytes: Uint8Array): Uint8Array | null => {
+export const extractPngImageData = (bytes: Uint8Array): Uint8Array<ArrayBuffer> | null => {
   const parts: Uint8Array[] = [];
   let offset = 8;
   while (offset + 12 <= bytes.length) {
@@ -51,10 +51,10 @@ export const extractPngImageData = (bytes: Uint8Array): Uint8Array | null => {
 };
 
 // pdfkit inflates the pixel data of PNGs with transparency or interlacing: check it inflates.
-const inflates = async (data: Uint8Array) => {
+const inflates = async (data: Uint8Array<ArrayBuffer>) => {
   if (typeof DecompressionStream === 'undefined') return true;
   try {
-    const reader = new ReadableStream<Uint8Array>({
+    const reader = new ReadableStream<BufferSource>({
       start(controller) {
         controller.enqueue(data);
         controller.close();
@@ -154,10 +154,11 @@ export const toPdfKitImage = async (src: string | ImageDefinition): Promise<stri
   if (!response.ok) throw new Error(`Cannot fetch image (${response.status})`);
   const blob = await response.blob();
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  if (isPdfKitSupportedImage(bytes)) {
-    if (!(await isPdfKitDecodableImage(bytes))) throw new Error('Image is truncated or corrupt');
+  if (isPdfKitSupportedImage(bytes) && await isPdfKitDecodableImage(bytes)) {
     return BASE64_DATA_URL.test(url) ? url : blobToDataUrl(blob);
   }
+  // Other formats, and PNG or JPEG files the check rejects (it is stricter than pdfkit on
+  // some files, such as padding after the zlib stream): let the browser re-encode them as PNG.
   return rasterizeToPng(await decodeImage(blob));
 };
 

@@ -163,9 +163,16 @@ describe('pdfImages', () => {
       expect(fetchMock).toHaveBeenCalledWith('https://example.com/a.webp', { headers: { Authorization: 'x' } });
     });
 
-    it('rejects a truncated PNG', async () => {
+    it('re-encodes a PNG the check rejects when the browser decodes it', async () => {
+      // Valid zlib stream followed by zero padding: DecompressionStream rejects it, browsers decode it.
+      mockFetch(buildPng([...VALID_IDAT, 0, 0, 0, 0]));
+      expect(await toPdfKitImage('https://example.com/padded.png')).toBe('data:image/png;base64,converted');
+    });
+
+    it('rejects a truncated PNG the browser cannot decode either', async () => {
       mockFetch(MINIMAL_PNG.slice(0, 4));
-      await expect(toPdfKitImage('data:image/png;base64,iVBORw==')).rejects.toThrow('truncated or corrupt');
+      decodable = false;
+      await expect(toPdfKitImage('data:image/png;base64,iVBORw==')).rejects.toThrow('cannot be decoded');
     });
 
     it('rejects an image the browser cannot decode', async () => {
