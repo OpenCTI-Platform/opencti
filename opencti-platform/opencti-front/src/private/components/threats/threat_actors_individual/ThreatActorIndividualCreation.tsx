@@ -35,6 +35,7 @@ import { WeightFieldAdd } from '../../common/form/WeightField';
 import CustomFileUploader from '../../common/files/CustomFileUploader';
 import useUserMetric from '../../../../utils/hooks/useUserMetric';
 import DateTimePickerField from '../../../../components/DateTimePickerField';
+import DatePickerField from '../../../../components/DatePickerField';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
 import BulkResult from '../../../../components/BulkResult';
@@ -558,7 +559,7 @@ export const ThreatActorIndividualCreationForm: FunctionComponent<
                 />
                 <Field
                   id="DateOfBirth"
-                  component={DateTimePickerField}
+                  component={DatePickerField}
                   name="date_of_birth"
                   onSubmit={setFieldValue}
                   textFieldProps={{
