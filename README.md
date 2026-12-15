@@ -50,9 +50,8 @@ The releases are available on the [Github releases page](https://github.com/Open
 All you need to install the OpenCTI platform can be found in the [official documentation](https://filigran.io/docs/opencti/). For installation, you can:
 
 * [Use Docker](https://filigran.io/docs/deploy/install/docker-compose/)
-* [Install manually](https://filigran.io/docs/deploy/install/docker-compose/)
-* [Use Terraform (community)](https://filigran.io/docs/deploy/install/docker-compose/)
-* [Use Helm charts (community)](https://filigran.io/docs/deploy/install/docker-compose/)
+* [Use Helm charts on Kubernetes (community)](https://filigran.io/docs/deploy/plan/topologies/#kubernetes)
+* [See all the deployment guides](https://filigran.io/docs/deploy/)
 
 ## Contributing
 
