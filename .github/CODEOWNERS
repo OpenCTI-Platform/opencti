@@ -9,7 +9,6 @@
 package.json                                  @OpenCTI-Platform/ent:opencti-staff-em
 yarn.lock                                     @OpenCTI-Platform/ent:opencti-staff-em
 /client-python/                               @OpenCTI-Platform/ent:opencti-staff-em
-/docs/                                        @OpenCTI-Platform/ent:opencti-staff-em
 /opencti-platform/                            @OpenCTI-Platform/ent:opencti-staff-em
 /opencti-worker/                              @OpenCTI-Platform/ent:opencti-staff-em
 
@@ -41,8 +40,6 @@ yarn.lock                                     @OpenCTI-Platform/ent:opencti-staf
 
 # --------------------------------------------------------------------------------------
 # Product Team Scope
-/docs/docs/                                   @OpenCTI-Platform/ent:opencti-product
-/docs/mkdocs.yml                              @OpenCTI-Platform/ent:opencti-product
 
 # --------------------------------------------------------------------------------------
 # CODEOWNER Protection
