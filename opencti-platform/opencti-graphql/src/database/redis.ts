@@ -1585,8 +1585,11 @@ export const redisDeleteIngestionRecord = async (standardId: string, userId: str
 // without reply, so a script may run twice. The counter only goes up, so no value is ever given twice.
 // Uniqueness only holds while Redis keeps its writes. After a reload of an older RDB snapshot, or a
 // failover to a replica that lagged behind, the key still exists with a lower value, so values already
-// given can come back. Callers raise the counter with raiseTo to the highest stored short ID at
-// startup, and a background task repairs the few duplicates left.
+// given can come back. This module does not handle it: callers must raise the counter with
+// redisSequenceRaiseTo to the highest stored short ID at startup (see #20810). Duplicates left by a
+// Redis data loss are expected to be repaired by a background task (lot 2, not implemented yet).
+// Redis must not evict these keys (maxmemory-policy noeviction, at least for sequence:*): an evicted
+// key makes next and reserve return null, and the caller then has to seed it again.
 // The scripts are private to this module: the TypeScript functions below validate every argument,
 // so the scripts do not check ARGV again. They still check the stored value and the overflow.
 export const SEQUENCE_RESERVE_MAX = 100000;
@@ -1597,7 +1600,7 @@ const sequenceKey = (name: string) => `sequence:${name}`;
 const SEQUENCE_LUA_HELPERS = `
   local MAX_SAFE = 9007199254740991
   local function safe(v)
-    return v and string.match(v, '^%d+$') and (v == '0' or string.sub(v, 1, 1) ~= '0') and #v <= 16 and tonumber(v) <= MAX_SAFE
+    return v and string.match(v, '^%d+$') and (v == '0' or string.sub(v, 1, 1) ~= '0') and tonumber(v) <= MAX_SAFE
   end
   local function current()
     local v = redis.call('GET', KEYS[1])
@@ -1661,11 +1664,23 @@ const evalSequenceScript = async (client: RedisConnection, script: string, name:
   return result === null || result === undefined ? null : Number(result);
 };
 
+// A script that must return a value (nextOrSeed, raiseTo) and returns null breaks the contract above.
+const requireSequenceValue = (value: number | null, name: string): number => {
+  if (value === null) {
+    throw DatabaseError('Redis sequence script returned no value', { name });
+  }
+  return value;
+};
+
 // Every sequence function takes an optional client, the base client by default (tests use several connections).
+// Redis and ioredis errors (connection, WRONGTYPE, script errors) are propagated as-is, without wrapping,
+// like the other helpers of this file.
 
 /**
  * Increment the counter, only if it exists. Values are unique, gaps are possible (see above).
- * @returns the new value, or null when the counter does not exist (it is not created)
+ * Call it first: compute the floor for redisSequenceNextOrSeed (an aggregation on the stored data) only when it returns null.
+ * @returns the new value, or null when the counter does not exist (never created, or evicted or flushed by Redis):
+ * the caller must then seed it (redisSequenceNextOrSeed, or redisSequenceRaiseTo and retry)
  */
 export const redisSequenceNext = async (name: string, client = getClientBase()): Promise<number | null> => {
   assertSequenceName(name);
@@ -1674,19 +1689,23 @@ export const redisSequenceNext = async (name: string, client = getClientBase()):
 
 /**
  * Increment the counter, first seeding it at floor when it does not exist (no margin). Values are unique, gaps are possible.
- * @param floor the highest value already used, so a new counter returns floor + 1
+ * Call redisSequenceNext first and compute the floor only when it returns null, to avoid an aggregation on every call.
+ * @param floor the highest value already used, so a new counter returns floor + 1. It must come from trusted server
+ * data (the highest stored value, read from Elasticsearch), never from user input: a huge floor would block the counter
+ * near the top of the safe integer range. There is no upper bound in code.
  * @returns the new value
  */
 export const redisSequenceNextOrSeed = async (name: string, floor: number, client = getClientBase()): Promise<number> => {
   assertSequenceName(name);
   assertSequenceInteger(floor, 'floor');
-  return await evalSequenceScript(client, SEQUENCE_NEXT_OR_SEED_SCRIPT, name, floor) as number;
+  return requireSequenceValue(await evalSequenceScript(client, SEQUENCE_NEXT_OR_SEED_SCRIPT, name, floor), name);
 };
 
 /**
  * Reserve a block of count consecutive values in one increment, only if the counter exists. Blocks never overlap, gaps are possible.
  * @param count an integer between 1 and SEQUENCE_RESERVE_MAX
- * @returns the first and last values of the block (both included), or null when the counter does not exist
+ * @returns the first and last values of the block (both included), or null when the counter does not exist (never created,
+ * or evicted or flushed by Redis): the caller must then raise it with redisSequenceRaiseTo and retry
  */
 export const redisSequenceReserve = async (name: string, count: number, client = getClientBase()): Promise<{ first: number; last: number } | null> => {
   assertSequenceName(name);
@@ -1699,11 +1718,13 @@ export const redisSequenceReserve = async (name: string, count: number, client =
 
 /**
  * Raise the counter to floor, creating it when it does not exist. Never lowers it.
+ * @param floor must come from trusted server data (the highest stored value, read from Elasticsearch), never from
+ * user input: a huge floor would block the counter near the top of the safe integer range. There is no upper bound in code.
  * @returns the resulting value, max(counter, floor)
  */
 export const redisSequenceRaiseTo = async (name: string, floor: number, client = getClientBase()): Promise<number> => {
   assertSequenceName(name);
   assertSequenceInteger(floor, 'floor');
-  return await evalSequenceScript(client, SEQUENCE_RAISE_TO_SCRIPT, name, floor) as number;
+  return requireSequenceValue(await evalSequenceScript(client, SEQUENCE_RAISE_TO_SCRIPT, name, floor), name);
 };
 // endregion - sequence

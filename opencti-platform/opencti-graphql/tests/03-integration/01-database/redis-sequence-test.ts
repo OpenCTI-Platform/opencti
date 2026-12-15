@@ -176,7 +176,7 @@ describe('Redis sequence', () => {
       await deleteSequence(name);
     });
 
-    it.each(['', '   ', 'Case-Rfi ', ' Case-Rfi', 'Case Rfi', 'a'.repeat(65), '{tag}', 'case:rfi', 'case*', 'casé'])('should reject the sequence name "%s"', async (name) => {
+    it.each(['', '   ', 'Case-Rfi ', ' Case-Rfi', 'Case Rfi', 'a'.repeat(65), '{tag}', 'case:rfi', 'case*', 'casé', 'case\n'])('should reject the sequence name "%s"', async (name) => {
       const message = 'Sequence name must be 1 to 64 letters, digits, "_", "." or "-"';
       await expect(redisSequenceNext(name)).rejects.toThrow(message);
       await expect(redisSequenceNextOrSeed(name, 0)).rejects.toThrow(message);
@@ -238,7 +238,7 @@ describe('Redis sequence', () => {
 
   it('should use the given client with every function', async () => {
     // A client with another key prefix: the counter must land under that prefix, not the platform one
-    const other = duplicateWithPrefix('other_pr20808:');
+    const other = duplicateWithPrefix(`test_${uuid()}:`);
     const seeded = newSequence();
     const name = newSequence();
     try {
@@ -261,6 +261,15 @@ describe('Redis sequence', () => {
     }
   });
 
+  it('should throw when a script that must return a value returns nothing', async () => {
+    // A client whose scripts return nil: nextOrSeed and raiseTo must not hand back null as a number
+    const silent = { eval: async () => null } as unknown as Redis;
+    const name = newSequence();
+    await expect(redisSequenceNextOrSeed(name, 0, silent)).rejects.toThrow('Redis sequence script returned no value');
+    await expect(redisSequenceRaiseTo(name, 0, silent)).rejects.toThrow('Redis sequence script returned no value');
+    expect(await redisSequenceNext(name, silent)).toBeNull();
+  });
+
   describe('concurrency across connections', () => {
     const CLIENTS = 4;
     const OPERATIONS = 150;
@@ -271,7 +280,22 @@ describe('Redis sequence', () => {
     });
 
     afterAll(async () => {
-      await Promise.all(clients.map((client) => client.quit()));
+      await Promise.allSettled(clients.map((client) => client.quit()));
+    });
+
+    it('should seed a missing counter once when connections call nextOrSeed in parallel', async () => {
+      const name = newSequence();
+      const floor = 1203;
+      const perClient = 25;
+      try {
+        const results = await Promise.all(clients.map((client) => Promise.all(
+          Array.from({ length: perClient }, () => redisSequenceNextOrSeed(name, floor, client)),
+        )));
+        const values = results.flat().sort((a, b) => a - b);
+        expect(values).toEqual(Array.from({ length: CLIENTS * perClient }, (_, i) => floor + 1 + i));
+      } finally {
+        await deleteSequence(name);
+      }
     });
 
     it('should never return a value twice when mixing next, reserve and raiseTo', async () => {
