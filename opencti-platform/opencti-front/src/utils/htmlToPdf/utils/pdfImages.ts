@@ -70,14 +70,42 @@ const inflates = async (data: Uint8Array<ArrayBuffer>) => {
   }
 };
 
-// A JPEG frame header (SOFn) gives pdfkit the image size: FFC0-FFCF except DHT (C4), JPG (C8) and DAC (CC).
-const isJpegFrameMarker = (marker: number) => marker >= 0xC0 && marker <= 0xCF
-  && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC;
+// The frame header (SOFn) markers pdfkit looks for: FFC0-FFCF except DHT (C4).
+const isJpegFrameMarker = (marker: number) => marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4;
+
+const JPEG_CHANNELS = [1, 3, 4]; // gray, RGB, CMYK: the color spaces pdfkit maps
+
+const readUint16 = (bytes: Uint8Array, offset: number) => (bytes[offset] << 8) + bytes[offset + 1];
 
 /**
- * Check what pdfkit reads, so a truncated or corrupt PNG or JPEG is left out
- * instead of failing the whole export: a PNG needs well-formed chunks from IHDR
- * to IEND and pixel data that inflates, a JPEG a frame header and its end-of-image marker.
+ * Walk the JPEG segments from SOI the way pdfkit does until the frame header,
+ * then check the size and channel count pdfkit reads from it, and the end-of-image marker.
+ */
+const isReadableJpeg = (bytes: Uint8Array) => {
+  let offset = 2;
+  while (offset + 4 <= bytes.length) {
+    if (bytes[offset] !== 0xFF) return false;
+    const marker = bytes[offset + 1];
+    const length = readUint16(bytes, offset + 2);
+    if (isJpegFrameMarker(marker)) {
+      // length (2), precision (1), height (2), width (2), channels (1)
+      if (length < 8 || offset + 2 + length > bytes.length) return false;
+      const height = readUint16(bytes, offset + 5);
+      const width = readUint16(bytes, offset + 7);
+      const channels = bytes[offset + 9];
+      const hasEnd = bytes[bytes.length - 2] === 0xFF && bytes[bytes.length - 1] === 0xD9;
+      return height > 0 && width > 0 && JPEG_CHANNELS.includes(channels) && hasEnd;
+    }
+    if (length < 2) return false;
+    offset += 2 + length;
+  }
+  return false;
+};
+
+/**
+ * Check what pdfkit reads, so a truncated or corrupt PNG or JPEG is not handed to it:
+ * a PNG needs well-formed chunks from IHDR to IEND and pixel data that inflates,
+ * a JPEG segments leading to a usable frame header, and its end-of-image marker.
  */
 export const isPdfKitDecodableImage = async (bytes: Uint8Array) => {
   if (!isPdfKitSupportedImage(bytes)) return false;
@@ -85,15 +113,7 @@ export const isPdfKitDecodableImage = async (bytes: Uint8Array) => {
     const imageData = extractPngImageData(bytes);
     return imageData !== null && inflates(imageData);
   }
-  let hasFrame = false;
-  let hasEnd = false;
-  for (let i = 2; i < bytes.length - 1; i += 1) {
-    if (bytes[i] === 0xFF) {
-      if (isJpegFrameMarker(bytes[i + 1])) hasFrame = true;
-      if (bytes[i + 1] === 0xD9) hasEnd = true;
-    }
-  }
-  return hasFrame && hasEnd;
+  return isReadableJpeg(bytes);
 };
 
 const blobToDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
@@ -205,7 +225,10 @@ export const removeImageNodes = <T>(content: T, keys: Set<string>): T => {
     if (node && typeof node === 'object') {
       const record = node as Record<string, unknown>;
       if (typeof record.image === 'string' && keys.has(record.image)) {
-        return { text: '' };
+        // Keep what places the node in the flow, such as a page break before it.
+        const { style, pageBreak, pageOrientation } = record;
+        return Object.fromEntries(Object.entries({ text: '', style, pageBreak, pageOrientation })
+          .filter(([, value]) => value !== undefined));
       }
       return Object.fromEntries(Object.entries(record).map(([k, v]) => [k, walk(v)]));
     }

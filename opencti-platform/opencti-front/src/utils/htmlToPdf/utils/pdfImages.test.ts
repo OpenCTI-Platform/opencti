@@ -15,8 +15,15 @@ const buildPng = (idat: number[]) => new Uint8Array([
   ...pngChunk('IEND', []),
 ]);
 const MINIMAL_PNG = buildPng(VALID_IDAT);
-// SOI, a SOF0 frame header, EOI.
-const MINIMAL_JPEG = new Uint8Array([0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0, 1, 0, 1, 1, 1, 0x11, 0, 0xFF, 0xD9]);
+const SOI = [0xFF, 0xD8];
+const EOI = [0xFF, 0xD9];
+// SOF0 frame header: length 11, precision 8, given height and width, channels, one component spec.
+const sof0 = (height: number, width: number, channels: number) => [
+  0xFF, 0xC0, 0x00, 0x0B, 0x08, height >> 8, height & 0xFF, width >> 8, width & 0xFF, channels, 1, 0x11, 0,
+];
+// An APP0 segment whose payload holds the given bytes.
+const app0 = (payload: number[]) => [0xFF, 0xE0, 0x00, payload.length + 2, ...payload];
+const MINIMAL_JPEG = new Uint8Array([...SOI, ...sof0(1, 1, 1), ...EOI]);
 
 describe('pdfImages', () => {
   describe('isPdfKitSupportedImage', () => {
@@ -46,6 +53,19 @@ describe('pdfImages', () => {
       expect(await isPdfKitDecodableImage(MINIMAL_PNG.slice(0, MINIMAL_PNG.length - 12))).toBe(false);
       expect(await isPdfKitDecodableImage(MINIMAL_JPEG.slice(0, MINIMAL_JPEG.length - 2))).toBe(false);
       expect(await isPdfKitDecodableImage(new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]))).toBe(false);
+    });
+
+    it('walks the JPEG segments to the frame header', async () => {
+      expect(await isPdfKitDecodableImage(new Uint8Array([...SOI, ...app0([0x4A, 0x46, 0x49, 0x46, 0]), ...sof0(2, 3, 3), ...EOI]))).toBe(true);
+      // Frame header bytes inside a segment payload are not a frame header.
+      expect(await isPdfKitDecodableImage(new Uint8Array([...SOI, ...app0(sof0(1, 1, 1)), ...EOI]))).toBe(false);
+    });
+
+    it('rejects a JPEG frame header pdfkit cannot use', async () => {
+      expect(await isPdfKitDecodableImage(new Uint8Array([...SOI, ...sof0(0, 1, 1), ...EOI]))).toBe(false);
+      expect(await isPdfKitDecodableImage(new Uint8Array([...SOI, ...sof0(1, 0, 1), ...EOI]))).toBe(false);
+      expect(await isPdfKitDecodableImage(new Uint8Array([...SOI, ...sof0(1, 1, 2), ...EOI]))).toBe(false);
+      expect(await isPdfKitDecodableImage(new Uint8Array([...SOI, ...sof0(1, 1, 1).slice(0, 8)]))).toBe(false);
     });
 
     it('rejects a PNG whose pixel data does not inflate', async () => {
@@ -207,6 +227,13 @@ describe('pdfImages', () => {
         { text: '' },
         { stack: [{ image: 'ok' }, { columns: [{ text: '' }] }] },
         { table: { body: [[{ text: '' }, 'cell']] } },
+      ]);
+    });
+
+    it('keeps the page break and style of a removed image node', () => {
+      const content = [{ image: 'ko', width: 200, style: ['html-img', 'pdf-pagebreak-before'], pageBreak: 'before' }];
+      expect(removeImageNodes(content, new Set(['ko']))).toEqual([
+        { text: '', style: ['html-img', 'pdf-pagebreak-before'], pageBreak: 'before' },
       ]);
     });
 
