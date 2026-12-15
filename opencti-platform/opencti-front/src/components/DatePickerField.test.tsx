@@ -33,8 +33,9 @@ describe('Component: DatePickerField', () => {
 
   it('submits the selected calendar day as UTC midnight', async () => {
     const onSubmit = vi.fn();
+    const onFormSubmit = vi.fn();
     const { user } = testRender(
-      <Formik initialValues={{ date_of_birth: null }} onSubmit={() => {}}>
+      <Formik initialValues={{ date_of_birth: null }} onSubmit={onFormSubmit}>
         <Form>
           <Field
             component={DatePickerField}
@@ -42,6 +43,7 @@ describe('Component: DatePickerField', () => {
             onSubmit={onSubmit}
             textFieldProps={{ label: 'Date of birth' }}
           />
+          <button type="submit">Save</button>
         </Form>
       </Formik>,
       {
@@ -60,10 +62,11 @@ describe('Component: DatePickerField', () => {
     await user.keyboard('11');
     await user.click(sections[2]);
     await user.keyboard('1980');
-    await user.tab();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => {
       expect(onSubmit).toHaveBeenLastCalledWith('date_of_birth', '1980-11-24T00:00:00.000Z');
+      expect(onFormSubmit).toHaveBeenLastCalledWith({ date_of_birth: '1980-11-24T00:00:00.000Z' }, expect.anything());
     });
   });
 });

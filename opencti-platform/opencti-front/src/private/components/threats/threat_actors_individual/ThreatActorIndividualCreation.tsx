@@ -41,6 +41,7 @@ import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
 import BulkResult from '../../../../components/BulkResult';
 import useMarkdownCreationFilesInput from '../../../../utils/markdown/useMarkdownCreationFilesInput';
 import { splitMultilines } from '../../../../utils/String';
+import { calendarDateToISOString } from '../../../../utils/Time';
 import ProgressBar from '../../../../components/ProgressBar';
 import BulkTextModal from '../../../../components/fields/BulkTextField/BulkTextModal';
 import BulkTextModalButton from '../../../../components/fields/BulkTextField/BulkTextModalButton';
@@ -91,7 +92,7 @@ interface ThreatActorIndividualAddInput {
   file: File | null;
   bornIn: FieldOption | undefined;
   ethnicity: FieldOption | undefined;
-  date_of_birth: Date | null;
+  date_of_birth: Date | string | null;
   gender: string | null;
   marital_status: string | null;
   job_title: string | undefined;
@@ -254,7 +255,7 @@ export const ThreatActorIndividualCreationForm: FunctionComponent<
         goals: values?.goals?.split('\n') ?? null,
         bornIn: values?.bornIn?.value,
         ethnicity: values?.ethnicity?.value,
-        date_of_birth: values?.date_of_birth,
+        date_of_birth: calendarDateToISOString(values?.date_of_birth),
         gender: values?.gender,
         marital_status: values?.marital_status,
         job_title: values?.job_title,

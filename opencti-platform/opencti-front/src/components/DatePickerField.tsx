@@ -43,7 +43,7 @@ const DatePickerField = (props: DatePickerFieldProps) => {
   const internalOnChange = React.useCallback(
     (date: Date | null) => {
       partlyTypedRef.current = false;
-      setFieldValue(name, date);
+      setFieldValue(name, calendarDateToISOString(date));
       onChange?.(name, date);
     },
     [setFieldValue, onChange, name],

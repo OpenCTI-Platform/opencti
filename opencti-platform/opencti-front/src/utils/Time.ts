@@ -31,11 +31,15 @@ export const buildCalendarDate = (date: DateInput | undefined | null): Date | nu
   return new Date(parsedDate.year(), parsedDate.month(), parsedDate.date());
 };
 
-export const calendarDateToISOString = (date: Date | null): string | null => {
-  if (!date) {
+export const calendarDateToISOString = (date: DateInput | undefined | null): string | null => {
+  if (date === null || date === undefined || date === '') {
     return null;
   }
-  return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())).toISOString();
+  const calendarDate = date instanceof Date ? date : buildCalendarDate(date);
+  if (!calendarDate) {
+    return null;
+  }
+  return new Date(Date.UTC(calendarDate.getFullYear(), calendarDate.getMonth(), calendarDate.getDate())).toISOString();
 };
 
 export const parse = (date: DateInput): Moment => moment(date);
