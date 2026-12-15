@@ -61,6 +61,7 @@ import {
   getLegacyChatbotProxy,
   postChatbotMessageApprove,
   getChatbotPendingApprovals,
+  getChatbotConversationEvents,
   getChatbotPrompts,
   getChatbotQuota,
   postChatbotMessageFeedback,
@@ -693,6 +694,7 @@ const createApp = async (app, schema) => {
   // prompt (and the `tool_call_id`s a decision must name) back.
   app.post(`${basePath}/chatbot/messages/approve`, postChatbotMessageApprove);
   app.get(`${basePath}/chatbot/conversations/:conversationId/pending-approvals`, getChatbotPendingApprovals);
+  app.get(`${basePath}/chatbot/conversations/:conversationId/events`, getChatbotConversationEvents);
   // Composer extras (prompt picker, quota indicator) and persisted thumbs
   // feedback on an answer.
   app.get(`${basePath}/chatbot/prompts`, getChatbotPrompts);
