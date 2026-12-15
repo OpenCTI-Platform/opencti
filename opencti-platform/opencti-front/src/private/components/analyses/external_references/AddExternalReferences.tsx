@@ -208,6 +208,7 @@ const AddExternalReferences = ({ stixCoreObjectOrStixCoreRelationshipId: objectI
   const { viewStorage, paginationOptions, helpers } = usePaginationLocalStorage<ExternalReferencesLinesPaginationQuery$variables>(
     LOCAL_STORAGE_KEY,
     initialValues,
+    true, // the picker lives in a drawer: keep its search and sort out of the overview URL
   );
 
   const [commitAdd] = useApiMutation<AddExternalReferencesRelationAddMutation>(externalReferenceMutationRelationAdd);
