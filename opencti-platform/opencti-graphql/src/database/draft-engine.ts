@@ -305,7 +305,8 @@ export const resolveDraftUpdateFiles = async (
       // A file the user cannot read is skipped, the other files are still resolved
       const currentFile = await loadReadableFile(context, user, currentFileId as string);
       if (currentFile) {
-        const currentFileContent = await getFileContent(currentFileId as string, 'base64');
+        // The content is read from the key of the document the access check returned
+        const currentFileContent = await getFileContent(currentFile.id, 'base64');
         const currentFileObject = {
           name: currentFile.name,
           data: currentFileContent,
