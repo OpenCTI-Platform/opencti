@@ -90,6 +90,12 @@ describe('DataTableView domain', () => {
       expect(vi.mocked(createInternalObject).mock.calls[0][0].draft_context).toEqual('');
     });
 
+    it('should hold the name between 2 and 255 characters', () => {
+      expect(() => addDataTableView(context, user, { ...validInput, name: 'a'.repeat(256) })).toThrowError('name must have');
+      expect(() => addDataTableView(context, user, { ...validInput, name: 'ab' })).not.toThrow();
+      expect(() => addDataTableView(context, user, { ...validInput, name: 'a'.repeat(255) })).not.toThrow();
+    });
+
     it('should refuse an invalid name, list, columns or sort', () => {
       expect(() => addDataTableView(context, user, { ...validInput, name: ' a ' })).toThrowError('name must have');
       expect(() => addDataTableView(context, user, { ...validInput, scope: '' })).toThrowError('list key');

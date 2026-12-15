@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
-import { USER_PARTICIPATE } from '../../../utils/testQuery';
-import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUserWithSuccess } from '../../../utils/testQueryHelper';
+import { USER_PARTICIPATE, USER_PLATFORM_ADMIN } from '../../../utils/testQuery';
+import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUserIsExpectedForbidden, queryAsUserWithSuccess } from '../../../utils/testQueryHelper';
 import { MARKING_TLP_AMBER } from '../../../../src/schema/identifier';
 import { MAX_ROWS } from '../../../../src/modules/dataTableView/dataTableView-attributes';
 
@@ -121,7 +121,12 @@ describe('DataTableView attributes of the rows', () => {
   });
 
   it('should refuse an unknown entity type', async () => {
-    await queryAsAdminWithError({ query: ATTRIBUTES_QUERY, variables: { entityType: 'Not-A-Type' } }, 'Unknown entity type');
+    await queryAsAdminWithError({ query: ATTRIBUTES_QUERY, variables: { entityType: 'Not-A-Type' } }, 'Unknown entity type', 'FUNCTIONAL_ERROR');
+  });
+
+  it('should refuse a user without the capability to access the knowledge', async () => {
+    await queryAsUserIsExpectedForbidden(USER_PLATFORM_ADMIN, { query: ATTRIBUTES_QUERY, variables: { entityType: 'Malware' } });
+    await queryAsUserIsExpectedForbidden(USER_PLATFORM_ADMIN, { query: VALUES_QUERY, variables: { ids: [malwareId], attributes: ['name'] } });
   });
 
   it('should give the values of the attributes asked, references by their names, and ignore the other attributes', async () => {

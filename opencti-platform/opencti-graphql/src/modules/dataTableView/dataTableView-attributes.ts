@@ -2,11 +2,11 @@ import { DATATABLE_COLUMNS_FEATURE_FLAG } from '../../config/conf';
 import { FunctionalError, ValidationError } from '../../config/errors';
 import { internalFindByIdsMapped } from '../../database/middleware-loader';
 import { isRuntimeSortEnable } from '../../database/engine';
-import { RUNTIME_ATTRIBUTES } from '../../database/engine-query-builder';
+import { REL_DEFAULT_FETCH, RUNTIME_ATTRIBUTES } from '../../database/engine-query-builder';
 import type { AttributeDefinition } from '../../schema/attribute-definition';
 import { schemaAttributesDefinition } from '../../schema/schema-attributes';
 import { schemaRelationsRefDefinition } from '../../schema/schema-relationsRef';
-import { ABSTRACT_STIX_CORE_OBJECT, INPUT_ASSIGNEE, INPUT_GRANTED_REFS, INPUT_PARTICIPANT } from '../../schema/general';
+import { ABSTRACT_STIX_CORE_OBJECT, buildRefRelationSearchKey, INPUT_ASSIGNEE, INPUT_GRANTED_REFS, INPUT_PARTICIPANT, REF_RELATION_ID_FIELDS } from '../../schema/general';
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { BasicStoreBase, BasicStoreEntity, BasicStoreObject } from '../../types/store';
 import { enforceEnableFeatureFlag } from '../../utils/access';
@@ -57,7 +57,12 @@ const isSortableValue = (attribute: AttributeDefinition) => attribute.type !== '
 
 // References are sorted by the names of the objects referenced, computed by a script of the search engine
 // (runtime mappings): only the references that have one, and only on Elasticsearch (not OpenSearch).
-const runtimeSort = (name: string): DataTableAttribute['sortBy'] => (RUNTIME_ATTRIBUTES[name] ? { value: name, runtime: true } : undefined);
+// The scripts of the places of birth and ethnicities are broken (engine-query-builder), they are not offered.
+const NOT_SORTABLE_REFS = ['bornIn', 'ethnicity'];
+const runtimeSort = (name: string): DataTableAttribute['sortBy'] => (RUNTIME_ATTRIBUTES[name] && !NOT_SORTABLE_REFS.includes(name) ? { value: name, runtime: true } : undefined);
+
+// Rows are loaded without their relations, except the ones of REL_DEFAULT_FETCH: any other reference would come back empty.
+const isRefFetched = (databaseName: string) => REL_DEFAULT_FETCH.includes(buildRefRelationSearchKey(databaseName, REF_RELATION_ID_FIELDS[0]));
 
 const attributesByType = new Map<string, Map<string, DataTableAttribute>>();
 
@@ -80,7 +85,7 @@ export const getDataTableAttributes = (entityType: string): Map<string, DataTabl
     }
   });
   schemaRelationsRefDefinition.getRelationsRef(entityType).forEach((ref) => {
-    if (ref.isFilterable && !NOT_DISPLAYABLE_REFS.includes(ref.name)) {
+    if (ref.isFilterable && !NOT_DISPLAYABLE_REFS.includes(ref.name) && isRefFetched(ref.databaseName)) {
       attributes.set(ref.name, { name: ref.name, label: ref.label, ref, members: MEMBERS_REFS[ref.name], sortBy: runtimeSort(ref.name) });
     }
   });

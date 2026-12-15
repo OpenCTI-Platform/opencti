@@ -89,6 +89,8 @@ const useDefaultView = (listKey: string, { label = listKey, enabled = true }: { 
   // The profile only comes back with the answer of the API: the next change starts from the last one sent.
   const latestPreferences = useRef<string | null | undefined>(undefined);
   const isCreating = useRef(false);
+  // A reset asked while the view is being created: the view is deleted as soon as it exists
+  const resetRequested = useRef(false);
   const pendingSave = useRef<DefaultViewContent | undefined>(undefined);
 
   useEffect(() => {
@@ -150,6 +152,12 @@ const useDefaultView = (listKey: string, { label = listKey, enabled = true }: { 
         isCreating.current = false;
         const created = response.dataTableViewAdd;
         if (!created) return;
+        if (resetRequested.current) {
+          resetRequested.current = false;
+          pendingSave.current = undefined;
+          commitDelete({ variables: { id: created.id } });
+          return;
+        }
         const createdView = { id: created.id, content: fromViewNode(created) };
         setLoaded({ id: created.id, view: createdView });
         setViewId(created.id);
@@ -161,6 +169,7 @@ const useDefaultView = (listKey: string, { label = listKey, enabled = true }: { 
       },
       onError: () => {
         isCreating.current = false;
+        resetRequested.current = false;
         pendingSave.current = undefined;
       },
     });
@@ -183,6 +192,7 @@ const useDefaultView = (listKey: string, { label = listKey, enabled = true }: { 
   /** Forgets what the list kept: the view is deleted, and the preference with it. */
   const reset = () => {
     pendingSave.current = undefined;
+    if (isCreating.current) resetRequested.current = true;
     if (!viewId) return;
     commitDelete({
       variables: { id: viewId },

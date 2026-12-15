@@ -193,6 +193,17 @@ describe('useDefaultView', () => {
       expect(result.current.columns).toBeUndefined();
     });
 
+    it('deletes the view that is being created, and keeps no preference of it', () => {
+      const { result } = render();
+      act(() => result.current.save(columns, sort));
+      act(() => result.current.reset());
+      expect(commits.Delete).not.toHaveBeenCalled();
+      act(() => commits.Add.mock.calls[0][0].onCompleted({ dataTableViewAdd: { ...savedView, id: 'new-view' } }));
+      expect(commits.Delete.mock.calls[0][0].variables).toEqual({ id: 'new-view' });
+      expect(commits.Preferences).not.toHaveBeenCalled();
+      expect(commits.Patch).not.toHaveBeenCalled();
+    });
+
     it('does nothing when the list has no view', () => {
       const { result } = render();
       act(() => result.current.reset());

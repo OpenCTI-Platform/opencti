@@ -125,7 +125,8 @@ const DataTableComponent = ({
   // list writes its sort in it as soon as one of its parameters is not the default one (a page size, a filter, a search).
   useEffect(() => {
     const viewSort = defaultView?.sort;
-    if (!viewSort?.sortBy) return;
+    // A sort on an attribute that is no longer a sortable column (removed, renamed) is ignored: it would make the list query fail.
+    if (!viewSort?.sortBy || !columnsCatalog[viewSort.sortBy]?.isSortable) return;
     const isListDefaultSort = storedSortBy === initialValues?.sortBy && storedOrderAsc === initialValues?.orderAsc;
     if (isListDefaultSort && (viewSort.sortBy !== storedSortBy || viewSort.orderAsc !== storedOrderAsc)) {
       helpers.handleSort(viewSort.sortBy, !!viewSort.orderAsc);
@@ -158,6 +159,8 @@ const DataTableComponent = ({
   // The columns of the list the user can choose: the default ones, and the attributes of the entity type that can be added.
   const hasColumnsCatalog = isColumnsEnabled && !!availableColumns;
   const defaultColumnIds = Object.keys(dataColumns);
+  // The column that identifies a line, which the panel cannot hide: the name when the list has one, else its first column.
+  const lockedColumnId = defaultColumnIds.includes('name') ? 'name' : defaultColumnIds[0];
   // Every column that can be displayed, completed with its registered definition (label, rendering...).
   const columnsCatalog = useMemo(() => Object.fromEntries(
     Object.entries({ ...availableColumns, ...dataColumns })
@@ -205,8 +208,8 @@ const DataTableComponent = ({
           ...columnsCatalog[key],
           id: key,
           order: index,
-          // The first default column identifies a line: the panel cannot hide it, so a configuration that hid it is overridden.
-          visible: key === defaultColumnIds[0] ? true : (stored?.visible ?? true),
+          // The locked column identifies a line: the panel cannot hide it, so a configuration that hid it is overridden.
+          visible: key === lockedColumnId ? true : (stored?.visible ?? true),
           percentWidth: stored?.percentWidth ?? getDefaultPercentWidth(key),
         }) as DataTableColumn;
       }),
@@ -394,7 +397,7 @@ const DataTableComponent = ({
         resetColumns,
         columnsCatalog,
         defaultColumnIds,
-        lockedColumnId: defaultColumnIds[0],
+        lockedColumnId,
         isColumnsCustomized,
         hasColumnsCatalog,
         onApplyColumns,
@@ -411,7 +414,14 @@ const DataTableComponent = ({
         useDataTableColumnsLocalStorage: columnsLocalStorage,
         useDataTablePaginationLocalStorage: paginationLocalStorage,
         onAddFilter: (id) => helpers.handleAddFilterWithEmptyValue(getDefaultFilterObject(id)),
-        onSort: onSort ?? helpers.handleSort,
+        onSort: (sortBy: string, orderAsc: boolean) => {
+          (onSort ?? helpers.handleSort)(sortBy, orderAsc);
+          // The sort is kept in the view too, with the columns displayed
+          if (hasColumnsCatalog) {
+            saveSoon.cancel();
+            defaultView?.save(currentConfig.current ?? toListColumnConfig(columns), { sortBy, orderAsc });
+          }
+        },
         formatter: useDataTableFormatter(),
         variant,
         rootRef,

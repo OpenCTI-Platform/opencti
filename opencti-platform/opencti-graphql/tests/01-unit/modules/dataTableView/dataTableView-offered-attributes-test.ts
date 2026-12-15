@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import '../../../src/modules/index';
-import { schemaAttributesDefinition } from '../../../src/schema/schema-attributes';
-import { getDataTableAttributes } from '../../../src/modules/dataTableView/dataTableView-attributes';
-import { isStixCoreObject } from '../../../src/schema/stixCoreObject';
+import '../../../../src/modules/index';
+import { schemaAttributesDefinition } from '../../../../src/schema/schema-attributes';
+import { getDataTableAttributes } from '../../../../src/modules/dataTableView/dataTableView-attributes';
+import { isStixCoreObject } from '../../../../src/schema/stixCoreObject';
 
 // The attributes a user can add as a column of the list of the main entity types, as the "Columns" panel offers them.
 // A new filterable attribute of the data model appears in the panel on its own: the test of its type fails to make that a decision.
@@ -11,59 +11,59 @@ import { isStixCoreObject } from '../../../src/schema/stixCoreObject';
 //   (NOT_DISPLAYABLE_ATTRIBUTES for an attribute, NOT_DISPLAYABLE_REFS for a reference).
 const OFFERED_ATTRIBUTES: [string, string[]][] = [
   ['Report', [
-    'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'externalReferences', 'name',
+    'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'name',
     'objectAssignee', 'objectLabel', 'objectMarking', 'objectParticipant', 'published', 'report_types', 'updated_at',
   ]],
   ['Malware', [
     'aliases', 'architecture_execution_envs', 'capabilities', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id',
-    'description', 'entity_type', 'externalReferences', 'first_seen', 'implementation_languages', 'is_family', 'killChainPhases',
-    'last_seen', 'malware_types', 'name', 'objectLabel', 'objectMarking', 'operatingSystems', 'samples', 'updated_at', 'x_opencti_score',
+    'description', 'entity_type', 'first_seen', 'implementation_languages', 'is_family', 'killChainPhases',
+    'last_seen', 'malware_types', 'name', 'objectLabel', 'objectMarking', 'samples', 'updated_at', 'x_opencti_score',
   ]],
   ['Indicator', [
-    'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'externalReferences', 'indicator_types',
+    'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'indicator_types',
     'killChainPhases', 'name', 'objectLabel', 'objectMarking', 'pattern', 'pattern_type', 'revoked', 'updated_at', 'valid_from',
     'valid_until', 'x_mitre_platforms', 'x_opencti_detection', 'x_opencti_main_observable_type', 'x_opencti_score',
   ]],
   ['Intrusion-Set', [
-    'aliases', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'externalReferences',
+    'aliases', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type',
     'first_seen', 'goals', 'last_seen', 'name', 'objectLabel', 'objectMarking', 'primary_motivation', 'resource_level',
     'secondary_motivations', 'updated_at', 'x_opencti_score',
   ]],
   ['Threat-Actor-Group', [
-    'aliases', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'externalReferences',
+    'aliases', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type',
     'first_seen', 'goals', 'last_seen', 'name', 'objectLabel', 'objectMarking', 'primary_motivation', 'resource_level', 'roles',
     'secondary_motivations', 'sophistication', 'threat_actor_types', 'updated_at', 'x_opencti_score',
   ]],
   ['Threat-Actor-Individual', [
     'aliases', 'bornIn', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'date_of_birth', 'description', 'entity_type',
-    'ethnicity', 'externalReferences', 'eye_color', 'first_seen', 'gender', 'goals', 'hair_color', 'height', 'job_title', 'last_seen',
+    'ethnicity', 'eye_color', 'first_seen', 'gender', 'goals', 'hair_color', 'height', 'job_title', 'last_seen',
     'marital_status', 'name', 'objectLabel', 'objectMarking', 'personal_motivations', 'primary_motivation', 'resource_level', 'revoked',
     'roles', 'secondary_motivations', 'sophistication', 'threat_actor_types', 'updated_at', 'weight',
   ]],
   ['Campaign', [
-    'aliases', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'externalReferences',
+    'aliases', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type',
     'first_seen', 'last_seen', 'name', 'objectLabel', 'objectMarking', 'objective', 'updated_at',
   ]],
   ['Incident', [
-    'aliases', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'externalReferences',
+    'aliases', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type',
     'first_seen', 'incident_type', 'last_seen', 'name', 'objectAssignee', 'objectLabel', 'objectMarking', 'objectParticipant', 'objective',
     'severity', 'source', 'updated_at', 'x_opencti_score',
   ]],
   ['Case-Incident', [
-    'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'externalReferences', 'name',
+    'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'name',
     'objectAssignee', 'objectLabel', 'objectMarking', 'objectParticipant', 'priority', 'response_types', 'severity', 'updated_at',
   ]],
   ['Organization', [
     'authorized_authorities', 'confidence', 'contact_information', 'created', 'createdBy', 'created_at', 'creator_id', 'description',
-    'entity_type', 'externalReferences', 'name', 'objectLabel', 'objectMarking', 'updated_at', 'x_opencti_aliases',
+    'entity_type', 'name', 'objectLabel', 'objectMarking', 'updated_at', 'x_opencti_aliases',
     'x_opencti_organization_type', 'x_opencti_score',
   ]],
   ['Individual', [
     'confidence', 'contact_information', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type',
-    'externalReferences', 'name', 'objectLabel', 'objectMarking', 'updated_at', 'x_opencti_aliases',
+    'name', 'objectLabel', 'objectMarking', 'updated_at', 'x_opencti_aliases',
   ]],
   ['Vulnerability', [
-    'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'externalReferences', 'name',
+    'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'name',
     'objectLabel', 'objectMarking', 'updated_at', 'x_opencti_aliases', 'x_opencti_cisa_kev', 'x_opencti_cvss_attack_complexity',
     'x_opencti_cvss_attack_vector', 'x_opencti_cvss_availability_impact', 'x_opencti_cvss_base_score', 'x_opencti_cvss_base_severity',
     'x_opencti_cvss_confidentiality_impact', 'x_opencti_cvss_exploit_code_maturity', 'x_opencti_cvss_integrity_impact',
@@ -82,20 +82,20 @@ const OFFERED_ATTRIBUTES: [string, string[]][] = [
     'x_opencti_ssvc_exploitation', 'x_opencti_ssvc_technical_impact',
   ]],
   ['Attack-Pattern', [
-    'aliases', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'externalReferences',
+    'aliases', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type',
     'killChainPhases', 'name', 'objectLabel', 'objectMarking', 'revoked', 'updated_at', 'x_mitre_detection', 'x_mitre_permissions_required',
     'x_mitre_platforms',
   ]],
   ['Tool', [
-    'aliases', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'externalReferences',
+    'aliases', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type',
     'killChainPhases', 'name', 'objectLabel', 'objectMarking', 'tool_types', 'tool_version', 'updated_at',
   ]],
   ['Infrastructure', [
-    'aliases', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'externalReferences',
+    'aliases', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type',
     'first_seen', 'infrastructure_types', 'killChainPhases', 'last_seen', 'name', 'objectLabel', 'objectMarking', 'updated_at',
   ]],
   ['Note', [
-    'attribute_abstract', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'entity_type', 'externalReferences',
+    'attribute_abstract', 'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'entity_type',
     'likelihood', 'note_types', 'objectLabel', 'objectMarking', 'updated_at',
   ]],
 ];
@@ -111,6 +111,18 @@ describe('Attributes offered as columns of the lists', () => {
         `An attribute of ${type} is offered (or no longer offered) as a column: add it to its list in this test if users should see it, or hide it in dataTableView-attributes.ts`,
       ).toEqual([...expected].sort());
     });
+  });
+
+  it('should offer a reference only when the rows are loaded with it', () => {
+    const malware = getDataTableAttributes('Malware');
+    expect(malware.has('externalReferences')).toBe(false);
+    expect(malware.has('objectLabel')).toBe(true);
+  });
+
+  it('should not offer to sort by the references whose sort script of the search engine is broken', () => {
+    const individual = getDataTableAttributes('Threat-Actor-Individual');
+    expect(individual.get('bornIn')?.sortBy).toBeUndefined();
+    expect(individual.get('ethnicity')?.sortBy).toBeUndefined();
   });
 
   it('should never offer the attributes of access control or the ones a cell cannot show, for any type', () => {
