@@ -1,11 +1,11 @@
 import type { _Object } from '@aws-sdk/client-s3';
-import { type ManagerDefinition, registerManager } from './managerModule';
+import type { ManagerDefinition } from './managerModule';
 import conf, { booleanConf, ENABLED_SYNC_MANAGER_FILE_REFERENCE_MODE, logApp } from '../config/conf';
 import { deleteFileFromStorage, rawListObjects } from '../database/raw-file-storage';
 import { SYNC_INFLIGHT_STORAGE_PATH } from '../modules/internal/document/document-types';
 
 // Not set in default.json, so it follows file reference mode unless set explicitly to drain staged files after turning the mode off.
-const SYNC_INFLIGHT_CLEANUP_MANAGER_ENABLED = booleanConf('sync_inflight_cleanup_manager:enabled', ENABLED_SYNC_MANAGER_FILE_REFERENCE_MODE);
+export const SYNC_INFLIGHT_CLEANUP_MANAGER_ENABLED = booleanConf('sync_inflight_cleanup_manager:enabled', ENABLED_SYNC_MANAGER_FILE_REFERENCE_MODE);
 const SYNC_INFLIGHT_CLEANUP_MANAGER_KEY = conf.get('sync_inflight_cleanup_manager:lock_key') || 'sync_inflight_cleanup_manager_lock';
 const SCHEDULE_TIME = conf.get('sync_inflight_cleanup_manager:interval') || 3600000; // 1 hour
 const INFLIGHT_TTL_MS = conf.get('sync_inflight_cleanup_manager:ttl') ?? 604800000; // 1 week
@@ -65,7 +65,7 @@ export const syncInflightCleanupHandler = async () => {
   }
 };
 
-const SYNC_INFLIGHT_CLEANUP_MANAGER_DEFINITION: ManagerDefinition = {
+export const SYNC_INFLIGHT_CLEANUP_MANAGER_DEFINITION: ManagerDefinition = {
   id: 'SYNC_INFLIGHT_CLEANUP_MANAGER',
   label: 'Sync inflight cleanup manager',
   executionContext: 'sync_inflight_cleanup_manager',
@@ -82,7 +82,3 @@ const SYNC_INFLIGHT_CLEANUP_MANAGER_DEFINITION: ManagerDefinition = {
     return this.enabledByConfig;
   },
 };
-
-if (SYNC_INFLIGHT_CLEANUP_MANAGER_ENABLED) {
-  registerManager(SYNC_INFLIGHT_CLEANUP_MANAGER_DEFINITION);
-}

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import '../../../../src/modules/index';
 import { registerModules } from '../../../../src/composition-root';
 import { convertStoreToStix_2_1 } from '../../../../src/database/stix-2-1-converter';
 import { ENTITY_TYPE_VOCABULARY, type StixVocabulary, type StoreEntityVocabulary } from '../../../../src/modules/vocabulary/vocabulary-types';
