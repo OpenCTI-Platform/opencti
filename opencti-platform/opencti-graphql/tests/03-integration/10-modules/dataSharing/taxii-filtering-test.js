@@ -59,6 +59,9 @@ describe('Complex filters combinations, behavior tested on taxii collections', (
   let city3InternalId;
   let changeTaxiiFilters;
   let baselines = {};
+  // Names each baseline filter listed before this file created anything: the dataset's reports may
+  // already be gone when an earlier file deleted them, so test 01 asserts these rather than a fixed name.
+  const baselineNames = {};
   it('should testing environnement created', async () => {
     // Create a marking
     const marking1Input = {
@@ -103,6 +106,7 @@ describe('Complex filters combinations, behavior tested on taxii collections', (
       }]);
       const coll = await storeLoadById(testContext, ADMIN_USER, taxiiInternalId, ENTITY_TYPE_TAXII_COLLECTION);
       const { edges } = await collectionQuery(testContext, ADMIN_USER, coll, {});
+      baselineNames[JSON.stringify(filters)] = edges.map((e) => e.node.name);
       return edges.length;
     };
     baselines = {
@@ -236,7 +240,9 @@ describe('Complex filters combinations, behavior tested on taxii collections', (
     expect(edgeIds.length).toEqual(baselines.entityTypeReport + 1); // baseline reports + the report created by this test
     expect(edgeIds).includes(reportInternalId).toBeTruthy();
     expect(edgeNames).includes('Report').toBeTruthy();
-    expect(edgeNames).includes('A demo report for testing purposes').toBeTruthy();
+    // Every report listed before this file ran is still listed, whichever reports the dataset has left.
+    const preexistingReportNames = baselineNames[JSON.stringify({ mode: 'and', filters: [{ key: 'entity_type', values: ['Report'] }], filterGroups: [] })];
+    expect(edgeNames).toEqual(expect.arrayContaining(preexistingReportNames));
     // --- 02. Simple filter with no result --- //
     // entity_type = Position
     await changeTaxiiFilters({
