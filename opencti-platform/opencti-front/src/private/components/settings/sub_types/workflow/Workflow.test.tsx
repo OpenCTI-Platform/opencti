@@ -259,6 +259,7 @@ vi.mock('./RequestAccessValidatorGroup', () => ({
 
 vi.mock('./WorkflowConfigPresetActions', () => ({
   default: () => null,
+  WorkflowConfigPresetImportDialog: () => null,
 }));
 
 vi.mock('./WorkflowMigrationDialog', () => ({

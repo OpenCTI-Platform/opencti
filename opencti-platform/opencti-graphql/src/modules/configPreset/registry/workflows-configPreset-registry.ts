@@ -1,3 +1,4 @@
+import { CONFIG_PRESET_V2_FEATURE_FLAG } from '../../../config/conf';
 import { StatusScope } from '../../../generated/graphql';
 import { ENTITY_TYPE_GROUP } from '../../../schema/internalObject';
 import { isInternalId } from '../../../schema/schemaUtils';
@@ -77,6 +78,7 @@ export const workflowsFamily: ConfigPresetFamilyDefinition = {
   group: customizationGroup,
   directory: 'customization/workflows',
   importer: workflowsImporter,
+  featureFlag: CONFIG_PRESET_V2_FEATURE_FLAG,
   scopeKey: 'target_type',
   listItems: async (context, _user, args) => {
     const searched = args.search?.trim().toLowerCase();

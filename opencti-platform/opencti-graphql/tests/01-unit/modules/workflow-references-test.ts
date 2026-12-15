@@ -62,8 +62,7 @@ describe('Workflow references', () => {
       authorized_members: [{ id: STANDARD_IDS[USER], access_right: 'admin', groups_restriction_ids: [STANDARD_IDS[GROUP]] }, { id: 'CREATOR', access_right: 'view' }],
     });
     expect(exported.states?.[1].onExit?.[0].params).toEqual({ organizations: [STANDARD_IDS[ORGANIZATION], 'AUTHOR'] });
-    const { filters } = exported.transitions[0].conditions as never as { filters: { filters: { id: string; values: string[] }[] } };
-    expect(filters.filters[0]).toMatchObject({ id: FILTER_ID, values: [STANDARD_IDS[LABEL]] });
+    expect(exported.transitions[0].conditions?.filters?.filters[0]).toMatchObject({ id: FILTER_ID, values: [STANDARD_IDS[LABEL]] });
     const imported = mapWorkflowReferences(exported, (id) => INTERNAL_IDS[id] ?? id, (id) => (isStandardId(id) ? INTERNAL_IDS[id] : id));
     expect(imported).toEqual(definition);
   });

@@ -32,7 +32,7 @@ import WorkflowScopeSwitch from './WorkflowScopeSwitch';
 import RequestAccessValidatorGroup from './RequestAccessValidatorGroup';
 import EntityStatusSyncSetting from '../global_workflow_request_access/EntityStatusSyncSetting';
 import WorkflowMigrationDialog from './WorkflowMigrationDialog';
-import WorkflowConfigPresetActions from './WorkflowConfigPresetActions';
+import WorkflowConfigPresetActions, { WorkflowConfigPresetImportDialog } from './WorkflowConfigPresetActions';
 import { useSubTypeOutletContext } from '../SubTypeOutletContext';
 import useEnterpriseEdition from '../../../../../utils/hooks/useEnterpriseEdition';
 import { MESSAGING$ } from '../../../../../relay/environment';
@@ -445,6 +445,9 @@ const Workflow = ({
 
   // Edit status and transitions
   const [open, setOpen] = useState<boolean>(false);
+  const [configPresetImportOpen, setConfigPresetImportOpen] = useState(false);
+  const openConfigPresetImport = () => setConfigPresetImportOpen(true);
+  const { hasPublishedVersion } = workflowDefinitionStatus;
   const [emptyStateRestoreConfirmOpen, setEmptyStateRestoreConfirmOpen] = useState(false);
   const [migrationOpen, setMigrationOpen] = useState(false);
   // The migration builds the workflow of the scope from its legacy statuses until one is published: it may replace a draft, never a published one.
@@ -573,7 +576,7 @@ const Workflow = ({
                     {migrateLabel}
                   </Button>
                 )}
-                <WorkflowConfigPresetActions key="config-preset-actions" entityType={entityType} scope={scope} hasPublishedVersion={workflowDefinitionStatus.hasPublishedVersion} onImported={onRefetch} />
+                <WorkflowConfigPresetActions entityType={entityType} scope={scope} hasPublishedVersion={hasPublishedVersion} onImport={openConfigPresetImport} />
               </Panel>
             ) : (
               <Panel
@@ -617,7 +620,7 @@ const Workflow = ({
                 >
                   {t_i18n('Restore published version')}
                 </Button>
-                <WorkflowConfigPresetActions key="config-preset-actions" entityType={entityType} scope={scope} hasPublishedVersion={workflowDefinitionStatus.hasPublishedVersion} onImported={onRefetch} />
+                <WorkflowConfigPresetActions entityType={entityType} scope={scope} hasPublishedVersion={hasPublishedVersion} onImport={openConfigPresetImport} />
               </Panel>
             )}
           </ReactFlow>
@@ -633,6 +636,12 @@ const Workflow = ({
           setSelectedElement(emptyElement);
           setOpen(false);
         }}
+      />
+      <WorkflowConfigPresetImportDialog
+        open={configPresetImportOpen}
+        entityType={entityType}
+        onClose={() => setConfigPresetImportOpen(false)}
+        onImported={onRefetch}
       />
       <RestoreConfirmDialog
         open={emptyStateRestoreConfirmOpen}

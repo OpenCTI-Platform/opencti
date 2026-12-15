@@ -7,11 +7,19 @@ import { StatusScope } from '../../generated/graphql';
 import type { BasicStoreObject } from '../../types/store';
 import type { AuthContext, AuthUser } from '../../types/user';
 import { SYSTEM_USER } from '../../utils/access';
+import { bypassDraftContext } from '../../utils/draftContext';
 import type { ConfigImportOptions, ConfigImportResult } from '../configImport/configImport-types';
 import { CONFIG_IMPORT_UNCHANGED_REASON, configImportReasonValue, configImportRefusal, configImportValidationReason } from '../configImport/configImport-utils';
 import { validateSetting } from '../entitySetting/entitySetting-validators';
 import { isInternalId } from '../../schema/schemaUtils';
-import { assertScopeAllowed, getWorkflowConfig, isWorkflowDefinitionEnterpriseOnly, resolveDefinitionEntityName, saveAndPublishWorkflowDefinition } from './domain/workflow-domain';
+import {
+  assertScopeAllowed,
+  findWorkflowNameConflict,
+  getWorkflowConfig,
+  isWorkflowDefinitionEnterpriseOnly,
+  resolveDefinitionEntityName,
+  saveAndPublishWorkflowDefinition,
+} from './domain/workflow-domain';
 import type { WorkflowDefinitionData, WorkflowValidationError } from './types/workflow-types';
 import { loadScopedWorkflowDefinition, parseWorkflowContent } from './workflow-export';
 import { type WorkflowImportConfiguration, workflowImportSchema } from './workflow-import-schema';
@@ -25,7 +33,7 @@ export interface WorkflowImportOptions extends ConfigImportOptions {
   targets?: Map<string, string | null>;
 }
 
-export type WorkflowImportCode = 'invalid' | 'entity_type' | 'missing_references' | 'enterprise_edition' | 'unchanged' | 'validation' | 'publish_refused';
+export type WorkflowImportCode = 'invalid' | 'entity_type' | 'missing_references' | 'enterprise_edition' | 'unchanged' | 'name_conflict' | 'validation' | 'publish_refused';
 
 export type WorkflowImportResult = ConfigImportResult<WorkflowImportConfiguration, WorkflowImportCode>;
 
@@ -39,10 +47,15 @@ const isRefusal = (error: unknown): error is GraphQLError => error instanceof Gr
 
 const validationReason = (errors: WorkflowValidationError[]) => configImportReasonValue(errors.map(({ message }) => message).join(', '));
 
+const ROLLBACK_FAILED_REASON = 'the workflow could not be put back as it was';
+
 const refusalReason = (error: GraphQLError) => {
   const errors = (error.extensions.data as { errors?: WorkflowValidationError[] } | undefined)?.errors;
-  return Array.isArray(errors) && errors.length > 0 ? `${error.message}: ${validationReason(errors)}` : configImportReasonValue(error.message);
+  const reason = Array.isArray(errors) && errors.length > 0 ? `${error.message}: ${validationReason(errors)}` : configImportReasonValue(error.message);
+  return error.extensions.rollbackFailed ? `${reason}; ${ROLLBACK_FAILED_REASON}` : reason;
 };
+
+const DRAFT_DROPPED_REASON = 'The unpublished draft of the workflow is replaced, it stays in the history of the versions';
 
 const settingOf = (scope: StatusScope) => (scope === StatusScope.RequestAccess ? 'request_access_workflow' : 'workflow_id');
 
@@ -74,7 +87,7 @@ const resolveReferences = async (context: AuthContext, data: WorkflowImportConfi
   return { definition: mapWorkflowReferences(definition, replace, replace), missing, planned };
 };
 
-const isPlannedStateError = (error: WorkflowValidationError, planned: string[]) => error.type === 'STATE_NOT_FOUND' && planned.some((id) => error.message.includes(`'${id}'`));
+const isPlannedStateError = (error: WorkflowValidationError, planned: string[]) => error.type === 'STATE_NOT_FOUND' && !!error.stateId && planned.includes(error.stateId);
 
 const isSameDefinition = (published: string | undefined, definition: WorkflowDefinitionData) => {
   const current = parseWorkflowContent(published);
@@ -91,6 +104,9 @@ export const importConfigPresetWorkflow = async (
   options: WorkflowImportOptions,
 ): Promise<WorkflowImportResult> => {
   const { dryRun = false } = options;
+  // A workflow is live: every lookup ignores a draft, as the save and the publish do
+  const liveContext = bypassDraftContext(context);
+  const liveUser = { ...user, draft_context: undefined };
   const parsed = workflowImportSchema.safeParse(configuration);
   if (!parsed.success) {
     return refused('failed', 'invalid', configImportValidationReason(parsed.error), false);
@@ -104,17 +120,17 @@ export const importConfigPresetWorkflow = async (
     if (!isRefusal(error)) throw error;
     return refused('failed', 'entity_type', 'Workflows cannot be imported for this entity type', false, data);
   }
-  const entitySetting = await getWorkflowConfig(context, user, targetType);
+  const entitySetting = await getWorkflowConfig(liveContext, liveUser, targetType);
   if (!entitySetting) {
     return refused('failed', 'entity_type', 'Workflows cannot be imported for this entity type', false, data);
   }
-  const existing = await loadScopedWorkflowDefinition(context, entitySetting, scope);
+  const existing = await loadScopedWorkflowDefinition(liveContext, entitySetting, scope);
   const exists = !!existing;
-  const { definition, missing, planned } = await resolveReferences(context, data, options);
+  const { definition, missing, planned } = await resolveReferences(liveContext, data, options);
   if (missing.length > 0) {
     return refused('failed', 'missing_references', configImportReasonValue(`Missing references: ${missing.join(', ')}`), exists, data);
   }
-  if (isWorkflowDefinitionEnterpriseOnly(definition) && !(await isEnterpriseEditionUpToDate(context))) {
+  if (isWorkflowDefinitionEnterpriseOnly(definition) && !(await isEnterpriseEditionUpToDate(liveContext))) {
     return refused('failed', 'enterprise_edition', 'This workflow requires the Enterprise Edition', exists, data);
   }
   const status = exists ? 'overwritten' : 'created';
@@ -122,10 +138,13 @@ export const importConfigPresetWorkflow = async (
   if (existing && existing.name === name && isSameDefinition(existing.published_version?.content, definition)) {
     return refused('skipped', 'unchanged', CONFIG_IMPORT_UNCHANGED_REASON, true, data);
   }
+  if (await findWorkflowNameConflict(liveContext, liveUser, name, existing?.id)) {
+    return refused('failed', 'name_conflict', configImportReasonValue(`Another workflow is already named ${name}`), exists, data);
+  }
   const content = JSON.stringify({ ...definition, name });
   let errors: WorkflowValidationError[];
   try {
-    errors = await validateWorkflowDefinitionData(context, user, content, targetType, existing?.id, scope);
+    errors = await validateWorkflowDefinitionData(liveContext, liveUser, content, targetType, existing?.id, scope);
   } catch (error) {
     if (!isRefusal(error)) throw error;
     return refused('failed', 'validation', refusalReason(error), exists, data);
@@ -135,14 +154,16 @@ export const importConfigPresetWorkflow = async (
   if (blocking.length > 0) {
     return refused('failed', 'validation', validationReason(blocking), exists, data);
   }
+  const draftDropped = !!existing?.draft_version && existing.draft_version.id !== existing.published_version?.id;
+  const imported: WorkflowImportResult = { status, exists, configuration: data, ...(draftDropped ? { reason: DRAFT_DROPPED_REASON } : {}) };
   if (dryRun || planned.length > 0) {
-    return { status, exists, configuration: data };
+    return imported;
   }
   try {
-    await saveAndPublishWorkflowDefinition(context, user, targetType, content, scope);
+    await saveAndPublishWorkflowDefinition(liveContext, liveUser, targetType, content, scope);
   } catch (error) {
     if (!isRefusal(error)) throw error;
     return refused('failed', 'publish_refused', refusalReason(error), exists, data);
   }
-  return { status, exists, configuration: data };
+  return imported;
 };

@@ -127,38 +127,36 @@ describe('Workflow export', () => {
       expect(result).toEqual([]);
     });
 
-    it('returns workflows with published versions', async () => {
-      const { fullEntitiesList, storeLoadById } = await import('../../../src/database/middleware-loader');
+    it('loads the definitions at once and returns the published ones, by entity type', async () => {
+      const { fullEntitiesList, internalFindByIdsMapped } = await import('../../../src/database/middleware-loader');
       const { resolveScopedDefinitionId } = await import('../../../src/modules/workflow/domain/workflow-domain');
 
       (fullEntitiesList as any).mockResolvedValueOnce([
         { target_type: 'Report', id: 'setting-1' },
         { target_type: 'Campaign', id: 'setting-2' },
       ]);
-      (resolveScopedDefinitionId as any).mockReturnValueOnce('def-1').mockReturnValueOnce('def-2');
-      (storeLoadById as any)
-        .mockResolvedValueOnce({
-          id: 'def-1',
-          published_version: { id: 'pub-1', content: JSON.stringify({ initialState: 'st1', states: [], transitions: [] }) },
-        })
-        .mockResolvedValueOnce({
-          id: 'def-2',
-          published_version: { id: 'pub-2', content: JSON.stringify({ initialState: 'st2', states: [], transitions: [] }) },
-        });
+      (resolveScopedDefinitionId as any).mockReturnValueOnce('def-2').mockReturnValueOnce('def-1');
+      (internalFindByIdsMapped as any).mockResolvedValueOnce({
+        'def-1': { id: 'def-1', published_version: { id: 'pub-1', content: JSON.stringify({ initialState: 'st1', states: [], transitions: [] }) } },
+        'def-2': { id: 'def-2', published_version: { id: 'pub-2', content: JSON.stringify({ initialState: 'st2', states: [], transitions: [] }) } },
+      });
 
       const result = await findPublishedWorkflows(mockContext);
-      expect(result).toHaveLength(2);
-      expect(result[0]).toMatchObject({ targetType: 'Campaign' });
-      expect(result[1]).toMatchObject({ targetType: 'Report' });
+      expect(result.map(({ targetType, definition }) => [targetType, definition.id])).toEqual([['Campaign', 'def-2'], ['Report', 'def-1']]);
+      expect(internalFindByIdsMapped).toHaveBeenCalledTimes(1);
+      expect(internalFindByIdsMapped).toHaveBeenCalledWith(expect.anything(), expect.anything(), ['def-2', 'def-1'], { type: 'WorkflowDefinition' });
     });
 
-    it('skips workflows without published versions', async () => {
-      const { fullEntitiesList, storeLoadById } = await import('../../../src/database/middleware-loader');
+    it('skips workflows without a published version or whose published content does not parse', async () => {
+      const { fullEntitiesList, internalFindByIdsMapped } = await import('../../../src/database/middleware-loader');
       const { resolveScopedDefinitionId } = await import('../../../src/modules/workflow/domain/workflow-domain');
 
-      (fullEntitiesList as any).mockResolvedValueOnce([{ target_type: 'Report', id: 'setting-1' }]);
-      (resolveScopedDefinitionId as any).mockReturnValueOnce('def-1');
-      (storeLoadById as any).mockResolvedValueOnce({ id: 'def-1', published_version: undefined });
+      (fullEntitiesList as any).mockResolvedValueOnce([{ target_type: 'Report', id: 'setting-1' }, { target_type: 'Campaign', id: 'setting-2' }]);
+      (resolveScopedDefinitionId as any).mockReturnValueOnce('def-2').mockReturnValueOnce('def-1');
+      (internalFindByIdsMapped as any).mockResolvedValueOnce({
+        'def-1': { id: 'def-1', published_version: undefined },
+        'def-2': { id: 'def-2', published_version: { id: 'pub-2', content: 'invalid json' } },
+      });
 
       const result = await findPublishedWorkflows(mockContext);
       expect(result).toHaveLength(0);
@@ -185,20 +183,8 @@ describe('Workflow export', () => {
         expect.anything(),
         expect.anything(),
         ['id-1'],
-        expect.objectContaining({ baseData: true, baseFields: ['name', 'user_email'] }),
+        expect.objectContaining({ baseData: true, baseFields: ['name'] }),
       );
-    });
-
-    it('handles entities with user_email instead of name', async () => {
-      const { internalFindByIdsMapped } = await import('../../../src/database/middleware-loader');
-      (internalFindByIdsMapped as any).mockResolvedValueOnce({
-        'user-1': { id: 'user-1', user_email: 'john@example.com', standard_id: 'user--1' },
-      });
-
-      const result = await loadWorkflowReferences(mockContext, ['user-1']);
-      expect(result).toMatchObject({
-        'user-1': { id: 'user-1', user_email: 'john@example.com', standard_id: 'user--1' },
-      });
     });
   });
 
@@ -291,6 +277,36 @@ describe('Workflow export', () => {
       });
       expect(result.definition).toBeDefined();
       expect(result.references).toBeDefined();
+    });
+
+    it('labels a reference by its name, else by its standard id, never by an email', async () => {
+      const { internalFindByIdsMapped } = await import('../../../src/database/middleware-loader');
+      const STATUS = '11111111-1111-4111-8111-111111111111';
+      const USER = '22222222-2222-4222-8222-222222222222';
+      (internalFindByIdsMapped as any).mockResolvedValueOnce({
+        [STATUS]: { internal_id: STATUS, standard_id: 'status-template--1', name: 'NEW' },
+        [USER]: { internal_id: USER, standard_id: 'user--1', user_email: 'john@example.com' },
+      });
+      const workflow: PublishedWorkflow = {
+        targetType: 'Report',
+        scope: StatusScope.Global,
+        definition: {
+          id: 'def-1',
+          name: 'Test Workflow',
+          published_version: {
+            id: 'pub-1',
+            content: JSON.stringify({
+              initialState: STATUS,
+              states: [{ statusId: STATUS, onEnter: [{ type: 'updateAuthorizedMembers', params: { authorized_members: [{ id: USER, access_right: 'view' }] } }] }],
+              transitions: [],
+            }),
+          },
+        } as StoredWorkflowDefinition,
+      };
+
+      const result = await exportConfigPresetWorkflow(mockContext, workflow);
+      expect(result.references).toEqual({ 'status-template--1': 'NEW', 'user--1': 'user--1' });
+      expect(JSON.stringify(result)).not.toContain('john@example.com');
     });
 
     it('handles workflow without published version by throwing', async () => {

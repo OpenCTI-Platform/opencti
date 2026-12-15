@@ -55,6 +55,8 @@ import {
   resolveDefinitionEntityName,
   assertScopeAllowed,
   isStatusOrphaned,
+  isWorkflowDefinitionEnterpriseOnly,
+  saveAndPublishWorkflowDefinition,
 } from '../../../src/modules/workflow/domain/workflow-domain';
 import workflowResolvers from '../../../src/modules/workflow/api/workflow-resolvers';
 import { projectWorkflowState, resolveMappedStatusId } from '../../../src/modules/workflow/domain/workflow-projection';
@@ -220,7 +222,11 @@ vi.mock('../../../src/schema/identifier', async (importOriginal) => {
   return {
     ...actual,
     // Vocabulary ids are case insensitive, like the real normalizeName based identifier
-    generateStandardId: (type: string, data: any) => (type === 'Vocabulary' ? `vocabulary--${data.name.toLowerCase()}` : actual.generateStandardId(type, data)),
+    generateStandardId: (type: string, data: any) => {
+      if (type === 'Vocabulary') return `vocabulary--${data.name.toLowerCase()}`;
+      if (type === 'WorkflowDefinition') return `workflow-definition--${data.name}`;
+      return actual.generateStandardId(type, data);
+    },
   };
 });
 
@@ -964,9 +970,13 @@ describe('Workflow Domain', () => {
       expect(ee.checkEnterpriseEdition).not.toHaveBeenCalled();
     });
 
-    it('does NOT call checkEnterpriseEdition when conditions is present but filters array is empty', async () => {
+    it.each([
+      ['an empty filter group', { filters: emptyFilterGroup }],
+      ['only empty nested groups', { filters: { mode: 'and', filters: [], filterGroups: [emptyFilterGroup] } }],
+      ['no filter group', {}],
+    ])('does NOT call checkEnterpriseEdition when the conditions hold %s', async (_label, conditions) => {
       const def = ceDefinition({
-        transitions: [{ from: 'open', to: 'closed', event: 'close', conditions: emptyFilterGroup }],
+        transitions: [{ from: 'open', to: 'closed', event: 'close', conditions }],
       });
       await setWorkflowDefinition(mockContext, mockUser, 'Incident', def);
       expect(ee.checkEnterpriseEdition).not.toHaveBeenCalled();
@@ -977,7 +987,8 @@ describe('Workflow Domain', () => {
       ['shareWithOrganizations on transition asyncActions', { transitions: [{ from: 'open', to: 'closed', event: 'close', asyncActions: [{ type: 'shareWithOrganizations', mode: 'async' }] }] }],
       ['unshareFromOrganizations on transition asyncActions', { transitions: [{ from: 'open', to: 'closed', event: 'close', asyncActions: [{ type: 'unshareFromOrganizations', mode: 'async' }] }] }],
       ['asyncBulkAction on transition syncActions', { transitions: [{ from: 'open', to: 'closed', event: 'close', syncActions: [{ type: 'asyncBulkAction', mode: 'sync' }] }] }],
-      ['non-empty conditions filters on transition', { transitions: [{ from: 'open', to: 'closed', event: 'close', conditions: { mode: 'and', filters: [{ key: 'entity_type', values: ['Incident'] }], filterGroups: [] } }] }],
+      ['non-empty conditions filters on transition', { transitions: [{ from: 'open', to: 'closed', event: 'close', conditions: { filters: { mode: 'and', filters: [{ key: 'entity_type', values: ['Incident'] }], filterGroups: [] } } }] }],
+      ['a filter in a nested group of the conditions', { transitions: [{ from: 'open', to: 'closed', event: 'close', conditions: { filters: { mode: 'and', filters: [], filterGroups: [{ mode: 'or', filters: [{ key: 'entity_type', values: ['Incident'] }], filterGroups: [] }] } } }] }],
       ['updateAuthorizedMembers on state onEnter', { states: [{ statusId: 'status-1', onEnter: [{ type: 'updateAuthorizedMembers', mode: 'sync' }] }] }],
       ['updateAuthorizedMembers on state onExit', { states: [{ statusId: 'status-1', onExit: [{ type: 'updateAuthorizedMembers', mode: 'sync' }] }] }],
       ['resetAuthorizedMembers on transition syncActions', { transitions: [{ from: 'open', to: 'closed', event: 'close', syncActions: [{ type: 'resetAuthorizedMembers', mode: 'sync' }] }] }],
@@ -1060,6 +1071,8 @@ describe('Workflow Domain', () => {
         all_versions: [existingVersionData],
         draft_version: existingVersionData,
       })
+      // The rename looks for another workflow with the new name
+      .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce({
         id: 'workflow-id',
         name: 'Updated Workflow',
@@ -2527,6 +2540,8 @@ describe('Workflow Domain', () => {
         draft_version: existingVersion,
         all_versions: [existingVersion],
       })
+      // The rename looks for another workflow with the new name
+      .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce({
         id: 'workflow-id',
         name: 'Updated Workflow',
@@ -2567,6 +2582,8 @@ describe('Workflow Domain', () => {
         all_versions: [{ id: 'other-version' }], // draft_version not in here
         draft_version: draftVersion,
       })
+      // The rename looks for another workflow with the new name
+      .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce({
         id: 'workflow-id',
         all_versions: [draftVersion, { id: 'other-version' }],
@@ -6767,6 +6784,36 @@ describe('migrateWorkflowFromStatuses', () => {
     expect(logApp.error).toHaveBeenCalledWith('Failed to roll back a workflow migration whose publish failed', expect.objectContaining({ entityType: 'Grouping' }));
   });
 
+  it('marks the refusal of a publish whose rollback fails', async () => {
+    mockStore();
+    vi.mocked(validateWorkflowDefinitionData).mockResolvedValueOnce([]).mockResolvedValueOnce([{ type: 'X', message: 'Refused' }]);
+    vi.mocked(deleteElementById).mockRejectedValueOnce(new Error('delete failed'));
+    const definition = JSON.stringify({ name: 'Approval', initialState: 't1', states: [{ statusId: 't1' }], transitions: [] });
+
+    const refusal = await saveAndPublishWorkflowDefinition(mockContext, mockUser, 'Grouping', definition).catch((error) => error);
+
+    expect(refusal.message).toBe('Cannot publish workflow with validation errors');
+    expect(refusal.extensions.rollbackFailed).toBe(true);
+  });
+
+  it('refuses to create a workflow under the name of a workflow of another entity type, which shares its id', async () => {
+    mockStore({ workflow: { id: 'workflow-definition--Approval', name: 'Approval' } as { id: string } });
+    (fullEntitiesList as any).mockResolvedValue([{ id: 'report-setting-id', target_type: 'Report', workflow_id: 'workflow-definition--Approval' }]);
+    const definition = JSON.stringify({ name: 'Approval', initialState: 't1', states: [{ statusId: 't1' }], transitions: [] });
+
+    await expect(setWorkflowDefinition(mockContext, mockUser, 'Grouping', definition)).rejects.toThrow('Another workflow already has this name');
+    expect(createEntity).not.toHaveBeenCalled();
+  });
+
+  it('takes again the name of a deleted workflow, whose definition no entity type links anymore', async () => {
+    mockStore({ workflow: { id: 'workflow-definition--Approval', name: 'Approval' } as { id: string } });
+    (fullEntitiesList as any).mockResolvedValue([{ id: 'report-setting-id', target_type: 'Report' }]);
+    const definition = JSON.stringify({ name: 'Approval', initialState: 't1', states: [{ statusId: 't1' }], transitions: [] });
+
+    await setWorkflowDefinition(mockContext, mockUser, 'Grouping', definition);
+    expect(createEntity).toHaveBeenCalledTimes(1);
+  });
+
   it('throws when there are no GLOBAL legacy statuses', async () => {
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id' });
     (fullEntitiesList as any).mockResolvedValue([legacyStatuses[2]]);
@@ -6828,7 +6875,9 @@ describe('migrateWorkflowFromStatuses', () => {
       .mockResolvedValueOnce({ id: 'entity-setting-id' })
       .mockResolvedValueOnce({ id: 'entity-setting-id' })
       .mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
-    (storeLoadById as any).mockResolvedValue({ id: 'workflow-id', name: 'Workflow for Grouping', draft_version: draftVersion, all_versions: [draftVersion] });
+    const workflow = { id: 'workflow-id', name: 'Workflow for Grouping', draft_version: draftVersion, all_versions: [draftVersion] };
+    // Before the creation no workflow has the name yet
+    (storeLoadById as any).mockImplementation(async (_context: unknown, _user: unknown, id: string) => (id.startsWith('workflow-definition--') ? undefined : workflow));
 
     const result = await migrateWorkflowFromStatuses(mockContext, mockUser, 'Grouping', true);
 
@@ -8837,5 +8886,29 @@ describe('hasOnlyDefaultLegacyStatuses', () => {
   it('ignores the statuses of another scope', async () => {
     givenStatuses([...SEEDED.map((name, index) => status(name, index + 1)), status('APPROVED', 1, { scope: StatusScope.RequestAccess })]);
     expect(await hasOnlyDefaultLegacyStatuses(mockContext, mockUser, 'Report')).toBe(true);
+  });
+});
+
+describe('isWorkflowDefinitionEnterpriseOnly', () => {
+  const filter = { key: ['entity_type'], values: ['Report'], operator: 'eq', mode: 'or' };
+  const transition = (overrides: object) => ({ from: 'open', to: 'closed', event: 'close', ...overrides }) as never;
+
+  it.each([
+    ['an empty definition', {}],
+    ['plain transitions', { transitions: [transition({})] }],
+    ['conditions without any filter', { transitions: [transition({ conditions: { filters: { mode: 'and', filters: [], filterGroups: [{ mode: 'or', filters: [], filterGroups: [] }] } } })] }],
+    ['the Community Edition validateDraft action', { transitions: [transition({ syncActions: [{ type: 'validateDraft' }] })] }],
+  ])('is false for %s', (_label, definition) => {
+    expect(isWorkflowDefinitionEnterpriseOnly(definition)).toBe(false);
+  });
+
+  it.each([
+    ['a filter of the conditions', { transitions: [transition({ conditions: { filters: { mode: 'and', filters: [filter], filterGroups: [] } } })] }],
+    ['a filter of a nested group of the conditions', { transitions: [transition({ conditions: { filters: { mode: 'and', filters: [], filterGroups: [{ mode: 'or', filters: [filter], filterGroups: [] }] } } })] }],
+    ['a comment on a transition', { transitions: [transition({ comment: 'required' })] }],
+    ['an action on a transition', { transitions: [transition({ asyncActions: [{ type: 'shareWithOrganizations' }] })] }],
+    ['an action on a state', { states: [{ statusId: 'open', onEnter: [{ type: 'updateAuthorizedMembers' }] }] }],
+  ])('is true for %s', (_label, definition) => {
+    expect(isWorkflowDefinitionEnterpriseOnly(definition as never)).toBe(true);
   });
 });

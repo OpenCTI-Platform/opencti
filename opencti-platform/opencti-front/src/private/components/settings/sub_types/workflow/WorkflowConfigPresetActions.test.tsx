@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender from '../../../../../utils/tests/test-render';
-import WorkflowConfigPresetActions from './WorkflowConfigPresetActions';
+import WorkflowConfigPresetActions, { WorkflowConfigPresetImportDialog } from './WorkflowConfigPresetActions';
 
 const mocks = vi.hoisted(() => ({
   canExport: false,
@@ -44,9 +44,9 @@ vi.mock('../../config_preset/import/partial/ConfigPresetPartialImportDialog', ()
 }));
 
 const renderActions = (props: Partial<React.ComponentProps<typeof WorkflowConfigPresetActions>> = {}) => {
-  const onImported = vi.fn();
-  testRender(<WorkflowConfigPresetActions entityType="Case-Rfi" scope="GLOBAL" hasPublishedVersion onImported={onImported} {...props} />);
-  return { onImported };
+  const onImport = vi.fn();
+  testRender(<WorkflowConfigPresetActions entityType="Case-Rfi" scope="GLOBAL" hasPublishedVersion onImport={onImport} {...props} />);
+  return { onImport };
 };
 
 describe('WorkflowConfigPresetActions, the export and import of the workflow of an entity type', () => {
@@ -87,14 +87,29 @@ describe('WorkflowConfigPresetActions, the export and import of the workflow of 
     expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
   });
 
+  it('asks to open the import dialog, which it does not hold', () => {
+    mocks.canImport = true;
+    const { onImport } = renderActions();
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    expect(onImport).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('imports from a bundle only, scoped to the entity type, and reads the workflow again once imported', () => {
     mocks.canImport = true;
-    const { onImported } = renderActions();
-    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    const onImported = vi.fn();
+    testRender(<WorkflowConfigPresetImportDialog open entityType="Case-Rfi" onClose={vi.fn()} onImported={onImported} />);
     const dialog = screen.getByRole('dialog', { name: 'import workflows' });
     expect(dialog).toHaveAttribute('data-scope', 'Case-Rfi');
     expect(dialog).toHaveAttribute('data-file', 'no');
     fireEvent.click(screen.getByRole('button', { name: 'Bundle imported' }));
     expect(onImported).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no import dialog without the access or while CONFIG_PRESET_V2 is off', () => {
+    mocks.canImport = true;
+    mocks.presetV2 = false;
+    testRender(<WorkflowConfigPresetImportDialog open entityType="Case-Rfi" onClose={vi.fn()} onImported={vi.fn()} />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
