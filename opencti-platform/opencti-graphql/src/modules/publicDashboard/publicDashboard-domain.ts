@@ -32,6 +32,7 @@ import { ENTITY_TYPE_MARKING_DEFINITION } from '../../schema/stixMetaObject';
 import { getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
 import type { BasicStoreRelation, NumberResult, BasicConnection, StoreEntity, StoreMarkingDefinition } from '../../types/store';
 import { checkUserIsAdminOnDashboard, getWidgetArguments } from './publicDashboard-utils';
+import { checkManifestFilters } from '../workspace/workspace-utils';
 import {
   findStixCoreObjectPaginated,
   stixCoreObjectsDistribution,
@@ -214,6 +215,8 @@ export const addPublicDashboard = async (
     throw FunctionalError(`Cannot publish this dashboard, uri key ${uriKey} already used.`);
   }
 
+  // the filters of the widgets are run by the server for the public dashboard
+  checkManifestFilters(user, dashboard.manifest);
   const parsedManifest = fromB64(dashboard.manifest ?? '{}');
   if (parsedManifest && isNotEmptyField(parsedManifest.widgets)) {
     Object.keys(parsedManifest.widgets).forEach((widgetId) => {

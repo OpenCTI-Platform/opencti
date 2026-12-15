@@ -31,7 +31,7 @@ import { extractContentFrom } from '../../utils/fileToContent';
 import { isCompatibleVersionWithMinimal } from '../../utils/version';
 import { getEntitiesListFromCache } from '../../database/cache';
 import { ENTITY_TYPE_PUBLIC_DASHBOARD, type PublicDashboardCached } from '../publicDashboard/publicDashboard-types';
-import { convertWidgetsIds } from './workspace-utils';
+import { checkManifestFilters, convertWidgetsIds } from './workspace-utils';
 import { fromB64, toB64 } from '../../utils/base64';
 import { createInternalObject, editInternalObject } from '../../domain/internalObject';
 
@@ -176,6 +176,8 @@ export const addWorkspace = async (
   if (!hasCapa) {
     throw ForbiddenAccess();
   }
+  // internal callers may carry a manifest: same check as edit, duplicate and import
+  checkManifestFilters(user, (input as { manifest?: string }).manifest);
   // construct final creation input
   const authorizedMembers = initializeAuthorizedMembers(
     input.authorized_members,
@@ -251,6 +253,7 @@ export const workspaceEditField = async (
   inputs: EditInput[],
 ) => {
   await checkInvestigatedEntitiesInputs(context, user, inputs);
+  inputs.filter((input) => input.key === 'manifest').forEach((input) => input.value?.forEach((value) => checkManifestFilters(user, value)));
   return editInternalObject<StoreEntityWorkspace>(context, user, workspaceId, ENTITY_TYPE_WORKSPACE, inputs);
 };
 
@@ -378,6 +381,7 @@ export const workspaceImportConfiguration = async (context: AuthContext, user: A
   checkConfigurationImport('dashboard', parsedData);
   const authorizedMembers = initializeAuthorizedMembers([], user);
   const { manifest } = parsedData.configuration;
+  checkManifestFilters(user, manifest);
   // Manifest ids must be rewritten for filters
   const generatedManifest = await convertWorkspaceManifestIds(context, user, manifest, 'stix');
   const mappedData = {
@@ -406,6 +410,7 @@ export const workspaceImportConfiguration = async (context: AuthContext, user: A
 };
 
 export const duplicateWorkspace = async (context: AuthContext, user: AuthUser, input: WorkspaceDuplicateInput) => {
+  checkManifestFilters(user, input.manifest);
   const authorizedMembers = initializeAuthorizedMembers([], user);
   const workspaceToCreate = { ...input, restricted_members: authorizedMembers };
   const created = await createEntity(context, user, workspaceToCreate, ENTITY_TYPE_WORKSPACE);
@@ -464,6 +469,7 @@ export const workspaceImportWidgetConfiguration = async (
     },
   };
   const updatedManifest = toB64(updatedObjects);
+  checkManifestFilters(user, updatedManifest);
   const { element } = await updateAttribute<StoreEntityWorkspace>(
     context,
     user,

@@ -1,3 +1,4 @@
+import { checkApiFilterGroupString } from '../utils/filtering/filtering-utils';
 import { deleteTask, createQueryTask, findBackgroundTaskPaginated, findById } from '../domain/backgroundTask';
 import { createListTask } from '../domain/backgroundTask-common';
 import { ENTITY_TYPE_WORK } from '../schema/internalObject';
@@ -10,7 +11,10 @@ const taskResolvers = {
   },
   Mutation: {
     listTaskAdd: (_, { input }, context) => createListTask(context, context.user, input),
-    queryTaskAdd: (_, { input }, context) => createQueryTask(context, context.user, input),
+    queryTaskAdd: (_, { input }, context) => {
+      checkApiFilterGroupString(context.user, input.filters);
+      return createQueryTask(context, context.user, input);
+    },
     deleteBackgroundTask: (_, { id }, context) => deleteTask(context, context.user, id),
   },
   BackgroundTask: {

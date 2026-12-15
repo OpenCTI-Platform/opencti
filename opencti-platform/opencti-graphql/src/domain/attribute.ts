@@ -5,6 +5,7 @@ import { buildPagination } from '../database/utils';
 import type { AuthContext, AuthUser } from '../types/user';
 import type { Attribute, QueryRuntimeAttributesArgs } from '../generated/graphql';
 import { INTERNAL_ATTRIBUTES } from './attribute-utils';
+import { UnsupportedError } from '../config/errors';
 
 export interface DefaultValue {
   id: string;
@@ -13,8 +14,14 @@ export interface DefaultValue {
 
 // -- ATTRIBUTES --
 
+// Attributes whose values can be listed through the runtime attributes API
+export const RUNTIME_ATTRIBUTES_ALLOWED = ['kill_chain_name'];
+
 export const getRuntimeAttributeValues = (context: AuthContext, user: AuthUser, opts: QueryRuntimeAttributesArgs = {} as QueryRuntimeAttributesArgs) => {
   const { attributeName } = opts;
+  if (!RUNTIME_ATTRIBUTES_ALLOWED.includes(attributeName)) {
+    throw UnsupportedError('Attribute not allowed', { attributeName });
+  }
   return elAttributeValues(context, user, attributeName, opts);
 };
 

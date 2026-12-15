@@ -6,8 +6,40 @@ import { internalFindByIds } from '../../database/middleware-loader';
 import { INSTANCE_DYNAMIC_REGARDING_OF, INSTANCE_REGARDING_OF } from '../../utils/filtering/filtering-constants';
 import { isInternalId, isStixId } from '../../schema/schemaUtils';
 import { idsValuesRemap } from '../../database/stix-2-1-converter';
-import { isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
+import { checkApiFilterGroup, checkApiFilterGroupString, isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
 import { pushAll } from '../../utils/arrayUtil';
+import { fromB64 } from '../../utils/base64';
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Checks the filter keys of the widgets of a manifest with the user who writes it: the filters of a widget are
+ * run by the server for a public dashboard. A manifest that cannot be read is left to the other validations.
+ */
+export const checkManifestFilters = (user: AuthUser, encoded: string | null | undefined) => {
+  if (!encoded) {
+    return;
+  }
+  let manifest: unknown;
+  try {
+    manifest = fromB64(encoded);
+  } catch {
+    return;
+  }
+  const widgets = isRecord(manifest) && isRecord(manifest.widgets) ? Object.values(manifest.widgets) : [];
+  widgets.forEach((widget) => {
+    const dataSelection = isRecord(widget) && Array.isArray(widget.dataSelection) ? widget.dataSelection : [];
+    dataSelection.filter(isRecord).forEach((selection) => {
+      [selection.filters, selection.dynamicFrom, selection.dynamicTo].forEach((filters) => {
+        if (typeof filters === 'string') {
+          checkApiFilterGroupString(user, filters);
+        } else if (isRecord(filters)) {
+          checkApiFilterGroup(user, filters as unknown as FilterGroup);
+        }
+      });
+    });
+  });
+};
 
 // workspace ids converter_2_1
 // Export => Dashboard filter ids must be converted to standard id

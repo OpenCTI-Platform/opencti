@@ -13,9 +13,11 @@ import { DELETABLE_FILE_STATUSES, paginatedForPathWithEnrichment } from '../modu
 import { logApp } from '../config/conf';
 import { BASE_TYPE_ENTITY } from '../schema/general';
 import { getParentTypes } from '../schema/schemaUtils';
+import { checkApiFilterGroupString } from '../utils/filtering/filtering-utils';
 
-export const checkRetentionRule = async (context, input) => {
+export const checkRetentionRule = async (context, user, input) => {
   const { filters, max_retention: maxDays, scope, retention_unit: unit } = input;
+  checkApiFilterGroupString(user, filters);
   const before = utcDate().subtract(maxDays, unit ?? 'days');
   let result = [];
   // knowledge rule
@@ -53,6 +55,7 @@ export const createRetentionRule = async (_, user, input) => {
   } catch {
     throw UnsupportedError('Retention rule must have valid filters');
   }
+  checkApiFilterGroupString(user, filters);
   // create the retention rule
   const retentionRuleId = generateInternalId();
   const retentionRule = {
@@ -82,6 +85,7 @@ export const createRetentionRule = async (_, user, input) => {
 };
 
 export const retentionRuleEditField = async (context, user, retentionRuleId, input) => {
+  input.filter((i) => i.key === 'filters').forEach((i) => i.value.forEach((value) => checkApiFilterGroupString(user, value)));
   const { element } = await updateAttribute(context, user, retentionRuleId, ENTITY_TYPE_RETENTION_RULE, input);
   await publishUserAction({
     user,
