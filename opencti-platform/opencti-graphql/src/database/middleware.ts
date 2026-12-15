@@ -2618,7 +2618,9 @@ export const mergeEntities = async (
   user: AuthUser,
   targetEntityId: string,
   sourceEntityIds: string[],
-  opts: { locks?: string[]; chosenFields?: Record<string, any> } & EventOpts = {},
+  // eventSources: the sources as the merge event shows them, when they changed before the merge (opencti#20690: an entity
+  // of another type is merged under its original type)
+  opts: { locks?: string[]; chosenFields?: Record<string, any>; eventSources?: StoreObject[] } & EventOpts = {},
 ) => {
   // Pre-checks
   if (sourceEntityIds.includes(targetEntityId)) {
@@ -2681,7 +2683,7 @@ export const mergeEntities = async (
     if (!mergedInstance) {
       throw FunctionalError('Cannot access merged instance', { targetEntityId });
     }
-    await storeMergeEvent(context, user, initialInstance, mergedInstance, sources, opts);
+    await storeMergeEvent(context, user, initialInstance, mergedInstance, opts.eventSources ?? sources, opts);
     // Temporary stored the deleted elements to prevent concurrent problem at creation
     await redisAddDeletions(sources.map((s) => s.internal_id), getDraftContext(context, user));
     // - END TRANSACTION

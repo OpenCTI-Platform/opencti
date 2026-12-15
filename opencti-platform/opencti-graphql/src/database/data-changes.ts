@@ -60,6 +60,11 @@ const buildMapFromCacheContext = (context: AuthContext, user: AuthUser) => {
 export const generateMergeMessage = (instance: any, sources: any[]) => {
   const name = extractEntityRepresentativeName(instance);
   const sourcesNames = sources.map((source) => extractEntityRepresentativeName(source)).join(', ');
+  // A merge of an entity of another type names both types (opencti#3571)
+  const sourceTypes = [...new Set(sources.map((source) => source.entity_type))];
+  if (sourceTypes.some((type) => type !== instance.entity_type)) {
+    return `merges ${sourceTypes.join(', ')} \`${sourcesNames}\` in ${instance.entity_type} \`${name}\``;
+  }
   return `merges ${instance.entity_type} \`${sourcesNames}\` in \`${name}\``;
 };
 
