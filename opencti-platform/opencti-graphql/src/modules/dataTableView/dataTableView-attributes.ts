@@ -4,6 +4,7 @@ import { internalFindByIdsMapped } from '../../database/middleware-loader';
 import { isRuntimeSortEnable } from '../../database/engine';
 import { REL_DEFAULT_FETCH, RUNTIME_ATTRIBUTES } from '../../database/engine-query-builder';
 import type { AttributeDefinition } from '../../schema/attribute-definition';
+import { ENTITY_TYPE_VULNERABILITY } from '../vulnerability/vulnerability-types';
 import { schemaAttributesDefinition } from '../../schema/schema-attributes';
 import { schemaRelationsRefDefinition } from '../../schema/schema-relationsRef';
 import { ABSTRACT_STIX_CORE_OBJECT, buildRefRelationSearchKey, INPUT_ASSIGNEE, INPUT_GRANTED_REFS, INPUT_PARTICIPANT, REF_RELATION_ID_FIELDS } from '../../schema/general';
@@ -25,6 +26,8 @@ export const MAX_ATTRIBUTES = 100;
 const NOT_DISPLAYABLE_REFS = ['objects', INPUT_GRANTED_REFS];
 // Attributes users can filter on that a cell cannot show: a whole document, a technical date.
 const NOT_DISPLAYABLE_ATTRIBUTES = ['content', 'refreshed_at', 'x_opencti_closing_reason'];
+// Attributes of the data model that the overview, the creation and the edition of an entity type do not show, so a column neither does.
+const NOT_DISPLAYABLE_ATTRIBUTES_OF_TYPE: Record<string, string[]> = { [ENTITY_TYPE_VULNERABILITY]: ['x_opencti_aliases'] };
 // The history of measures of an individual (nested objects): a cell shows the latest one. The other nested attributes are technical.
 const MEASURE_ATTRIBUTES = ['height', 'weight'];
 // Attributes users see that are filtered with a key of their own (the aliases filter), so not marked as filterable.
@@ -75,6 +78,7 @@ export const getDataTableAttributes = (entityType: string): Map<string, DataTabl
   if (known) return known;
   const attributes = new Map<string, DataTableAttribute>();
   schemaAttributesDefinition.getAttributes(entityType).forEach((attribute) => {
+    if (NOT_DISPLAYABLE_ATTRIBUTES_OF_TYPE[entityType]?.includes(attribute.name)) return;
     if (attribute.name === CREATOR_ATTRIBUTE) {
       attributes.set(attribute.name, { name: attribute.name, label: attribute.label, members: 'creators', sortBy: runtimeSort(CREATOR_SORT) });
     } else if (attribute.type === 'object' && attribute.format === 'nested' && MEASURE_ATTRIBUTES.includes(attribute.name)) {

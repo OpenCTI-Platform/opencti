@@ -64,7 +64,7 @@ const OFFERED_ATTRIBUTES: [string, string[]][] = [
   ]],
   ['Vulnerability', [
     'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'name',
-    'objectLabel', 'objectMarking', 'updated_at', 'x_opencti_aliases', 'x_opencti_cisa_kev', 'x_opencti_cvss_attack_complexity',
+    'objectLabel', 'objectMarking', 'updated_at', 'x_opencti_cisa_kev', 'x_opencti_cvss_attack_complexity',
     'x_opencti_cvss_attack_vector', 'x_opencti_cvss_availability_impact', 'x_opencti_cvss_base_score', 'x_opencti_cvss_base_severity',
     'x_opencti_cvss_confidentiality_impact', 'x_opencti_cvss_exploit_code_maturity', 'x_opencti_cvss_integrity_impact',
     'x_opencti_cvss_privileges_required', 'x_opencti_cvss_remediation_level', 'x_opencti_cvss_report_confidence', 'x_opencti_cvss_scope',
