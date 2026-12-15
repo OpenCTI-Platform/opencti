@@ -8,7 +8,7 @@ const retentionRulesResolver = {
   },
   Mutation: {
     retentionRuleAdd: (_: any, { input }: any, context: any) => createRetentionRule(context, context.user, input),
-    retentionRuleCheck: (_: any, { input }: any, context: any) => checkRetentionRule(context, input),
+    retentionRuleCheck: (_: any, { input }: any, context: any) => checkRetentionRule(context, context.user, input),
     retentionRuleEdit: (_: any, { id }: any, context: any) => ({
       delete: () => deleteRetentionRule(context, context.user, id),
       fieldPatch: ({ input }: { input: EditInput[] }) => retentionRuleEditField(context, context.user, id, input),

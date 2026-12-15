@@ -40,7 +40,12 @@ import { extractContentFrom } from '../../utils/fileToContent';
 import { publishUserAction } from '../../listener/UserActionListener';
 import { isCompatibleVersionWithMinimal } from '../../utils/version';
 import { buildPagination } from '../../database/utils';
-import { checkPlaybookFiltersAndBuildConfigWithCorrectFilters, deleteLinksAndAllChildren, updateImportedPlaybookDefinitionScope } from './playbook-utils';
+import {
+  checkPlaybookDefinitionFilters,
+  checkPlaybookFiltersAndBuildConfigWithCorrectFilters,
+  deleteLinksAndAllChildren,
+  updateImportedPlaybookDefinitionScope,
+} from './playbook-utils';
 import { type SharingConfiguration } from './components/sharing-component';
 import { assertDefinitionRunAsAllowed, assertRunAsUserAllowed, sanitizeDefinitionRunAs } from './components/ai-agent-shared';
 
@@ -195,6 +200,13 @@ const validateNodeRunAs = async (context: AuthContext, user: AuthUser, configura
     return;
   }
   await assertRunAsUserAllowed(context, user, parsed.run_as);
+};
+
+/**
+ * Check the filters of the nodes run against the database, which must be accepted for the user who writes the definition.
+ */
+export const assertPlaybookDefinitionStringIsValid = (rawDefinition: string | null | undefined, user: AuthUser) => {
+  checkPlaybookDefinitionFilters(user, rawDefinition);
 };
 
 export const playbookAddNode = async (context: AuthContext, user: AuthUser, id: string, input: PlaybookAddNodeInput) => {
@@ -494,9 +506,12 @@ export const playbookEdit = async (context: AuthContext, user: AuthUser, id: str
   // through playbookFieldPatch, but the field patch is exposed on the API and
   // could be used to persist a whole definition directly. Re-validate the
   // run_as guardrail on any such crafted call so it cannot be bypassed.
-  const definitionInput = input.find((editInput) => editInput.key === 'playbook_definition');
-  if (definitionInput) {
-    await assertDefinitionRunAsAllowed(context, user, definitionInput.value?.[0]);
+  // every definition of the patch is checked for the user: the last one is the one stored
+  input.filter((editInput) => editInput.key === 'playbook_definition')
+    .forEach((editInput) => assertPlaybookDefinitionStringIsValid(editInput.value?.[0], user));
+  // the run_as guardrail as well: a benign definition first must not hide a disallowed one after it
+  for (const editInput of input.filter((item) => item.key === 'playbook_definition')) {
+    await assertDefinitionRunAsAllowed(context, user, editInput.value?.[0]);
   }
   const { element: updatedElem } = await updateAttribute(context, user, id, ENTITY_TYPE_PLAYBOOK, input);
   return notify(BUS_TOPICS[ABSTRACT_INTERNAL_OBJECT].EDIT_TOPIC, updatedElem, user);
@@ -530,6 +545,8 @@ export const playbookImport = async (context: AuthContext, user: AuthUser, file:
     throw FunctionalError('Invalid import type, must be playbook', { type: parsedData.type });
   }
   const config = parsedData.configuration;
+  // Checked for the importing user before the scope migration rewrites the definition.
+  assertPlaybookDefinitionStringIsValid(config.playbook_definition, user);
   const updatedPlaybookDefinition = updateImportedPlaybookDefinitionScope(config.playbook_definition, parsedData.openCTI_version);
   // Imported definitions carry user ids from another platform; reset any
   // disallowed AI-agent run_as to the importing user so the import cannot set
@@ -567,6 +584,8 @@ export const playbookDuplicate = async (context: AuthContext, user: AuthUser, id
   // disallowed run_as to the user performing the duplication so the copy
   // cannot be used to keep impersonating that user.
   const playbook_definition = (await sanitizeDefinitionRunAs(context, user, playbook.playbook_definition)) ?? undefined;
+  // the copy runs as the duplicating user: its filters are checked as for a definition written by this user
+  assertPlaybookDefinitionStringIsValid(playbook_definition, user);
   const newPlaybook = {
     name: `${playbook.name} - copy`,
     description: playbook.description,

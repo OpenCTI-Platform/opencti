@@ -280,6 +280,7 @@ import type * as S from '../types/stix-2-1-common';
 import type { StixId } from '../types/stix-2-1-common';
 import type * as S2 from '../types/stix-2-0-common';
 import type { CreateEventOpts, EventOpts, UpdateEvent, UpdateEventOpts } from '../types/event';
+import { checkApiDistributionField, isHistoryRawInputKey } from '../utils/filtering/filtering-utils';
 
 // region global variables
 const MAX_BATCH_SIZE = nconf.get('elasticsearch:batch_loader_max_size') ?? 300;
@@ -837,6 +838,10 @@ export const timeSeriesRelations = async (
 };
 export const distributionHistory = async (context: AuthContext, user: AuthUser, args: any) => {
   const { limit = 10, order = 'desc', field } = args;
+  // the raw inputs of the history events are not aggregated
+  if (isHistoryRawInputKey(field)) {
+    throw FunctionalError('Distribution entities does not support this aggregation field', { field });
+  }
   if (field.includes('.') && (!field.endsWith('internal_id') && !field.includes('context_data') && !field.includes('opinions_metrics'))) {
     throw FunctionalError('Distribution entities does not support relation aggregation field', { field });
   }
@@ -878,6 +883,9 @@ export const distributionEntities = async (
   args: EntityFilters<BasicStoreEntity> & { limit?: number | null; order?: string | null; field: string } & { onlyInferred?: boolean },
 ): Promise<{ label: string; value: number; entity: BasicStoreEntity | null }[]> => {
   const { limit = 10, order = 'desc', field } = args;
+  if (!field.startsWith(CUSTOM_FIELD_PREFIX)) {
+    checkApiDistributionField(user, field);
+  }
   const distributionArgs = buildEntityFilters(types, args);
   const targetIndices = args.onlyInferred ? READ_DATA_INDICES_INFERRED : READ_DATA_INDICES;
 
