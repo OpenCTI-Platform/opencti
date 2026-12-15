@@ -47,7 +47,7 @@ const toGroupItems = async (context: AuthContext, user: AuthUser, groups: BasicS
 
 const groupsImporter: ConfigPresetImporter = {
   compute: async (context, user, item, plan, mode): Promise<ConfigPresetComputedItem> => {
-    // Until the group is known to be written, the items of the same import that point to it never get the local group of the same name
+    // Until the group is known to be written, the items of the same import that point to it (workflows, attribute settings) never get the local group of the same name
     recordConfigPresetTarget(plan, GROUPS_FAMILY_ID, item.id, null);
     const { label, failed } = namedItemIdentity(item, groupStandardId, 'The standard id of the group does not match its name');
     if (failed) {

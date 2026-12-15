@@ -205,6 +205,7 @@ export interface WorkflowValidationError {
   type: string;
   message: string;
   path?: Array<{ id: string; entity_type: string }>;
+  stateId?: string;
 }
 
 /**
@@ -242,7 +243,7 @@ export interface WorkflowSerializedTransition {
   asyncActions?: WorkflowActionConfig[];
   /** Phase 2: sync actions. Run after all asyncActions succeed (or immediately if no asyncActions). */
   syncActions?: WorkflowActionConfig[];
-  conditions?: FilterGroup;
+  conditions?: { filters?: FilterGroup };
 }
 
 export interface WorkflowDefinitionData {
