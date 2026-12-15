@@ -56,9 +56,16 @@ describe('Workflow utils', () => {
       expect(transformToWorkflowDefinition(nodes, edges, definition).initialState).toBe('NEW');
     });
 
-    it('takes the only root, as the backend requires (ROOT_STATE_MISMATCH)', () => {
-      // approve -> ANALYZED deleted: ANALYZED is the only status without an incoming edge.
-      expect(transformToWorkflowDefinition(nodes, edges.filter((e) => e.target !== 'ANALYZED'), definition).initialState).toBe('ANALYZED');
+    it('keeps the saved initial state when the only root does not lead to it', () => {
+      // approve -> ANALYZED deleted: ANALYZED is the only status without an incoming edge, but it reaches nothing.
+      expect(transformToWorkflowDefinition(nodes, edges.filter((e) => e.target !== 'ANALYZED'), definition).initialState).toBe('NEW');
+      // A new status added, not connected yet, to a workflow whose statuses all sit in a loop.
+      expect(transformToWorkflowDefinition([...nodes, status('ADDED')], edges, definition).initialState).toBe('NEW');
+    });
+
+    it('takes the only root when it leads to the saved initial state, as the backend requires (ROOT_STATE_MISMATCH)', () => {
+      // DRAFT connected in front of NEW in a looped graph.
+      expect(transformToWorkflowDefinition([...nodes, status('DRAFT'), transition('start')], [...edges, link('DRAFT', 'start'), link('start', 'NEW')], definition).initialState).toBe('DRAFT');
       // DRAFT connected in front of NEW in a graph where NEW was the root.
       const front = [status('DRAFT'), transition('start'), status('NEW'), transition('analyze'), status('ANALYZED')];
       const frontEdges = [link('DRAFT', 'start'), link('start', 'NEW'), link('NEW', 'analyze'), link('analyze', 'ANALYZED')];

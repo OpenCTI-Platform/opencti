@@ -335,9 +335,12 @@ describe('Workflow Component', () => {
       expect(screen.getByText('Add Status')).toBeInTheDocument();
     });
 
-    it('should call fitView on mount', () => {
+    it('should call fitView on mount, once the layout has run (next frame)', async () => {
       renderWithTheme(<Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />);
-      expect(mockFitView).toHaveBeenCalled();
+      // Not in the same commit as the change: the layout moves the nodes after it, and a refit
+      // framing the positions from before it leaves a new status outside the view.
+      expect(mockFitView).not.toHaveBeenCalled();
+      await waitFor(() => expect(mockFitView).toHaveBeenCalled());
     });
   });
 
@@ -771,10 +774,10 @@ describe('Workflow Component', () => {
       expect(mockSetEdges).toHaveBeenCalledWith([]);
     });
 
-    it('should call fitView with correct options', () => {
+    it('should call fitView with correct options', async () => {
       renderWithTheme(<Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />);
 
-      expect(mockFitView).toHaveBeenCalled();
+      await waitFor(() => expect(mockFitView).toHaveBeenCalled());
     });
   });
 

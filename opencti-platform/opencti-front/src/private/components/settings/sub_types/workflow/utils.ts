@@ -150,14 +150,35 @@ const formatActions = (actions: Action[] = []) => {
 // skips state-existence checks for it. This also keeps this function's output aligned
 // between handleReset and the autosave effect, preventing a spurious follow-up mutation.
 // The backend requires the initial state to be the only status without an incoming edge
-// (ROOT_STATE_MISMATCH), so that status is the initial one. The saved initial state is kept only
-// where the backend does not decide: no root (every status is reached by a loop), or several roots
+// (ROOT_STATE_MISMATCH), so that status is the initial one when it leads to the saved initial state
+// (a status connected in front of the flow). A root that does not lead there, such as a status just
+// added and not connected yet, does not take over: the saved initial state stays, so validation
+// names that status instead of every status of the flow. The saved initial state is also kept where
+// the backend does not decide: no root (every status is reached by a loop), or several roots
 // (MULTIPLE_ROOT_STATES) when it is one of them. Otherwise the first root takes over.
+const leadsTo = (from: string, to: string, edges: Edge[]) => {
+  const seen = new Set([from]);
+  const queue = [from];
+  while (queue.length) {
+    const current = queue.shift() as string;
+    if (current === to) return true;
+    edges.filter((e) => e.source === current && !seen.has(e.target)).forEach((e) => {
+      seen.add(e.target);
+      queue.push(e.target);
+    });
+  }
+  return false;
+};
 const getInitialState = (nodes: Node[], edges: Edge[], savedInitialState: string | null | undefined) => {
   const statusNodes = nodes.filter((node) => node.type === WorkflowNodeType.status);
   if (statusNodes.length === 0) return '*';
   const roots: string[] = statusNodes.filter(({ id }) => !edges.some((e) => e.target === id)).map((n) => n.data.statusTemplate.id);
-  if (roots.length === 1) return roots[0];
+  const savedNode = savedInitialState ? statusNodes.find((n) => n.data.statusTemplate?.id === savedInitialState) : undefined;
+  if (roots.length === 1) {
+    const rootNode = statusNodes.find((n) => n.data.statusTemplate?.id === roots[0]);
+    const keepSaved = savedNode && rootNode && savedNode !== rootNode && !leadsTo(rootNode.id, savedNode.id, edges);
+    return keepSaved ? savedInitialState as string : roots[0];
+  }
   const candidates = roots.length ? roots : statusNodes.map((n) => n.data.statusTemplate?.id);
   if (savedInitialState && candidates.includes(savedInitialState)) return savedInitialState;
   return roots[0] || savedInitialState;
