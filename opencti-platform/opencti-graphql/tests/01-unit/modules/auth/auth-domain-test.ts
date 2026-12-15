@@ -56,8 +56,10 @@ describe('forgot password with an unknown transaction', () => {
   });
 
   it('should refuse to verify the code', async () => {
-    await expect(verifyOtp(testContext, { transactionId: 'unknown', otp: INHERITED_OTP }))
-      .rejects.toThrow('Password reset code expired or not found. Please request a new one.');
+    await expect(verifyOtp(testContext, { transactionId: 'unknown', otp: INHERITED_OTP })).rejects.toMatchObject({
+      message: 'Password reset code expired or not found. Please request a new one.',
+      extensions: { code: 'AUTH_FAILURE', data: { http_status: 401 } },
+    });
   });
 
   it('should refuse to verify the MFA code', async () => {
@@ -92,5 +94,15 @@ describe('forgot password for a user deleted after the code was sent', () => {
       .rejects.toThrow('Bad login or password');
     expect(findById).toHaveBeenCalledWith(testContext, expect.anything(), 'deleted-user-id');
     expect(loadLocalAuthLockout).not.toHaveBeenCalled();
+  });
+});
+
+describe('forgot password with a wrong code', () => {
+  it('should answer an authentication failure', async () => {
+    vi.mocked(redisGetForgotPasswordOtp).mockResolvedValue({ hashedOtp: bcrypt.hashSync('12345678', 4), email: 'user@test.com' } as never);
+    await expect(verifyOtp(testContext, { transactionId: 'transaction', otp: '87654321' })).rejects.toMatchObject({
+      message: 'Invalid password reset code. Please check the code and try again.',
+      extensions: { code: 'AUTH_FAILURE', data: { http_status: 401 } },
+    });
   });
 });

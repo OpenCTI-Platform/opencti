@@ -2,7 +2,7 @@ import * as R from 'ramda';
 import Ajv from 'ajv';
 import { ATTR_DB_NAMESPACE, ATTR_DB_OPERATION_NAME, SEMATTRS_DB_NAME, SEMATTRS_DB_OPERATION } from '@opentelemetry/semantic-conventions';
 import { schemaAttributesDefinition } from './schema-attributes';
-import { UnsupportedError, ValidationError } from '../config/errors';
+import { BadUserInputError, ValidationError } from '../config/errors';
 import type { AttributeConfiguration, BasicStoreEntityEntitySetting } from '../modules/entitySetting/entitySetting-types';
 import { isEmptyField, isNotEmptyField } from '../database/utils';
 import { getEntityValidatorCreation, getEntityValidatorUpdate } from './validator-register';
@@ -108,7 +108,7 @@ const validateFormatSchemaAttributes = async (context: AuthContext, user: AuthUs
   const validateFormatSchemaAttributesFn = async () => {
     const availableAttributes = schemaAttributesDefinition.getAttributes(instanceType);
     if (R.isEmpty(editInputs) || !Array.isArray(editInputs)) {
-      throw UnsupportedError('Cannot validate an empty or invalid input', { ...extendedErrors({ input: editInputs }) });
+      throw BadUserInputError('Cannot validate an empty or invalid input', { ...extendedErrors({ input: editInputs }) });
     }
     editInputs.forEach((editInput) => {
       const attributeDefinition = availableAttributes.get(editInput.key);
@@ -254,7 +254,7 @@ export const validateInputCreation = async (
     if (validator) {
       const validate = await validator(context, user, input);
       if (!validate) {
-        throw UnsupportedError('The input is not valid', { input });
+        throw BadUserInputError('The input is not valid', { input });
       }
     }
   };
@@ -291,7 +291,7 @@ export const validateInputUpdate = async (
 ) => {
   const validateInputUpdateFn = async () => {
     if (R.isEmpty(editInputs) || !Array.isArray(editInputs)) {
-      throw UnsupportedError('Cannot validate an empty or invalid input', { input: editInputs });
+      throw BadUserInputError('Cannot validate an empty or invalid input', { input: editInputs });
     }
     // Convert input to record
     const instanceFromInputs: Record<string, unknown> = {};
@@ -310,7 +310,7 @@ export const validateInputUpdate = async (
     if (validator) {
       const validate = await validator(context, user, instanceFromInputs, initial);
       if (!validate) {
-        throw UnsupportedError('The input is not valid', { inputs: instanceFromInputs });
+        throw BadUserInputError('The input is not valid', { inputs: instanceFromInputs });
       }
     }
   };

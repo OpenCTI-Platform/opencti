@@ -13,7 +13,7 @@ import { CsvMapperRepresentationType } from '../modules/internal/csvMapper/csvMa
 import { getHashesNames, isCsvValidRepresentationType } from '../modules/internal/csvMapper/csvMapper-utils';
 import { fillDefaultValues, getAttributesConfiguration, getEntitySettingFromCache } from '../modules/entitySetting/entitySetting-utils';
 import type { AuthContext, AuthUser } from '../types/user';
-import { UnsupportedError } from '../config/errors';
+import { BadUserInputError, UnsupportedError } from '../config/errors';
 import { internalFindByIdsMapped } from '../database/middleware-loader';
 import type { BasicStoreObject } from '../types/store';
 import { INPUT_MARKINGS } from '../schema/general';
@@ -195,7 +195,7 @@ const handleBasedOnAttribute = (
   }
   if (attribute.based_on) {
     if (isEmptyField(attribute.based_on)) {
-      throw UnsupportedError('Unknown value(s)', { key: attribute.key });
+      throw BadUserInputError('Unknown value(s)', { key: attribute.key });
     }
     const entities = (attribute.based_on.representations ?? [])
       .map((id) => otherEntities.get(id))

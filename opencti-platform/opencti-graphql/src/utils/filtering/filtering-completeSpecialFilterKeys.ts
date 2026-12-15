@@ -49,7 +49,7 @@ import {
   WORKFLOW_INSTANCE_STATUS_FILTER,
   X_OPENCTI_WORKFLOW_ID,
 } from './filtering-constants';
-import { BadUserInputError, ForbiddenAccess, FunctionalError, ResourceNotFoundError, UnsupportedError } from '../../config/errors';
+import { BadUserInputError, ForbiddenAccess, FunctionalError, ResourceNotFoundError } from '../../config/errors';
 import { ATTRIBUTE_ALIASES, ATTRIBUTE_ALIASES_OPENCTI, ENTITY_TYPE_IDENTITY_INDIVIDUAL, ENTITY_TYPE_IDENTITY_SYSTEM } from '../../schema/stixDomainObject';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../modules/organization/organization-types';
 import {
@@ -133,18 +133,18 @@ export const adaptFilterToRegardingOfFilterKey = async (
   const inferredParameter = filter.values.find((i) => i.key === RELATION_INFERRED_SUBFILTER);
   // Check parameters
   if (!idParameter && !dynamicParameter && !typeParameter) {
-    throw UnsupportedError('Id or dynamic or relationship type are needed for this filtering key', { key: filterKey });
+    throw BadUserInputError('Id or dynamic or relationship type are needed for this filtering key', { key: filterKey });
   }
   if (dynamicParameter && !typeParameter?.values?.length) {
-    throw UnsupportedError('Relationship type is needed for dynamic in regards of filtering', { key: filterKey, type: typeParameter });
+    throw BadUserInputError('Relationship type is needed for dynamic in regards of filtering', { key: filterKey, type: typeParameter });
   }
   // Check operator
   if (filter.operator && filter.operator !== 'eq' && filter.operator !== 'not_eq') { // should be eq or not_eq
-    throw UnsupportedError('regardingOf filter only supports equality restriction');
+    throw BadUserInputError('regardingOf filter only supports equality restriction');
   }
   if (inferredParameter && filter.operator && filter.operator !== 'eq') {
     // if inferred parameter is specified, operator should be eq because inferred parameter is treated in post-filtering, which only handles eq operator
-    throw UnsupportedError('regardingOf filter with inferred subfilter only supports eq operator');
+    throw BadUserInputError('regardingOf filter with inferred subfilter only supports eq operator');
   }
   // Check for PIR has it required
   if (typeParameter) {
@@ -157,7 +157,7 @@ export const adaptFilterToRegardingOfFilterKey = async (
   const accessibleIds: string[] = [];
   // Limit the number of possible ids in the regardingOf
   if (ids.length > ES_MAX_PAGINATION) {
-    throw UnsupportedError('Too much ids specified', { size: ids.length, max: ES_MAX_PAGINATION });
+    throw BadUserInputError('Too much ids specified', { size: ids.length, max: ES_MAX_PAGINATION });
   }
   if (ids.length > 0) {
     // Keep ids the user has access to
@@ -234,10 +234,10 @@ export const adaptFilterToIdsFilterKey = (filter: Filter) => {
   const { key, mode = FilterMode.Or, operator = FilterOperator.Eq } = filter;
   const arrayKeys = Array.isArray(key) ? key : [key];
   if (arrayKeys[0] !== IDS_FILTER || arrayKeys.length > 1) {
-    throw UnsupportedError('A filter with these multiple keys is not supported', { keys: arrayKeys });
+    throw BadUserInputError('A filter with these multiple keys is not supported', { keys: arrayKeys });
   }
   if (mode === 'and') {
-    throw UnsupportedError('Unsupported filter: \'And\' operator between values of a filter with key = \'ids\' is not supported');
+    throw BadUserInputError('Unsupported filter: \'And\' operator between values of a filter with key = \'ids\' is not supported');
   }
   // at this point arrayKey === ['ids'], and mode is always 'or'
 
@@ -273,7 +273,7 @@ const adaptFilterToEntityTypeFilterKey = (filter: any) => {
   const { key, mode = FilterMode.Or, operator = FilterOperator.Eq } = filter;
   const arrayKeys = Array.isArray(key) ? key : [key];
   if (arrayKeys.length > 1) {
-    throw UnsupportedError('A filter with these multiple keys is not supported', { keys: arrayKeys });
+    throw BadUserInputError('A filter with these multiple keys is not supported', { keys: arrayKeys });
   }
   // at this point arrayKeys === ['entity_type']
 
@@ -359,10 +359,10 @@ export const adaptFilterToWorkflowFilterKey = async (context: AuthContext, user:
   const { key, mode = FilterMode.Or, operator = FilterOperator.Eq, values } = filter;
   const arrayKeys = Array.isArray(key) ? key : [key];
   if (arrayKeys.length > 1) {
-    throw UnsupportedError(`A filter with these multiple keys is not supported : ${arrayKeys}`);
+    throw BadUserInputError(`A filter with these multiple keys is not supported : ${arrayKeys}`);
   }
   if (!WORKFLOW_STATUS_FILTER_KEYS.includes(arrayKeys[0])) {
-    throw UnsupportedError('The key is not correct', { keys: arrayKeys });
+    throw BadUserInputError('The key is not correct', { keys: arrayKeys });
   }
   let newFilterGroup: FilterGroup | undefined;
   let newFilter;
@@ -398,7 +398,7 @@ export const adaptFilterToWorkflowFilterKey = async (context: AuthContext, user:
       filterGroups: [],
     };
   } else {
-    throw UnsupportedError('The operators supported for a filter with key=workflow_id is not supported.', { operator });
+    throw BadUserInputError('The operators supported for a filter with key=workflow_id is not supported.', { operator });
   }
   return { newFilter, newFilterGroup };
 };
@@ -420,7 +420,7 @@ const adaptFilterToSourceReliabilityFilterKey = async (context: AuthContext, use
   const { key, mode = FilterMode.Or, operator = FilterOperator.Eq, values } = filter;
   const arrayKeys = Array.isArray(key) ? key : [key];
   if (arrayKeys[0] !== SOURCE_RELIABILITY_FILTER || arrayKeys.length > 1) {
-    throw UnsupportedError('A filter with these multiple keys is not supported', { keys: arrayKeys });
+    throw BadUserInputError('A filter with these multiple keys is not supported', { keys: arrayKeys });
   }
   // at this point arrayKey === ['source_reliability']
 
@@ -494,7 +494,7 @@ const adaptFilterToFromOrToFilterKeys = (filter: Filter) => {
   const { key, operator = FilterOperator.Eq, mode = FilterMode.Or, values } = filter;
   const arrayKeys = Array.isArray(key) ? key : [key];
   if (arrayKeys.length > 1) {
-    throw UnsupportedError('A filter with these multiple keys is not supported', { keys: arrayKeys });
+    throw BadUserInputError('A filter with these multiple keys is not supported', { keys: arrayKeys });
   }
   let nestedKey;
   if (arrayKeys[0] === INSTANCE_RELATION_TYPES_FILTER) {
@@ -502,7 +502,7 @@ const adaptFilterToFromOrToFilterKeys = (filter: Filter) => {
   } else if (arrayKeys[0] === INSTANCE_RELATION_FILTER) {
     nestedKey = 'internal_id';
   } else {
-    throw UnsupportedError('A related relations filter with this key is not supported', { key: arrayKeys[0] });
+    throw BadUserInputError('A related relations filter with this key is not supported', { key: arrayKeys[0] });
   }
 
   let newFilterGroup: FilterGroup | undefined;
@@ -759,7 +759,7 @@ export const adaptFilterToCustomFieldFilterKey = async (context: AuthContext, us
   const { key, values, operator } = filter;
   // As for a standard attribute, a filter without value is only supported by the (not) empty operators
   if (values.length === 0 && operator !== FilterOperator.Nil && operator !== FilterOperator.NotNil) {
-    throw UnsupportedError('Invalid filter configuration', { filter });
+    throw BadUserInputError('Invalid filter configuration', { filter });
   }
   const positiveOperator = operator ? CUSTOM_FIELD_NEGATED_OPERATORS[operator] : undefined;
   const op: string = positiveOperator ?? operator ?? FilterOperator.Eq;
@@ -859,10 +859,10 @@ const adaptFilterToComputedReliabilityFilterKey = async (context: AuthContext, u
   const { key, operator = FilterOperator.Eq } = filter;
   const arrayKeys = Array.isArray(key) ? key : [key];
   if (arrayKeys[0] !== COMPUTED_RELIABILITY_FILTER || arrayKeys.length > 1) {
-    throw UnsupportedError('A filter with these multiple keys is not supported', { keys: arrayKeys });
+    throw BadUserInputError('A filter with these multiple keys is not supported', { keys: arrayKeys });
   }
   if (!['eq', 'not_eq', 'nil', 'not_nil'].includes(operator as string)) {
-    throw UnsupportedError('This operator is not supported for this filter key', { keys: arrayKeys, operator });
+    throw BadUserInputError('This operator is not supported for this filter key', { keys: arrayKeys, operator });
   }
   // at this point arrayKey === ['computed_reliability']
 
@@ -972,7 +972,7 @@ export const completeSpecialFilterKeys = async (
     const arrayKeys = Array.isArray(key) ? key : [key];
     if (arrayKeys.some((filterKey) => isComplexConversionFilterKey(filterKey))) {
       if (arrayKeys.length > 1) {
-        throw UnsupportedError('A filter with these multiple keys is not supported', { keys: arrayKeys });
+        throw BadUserInputError('A filter with these multiple keys is not supported', { keys: arrayKeys });
       }
       const filterKey = arrayKeys[0];
       if (filterKey === INSTANCE_REGARDING_OF || filterKey === INSTANCE_DYNAMIC_REGARDING_OF) {
@@ -1109,7 +1109,7 @@ export const completeSpecialFilterKeys = async (
       }
     } else if (arrayKeys.some((filterKey) => isObjectAttribute(filterKey)) && !arrayKeys.some((filterKey) => filterKey === 'connections')) {
       if (arrayKeys.length > 1) {
-        throw UnsupportedError('A filter with these multiple keys is not supported', { keys: arrayKeys });
+        throw BadUserInputError('A filter with these multiple keys is not supported', { keys: arrayKeys });
       }
       const definition = schemaAttributesDefinition.getAttributeByName(key[0]) as ComplexAttribute;
       if (definition.format === 'standard') {
@@ -1131,7 +1131,7 @@ export const completeSpecialFilterKeys = async (
           finalFilters.push({ key, operator: filter.operator, nested: filter.values, mode: filter.mode, values: [] });
         }
       } else {
-        throw UnsupportedError('Object attribute format is not filterable', { format: definition.format });
+        throw BadUserInputError('Object attribute format is not filterable', { format: definition.format });
       }
     } else {
       // not a special case, leave the filter unchanged

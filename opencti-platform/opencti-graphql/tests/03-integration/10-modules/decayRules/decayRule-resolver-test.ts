@@ -6,7 +6,7 @@ import { ENTITY_BANK_ACCOUNT, ENTITY_EMAIL_ADDR, ENTITY_EMAIL_MESSAGE, ENTITY_IP
 import { BUILT_IN_DECAY_RULE_IP_URL, checkDecayRules, type DecayRuleConfiguration, FALLBACK_DECAY_RULE, initDecayRules } from '../../../../src/modules/decayRule/decayRule-domain';
 import type { AuthContext } from '../../../../src/types/user';
 import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUserIsExpectedForbidden } from '../../../utils/testQueryHelper';
-import { UNSUPPORTED_ERROR } from '../../../../src/config/errors';
+import { BAD_USER_INPUT_ERROR } from '../../../../src/config/errors';
 import type { BasicStoreEntityDecayRule } from '../../../../src/modules/decayRule/decayRule-types';
 import { logApp } from '../../../../src/config/conf';
 import type { BasicNodeEdge } from '../../../../src/types/store';
@@ -495,7 +495,7 @@ describe('DecayRule filters validation', () => {
     await queryAsAdminWithError(
       { query: CREATE_QUERY, variables: decayRuleInput(UNSUPPORTED_KEY_FILTERS) },
       'Stix filtering is not compatible with the provided filter key',
-      UNSUPPORTED_ERROR,
+      BAD_USER_INPUT_ERROR,
     );
   });
 
@@ -504,7 +504,7 @@ describe('DecayRule filters validation', () => {
     await queryAsAdminWithError(
       { query: CREATE_QUERY, variables: decayRuleInput(nestedFilters) },
       'Stix filtering is not compatible with the provided filter key',
-      UNSUPPORTED_ERROR,
+      BAD_USER_INPUT_ERROR,
     );
   });
 
@@ -513,7 +513,7 @@ describe('DecayRule filters validation', () => {
     await queryAsAdminWithError(
       { query: CREATE_QUERY, variables: decayRuleInput(incorrectEmptyFilters) },
       'Incorrect filters format',
-      UNSUPPORTED_ERROR,
+      BAD_USER_INPUT_ERROR,
     );
   });
 
@@ -527,7 +527,7 @@ describe('DecayRule filters validation', () => {
     await queryAsAdminWithError(
       { query: PATCH_QUERY, variables: { id: decayRuleId, input: { key: 'decay_filters', value: [UNSUPPORTED_KEY_FILTERS] } } },
       'Stix filtering is not compatible with the provided filter key',
-      UNSUPPORTED_ERROR,
+      BAD_USER_INPUT_ERROR,
     );
     const read = await queryAsAdminWithSuccess({ query: DECAY_RULE_READ_QUERY, variables: { id: decayRuleId } });
     expect(read.data?.decayRule.decay_filters).toBe(SUPPORTED_KEY_FILTERS);
@@ -546,7 +546,7 @@ describe('DecayRule filters validation', () => {
         },
       },
       'Stix filtering is not compatible with the provided filter key',
-      UNSUPPORTED_ERROR,
+      BAD_USER_INPUT_ERROR,
     );
     const read = await queryAsAdminWithSuccess({ query: DECAY_RULE_READ_QUERY, variables: { id: decayRuleId } });
     expect(read.data?.decayRule.decay_filters).toBe(SUPPORTED_KEY_FILTERS);

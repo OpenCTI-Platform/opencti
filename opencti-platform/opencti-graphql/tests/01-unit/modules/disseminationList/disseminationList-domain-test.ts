@@ -199,7 +199,7 @@ describe('sendToDisseminationList', () => {
       mockUser,
       'dissemination-list-id',
       makeInput({ email_attachment_ids: ['file-1'] }),
-    )).rejects.toThrow(/File cant be disseminate/);
+    )).rejects.toMatchObject({ message: 'File cant be disseminate', extensions: { code: 'BAD_USER_INPUT_ERROR', data: { http_status: 400 } } });
     expect(Smtp.sendMail).not.toHaveBeenCalled();
   });
 
@@ -237,7 +237,7 @@ describe('sendToDisseminationList', () => {
     expect(SafeEjs.safeRender).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.not.stringContaining('ignored body') }));
   });
 
-  it('throws an UnsupportedError when the html body file has a disallowed mimetype', async () => {
+  it('answers a bad input when the html body file has a disallowed mimetype', async () => {
     vi.mocked(FileStorage.loadFile).mockResolvedValue({ id: 'body-file-2', name: 'body.pdf', metaData: { mimetype: 'application/pdf' } } as any);
 
     await expect(sendToDisseminationList(mockContext, mockUser, 'dissemination-list-id', makeInput({ html_to_body_file_id: 'body-file-2' })))
@@ -245,7 +245,7 @@ describe('sendToDisseminationList', () => {
     expect(Smtp.sendMail).not.toHaveBeenCalled();
   });
 
-  it('throws an UnsupportedError when the html body file cannot be found', async () => {
+  it('answers a bad input when the html body file cannot be found', async () => {
     vi.mocked(FileStorage.loadFile).mockResolvedValue(undefined as any);
 
     await expect(sendToDisseminationList(mockContext, mockUser, 'dissemination-list-id', makeInput({ html_to_body_file_id: 'missing-file' })))
