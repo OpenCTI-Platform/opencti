@@ -73,14 +73,15 @@ const useExternalReferencesShowMore = ({
   paginationRef.current = pagination;
 
   const refetchLoaded = () => {
-    // A refetch would cancel the "Show more" page being loaded: wait for the next tick
-    if (paginationRef.current.isLoadingNext) return;
     paginationRef.current.refetch(getExternalReferencesRefetchCount(loadedCountRef.current));
   };
 
   useEffect(() => {
     if (!pollInterval) return undefined;
-    const timer = setInterval(refetchLoaded, pollInterval);
+    // A refetch would cancel the "Show more" page being loaded: the tick is skipped, the next one refreshes
+    const timer = setInterval(() => {
+      if (!paginationRef.current.isLoadingNext) refetchLoaded();
+    }, pollInterval);
     return () => clearInterval(timer);
   }, [pollInterval]);
 

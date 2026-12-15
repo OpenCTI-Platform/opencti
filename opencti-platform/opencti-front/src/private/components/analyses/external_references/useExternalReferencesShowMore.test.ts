@@ -75,6 +75,16 @@ describe('useExternalReferencesShowMore', () => {
     expect(pagination.refetch).toHaveBeenCalledTimes(1);
   });
 
+  it('should skip a polling tick while a "Show more" page is loading', () => {
+    vi.useFakeTimers();
+    const pagination = fakePagination(true);
+    renderHook(() => useExternalReferencesShowMore({ pagination, loadedCount: 7, globalCount: 20, pollInterval: 5000 }));
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(pagination.refetch).not.toHaveBeenCalled();
+  });
+
   it('should not poll without interval', () => {
     vi.useFakeTimers();
     const pagination = fakePagination();

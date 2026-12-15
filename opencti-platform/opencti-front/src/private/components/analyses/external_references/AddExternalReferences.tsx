@@ -11,7 +11,6 @@ import {
 } from '@components/analyses/__generated__/ExternalReferencesLinesPaginationQuery.graphql';
 import { ExternalReferencesLines_data$data } from '@components/analyses/__generated__/ExternalReferencesLines_data.graphql';
 import { ExternalReferencesLine_node$data } from '@components/analyses/__generated__/ExternalReferencesLine_node.graphql';
-import SearchInput from '../../../../components/SearchInput';
 import DataTable from '../../../../components/dataGrid/DataTable';
 import { DataTableProps, DataTableVariant } from '../../../../components/dataGrid/dataTableTypes';
 import ItemIcon from '../../../../components/ItemIcon';
@@ -118,6 +117,8 @@ interface AddExternalReferencesTableProps {
   // References attached (true) or detached (false) since the picker was opened
   toggled: Record<string, boolean>;
   onToggle: (externalReferenceId: string, attach: boolean) => void;
+  // Opens the creation of a new reference
+  onOpenCreation: () => void;
 }
 
 // The references to pick from, ticked when attached to the object
@@ -127,7 +128,9 @@ const AddExternalReferencesTable = ({
   initialValues,
   toggled,
   onToggle,
+  onOpenCreation,
 }: AddExternalReferencesTableProps) => {
+  const { t_i18n } = useFormatter();
   const [tableRootRef, setTableRootRef] = useState<HTMLDivElement | null>(null);
   // Not from the cache: references may have been attached or removed elsewhere since the last opening
   const attached = useLazyLoadQuery<AddExternalReferencesAttachedQuery>(
@@ -157,8 +160,6 @@ const AddExternalReferencesTable = ({
           disableNavigation
           // The checkbox tells whether the reference is attached
           disableLineSelection
-          hideSearch
-          hideFilters
           variant={DataTableVariant.inline}
           enableInfiniteScroll
           rootRef={tableRootRef ?? undefined}
@@ -169,6 +170,11 @@ const AddExternalReferencesTable = ({
           preloadedPaginationProps={preloadedPaginationProps}
           lineFragment={externalReferencesLineFragment}
           entityTypes={['External-Reference']}
+          createButton={(
+            <Button onClick={onOpenCreation}>
+              {t_i18n('Create')} {t_i18n('entity_External-Reference')}
+            </Button>
+          )}
           // The row is not focusable without navigation, so the checkbox is the keyboard entry point and needs the reference name
           icon={(externalReference: ExternalReferencesLine_node$data) => (
             <Stack direction="row" sx={{ gap: 1, alignItems: 'center' }}>
@@ -309,21 +315,6 @@ const AddExternalReferences = ({ stixCoreObjectOrStixCoreRelationshipId: objectI
         title={t_i18n('Add external references')}
         open={open}
         onClose={handleClose}
-        subHeader={{
-          left: [(
-            <SearchInput
-              variant="inDrawer"
-              keyword={viewStorage.searchTerm}
-              onSubmit={helpers.handleSearch}
-              key="leftInput"
-            />
-          )],
-          right: [(
-            <Button onClick={() => setCreationOpen(true)} key="rightButton">
-              {t_i18n('Create')} {t_i18n('entity_External-Reference')}
-            </Button>
-          )],
-        }}
       >
         <>
           {open && (
@@ -334,6 +325,7 @@ const AddExternalReferences = ({ stixCoreObjectOrStixCoreRelationshipId: objectI
                 initialValues={initialValues}
                 toggled={toggled}
                 onToggle={handleToggle}
+                onOpenCreation={() => setCreationOpen(true)}
               />
             </Suspense>
           )}
