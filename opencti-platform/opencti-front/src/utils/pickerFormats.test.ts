@@ -13,6 +13,7 @@ const dateTimeFormats: [string, string, string][] = [
   ['ko-kr', 'yyyy-MM-dd hh:mm a', 'yyyy-MM-dd hh:mm:ss a'],
   ['zh-cn', 'yyyy-MM-dd hh:mm a', 'yyyy-MM-dd hh:mm:ss a'],
   ['ru-ru', 'yyyy-MM-dd hh:mm a', 'yyyy-MM-dd hh:mm:ss a'],
+  ['vi-vn', 'dd/MM/yyyy HH:mm', 'dd/MM/yyyy HH:mm:ss'],
 ];
 
 const timeFormats: [string, string, string][] = [
@@ -25,6 +26,7 @@ const timeFormats: [string, string, string][] = [
   ['ko-kr', 'hh:mm a', 'hh:mm:ss a'],
   ['zh-cn', 'hh:mm a', 'hh:mm:ss a'],
   ['ru-ru', 'hh:mm a', 'hh:mm:ss a'],
+  ['vi-vn', 'HH:mm', 'HH:mm:ss'],
 ];
 
 describe('pickerFormats', () => {
