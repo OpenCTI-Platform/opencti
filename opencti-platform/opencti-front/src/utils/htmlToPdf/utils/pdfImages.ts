@@ -16,25 +16,74 @@ export const isPdfKitSupportedImage = (bytes: Uint8Array) => {
   return isPng || isJpeg;
 };
 
-const hasBytesAt = (bytes: Uint8Array, offset: number, expected: string) => (
-  offset >= 0
-  && offset + expected.length <= bytes.length
-  && [...expected].every((char, i) => bytes[offset + i] === char.charCodeAt(0))
+const readUint32 = (bytes: Uint8Array, offset: number) => (
+  ((bytes[offset] << 24) >>> 0) + (bytes[offset + 1] << 16) + (bytes[offset + 2] << 8) + bytes[offset + 3]
 );
+
+const readChunkType = (bytes: Uint8Array, offset: number) => String.fromCharCode(...bytes.subarray(offset, offset + 4));
+
+/**
+ * Walk the PNG chunks: IHDR first, chunk lengths within the file, an IEND chunk.
+ * Returns the concatenated IDAT (compressed pixel) data, or null when the file is malformed.
+ */
+export const extractPngImageData = (bytes: Uint8Array): Uint8Array | null => {
+  const parts: Uint8Array[] = [];
+  let offset = 8;
+  while (offset + 12 <= bytes.length) {
+    const length = readUint32(bytes, offset);
+    const type = readChunkType(bytes, offset + 4);
+    const next = offset + 12 + length;
+    if (next > bytes.length) return null;
+    if (offset === 8 && type !== 'IHDR') return null;
+    if (type === 'IDAT') parts.push(bytes.subarray(offset + 8, offset + 8 + length));
+    if (type === 'IEND') {
+      if (parts.length === 0) return null;
+      const data = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+      parts.reduce((position, part) => {
+        data.set(part, position);
+        return position + part.length;
+      }, 0);
+      return data;
+    }
+    offset = next;
+  }
+  return null;
+};
+
+// pdfkit inflates the pixel data of PNGs with transparency or interlacing: check it inflates.
+const inflates = async (data: Uint8Array) => {
+  if (typeof DecompressionStream === 'undefined') return true;
+  try {
+    const reader = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(data);
+        controller.close();
+      },
+    }).pipeThrough(new DecompressionStream('deflate')).getReader();
+    let done = false;
+    while (!done) {
+      ({ done } = await reader.read());
+    }
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 // A JPEG frame header (SOFn) gives pdfkit the image size: FFC0-FFCF except DHT (C4), JPG (C8) and DAC (CC).
 const isJpegFrameMarker = (marker: number) => marker >= 0xC0 && marker <= 0xCF
   && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC;
 
 /**
- * Check the structure pdfkit reads, so a truncated or corrupt PNG or JPEG is
- * left out instead of failing the whole export: a PNG needs its IHDR chunk first
- * and its IEND chunk last, a JPEG a frame header and its end-of-image marker.
+ * Check what pdfkit reads, so a truncated or corrupt PNG or JPEG is left out
+ * instead of failing the whole export: a PNG needs well-formed chunks from IHDR
+ * to IEND and pixel data that inflates, a JPEG a frame header and its end-of-image marker.
  */
-export const isPdfKitDecodableImage = (bytes: Uint8Array) => {
+export const isPdfKitDecodableImage = async (bytes: Uint8Array) => {
   if (!isPdfKitSupportedImage(bytes)) return false;
   if (bytes[0] === 0x89) {
-    return bytes.length >= 8 + 25 + 12 && hasBytesAt(bytes, 12, 'IHDR') && hasBytesAt(bytes, bytes.length - 8, 'IEND');
+    const imageData = extractPngImageData(bytes);
+    return imageData !== null && inflates(imageData);
   }
   let hasFrame = false;
   let hasEnd = false;
@@ -106,7 +155,7 @@ export const toPdfKitImage = async (src: string | ImageDefinition): Promise<stri
   const blob = await response.blob();
   const bytes = new Uint8Array(await blob.arrayBuffer());
   if (isPdfKitSupportedImage(bytes)) {
-    if (!isPdfKitDecodableImage(bytes)) throw new Error('Image is truncated or corrupt');
+    if (!(await isPdfKitDecodableImage(bytes))) throw new Error('Image is truncated or corrupt');
     return BASE64_DATA_URL.test(url) ? url : blobToDataUrl(blob);
   }
   return rasterizeToPng(await decodeImage(blob));

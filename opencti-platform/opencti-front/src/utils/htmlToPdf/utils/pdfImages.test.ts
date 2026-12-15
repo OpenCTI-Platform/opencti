@@ -2,12 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ensurePdfKitSupportedImages, isPdfKitDecodableImage, isPdfKitSupportedImage, removeImageNodes, toPdfKitImage } from './pdfImages';
 
 const ascii = (text: string) => [...text].map((char) => char.charCodeAt(0));
-// Signature, a 13-byte IHDR chunk and an empty IEND chunk (CRCs are not checked).
-const MINIMAL_PNG = new Uint8Array([
+const pngChunk = (type: string, data: number[]) => [
+  (data.length >>> 24) & 0xFF, (data.length >>> 16) & 0xFF, (data.length >>> 8) & 0xFF, data.length & 0xFF,
+  ...ascii(type), ...data, 0, 0, 0, 0, // CRCs are not checked
+];
+// zlib stream of one 1x1 RGBA red pixel (filter byte + 4 bytes).
+const VALID_IDAT = [0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0xF0, 0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF];
+const buildPng = (idat: number[]) => new Uint8Array([
   0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-  0, 0, 0, 13, ...ascii('IHDR'), 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0, 0, 0, 0,
-  0, 0, 0, 0, ...ascii('IEND'), 0xAE, 0x42, 0x60, 0x82,
+  ...pngChunk('IHDR', [0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]),
+  ...pngChunk('IDAT', idat),
+  ...pngChunk('IEND', []),
 ]);
+const MINIMAL_PNG = buildPng(VALID_IDAT);
 // SOI, a SOF0 frame header, EOI.
 const MINIMAL_JPEG = new Uint8Array([0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0, 1, 0, 1, 1, 1, 0x11, 0, 0xFF, 0xD9]);
 
@@ -29,16 +36,30 @@ describe('pdfImages', () => {
   });
 
   describe('isPdfKitDecodableImage', () => {
-    it('accepts complete PNG and JPEG files', () => {
-      expect(isPdfKitDecodableImage(MINIMAL_PNG)).toBe(true);
-      expect(isPdfKitDecodableImage(MINIMAL_JPEG)).toBe(true);
+    it('accepts complete PNG and JPEG files', async () => {
+      expect(await isPdfKitDecodableImage(MINIMAL_PNG)).toBe(true);
+      expect(await isPdfKitDecodableImage(MINIMAL_JPEG)).toBe(true);
     });
 
-    it('rejects truncated PNG and JPEG files', () => {
-      expect(isPdfKitDecodableImage(MINIMAL_PNG.slice(0, 4))).toBe(false);
-      expect(isPdfKitDecodableImage(MINIMAL_PNG.slice(0, MINIMAL_PNG.length - 12))).toBe(false);
-      expect(isPdfKitDecodableImage(MINIMAL_JPEG.slice(0, MINIMAL_JPEG.length - 2))).toBe(false);
-      expect(isPdfKitDecodableImage(new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]))).toBe(false);
+    it('rejects truncated PNG and JPEG files', async () => {
+      expect(await isPdfKitDecodableImage(MINIMAL_PNG.slice(0, 4))).toBe(false);
+      expect(await isPdfKitDecodableImage(MINIMAL_PNG.slice(0, MINIMAL_PNG.length - 12))).toBe(false);
+      expect(await isPdfKitDecodableImage(MINIMAL_JPEG.slice(0, MINIMAL_JPEG.length - 2))).toBe(false);
+      expect(await isPdfKitDecodableImage(new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]))).toBe(false);
+    });
+
+    it('rejects a PNG whose pixel data does not inflate', async () => {
+      // Well-formed chunks, but the IDAT data is zeroed.
+      expect(await isPdfKitDecodableImage(buildPng(VALID_IDAT.map(() => 0)))).toBe(false);
+      // Truncated zlib stream.
+      expect(await isPdfKitDecodableImage(buildPng(VALID_IDAT.slice(0, 6)))).toBe(false);
+    });
+
+    it('rejects a PNG without pixel data or with a chunk past the end of the file', async () => {
+      expect(await isPdfKitDecodableImage(buildPng([]).filter((_, i) => i < 33 || i >= 45))).toBe(false);
+      const overflowing = buildPng(VALID_IDAT);
+      overflowing[36] = 0xFF; // IDAT length byte
+      expect(await isPdfKitDecodableImage(overflowing)).toBe(false);
     });
   });
 
