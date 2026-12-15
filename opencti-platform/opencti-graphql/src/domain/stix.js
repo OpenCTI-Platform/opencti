@@ -18,7 +18,7 @@ import { notify } from '../database/redis';
 import { BUS_TOPICS, logApp } from '../config/conf';
 import { internalFindByIds, internalLoadById, storeLoadById } from '../database/middleware-loader';
 import { completeContextDataForEntity, publishUserAction } from '../listener/UserActionListener';
-import { mergeAsChangeOfType } from '../database/change-type';
+import { mergeAcrossTypes, mergeAsChangeOfType } from '../database/change-type';
 import { checkAndConvertFilters } from '../utils/filtering/filtering-utils';
 import { specialTypesExtensions } from '../database/file-storage';
 import { getExportFilter } from '../utils/getExportFilter';
@@ -57,6 +57,11 @@ export const stixObjectMerge = async (context, user, targetId, sourceIds) => {
   const changed = await mergeAsChangeOfType(context, user, targetId, sourceIds);
   if (changed) {
     return changed;
+  }
+  // A merge of two entities of different types of the same group (opencti#3571)
+  const merged = await mergeAcrossTypes(context, user, targetId, sourceIds);
+  if (merged) {
+    return merged;
   }
   return mergeEntities(context, user, targetId, sourceIds);
 };
