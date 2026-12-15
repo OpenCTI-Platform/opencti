@@ -18075,6 +18075,7 @@ enum TypeChangePreviewFieldStatus {
   kept
   merged
   note
+  reset
 }
 
 enum TypeChangePreviewRelationAction {

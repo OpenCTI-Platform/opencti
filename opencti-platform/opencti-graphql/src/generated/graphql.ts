@@ -38550,7 +38550,8 @@ export enum TypeChangePreviewFieldKind {
 export enum TypeChangePreviewFieldStatus {
   Kept = 'kept',
   Merged = 'merged',
-  Note = 'note'
+  Note = 'note',
+  Reset = 'reset'
 }
 
 export enum TypeChangePreviewRelationAction {

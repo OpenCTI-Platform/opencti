@@ -5,8 +5,11 @@ import { queryAsAdmin, queryAsAdminWithSuccess } from '../../utils/testQueryHelp
 import { createEntity, createRelation, deleteElementById, storeLoadByIdWithRefs } from '../../../src/database/middleware';
 import { fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
 import { changeEntityType } from '../../../src/database/change-type';
+import { getEntitiesListFromCache } from '../../../src/database/cache';
+import { createStatus, createStatusTemplate, statusDelete, statusTemplateDelete } from '../../../src/domain/status';
 import { PreviewFieldStatus, PreviewRelationAction, previewChangeType, previewMerge, type TypeChangePreview } from '../../../src/database/change-type-preview';
-import { MARKING_TLP_AMBER, MARKING_TLP_GREEN, MARKING_TLP_RED } from '../../../src/schema/identifier';
+import { MARKING_TLP_AMBER, MARKING_TLP_GREEN, MARKING_TLP_RED, X_WORKFLOW_ID } from '../../../src/schema/identifier';
+import { ENTITY_TYPE_STATUS } from '../../../src/schema/internalObject';
 import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP } from '../../../src/schema/general';
 import {
   ENTITY_TYPE_ATTACK_PATTERN,
@@ -32,12 +35,14 @@ import {
   RELATION_ORIGINATES_FROM,
   RELATION_PART_OF,
   RELATION_PARTICIPATES_IN,
+  RELATION_RELATED_TO,
   RELATION_REMEDIATES,
   RELATION_RESIDES_IN,
   RELATION_TARGETS,
   RELATION_USES,
   RELATION_VARIANT_OF,
 } from '../../../src/schema/stixCoreRelationship';
+import { StatusScope } from '../../../src/generated/graphql';
 import type { AuthUser } from '../../../src/types/user';
 import type { BasicStoreEntity, BasicStoreRelation } from '../../../src/types/store';
 
@@ -107,6 +112,10 @@ const track = <T extends { internal_id: string }>(element: T) => {
   return element;
 };
 const ends: Record<End, BasicStoreEntity> = {} as Record<End, BasicStoreEntity>;
+// Workflow statuses of the source types, and the ones created for the tests
+const sourceStatuses: Record<string, { id: string; name: string }> = {};
+const statuses: Array<{ type: string; id: string }> = [];
+const templateIds: string[] = [];
 
 const createRelations = async (entity: BasicStoreEntity, specs: RelationSpec[], extra: Record<string, unknown> = {}) => {
   const relations: BasicStoreRelation[] = [];
@@ -150,6 +159,14 @@ describe('Preview of a change of type or a merge', () => {
     ends.otherMalware = await create(ENTITY_TYPE_MALWARE, { name: `CTP other malware ${suffix}` });
     ends.otherGroup = await create(ENTITY_TYPE_THREAT_ACTOR_GROUP, { name: `CTP other group ${suffix}` });
     editor = await getAuthUser(await getUserIdByEmail(USER_EDITOR.email));
+    // A workflow on both sides of the Malware to Tool change: the status starts over
+    for (const type of [ENTITY_TYPE_MALWARE, ENTITY_TYPE_TOOL]) {
+      const template = await createStatusTemplate(testContext, ADMIN_USER, { name: `CTP ${type} status ${suffix}`, color: '#000000' });
+      templateIds.push(template.id);
+      const status = await createStatus(testContext, ADMIN_USER, type, { template_id: template.id, order: 1, scope: StatusScope.Global });
+      statuses.push({ type, id: status.id });
+      sourceStatuses[type] = { id: status.id, name: template.name };
+    }
   });
 
   afterAll(async () => {
@@ -157,11 +174,18 @@ describe('Preview of a change of type or a merge', () => {
     for (const id of createdIds.reverse()) {
       await deleteElementById(testContext, ADMIN_USER, id, ABSTRACT_STIX_CORE_OBJECT, { forceDelete: true }).catch(() => {});
     }
+    for (const { type, id } of statuses) {
+      await statusDelete(testContext, ADMIN_USER, type, id);
+    }
+    for (const id of templateIds) {
+      await statusTemplateDelete(testContext, ADMIN_USER, id);
+    }
   });
 
   it.each(SCENARIOS)('previews what changing $sourceType into $targetType does', async ({ sourceType, targetType, input, relations: specs }) => {
     const name = `CTP ${sourceType} to ${targetType} ${suffix}`;
-    const entity = track(await createEntity(testContext, ADMIN_USER, { name, ...input }, sourceType) as BasicStoreEntity);
+    const sourceStatus = sourceType === ENTITY_TYPE_MALWARE ? sourceStatuses[sourceType] : undefined;
+    const entity = track(await createEntity(testContext, ADMIN_USER, { name, ...input, x_opencti_workflow_id: sourceStatus?.id }, sourceType) as BasicStoreEntity);
     track(await createEntity(testContext, ADMIN_USER, {
       name: `CTP report ${sourceType} ${suffix}`, published: '2024-01-01T00:00:00.000Z', objects: [entity.internal_id],
     }, ENTITY_TYPE_CONTAINER_REPORT) as BasicStoreEntity);
@@ -201,6 +225,15 @@ describe('Preview of a change of type or a merge', () => {
       expect(changed[field.name]).toBeDefined();
     });
     expect(preview.fields.find((f) => f.name === 'name')?.value).toBe(name);
+    // Workflow status: the one the entity had, and the one the engine set
+    const workflow = preview.fields.find((f) => f.name === X_WORKFLOW_ID);
+    const cachedStatuses = await getEntitiesListFromCache<any>(testContext, ADMIN_USER, ENTITY_TYPE_STATUS);
+    const statusName = (id: string | undefined) => cachedStatuses.find((status) => status.internal_id === id)?.name ?? null;
+    expect(workflow?.value ?? null).toBe(statusName(changed[X_WORKFLOW_ID]));
+    if (sourceStatus) {
+      expect(workflow).toMatchObject({ status: PreviewFieldStatus.Reset, sourceValue: sourceStatus.name });
+      expect(workflow?.value).not.toBeNull();
+    }
   });
 
   it('lists what the user can see and says that hidden content moves too', async () => {
@@ -230,7 +263,12 @@ describe('Preview of a change of type or a merge', () => {
       name: `CTP merge tool ${suffix}`, aliases: ['tool alias'], tool_version: '2.0', objectMarking: [green.internal_id],
     }, ENTITY_TYPE_TOOL) as BasicStoreEntity);
     const source = track(await createEntity(testContext, ADMIN_USER, {
-      name: `CTP merge malware ${suffix}`, description: 'From the malware', malware_types: ['trojan'], objectMarking: [amber.internal_id],
+      name: `CTP merge malware ${suffix}`,
+      // As today's merge does: one alias of each, case aside, and none with the survivor's name
+      aliases: ['TOOL ALIAS', survivor.name.toLowerCase()],
+      description: 'From the malware',
+      malware_types: ['trojan'],
+      objectMarking: [amber.internal_id],
     }, ENTITY_TYPE_MALWARE) as BasicStoreEntity);
     // Same relation on both: combined
     await createRelations(survivor, [{ type: RELATION_USES, side: 'from', end: 'attackPattern' }]);
@@ -240,7 +278,13 @@ describe('Preview of a change of type or a merge', () => {
       { type: RELATION_EXPLOITS, side: 'from', end: 'vulnerability' },
       { type: RELATION_VARIANT_OF, side: 'from', end: 'otherMalware' },
     ]);
-    await createRelations(survivor, [{ type: RELATION_TARGETS, side: 'from', end: 'vulnerability' }]);
+    await createRelations(survivor, [
+      { type: RELATION_TARGETS, side: 'from', end: 'vulnerability' },
+      // The "related-to" the source's "variant-of" becomes: combined
+      { type: RELATION_RELATED_TO, side: 'from', end: 'otherMalware' },
+      // An other end the source has no relation with
+      { type: RELATION_RELATED_TO, side: 'from', end: 'country' },
+    ]);
     // Between the two: removed
     await createRelation(testContext, ADMIN_USER, { fromId: source.internal_id, toId: survivor.internal_id, relationship_type: RELATION_USES });
     track(await createEntity(testContext, ADMIN_USER, {
@@ -261,10 +305,10 @@ describe('Preview of a change of type or a merge', () => {
     const group = (relationshipType: string) => preview.relationGroups.find((g) => g.relationshipType === relationshipType && g.otherId === null);
     expect(group(RELATION_USES)).toMatchObject({ action: PreviewRelationAction.Kept, count: 1, combined: 1 });
     expect(group(RELATION_EXPLOITS)).toMatchObject({ action: PreviewRelationAction.Changed, newRelationshipType: RELATION_TARGETS, count: 1, combined: 1 });
-    expect(group(RELATION_VARIANT_OF)).toMatchObject({ action: PreviewRelationAction.RelatedTo, count: 1, combined: 0 });
+    expect(group(RELATION_VARIANT_OF)).toMatchObject({ action: PreviewRelationAction.RelatedTo, count: 1, combined: 1 });
     const between = preview.relationGroups.filter((g) => g.otherId === survivor.internal_id);
     expect(between).toEqual([expect.objectContaining({ relationshipType: RELATION_USES, action: PreviewRelationAction.Removed, count: 1 })]);
-    expect(preview.relationsSummary).toEqual({ kept: 0, changed: 0, relatedTo: 1, removed: 3 });
+    expect(preview.relationsSummary).toEqual({ kept: 0, changed: 0, relatedTo: 0, removed: 4 });
   });
 
   it('is served by the API, with the full list of a group on demand', async () => {

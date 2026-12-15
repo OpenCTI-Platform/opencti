@@ -828,7 +828,8 @@ export const computeDroppedValues = async (context: AuthContext, entity: StoreEn
   };
 };
 
-const resolveInitialStatus = async (context: AuthContext, targetType: string) => {
+// First status of the workflow of the type, if it has one: a change of type starts the workflow over
+export const resolveInitialStatus = async (context: AuthContext, targetType: string) => {
   const statuses = await getEntitiesListFromCache<BasicWorkflowStatus>(context, SYSTEM_USER, ENTITY_TYPE_STATUS);
   return statuses.find((status) => status.type === targetType && status.scope !== StatusScope.RequestAccess);
 };

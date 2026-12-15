@@ -140,8 +140,8 @@ testCreatedCounter['ssh-key'] = 1;
 // +1 based-on created by rule-component-test, removed with its indicator
 // +47 by change-type-test (opencti#3571)
 // +24 by change-type-inferences-test (opencti#3571)
-// +29 by change-type-preview-test (opencti#3571)
-testCreatedCounter.relationship = 308;
+// +31 by change-type-preview-test (opencti#3571)
+testCreatedCounter.relationship = 310;
 // Includes 11 created and deleted by stixCoreObject-test and 5 by publicDashboard-test (time series breakdown), and 1 by audit-test (audits breakdown)
 // Plus 3 created and deleted by workflow-entity-write-test
 // Includes 5 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test

@@ -1,8 +1,9 @@
 // Preview of a change of type or of a merge of two entities of different types (opencti#3571): what will happen, without
 // writing anything. It follows the change-type engine: same relation groups, same note values, same combined relations.
 // Only what the user can see is listed; hasHiddenContent says when something hidden will move too, with no count.
+import * as R from 'ramda';
 import type { AuthContext, AuthUser } from '../types/user';
-import type { BasicStoreEntity, StoreEntity } from '../types/store';
+import type { BasicStoreEntity, BasicWorkflowStatus, StoreEntity } from '../types/store';
 import { isUserHasCapability, KNOWLEDGE_KNUPDATE_KNMERGE, SYSTEM_USER } from '../utils/access';
 import { controlUserConfidenceAgainstElement } from '../utils/confidence-level';
 import { getDraftContext } from '../utils/draftContext';
@@ -23,10 +24,14 @@ import {
   formatDisplayValue,
   isEmptyValue,
   relationKey,
+  resolveInitialStatus,
   resolveTypeFromKeyword,
 } from './change-type';
 import { isTypeConversionAllowed, RelationConversionAction } from './type-conversion';
 import { buildRefRelationKey, INPUT_MARKINGS } from '../schema/general';
+import { normalizeName, X_WORKFLOW_ID } from '../schema/identifier';
+import { ENTITY_TYPE_STATUS } from '../schema/internalObject';
+import { getEntitiesListFromCache } from './cache';
 import { schemaAttributesDefinition } from '../schema/schema-attributes';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import { ATTRIBUTE_ADDITIONAL_NAMES, ATTRIBUTE_ALIASES, ATTRIBUTE_ALIASES_OPENCTI } from '../schema/stixDomainObject';
@@ -42,8 +47,10 @@ const sum = (values: number[]): number => values.reduce((total, value) => total 
 
 const PAGE_SIZE = 5000;
 const AGGREGATION_SIZE = 1000;
-// Fields a user doesn't edit are not listed, except the aliases and the language. The workflow status of the survivor is
-// kept as it is.
+// Other ends looked up at once among the relations of a survivor, well under the limit of a terms query
+const OTHER_IDS_CHUNK_SIZE = 5000;
+// Fields a user doesn't edit are not listed, except the aliases and the language. The workflow status is listed on its own
+// by a change of type, which starts it over; a merge keeps the survivor's as it is.
 const LISTED_INTERNAL_FIELDS = ['aliases', 'lang'];
 const UNLISTED_FIELDS = new Set([
   ...INTERNAL_ATTRIBUTES.filter((name) => !LISTED_INTERNAL_FIELDS.includes(name)),
@@ -58,6 +65,8 @@ export enum PreviewFieldStatus {
   Kept = 'kept',
   Merged = 'merged',
   Note = 'note',
+  // Set anew: the workflow status of a change of type
+  Reset = 'reset',
 }
 
 export enum PreviewRelationAction {
@@ -185,8 +194,9 @@ interface ScannedRelation {
   stopTime: unknown;
 }
 
-// Relations of the given types connected to one of the ids, read page by page with only what the keys need
-const scanRelations = async (context: AuthContext, ids: string[], relationshipTypes: string[], restrictions: Restrictions) => {
+// Relations of the given types connected to the entity, read page by page with only what the keys need. With otherIds,
+// only the relations whose other end is one of them.
+const scanRelations = async (context: AuthContext, entityId: string, relationshipTypes: string[], restrictions: Restrictions, otherIds?: string[]) => {
   const relations: ScannedRelation[] = [];
   let searchAfter: unknown[] | undefined;
   let hasMore = true;
@@ -202,7 +212,8 @@ const scanRelations = async (context: AuthContext, ids: string[], relationshipTy
           bool: {
             filter: [
               { terms: { 'relationship_type.keyword': relationshipTypes } },
-              withConnection({ terms: { 'connections.internal_id.keyword': ids } }),
+              withConnection({ term: { 'connections.internal_id.keyword': entityId } }),
+              ...(otherIds ? [withConnection({ terms: { 'connections.internal_id.keyword': otherIds } })] : []),
             ],
             must: restrictions.must,
             must_not: restrictions.must_not,
@@ -247,8 +258,17 @@ const computeCombined = async (
   const scanned = survivorId ? moving : converted;
   if (scanned.length === 0) return combined;
   const relationshipTypes = [...new Set(scanned.flatMap((g) => [g.relationshipType, g.newRelationshipType as string]))];
-  const ids = survivorId ? [sourceId, survivorId] : [sourceId];
-  const relations = await scanRelations(context, ids, relationshipTypes, restrictions);
+  const sourceRelations = await scanRelations(context, sourceId, relationshipTypes, restrictions);
+  // A relation of the survivor can only be identical to one of the source when they share their other end: only those
+  // are read, not all the relations of a survivor that may have many
+  const survivorRelations: ScannedRelation[] = [];
+  if (survivorId) {
+    const otherIds = [...new Set(sourceRelations.map((r) => (r.fromId === sourceId ? r.toId : r.fromId)))].filter((id) => id !== survivorId);
+    for (const chunk of R.splitEvery(OTHER_IDS_CHUNK_SIZE, otherIds)) {
+      survivorRelations.push(...await scanRelations(context, survivorId, relationshipTypes, restrictions, chunk));
+    }
+  }
+  const relations = [...survivorRelations, ...sourceRelations];
   const groupsByKey = new Map(moving.map((g) => [groupKey(g.relationshipType, g.side, g.otherType), g]));
   // Existing relations, by type then by key. The source's end is the survivor's once merged.
   const existing = new Map<string, Map<string, string>>();
@@ -447,7 +467,25 @@ const customFieldLabels = async (context: AuthContext) => {
   return new Map(definitions.map((d) => [d.internal_id, d.label]));
 };
 
-// Change of type: every field the new type has is kept as it is
+// Change of type: the workflow status starts over at the first status of the new type's workflow, if it has one
+const computeWorkflowField = async (context: AuthContext, entity: StoreEntity, targetType: string): Promise<PreviewField | null> => {
+  const statuses = await getEntitiesListFromCache<BasicWorkflowStatus & { name?: string }>(context, SYSTEM_USER, ENTITY_TYPE_STATUS);
+  const workflowStatusId = (entity as any)[X_WORKFLOW_ID];
+  const current = workflowStatusId ? statuses.find((status) => status.internal_id === workflowStatusId) : undefined;
+  const initial = await resolveInitialStatus(context, targetType) as (BasicWorkflowStatus & { name?: string }) | undefined;
+  if (!current && !initial) return null;
+  return {
+    name: X_WORKFLOW_ID,
+    label: schemaAttributesDefinition.getAttribute(targetType, X_WORKFLOW_ID)?.label ?? 'Workflow status',
+    kind: 'attribute',
+    status: PreviewFieldStatus.Reset,
+    survivorValue: null,
+    sourceValue: current?.name ?? null,
+    value: initial?.name ?? null,
+  };
+};
+
+// Change of type: every field the new type has is kept as it is, but the workflow status
 const computeChangeTypeFields = async (context: AuthContext, entity: StoreEntity, targetType: string) => {
   const dropped = await computeDroppedValues(context, entity, targetType);
   const droppedNames = new Set(dropped.values.filter((v) => v.kind !== 'custom').map((v) => v.name));
@@ -464,7 +502,8 @@ const computeChangeTypeFields = async (context: AuthContext, entity: StoreEntity
   const customFields = dropped.keptCustomFieldValues
     .filter((value) => !isEmptyValue(formatCustomFieldValue(value)))
     .map((value) => kept(value.field_name, labels.get(value.field_id) ?? value.field_name, 'custom', formatCustomFieldValue(value)));
-  return [...attributes, ...refs, ...customFields, ...noteFields(dropped.values)];
+  const workflow = await computeWorkflowField(context, entity, targetType);
+  return [...attributes, ...(workflow ? [workflow] : []), ...refs, ...customFields, ...noteFields(dropped.values)];
 };
 
 // Merge, as today's merge does it once the source has the survivor's type: a field with several values combines both,
@@ -473,7 +512,20 @@ const computeMergeFields = async (context: AuthContext, survivor: StoreEntity, s
   const targetType = survivor.entity_type;
   const dropped = await computeDroppedValues(context, source, targetType);
   const fields: PreviewField[] = [];
-  const pushField = (name: string, label: string, kind: PreviewField['kind'], multiple: boolean, survivorValue: unknown, sourceValue: unknown, added: unknown[] = []) => {
+  // How today's merge tells two values of a field apart, and the values it leaves out
+  type MultipleRule = { keyOf: (value: any) => unknown; isLeftOut: (value: any) => boolean };
+  const byId: MultipleRule = { keyOf: (v) => v?.internal_id ?? v, isLeftOut: () => false };
+  // Aliases: none with the survivor's name, and one of each, case and spaces aside (see prepareAttributesForUpdate)
+  const byName: MultipleRule = { keyOf: (v) => normalizeName(v), isLeftOut: (v) => normalizeName(v) === normalizeName(survivor.name) };
+  const pushField = (
+    name: string,
+    label: string,
+    kind: PreviewField['kind'],
+    multiple: MultipleRule | null,
+    survivorValue: unknown,
+    sourceValue: unknown,
+    added: unknown[] = [],
+  ) => {
     const survivorValues = [survivorValue].flat().filter((v) => !isEmptyValue(v));
     const sourceValues = [sourceValue, ...added].flat().filter((v) => !isEmptyValue(v));
     if (survivorValues.length === 0 && sourceValues.length === 0) return;
@@ -481,28 +533,31 @@ const computeMergeFields = async (context: AuthContext, survivor: StoreEntity, s
     let status = PreviewFieldStatus.Kept;
     if (multiple) {
       const seen = new Set<unknown>();
-      // The survivor's value wins over a source value with the same id
-      value = [...survivorValues, ...sourceValues].filter((v: any) => {
-        const key = v?.internal_id ?? v;
+      // The survivor's value wins over a source value with the same key
+      const values = [...survivorValues, ...sourceValues].filter((v) => !multiple.isLeftOut(v)).filter((v) => {
+        const key = multiple.keyOf(v);
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
       });
-      if (survivorValues.length > 0 && (value as unknown[]).length > survivorValues.length) status = PreviewFieldStatus.Merged;
+      const survivorKeys = new Set(survivorValues.map(multiple.keyOf));
+      if (survivorValues.length > 0 && values.some((v) => !survivorKeys.has(multiple.keyOf(v)))) status = PreviewFieldStatus.Merged;
+      value = values;
     } else {
       value = survivorValues.length > 0 ? survivorValue : sourceValue;
     }
     fields.push({ name, label, kind, status, survivorValue: displayOrNull(survivorValue), sourceValue: displayOrNull(sourceValue), value: displayOrNull(value) });
   };
   const sourceAttributes = schemaAttributesDefinition.getAttributes(source.entity_type);
-  const sourceNameAsValue = [ATTRIBUTE_ALIASES, ATTRIBUTE_ALIASES_OPENCTI, ATTRIBUTE_ADDITIONAL_NAMES];
   Array.from(schemaAttributesDefinition.getAttributes(targetType).values())
     .filter((attribute) => isListedField(attribute.name))
     .forEach((attribute) => {
       const sourceValue = sourceAttributes.has(attribute.name) ? (source as any)[attribute.name] : undefined;
-      // The source's name becomes an alias of the survivor
-      const added = sourceNameAsValue.includes(attribute.name) && source.name !== survivor.name ? [source.name] : [];
-      pushField(attribute.name, attribute.label, 'attribute', !!attribute.multiple, (survivor as any)[attribute.name], sourceValue, added);
+      const isAliases = attribute.name === ATTRIBUTE_ALIASES || attribute.name === ATTRIBUTE_ALIASES_OPENCTI;
+      // The source's name becomes an alias, or an additional name, of the survivor
+      const added = isAliases || attribute.name === ATTRIBUTE_ADDITIONAL_NAMES ? [source.name] : [];
+      const multiple = attribute.multiple ? (isAliases ? byName : byId) : null;
+      pushField(attribute.name, attribute.label, 'attribute', multiple, (survivor as any)[attribute.name], sourceValue, added);
     });
   const sourceRefs = new Set(schemaRelationsRefDefinition.getRelationsRef(source.entity_type).map((ref) => ref.name));
   for (const ref of schemaRelationsRefDefinition.getRelationsRef(targetType)) {
@@ -523,7 +578,7 @@ const computeMergeFields = async (context: AuthContext, survivor: StoreEntity, s
         value: displayOrNull(markings),
       });
     } else {
-      pushField(ref.name, ref.label, 'ref', ref.multiple, (survivor as any)[ref.name], sourceValue);
+      pushField(ref.name, ref.label, 'ref', ref.multiple ? byId : null, (survivor as any)[ref.name], sourceValue);
     }
   }
   // Custom fields: the source's ones the survivor's type has are merged as today's merge does
