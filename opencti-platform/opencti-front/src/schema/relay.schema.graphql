@@ -905,6 +905,7 @@ enum BackgroundTaskActionType {
   DELETE
   ENRICHMENT
   ENROLL_PLAYBOOK
+  LABEL_MERGE
   MERGE
   PROMOTE
   REMOVE
@@ -8402,6 +8403,17 @@ type LabelEditMutations {
   fieldPatch(input: [EditInput]!): Label
 }
 
+type LabelMergePreview {
+  relabelledCount: Int!
+  sources: [LabelUsage!]!
+  target: LabelUsage!
+}
+
+type LabelUsage {
+  entitiesCount: Int!
+  label: Label!
+}
+
 enum LabelsOrdering {
   _score
   color
@@ -9900,6 +9912,7 @@ type Mutation {
   killChainPhaseEdit(id: ID!): KillChainPhaseEditMutations
   labelAdd(input: LabelAddInput!): Label
   labelEdit(id: ID!): LabelEditMutations
+  labelsMerge(ids: [ID!]!): ListTask
   languageAdd(input: LanguageAddInput!): Language
   languageContextClean(id: ID!): Language
   languageContextPatch(id: ID!, input: EditContext!): Language
@@ -12573,6 +12586,7 @@ type Query {
   killChainPhase(id: String!): KillChainPhase
   killChainPhases(after: ID, filters: FilterGroup, first: Int, orderBy: KillChainPhasesOrdering, orderMode: OrderingMode, search: String): KillChainPhaseConnection
   label(id: String!): Label
+  labelMergePreview(ids: [ID!]!): LabelMergePreview
   labels(after: ID, filters: FilterGroup, first: Int, orderBy: LabelsOrdering, orderMode: OrderingMode, search: String): LabelConnection
   language(id: String!): Language
   languages(after: ID, filters: FilterGroup, first: Int, orderBy: LanguagesOrdering, orderMode: OrderingMode, search: String): LanguageConnection
