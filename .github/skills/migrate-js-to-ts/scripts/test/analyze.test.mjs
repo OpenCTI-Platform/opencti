@@ -30,7 +30,7 @@ before(() => {
   writeFixtureFile(root, `${FRONT}/src/Uses.js`, "import { f } from '@components/B';\nimport { x } from './Widget';\nimport { y } from './C';\n");
   writeFixtureFile(root, `${FRONT}/src/cov/Cov.js`, 'export const a = 1;\nexport const b = 2;\nexport const ab = 3;\nexport default function main() {}\n');
   writeFixtureFile(root, `${FRONT}/src/cov/Cov.test.js`, "import main, { a } from './Cov';\ntest('a', () => expect(a).toBe(1));\n");
-  writeFixtureFile(root, `${FRONT}/src/cov/Cov2.test.tsx`, "import * as cov from 'src/cov/Cov';\ncov.b();\n");
+  writeFixtureFile(root, `${FRONT}/src/cov/Cov.usage.test.tsx`, "import * as cov from 'src/cov/Cov';\ncov.b();\n");
   writeFixtureFile(root, `${FRONT}/src/cov/Mock.test.tsx`, "import { vi } from 'vitest';\nvi.mock('./Cov', () => ({ a: 1 }));\n");
   writeFixtureFile(root, `${FRONT}/src/cov/JestMock.test.js`, "jest.mock('src/cov/Cov');\njest.mock('./Other');\n");
   writeFixtureFile(root, `${FRONT}/src/mocks/Dynamic.test.ts`, "vi.mock(import('../cov/Other'), async () => ({}));\nvi.doMock('../cov/Named');\n");
@@ -59,6 +59,15 @@ before(() => {
   writeFixtureFile(root, `${FRONT}/src/utils/tests/helper.tsx`, "import { s1 } from 'src/shared/Shared';\n");
   writeFixtureFile(root, `${FRONT}/src/named/Named2.js`, 'export const n = 1;\n');
   writeFixtureFile(root, `${FRONT}/src/named/specs/Named2.test.js`, "import { n } from '../Named2';\n");
+  // a back file imported by its own unit tests and by another module's unit test
+  writeFixtureFile(root, `${BACK}/src/utils/shared.js`, 'export const s = 1;\nexport const t = 2;\n');
+  writeFixtureFile(root, `${BACK}/tests/01-unit/utils/shared-test.ts`, "import { s } from '../../../src/utils/shared';\n");
+  writeFixtureFile(root, `${BACK}/tests/01-unit/utils/shared-export-test.ts`, "import { s } from '../../../src/utils/shared';\n");
+  writeFixtureFile(root, `${BACK}/tests/01-unit/config/configPreset-test.ts`, "import { s, t } from '../../../src/utils/shared';\n");
+  writeFixtureFile(root, `${BACK}/tests/01-unit/utils/sharedState-test.ts`, "import { t } from '../../../src/utils/shared';\n");
+  // MUI imports, one of them enforced by the design-system policy
+  writeFixtureFile(root, `${FRONT}/src/mui/Subscription.jsx`, "import Tooltip from '@mui/material/Tooltip';\nimport { Button } from '@mui/material';\nexport default 1;\n");
+  writeFixtureFile(root, 'fds-migration/mui-regression-policy.generated.json', JSON.stringify({ enforced: { Tooltip: 'Tooltip' } }));
   writeFixtureFile(root, `${BACK}/src/migrations/1600-init.js`, 'export const up = () => {};\n');
   for (let i = 1; i <= 6; i += 1) writeFixtureFile(root, `${FRONT}/src/batch/small${i}.js`, lines(10));
   for (let i = 1; i <= 2; i += 1) writeFixtureFile(root, `${FRONT}/src/batch/mid${i}.js`, lines(800));
@@ -97,7 +106,7 @@ test('importersTyped counts the .ts and .tsx importers', () => {
 
 test('coveredExports: an export is covered when a test mentions its name as a whole word', () => {
   const { files: [r] } = diagnose(root, [FRONT + '/src/cov/Cov.js']);
-  assert.deepEqual(r.ownUnitTests, [FRONT + '/src/cov/Cov.test.js', FRONT + '/src/cov/Cov2.test.tsx']);
+  assert.deepEqual(r.ownUnitTests, [FRONT + '/src/cov/Cov.test.js', FRONT + '/src/cov/Cov.usage.test.tsx']);
   // `a` is a named import, `b` is used as cov.b, `ab` is never imported; default is imported by Cov.test.js
   assert.deepEqual(r.coveredExports, ['a', 'b', 'default']);
   assert.deepEqual(r.uncoveredExports, ['ab']);
@@ -136,14 +145,18 @@ test('coveredExports: only the named imports of the target count, not those of a
   assert.deepEqual(r.coveredExports, ['o']);
 });
 
-test('isOwnUnitTest: back = tests/01-unit, front = X.test.* next to the file or named after it', () => {
+test('isOwnUnitTest: a test named after the file, under tests/01-unit (back) or X.test.* (front)', () => {
   const back = `${BACK}/src/utils/own.js`;
   assert.equal(isOwnUnitTest(`${BACK}/tests/01-unit/utils/own-test.ts`, back), true);
   assert.equal(isOwnUnitTest(`${BACK}/tests/03-integration/own-it-test.js`, back), false);
   assert.equal(isOwnUnitTest(`${BACK}/tests/utils/testQueryHelper.ts`, back), false);
+  assert.equal(isOwnUnitTest(`${BACK}/tests/01-unit/utils/own-export-test.ts`, back), true); // named after it, with a suffix
+  assert.equal(isOwnUnitTest(`${BACK}/tests/01-unit/config/configPreset-test.ts`, back), false); // another module's test
+  assert.equal(isOwnUnitTest(`${BACK}/tests/01-unit/utils/ownership-test.ts`, back), false); // longer name, not the file
   const front = `${FRONT}/src/shared/Shared.js`;
   assert.equal(isOwnUnitTest(`${FRONT}/src/shared/Shared.test.js`, front), true);
-  assert.equal(isOwnUnitTest(`${FRONT}/src/shared/Other.test.tsx`, front), true); // next to the file
+  assert.equal(isOwnUnitTest(`${FRONT}/src/shared/Other.test.tsx`, front), false); // next to the file, another module's test
+  assert.equal(isOwnUnitTest(`${FRONT}/src/shared/SharedList.test.tsx`, front), false);
   assert.equal(isOwnUnitTest(`${FRONT}/src/shared/specs/Shared.test.ts`, front), true); // named after it
   assert.equal(isOwnUnitTest(`${FRONT}/src/elsewhere/Consumer.test.tsx`, front), false);
   assert.equal(isOwnUnitTest(`${FRONT}/src/shared/helper.tsx`, front), false); // next to it, not a test file
@@ -165,6 +178,36 @@ test('back: a file with integration tests only has no own unit test and no cover
   assert.deepEqual(r.otherTests, [BACK + '/tests/03-integration/itonly-test.js']);
   assert.deepEqual(r.coveredExports, []);
   assert.deepEqual(r.uncoveredExports, ['a']);
+});
+
+test('back: a unit test of another module that imports the file is an other test, never own', () => {
+  const { files: [r] } = diagnose(root, [BACK + '/src/utils/shared.js']);
+  assert.deepEqual(r.ownUnitTests, [BACK + '/tests/01-unit/utils/shared-export-test.ts', BACK + '/tests/01-unit/utils/shared-test.ts']);
+  assert.deepEqual(r.otherTests, [BACK + '/tests/01-unit/config/configPreset-test.ts', BACK + '/tests/01-unit/utils/sharedState-test.ts']);
+  assert.deepEqual(r.coveredExports, ['s']);
+  assert.deepEqual(r.uncoveredExports, ['t']); // only the other tests import it
+});
+
+test('muiEnforced lists the MUI imports the design-system policy enforces', () => {
+  const [mui, time, own] = diagnose(root, [FRONT + '/src/mui/Subscription.jsx', FRONT + '/src/utils/Time.js', BACK + '/src/utils/own.js']).files;
+  assert.deepEqual(mui.muiEnforced, ['Tooltip']);
+  assert.deepEqual(time.muiEnforced, []);
+  assert.deepEqual(own.muiEnforced, []);
+  assert.match(formatDiagnostic(diagnose(root, [FRONT + '/src/mui/Subscription.jsx'])), /⚠ MUI imports enforced by the design system: Tooltip → a lost rename \(similarity < 50\) fails the MUI gate/);
+  assert.doesNotMatch(formatDiagnostic(diagnose(root, [FRONT + '/src/utils/Time.js'])), /MUI/);
+});
+
+test('muiEnforced is null when a file imports MUI and the policy file is missing', () => {
+  const { root: bare } = buildFixture();
+  try {
+    writeFixtureFile(bare, `${FRONT}/src/Tip.jsx`, "import Tooltip from '@mui/material/Tooltip';\n");
+    const report = diagnose(bare, [FRONT + '/src/Tip.jsx', FRONT + '/src/utils/Time.js']);
+    assert.equal(report.files[0].muiEnforced, null);
+    assert.deepEqual(report.files[1].muiEnforced, []); // no MUI import: no policy needed
+    assert.match(formatDiagnostic(report), /MUI policy file missing: the MUI gate risk is unknown/);
+  } finally {
+    rmSync(bare, { recursive: true, force: true });
+  }
 });
 
 test('front: other modules\' tests and helpers are otherTests; a test named after the file counts as own', () => {
@@ -263,7 +306,7 @@ test('formatDiagnostic renders the summary and ends with the route', () => {
 
 test('formatDiagnostic prints the mocking tests on their own line', () => {
   const text = formatDiagnostic(diagnose(root, [FRONT + '/src/cov/Cov.js', FRONT + '/src/cov/Other.js']));
-  assert.match(text, /Own unit tests: Cov\.test\.js, Cov2\.test\.tsx \(covers 3\/4 exports\)/);
+  assert.match(text, /Own unit tests: Cov\.test\.js, Cov\.usage\.test\.tsx \(covers 3\/4 exports\)/);
   assert.match(text, /Mocked by: JestMock\.test\.js, Mock\.test\.tsx\n/);
   assert.match(text, /Own unit tests: Other\.test\.js \(covers 1\/1 exports\)\n  Other tests \(information, never extended\): src\/mocks\/Dynamic\.test\.ts\n  Mocked by: JestMock\.test\.js, Dynamic\.test\.ts\n/);
   assert.doesNotMatch(formatDiagnostic(diagnose(root, [FRONT + '/src/utils/Time.js'])), /Mocked by/);

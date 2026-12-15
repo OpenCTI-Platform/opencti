@@ -4,8 +4,8 @@
  *
  * For each JavaScript file given, reports its package, size level, exclusion,
  * importers (tests apart, with the TypeScript ones counted), own unit tests (and the exports they
- * cover) apart from the other tests, tests that mock the file, imports still in JS, exports and, on the front,
- * Relay / class component / withStyles / compose usage. The agent running the
+ * cover) apart from the other tests, tests that mock the file, imports still in JS, exports, the MUI imports
+ * the design-system gate enforces and, on the front, Relay / class component / withStyles / compose usage. The agent running the
  * skill presents this report to the developer, who decides what to migrate.
  *
  * Usage:

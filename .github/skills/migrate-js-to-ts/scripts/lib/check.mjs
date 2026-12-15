@@ -85,7 +85,7 @@ const baseContent = (root, from, file) => {
   }
 };
 
-const enforcedSymbols = (root) => {
+export const enforcedSymbols = (root) => {
   const policyPath = path.join(root, POLICY_FILE);
   // Like the gate, which exits 1 without it: no policy means no verdict, not an empty enforcement list.
   if (!existsSync(policyPath)) throw new Error(`MUI policy file missing: ${POLICY_FILE}, regenerate it from the filigran-design-system repo`);

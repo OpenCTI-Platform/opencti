@@ -17,7 +17,7 @@ describe('Function: numberFormat', () => {
 });
 ```
 
-Write the test against the JS file, run it, then migrate. It must pass before and after. If an own unit test already exists, extend it (the one named after the file if several), never a second file; never extend another module's test.
+Write the test against the JS file, run it, then migrate. It must pass before and after. If an own unit test already exists, extend it (the one named exactly after the file if several), never a second file; never extend another module's test.
 
 ## Run one test
 

@@ -79,10 +79,11 @@ Read each entry of `files[]`:
 | `lines`, `sizeLevel` | `ok`; `warn` (> 500): warn the PR will be heavy to review; `split-required` (> 1000): see guards |
 | `excluded` | reason string or `null` |
 | `importers`, `importersTyped` | files that import it (tests apart); the `importersTyped` `.ts`/`.tsx` ones may break at typing: that is the "fix importers" estimate |
-| `ownUnitTests` | unit tests of this file: back under `tests/01-unit/`, front `X.test.*` next to it or named after it. Step 2 reads, runs and extends only these |
+| `ownUnitTests` | unit tests named after this file (`refang-test.ts`, `refang-guards-test.ts`): back under `tests/01-unit/`, front `X.test.*`. Step 2 reads, runs and extends only these |
 | `otherTests` | every other test importing it (integration, other modules, helpers): shown as information, they also run in CI, never extended nor run with `yarn test:ci-unit` |
 | `coveredExports`, `uncoveredExports` | exports an `ownUnitTests` file imports (or reaches as `m.name`) and the others. A heuristic: confirm by reading the test |
 | `mockedBy` | tests that `vi.mock` / `jest.mock` it |
+| `muiEnforced` | its MUI imports that `check-mui-regression.mjs` enforces: a lost rename at Step 3 fails the gate on them. `null`: the policy file is missing |
 | `jsImports` | its imports still in JS |
 | `exports` | classify each: **pure** (no I/O, no `Date.now`/random, no module state, no React/Relay) or not. The pure count is your estimate, the script gives none |
 | `front` | `relay`, `classComponent`, `withStyles`, `compose` (`null` on the back) |
@@ -96,6 +97,7 @@ Guards:
 - `batch.advice: "split-pr"` (> 5 files or > 1500 lines) → advise splitting the PR.
 - `jsImports` non-empty → "imports `store.js` (still in JS) → its types will be less precise".
 - `importers` > 30 → say in the form that it is a heavy route.
+- `muiEnforced` non-empty → say it in the form: "a lost rename will fail the MUI gate on Tooltip: the typing must stay light". `null` → tell the developer the MUI policy file is missing: `--check` will stop at Step 3.
 - `ownUnitTests`, `exports` non-empty and `uncoveredExports` empty → Step 2 may be skipped, once you have read the tests (conditions in Step 2): say so in the diagnostic.
 
 Before showing the form, probe signing (repo root): `git commit-tree -S "HEAD^{tree}" -p HEAD -m probe >/dev/null`. Exit 0 = signer unlocked; the object it creates is discarded garbage. Otherwise ask the developer to unlock their signing agent first.
@@ -112,6 +114,7 @@ src/utils/edition.js            85 lines · imported by 12 files (3 in TypeScrip
   Own unit tests: edition.test.js (covers 2/4 exports)
   Mocked by: variableTypeSearch.test.tsx
   ⚠ imports store.js (still in JS) → its types will be less precise
+  ⚠ MUI imports enforced by the design system: Tooltip → a lost rename (similarity < 50) fails the MUI gate
 
 Route: 1 issue → up to 5 commits (tests · typing · fixes · light modernisation) → 1 PR
 
@@ -154,7 +157,7 @@ git fetch origin master && git switch -c issue/<n> --no-track origin/master
 Load the reference of the package: [backend.md](references/backend.md) or [frontend.md](references/frontend.md). It gives the test location, name and command (`yarn test:ci-unit <file>` back, `yarn test <file>` front).
 
 - Skip this step (no commit, no validation, said in the diagnostic) only if all hold: `ownUnitTests` and `exports` non-empty, `uncoveredExports` empty, you read the own unit test(s), each export is really exercised, **and each guard / early-return branch of each export that typing may touch (null, undefined, wrong-type input) is asserted**, and they run green on the JS version with `yarn check-ts` green, or its errors recorded as the pre-existing baseline. `otherTests` never count. Steps 3 and 4 then use the existing tests, assertions unchanged.
-- A branch not asserted (e.g. `refang(null)` with the guard `typeof input !== 'string'` tested only for `''`) → do not skip: this step adds tests for those branches, and for the uncovered exports. Extend the own unit test, never create a second one; with several, extend the one named after the file.
+- A branch not asserted (e.g. `refang(null)` with the guard `typeof input !== 'string'` tested only for `''`) → do not skip: this step adds tests for those branches, and for the uncovered exports. Extend the own unit test, never create a second one; with several, extend the one named exactly after the file (`<name>-test.ts`, `X.test.ts`), else the one closest to the branch.
 - No own unit test (even if `otherTests` exist) → create it where the reference says: `tests/01-unit/<area>/<name>-test.ts` (back), `X.test.ts(x)` next to the file (front). Never extend an integration test or another module's test.
 - Write the tests in TypeScript, against the JS file. Pure functions first, never Playwright. They pass on the JS version before the commit. Run them, then `yarn check-ts` once so step 3 starts from a green baseline. If the test runner itself cannot start (missing dependency), stop and report: no commit, do not skip the run.
 - Limits: one line per case not testable at low cost ("not testable at low cost: needs Elasticsearch"). Foreseen at the diagnostic → listed in this validation. Not foreseen → interruption 1. No test is written otherwise only on the developer's explicit waiver, noted in the PR ("Test waiver").
@@ -219,9 +222,14 @@ Only if allowed at the diagnostic. Eligible: simple ramda helpers → native JS,
 
 No eligible pattern in the file (read it: `ramda` imports, destructuring candidates): skip this step, no commit, no validation, and the diagnostic form did not offer it. Apply only the eligible list; any other cleanup (e.g. `a && a.length > 0` → `a?.length`) goes to the line under "Next", never into this commit.
 
-1. Apply it, `git add` the edited files, run the step 3 checks and `diagnose.mjs --check --json`.
+1. Start from a clean tree (`git status --short` empty, else stop and ask). Apply it, `git add` the edited files, run the step 3 checks and `diagnose.mjs --check --json`.
 2. Keep it only if exit `0`, every `renames[].level` is `ok` and `mui[]` has no entry for the modernised file.
-3. Otherwise revert your edit (`git status` first: the file holds only this edit) with `git checkout HEAD -- <file>` and say why in one line: "Light modernisation dropped: similarity fell to 64 %."
+3. Otherwise save the edit as a patch, so the revert can be undone, then return to `HEAD`. Say why in one line, with the patch path: "Light modernisation dropped: similarity fell to 64 % (patch: <tmp>/modernise.patch)."
+   ```bash
+   # cwd: repo root
+   git diff --cached > <tmp>/modernise.patch    # every change since HEAD: the tree was clean at 1.
+   git restore --source=HEAD --staged --worktree <files>
+   ```
 
 Validation, then commit `refactor(<scope>): <what modernises> in <file> (#n)`.
 

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { PACKAGES, listSourceFiles, packageOf, toRepoPath } from './repo.mjs';
 import { THRESHOLDS, exclusionReason, loadExclusions, sizeLevel } from './rules.mjs';
 import { buildImportIndex, loadAliases, parseImportSpecifiers, resolveSpecifier } from './imports.mjs';
+import { enforcedSymbols, muiSymbols } from './check.mjs';
 
 const TEST_FILE = /(?:\.test\.(?:js|jsx|ts|tsx)|-test\.(?:js|ts))$/;
 const TEST_DIR = /(?:^|\/)tests\//;
@@ -12,14 +13,21 @@ export const isTestFile = (repoPath) => TEST_FILE.test(repoPath) || TEST_DIR.tes
 const FRONT_UNIT_TEST = /\.test\.(?:js|jsx|ts|tsx)$/;
 const stemOf = (repoPath) => path.posix.basename(repoPath).replace(/\.[^.]+$/, '');
 
-// A test the skill may extend, run and count for the Step 2 skip: on the back, anything under
-// `tests/01-unit/` (the only folder `yarn test:ci-unit` runs); on the front, an `X.test.*` file next to
-// the file or named after it. Integration tests, other modules' tests and helpers are not own unit tests.
+// `refang-test.ts`, `settings-export-test.ts` or `Time.test.ts` are named after `refang.js`, `settings.js`
+// or `Time.js`; `Timeline.test.ts` and `configPreset-bootstrap-test.ts` are not.
+const isNamedAfter = (testPath, repoPath) => {
+  const name = path.posix.basename(testPath);
+  const stem = stemOf(repoPath);
+  return name.startsWith(`${stem}-`) || name.startsWith(`${stem}.`);
+};
+
+// A test the skill may extend, run and count for the Step 2 skip: a test named after the file, under
+// `tests/01-unit/` on the back (the only folder `yarn test:ci-unit` runs), an `X.test.*` file on the front.
+// Any other test importing the file (integration, other modules' tests, helpers) is not an own unit test.
 export const isOwnUnitTest = (testPath, repoPath) => {
+  if (!isNamedAfter(testPath, repoPath)) return false;
   if (packageOf(repoPath) === 'backend') return testPath.startsWith(`${PACKAGES.backend}/tests/01-unit/`);
-  if (!FRONT_UNIT_TEST.test(testPath)) return false;
-  return path.posix.dirname(testPath) === path.posix.dirname(repoPath)
-    || path.posix.basename(testPath).startsWith(`${stemOf(repoPath)}.test.`);
+  return FRONT_UNIT_TEST.test(testPath);
 };
 
 const DECLARATION_EXPORT = /^[ \t]*export\s+(?:async\s+function|const|let|function|class)\s+\*?\s*([A-Za-z_$][\w$]*)/gm;
@@ -141,6 +149,18 @@ export const diagnose = (root, files, cwd = root) => {
   const importIndex = buildImportIndex(root, sourceFiles, aliases);
   const mockIndex = buildMockIndex(root, sourceFiles, aliases);
   const exclusions = loadExclusions();
+  // Read once, and only if a file imports from MUI: a missing policy makes the risk unknown (null), not empty.
+  let enforced;
+  const enforcedMui = () => {
+    if (enforced === undefined) {
+      try {
+        enforced = enforcedSymbols(root);
+      } catch {
+        enforced = null;
+      }
+    }
+    return enforced;
+  };
   const reports = [];
   const errors = [];
   const seen = new Set();
@@ -168,6 +188,8 @@ export const diagnose = (root, files, cwd = root) => {
     const exports = parseExports(content);
     const testContents = ownUnitTests.map((test) => ({ path: test, content: readFileSync(path.join(root, test), 'utf8') }));
     const coverage = splitExportCoverage(exports, testContents, repoPath, root, aliases);
+    const mui = muiSymbols(content);
+    const policy = mui.length > 0 ? enforcedMui() : new Set();
     reports.push({
       file: repoPath,
       package: pkg,
@@ -181,6 +203,7 @@ export const diagnose = (root, files, cwd = root) => {
       coveredExports: coverage.covered,
       uncoveredExports: coverage.uncovered,
       mockedBy: mockIndex.get(repoPath) ?? [],
+      muiEnforced: policy === null ? null : mui.filter((symbol) => policy.has(symbol)),
       jsImports: [...jsImports].sort(),
       exports,
       front: pkg === 'frontend' ? frontFlags(content) : null,
@@ -231,6 +254,11 @@ const formatFile = (report, width, shortPath) => {
   if (report.front) {
     const present = Object.entries(FRONT_FLAG_LABELS).filter(([flag]) => report.front[flag]).map(([, label]) => label);
     if (present.length > 0) out.push(`  Front: ${present.join(', ')}`);
+  }
+  if (report.muiEnforced === null) {
+    out.push('  ⚠ MUI policy file missing: the MUI gate risk is unknown, --check will stop at the typing');
+  } else if (report.muiEnforced.length > 0) {
+    out.push(`  ⚠ MUI imports enforced by the design system: ${report.muiEnforced.join(', ')} → a lost rename (similarity < 50) fails the MUI gate`);
   }
   if (report.excluded) out.push(`  ⚠ excluded: ${report.excluded}`);
   if (report.sizeLevel === 'split-required') {
