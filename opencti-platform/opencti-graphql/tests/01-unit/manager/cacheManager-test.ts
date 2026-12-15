@@ -170,7 +170,7 @@ describe('Cache Manager', () => {
             criterion_index: 0,
           });
           expect(warnSpy.mock.calls[1][1]).toEqual({
-            reason: 'rule filters cannot be parsed',
+            cause: expect.any(SyntaxError),
             pir_id: 'pir-id',
             criterion_index: 1,
             rule_index: 0,

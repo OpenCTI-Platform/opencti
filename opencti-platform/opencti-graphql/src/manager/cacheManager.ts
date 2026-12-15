@@ -96,9 +96,9 @@ const extractPirRulesIdsToResolve = (pir: BasicStoreEntityPir): string[] => {
     criterion.rules.forEach((rule, ruleIndex) => {
       try {
         pushAll(ids, extractFilterGroupValuesToResolveForCache(JSON.parse(rule.filters)));
-      } catch {
+      } catch (error) {
         logApp.warn('[CACHE] Pir rule filters cannot be read, ignored in the resolved filters', {
-          reason: 'rule filters cannot be parsed',
+          cause: error,
           pir_id: pir.internal_id,
           criterion_index: criterionIndex,
           rule_index: ruleIndex,
