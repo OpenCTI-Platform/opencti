@@ -10,6 +10,9 @@
  * derivation anywhere in the schema, so a value equal to the source id is a reference to the
  * source element, whichever key carries it. Selecting by key would need the list of keys that
  * accept the element's type in every one of these payload shapes, which none of them declares.
+ *
+ * This is merge logic, not a plain substitution: a list that ends up naming the target twice
+ * keeps it once, so two references collapse into one (see dedupKey).
  */
 
 interface RemappedValue {
@@ -151,7 +154,7 @@ const remapObject = (
  * Remap an already parsed payload. Exported for the callers that hold the parsed form, either
  * because they decoded it themselves or because the platform stores it as an object.
  */
-export const remapIdInJsonValue = <T>(
+export const rewriteMergedIdInJsonValue = <T>(
   payload: T,
   sourceId: string,
   targetId: string,
@@ -168,7 +171,7 @@ export const remapIdInJsonValue = <T>(
  * read is not something to rewrite blindly, and the caller reports it rather than confusing it
  * with one that parsed but carried no reference.
  */
-export const remapIdInJsonString = (raw: string, sourceId: string, targetId: string): JsonRemapResult => {
+export const rewriteMergedIdInJsonString = (raw: string, sourceId: string, targetId: string): JsonRemapResult => {
   const unchanged: JsonRemapResult = { json: raw, changed: false, parsed: true, counters: { rewritten: 0, deduplicated: 0 } };
   if (!raw.includes(sourceId)) {
     return unchanged;
@@ -179,7 +182,7 @@ export const remapIdInJsonString = (raw: string, sourceId: string, targetId: str
   } catch {
     return { ...unchanged, parsed: false };
   }
-  const { payload, changed, counters } = remapIdInJsonValue(parsed, sourceId, targetId);
+  const { payload, changed, counters } = rewriteMergedIdInJsonValue(parsed, sourceId, targetId);
   if (!changed) {
     return unchanged;
   }
