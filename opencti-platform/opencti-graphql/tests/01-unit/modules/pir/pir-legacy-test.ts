@@ -41,7 +41,7 @@ const buildCriterion = (
   id,
   name: id,
   weight: 1,
-  subject_types: ['Malware'],
+  entity_types_to_flag: ['Malware'],
   mode: 'and',
   rules,
 });
@@ -55,7 +55,7 @@ const buildCriterion = (
  */
 const buildRelationshipCriterion = (id: string, filters: FilterGroup): ParsedPirCriterion => buildCriterion(
   id,
-  [{ kind: 'relationship', subject_side: 'from', filters }],
+  [{ kind: 'relationship', relationship_side: 'from', filters }],
 );
 
 /**
@@ -101,20 +101,20 @@ describe('Pir legacy: findCriterionForLegacyFilters()', () => {
     const filters = buildRelationshipFilters('targets', 'id-1');
     const pir = buildPir([
       buildCriterion('criterion-A', [
-        { kind: 'relationship', subject_side: 'from', filters },
+        { kind: 'relationship', relationship_side: 'from', filters },
         { kind: 'entity', filters: buildRelationshipFilters('targets', 'id-9') },
       ]),
       buildCriterion('criterion-B', [{ kind: 'entity', filters }]),
       buildCriterion('criterion-C', [
-        { kind: 'relationship', subject_side: 'from', filters },
-        { kind: 'relationship', subject_side: 'to', filters },
+        { kind: 'relationship', relationship_side: 'from', filters },
+        { kind: 'relationship', relationship_side: 'to', filters },
       ]),
       buildRelationshipCriterion('criterion-D', filters),
     ]);
     expect(findCriterionForLegacyFilters(pir, filters)).toEqual('criterion-D');
     const pirWithoutCandidate = buildPir([
       buildCriterion('criterion-A', [
-        { kind: 'relationship', subject_side: 'from', filters },
+        { kind: 'relationship', relationship_side: 'from', filters },
         { kind: 'entity', filters: buildRelationshipFilters('targets', 'id-9') },
       ]),
     ]);
@@ -270,11 +270,11 @@ describe('Pir legacy: convertLegacyCriterion()', () => {
       id: criterion.id,
       name: 'targets France',
       weight: 2,
-      subject_types: ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'],
+      entity_types_to_flag: ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'],
       mode: 'and',
       rules: [{
         kind: 'relationship',
-        subject_side: 'from',
+        relationship_side: 'from',
         filters: legacyCriterion.filters,
       }],
     });
@@ -282,7 +282,7 @@ describe('Pir legacy: convertLegacyCriterion()', () => {
 
   it('converts a criterion of another PIR to a relationship rule on every core object', () => {
     const criterion = convertLegacyCriterion(legacyCriterion, PirType.ThreatCustom, 'Criterion 1');
-    expect(criterion.subject_types).toEqual(['Stix-Core-Object']);
+    expect(criterion.entity_types_to_flag).toEqual(['Stix-Core-Object']);
     expect(criterion.rules[0].filters).toBe(legacyCriterion.filters);
     expect(convertLegacyCriterion(legacyCriterion, PirType.ThreatCustom, 'Criterion 1').id).not.toEqual(criterion.id);
   });

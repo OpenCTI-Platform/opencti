@@ -3,7 +3,7 @@ import { FilterMode, FilterOperator, type FilterGroup, PirType } from '../../../
 import type { DataEvent, SseEvent, StreamDataEventType } from '../../../../../src/types/event';
 import type { StixObject } from '../../../../../src/types/stix-2-1-common';
 import { STIX_EXT_OCTI } from '../../../../../src/types/stix-2-1-extensions';
-import type { ParsedPir, ParsedPirCriterion, ParsedPirRule, PirRuleKind, PirSubjectSide } from '../../../../../src/modules/pir/pir-types';
+import type { ParsedPir, ParsedPirCriterion, ParsedPirRule, PirRuleKind, PirRelationshipSide } from '../../../../../src/modules/pir/pir-types';
 
 // An element of a fixture event: its internal id, its OpenCTI type and its STIX standard id.
 export interface FixtureElement {
@@ -83,17 +83,17 @@ export const buildAndFilterGroup = (filters: [string, unknown[], FilterOperator?
  *
  * @param kind The kind of the rule.
  * @param filters The filters of the rule.
- * @param subjectSide The subject side, for a relationship rule.
+ * @param relationshipSide The relationship side, for a relationship rule.
  * @returns A parsed rule.
  */
 export const buildRule = (
   kind: PirRuleKind,
   filters: FilterGroup,
-  subjectSide?: PirSubjectSide,
+  relationshipSide?: PirRelationshipSide,
 ): ParsedPirRule => ({
   kind,
   filters,
-  ...(subjectSide ? { subject_side: subjectSide } : {}),
+  ...(relationshipSide ? { relationship_side: relationshipSide } : {}),
 });
 
 /**
@@ -101,20 +101,20 @@ export const buildRule = (
  *
  * @param id The criterion id.
  * @param mode How the rules combine.
- * @param subjectTypes The types the criterion can flag.
+ * @param entityTypesToFlag The types the criterion can flag.
  * @param rules The rules of the criterion.
  * @returns A parsed criterion.
  */
 export const buildCriterion = (
   id: string,
   mode: 'and' | 'or',
-  subjectTypes: string[],
+  entityTypesToFlag: string[],
   rules: ParsedPirRule[],
 ): ParsedPirCriterion => ({
   id,
   name: `Criterion ${id}`,
   weight: 1,
-  subject_types: subjectTypes,
+  entity_types_to_flag: entityTypesToFlag,
   mode,
   rules,
 });

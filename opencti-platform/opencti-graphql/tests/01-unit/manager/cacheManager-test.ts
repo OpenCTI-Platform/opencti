@@ -109,7 +109,7 @@ describe('Cache Manager', () => {
           id: 'criterion-id',
           name: 'Criterion',
           weight: 1,
-          subject_types: ['Malware'],
+          entity_types_to_flag: ['Malware'],
           mode: 'and',
           rules: [{ kind: 'entity', filters: JSON.stringify(filters) }],
         })),
@@ -149,7 +149,7 @@ describe('Cache Manager', () => {
               id: 'criterion-id',
               name: 'Criterion with rules',
               weight: 1,
-              subject_types: ['Malware'],
+              entity_types_to_flag: ['Malware'],
               mode: 'or',
               rules: [
                 { kind: 'entity', filters: 'not a filter group' },

@@ -122,7 +122,7 @@ describe('userMerge filters handler', () => {
         pir_criteria: [{
           id: 'c1',
           weight: 2,
-          subject_types: ['Malware'],
+          entity_types_to_flag: ['Malware'],
           mode: 'and',
           rules: [{ kind: 'entity', filters: filterGroup([SOURCE]) }],
         }],

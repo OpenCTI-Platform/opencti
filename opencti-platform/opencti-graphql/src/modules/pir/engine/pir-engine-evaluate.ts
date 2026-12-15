@@ -20,7 +20,7 @@ import type { StixRelation, StixSighting } from '../../../types/stix-2-1-sro';
 import type { BasicStoreEntity, BasicStoreObject, BasicStoreRelation } from '../../../types/store';
 import { STIX_EXT_OCTI } from '../../../types/stix-2-1-extensions';
 import { type Filter, type FilterGroup, FilterMode, FilterOperator } from '../../../generated/graphql';
-import type { ParsedPir, ParsedPirCriterion, ParsedPirRule, PirSubjectSide } from '../pir-types';
+import type { ParsedPir, ParsedPirCriterion, ParsedPirRule, PirRelationshipSide } from '../pir-types';
 import type { BatchElement, Candidate, RuleProfile } from './pir-engine-types';
 import { countElastic, type PirEngineMetrics } from './pir-engine-metrics';
 import { hasTextOperator } from './pir-engine-rules';
@@ -49,7 +49,8 @@ import { STIX_SIGHTING_RELATIONSHIP } from '../../../schema/stixSightingRelation
 import { RELATION_CREATED_BY, RELATION_OBJECT } from '../../../schema/stixRefRelationship';
 import { UnknownError } from '../../../config/errors';
 
-// What satisfied a rule for a subject: the subject itself (entity rule), or a relationship, sighting or container.
+// What satisfied a rule for an entity to flag: the entity to flag itself (entity rule), or a relationship, sighting or
+// container.
 export interface Evidence {
   // Internal id of the element.
   elementId: string;
@@ -97,7 +98,7 @@ interface RelationshipRecord {
 interface DynamicFilter {
   filter: Filter;
   // The end the filter reads: 'from' for dynamicFrom, 'to' for dynamicTo.
-  end: PirSubjectSide;
+  end: PirRelationshipSide;
   // True when the filter is reached from the root through AND groups only (or groups with a single member):
   // the rule is then the filter AND the rest, and can be checked by intersecting the lookup.
   conjunctive: boolean;
@@ -261,7 +262,7 @@ const passesDynamicFilter = (filter: Filter, found: Set<string>, endId: string) 
  * @param end The end.
  * @returns The internal id of that end.
  */
-const endIdOf = (relationship: RelationshipRecord, end: PirSubjectSide) => {
+const endIdOf = (relationship: RelationshipRecord, end: PirRelationshipSide) => {
   return end === 'from'
     ? relationship.fromId
     : relationship.toId;
@@ -408,29 +409,29 @@ const elementToRelationshipRecord = (element: BatchElement): RelationshipRecord 
  * batch holds it.
  *
  * @param rule The rule.
- * @param subjects The candidates whose type fits the criterion.
+ * @param entitiesToFlag The candidates whose type fits the criterion.
  * @param elements The batch elements.
  * @returns The rule result.
  */
-const evaluateFromCandidate = (rule: ParsedPirRule, subjects: Candidate[], elements: BatchElement[]): RuleResult => {
+const evaluateFromCandidate = (rule: ParsedPirRule, entitiesToFlag: Candidate[], elements: BatchElement[]): RuleResult => {
   const standardIds = standardIdsFromBatch(elements);
   const testers = {
     [IDS_FILTER]: testIds,
     [TYPE_FILTER]: testEntityType,
   };
   const result: RuleResult = new Map();
-  subjects.forEach((subject) => {
+  entitiesToFlag.forEach((entityToFlag) => {
     const candidateStix = {
-      id: standardIds.get(subject.id) ?? subject.standardId ?? subject.id,
+      id: standardIds.get(entityToFlag.id) ?? entityToFlag.standardId ?? entityToFlag.id,
       extensions: {
         [STIX_EXT_OCTI]: {
-          id: subject.id,
-          type: subject.entityType,
+          id: entityToFlag.id,
+          type: entityToFlag.entityType,
         },
       },
     };
     if (testFilterGroup(candidateStix, rule.filters, testers)) {
-      addEvidence(result, subject.id, { elementId: subject.id });
+      addEvidence(result, entityToFlag.id, { elementId: entityToFlag.id });
     }
   });
 
@@ -438,14 +439,14 @@ const evaluateFromCandidate = (rule: ParsedPirRule, subjects: Candidate[], eleme
 };
 
 /**
- * Entity rule: answered from the candidate alone for an ids-only rule, from the subject's own payload when the
- * batch holds it (exact, its last event is its latest state), from Elasticsearch otherwise.
+ * Entity rule: answered from the candidate alone for an ids-only rule, from the own payload of the entity to flag when
+ * the batch holds it (exact, its last event is its latest state), from Elasticsearch otherwise.
  *
  * @param context To call internal stuff.
  * @param criterion The criterion.
  * @param rule The rule.
  * @param profile The profile of the rule.
- * @param subjects The candidates whose type fits the criterion.
+ * @param entitiesToFlag The candidates whose type fits the criterion.
  * @param elements The batch elements.
  * @param metrics The metrics of the batch.
  * @returns The rule result.
@@ -455,37 +456,37 @@ const evaluateEntityRule = async (
   criterion: ParsedPirCriterion,
   rule: ParsedPirRule,
   profile: RuleProfile,
-  subjects: Candidate[],
+  entitiesToFlag: Candidate[],
   elements: BatchElement[],
   metrics: PirEngineMetrics,
 ): Promise<RuleResult> => {
   if (profile.idsOnly) {
-    return evaluateFromCandidate(rule, subjects, elements);
+    return evaluateFromCandidate(rule, entitiesToFlag, elements);
   }
 
   const result: RuleResult = new Map();
-  let remaining = subjects;
+  let remaining = entitiesToFlag;
   if (profile.payloadAnswerable) {
     const ownElements = new Map(elements
       .filter((element) => (element.kind === 'entity' || element.kind === 'container') && !element.deleted)
       .map((element) => [element.id, element]));
-    const fromPayload = subjects.filter((subject) => ownElements.has(subject.id));
-    for (const subject of fromPayload) {
-      const element = ownElements.get(subject.id) as BatchElement;
+    const fromPayload = entitiesToFlag.filter((entityToFlag) => ownElements.has(entityToFlag.id));
+    for (const entityToFlag of fromPayload) {
+      const element = ownElements.get(entityToFlag.id) as BatchElement;
       if (await isStixMatchFilterGroup(context, PIR_MANAGER_USER, element.stix, rule.filters)) {
-        addEvidence(result, subject.id, { elementId: subject.id });
+        addEvidence(result, entityToFlag.id, { elementId: entityToFlag.id });
       }
     }
-    remaining = subjects.filter((subject) => !ownElements.has(subject.id));
+    remaining = entitiesToFlag.filter((entityToFlag) => !ownElements.has(entityToFlag.id));
   }
 
   if (remaining.length > 0) {
-    for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, remaining.map((subject) => subject.id))) {
+    for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, remaining.map((entityToFlag) => entityToFlag.id))) {
       const entities = await elTimed(
         () => fullEntitiesList<BasicStoreEntity>(
           context,
           PIR_MANAGER_USER,
-          criterion.subject_types,
+          criterion.entity_types_to_flag,
           {
             ids: idsChunk,
             filters: rule.filters,
@@ -523,41 +524,40 @@ export const isRelationshipPayloadAnswerable = async (context: AuthContext, prof
 };
 
 /**
- * Relationship rule, payload gate: test the relationships of the batch whose subject_side end is a subject.
- * Without dynamic filter, the rule (AND pir_filters) is tested on each payload. With dynamic filters, the
- * rule without them is tested first, the ends of the survivors are looked up, then the whole rule is tested with
- * each dynamic filter replaced by a filter known to be true or false for that payload (entity_type equal to its
- * own type, or to a value no element has).
- * The gate only tells which subjects a payload satisfies: a payload that does
- * not satisfy the rule (or a deleted relationship) says nothing about the subject's other relationships, and one
- * that satisfies it does not list them either, so it never gives complete evidence.
+ * Relationship rule, payload gate: test the relationships of the batch whose relationship_side end is an entity to
+ * flag. Without dynamic filter, the rule (AND pir_filters) is tested on each payload. With dynamic filters, the rule
+ * without them is tested first, the ends of the survivors are looked up, then the whole rule is tested with each
+ * dynamic filter replaced by a filter known to be true or false for that payload (entity_type equal to its own type, or
+ * to a value no element has). The gate only tells which entities to flag a payload satisfies: a payload that does not
+ * satisfy the rule (or a deleted relationship) says nothing about the other relationships of the entity to flag, and
+ * one that satisfies it does not list them either, so it never gives complete evidence.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
  * @param rule The rule.
- * @param subjectSide The subject side of the rule.
+ * @param relationshipSide The relationship side of the rule.
  * @param dynamicFilters The dynamic filters of the rule.
- * @param subjects The candidates whose type fits the criterion.
+ * @param entitiesToFlag The candidates whose type fits the criterion.
  * @param elements The batch elements.
  * @param lookups The lookups of the dynamic filter ends in this evaluation, shared with the Elasticsearch path.
  * @param metrics The metrics of the batch.
- * @returns The ids of the subjects a payload of the batch satisfies.
+ * @returns The ids of the entities to flag a payload of the batch satisfies.
  */
 const gateRelationshipPayloads = async (
   context: AuthContext,
   pir: ParsedPir,
   rule: ParsedPirRule,
-  subjectSide: PirSubjectSide,
+  relationshipSide: PirRelationshipSide,
   dynamicFilters: DynamicFilter[],
-  subjects: Candidate[],
+  entitiesToFlag: Candidate[],
   elements: BatchElement[],
   lookups: DynamicLookups,
   metrics: PirEngineMetrics,
 ): Promise<Set<string>> => {
-  const subjectIds = new Set(subjects.map((subject) => subject.id));
+  const entityToFlagIds = new Set(entitiesToFlag.map((entityToFlag) => entityToFlag.id));
   const payloads = elements.filter((element) => (element.kind === 'relationship' || element.kind === 'sighting')
     && !element.deleted
-    && subjectIds.has(endIdOf(elementToRelationshipRecord(element), subjectSide)));
+    && entityToFlagIds.has(endIdOf(elementToRelationshipRecord(element), relationshipSide)));
 
   const relaxedFilters = andFilterGroups(relaxDynamicFilters(rule.filters), pir.pir_filters);
   const survivors: BatchElement[] = [];
@@ -590,25 +590,25 @@ const gateRelationshipPayloads = async (
     }
   }
 
-  const passed = new Set(matched.map((element) => endIdOf(elementToRelationshipRecord(element), subjectSide)));
+  const passed = new Set(matched.map((element) => endIdOf(elementToRelationshipRecord(element), relationshipSide)));
 
   return passed;
 };
 
 /**
- * Relationship rule, Elasticsearch path: list the relationships whose subject_side end is a subject, typed as one
- * of the subject types, matching the rule (dynamic filters left aside), pir_filters and not negative.
- * With dynamic filters, the ends of those relationships are looked up, then the relationships are kept
- * when their ends pass the filters: in memory when every dynamic filter is AND-ed with the rest, otherwise by
- * querying the relationships again with each dynamic filter replaced by fromId / toId in the lookup result.
+ * Relationship rule, Elasticsearch path: list the relationships whose relationship_side end is an entity to flag, typed
+ * as one of the entity types to flag, matching the rule (dynamic filters left aside), pir_filters and not negative.
+ * With dynamic filters, the ends of those relationships are looked up, then the relationships are kept when their ends
+ * pass the filters: in memory when every dynamic filter is AND-ed with the rest, otherwise by querying the
+ * relationships again with each dynamic filter replaced by fromId / toId in the lookup result.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
  * @param criterion The criterion.
  * @param rule The rule.
- * @param subjectSide The subject side of the rule.
+ * @param relationshipSide The relationship side of the rule.
  * @param dynamicFilters The dynamic filters of the rule.
- * @param subjects The candidates to query.
+ * @param entitiesToFlag The candidates to query.
  * @param lookups The lookups of the dynamic filter ends in this evaluation, shared with the payload check.
  * @param metrics The metrics of the batch.
  * @returns The relationships satisfying the rule.
@@ -618,18 +618,18 @@ const listMatchingRelationships = async (
   pir: ParsedPir,
   criterion: ParsedPirCriterion,
   rule: ParsedPirRule,
-  subjectSide: PirSubjectSide,
+  relationshipSide: PirRelationshipSide,
   dynamicFilters: DynamicFilter[],
-  subjects: Candidate[],
+  entitiesToFlag: Candidate[],
   lookups: DynamicLookups,
   metrics: PirEngineMetrics,
 ): Promise<RelationshipRecord[]> => {
   const relaxedFilters = andFilterGroups(relaxDynamicFilters(rule.filters), pir.pir_filters, NOT_NEGATIVE_FILTERS);
   const relationships: RelationshipRecord[] = [];
-  for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, subjects.map((subject) => subject.id))) {
-    const sideArgs = subjectSide === 'from'
-      ? { fromId: idsChunk, fromTypes: criterion.subject_types }
-      : { toId: idsChunk, toTypes: criterion.subject_types };
+  for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, entitiesToFlag.map((entityToFlag) => entityToFlag.id))) {
+    const sideArgs = relationshipSide === 'from'
+      ? { fromId: idsChunk, fromTypes: criterion.entity_types_to_flag }
+      : { toId: idsChunk, toTypes: criterion.entity_types_to_flag };
     const found = await elTimed(
       () => fullRelationsList<BasicStoreRelation>(
         context,
@@ -685,37 +685,37 @@ const listMatchingRelationships = async (
 };
 
 /**
- * After a payload check, keep the subjects Elasticsearch must answer: those the check passed (for their complete
- * evidence) and those it does not decide. A subject in payloadDecidesNo that the check did not pass is decided
- * "not satisfied".
+ * After a payload check, keep the entities to flag Elasticsearch must answer: those the check passed (for their
+ * complete evidence) and those it does not decide. An entity to flag in payloadDecidesNo that the check did not pass is
+ * decided "not satisfied".
  *
- * @param subjects The subjects.
- * @param passed The ids of the subjects the payload check passed.
- * @param payloadDecidesNo The subjects a failed payload check decides.
- * @returns The subjects to query.
+ * @param entitiesToFlag The entities to flag.
+ * @param passed The ids of the entities to flag the payload check passed.
+ * @param payloadDecidesNo The entities to flag a failed payload check decides.
+ * @returns The entities to flag to query.
  */
-const subjectsToQuery = (subjects: Candidate[], passed: Set<string>, payloadDecidesNo: ReadonlySet<string>) => {
-  return subjects.filter((subject) => passed.has(subject.id) || !payloadDecidesNo.has(subject.id));
+const entitiesToQuery = (entitiesToFlag: Candidate[], passed: Set<string>, payloadDecidesNo: ReadonlySet<string>) => {
+  return entitiesToFlag.filter((entityToFlag) => passed.has(entityToFlag.id) || !payloadDecidesNo.has(entityToFlag.id));
 };
 
 /**
- * Relationship rule: a subject satisfies it when one of its relationships has the subject on subject_side and
- * matches the rule. A subject on the other end of a relationship gets nothing from it.
- * The payloads of the batch are a gate only (gateRelationshipPayloads). The explanation of a criterion is replaced
- * as a whole on each check, so the evidence must list every matching relationship of the subject, older ones
- * included: the subjects the gate passes are sent to Elasticsearch to collect them, together with the
- * subjects it could not answer, in one query per chunk. A subject in payloadDecidesNo that the gate does not pass
- * is not satisfied, without query.
+ * Relationship rule: an entity to flag satisfies it when one of its relationships has the entity to flag on
+ * relationship_side and matches the rule. An entity to flag on the other end of a relationship gets nothing from it.
+ * The payloads of the batch are a gate only (gateRelationshipPayloads). The explanation of a criterion is replaced as a
+ * whole on each check, so the evidence must list every matching relationship of the entity to flag, older ones
+ * included: the entities to flag the gate passes are sent to Elasticsearch to collect them, together with the entities
+ * to flag it could not answer, in one query per chunk. An entity to flag in payloadDecidesNo that the gate does not
+ * pass is not satisfied, without query.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
  * @param criterion The criterion.
  * @param rule The rule.
  * @param profile The profile of the rule.
- * @param subjects The candidates whose type fits the criterion.
+ * @param entitiesToFlag The candidates whose type fits the criterion.
  * @param elements The batch elements.
  * @param metrics The metrics of the batch.
- * @param payloadDecidesNo The subjects a failed payload check decides (see evaluateRule).
+ * @param payloadDecidesNo The entities to flag a failed payload check decides (see evaluateRule).
  * @returns The rule result.
  */
 const evaluateRelationshipRule = async (
@@ -724,32 +724,32 @@ const evaluateRelationshipRule = async (
   criterion: ParsedPirCriterion,
   rule: ParsedPirRule,
   profile: RuleProfile,
-  subjects: Candidate[],
+  entitiesToFlag: Candidate[],
   elements: BatchElement[],
   metrics: PirEngineMetrics,
   payloadDecidesNo: ReadonlySet<string>,
 ): Promise<RuleResult> => {
-  const subjectSide = rule.subject_side;
-  if (!subjectSide) {
-    throw UnknownError('PIR relationship rule without subject_side', { criterion_id: criterion.id });
+  const relationshipSide = rule.relationship_side;
+  if (!relationshipSide) {
+    throw UnknownError('PIR relationship rule without relationship_side', { criterion_id: criterion.id });
   }
   const dynamicFilters = listDynamicFilters(rule.filters);
 
   const lookups: DynamicLookups = new Map();
-  let toQuery = subjects;
+  let toQuery = entitiesToFlag;
   // A text operator in pir_filters is tested on the payload too: it is never answered from a payload.
   if (!hasTextOperator(pir.pir_filters) && await isRelationshipPayloadAnswerable(context, profile)) {
-    const passed = await gateRelationshipPayloads(context, pir, rule, subjectSide, dynamicFilters, subjects, elements, lookups, metrics);
-    toQuery = subjectsToQuery(subjects, passed, payloadDecidesNo);
+    const passed = await gateRelationshipPayloads(context, pir, rule, relationshipSide, dynamicFilters, entitiesToFlag, elements, lookups, metrics);
+    toQuery = entitiesToQuery(entitiesToFlag, passed, payloadDecidesNo);
   }
 
   const result: RuleResult = new Map();
   if (toQuery.length === 0) {
     return result;
   }
-  const relationships = await listMatchingRelationships(context, pir, criterion, rule, subjectSide, dynamicFilters, toQuery, lookups, metrics);
+  const relationships = await listMatchingRelationships(context, pir, criterion, rule, relationshipSide, dynamicFilters, toQuery, lookups, metrics);
   relationships.forEach((relationship) => {
-    addEvidence(result, endIdOf(relationship, subjectSide), {
+    addEvidence(result, endIdOf(relationship, relationshipSide), {
       elementId: relationship.id,
       authorId: relationship.authorId,
     });
@@ -759,26 +759,26 @@ const evaluateRelationshipRule = async (
 };
 
 /**
- * Find the STIX standard ids of the subjects: from the payloads of the batch or the candidates themselves, then from
- * Elasticsearch for the others.
+ * Find the STIX standard ids of the entities to flag: from the payloads of the batch or the candidates themselves, then
+ * from Elasticsearch for the others.
  *
  * @param context To call internal stuff.
- * @param subjects The subjects.
+ * @param entitiesToFlag The entities to flag.
  * @param elements The batch elements.
  * @param metrics The metrics of the batch.
  * @returns The standard id by internal id.
  */
 const resolveStandardIds = async (
   context: AuthContext,
-  subjects: Candidate[],
+  entitiesToFlag: Candidate[],
   elements: BatchElement[],
   metrics: PirEngineMetrics,
 ): Promise<Map<string, string>> => {
   const standardIds = standardIdsFromBatch(elements);
-  subjects
-    .filter((subject) => subject.standardId && !standardIds.has(subject.id))
-    .forEach((subject) => standardIds.set(subject.id, subject.standardId as string));
-  const missing = subjects.filter((subject) => !standardIds.has(subject.id)).map((subject) => subject.id);
+  entitiesToFlag
+    .filter((entityToFlag) => entityToFlag.standardId && !standardIds.has(entityToFlag.id))
+    .forEach((entityToFlag) => standardIds.set(entityToFlag.id, entityToFlag.standardId as string));
+  const missing = entitiesToFlag.filter((entityToFlag) => !standardIds.has(entityToFlag.id)).map((entityToFlag) => entityToFlag.id);
   for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, missing)) {
     const found = await elTimed(
       () => internalFindByIds<BasicStoreObject>(
@@ -796,21 +796,20 @@ const resolveStandardIds = async (
 };
 
 /**
- * Container rule: a subject satisfies it when a container holding it (inferred references included) matches
- * the rule and pir_filters. The containers of the batch are a gate only: those matching are attributed to the
- * subjects among their objects. The explanation is replaced as a whole on
- * each check, so every subject, passed by the gate or not, is sent to Elasticsearch to collect all its containers,
- * older ones included, in one query per chunk. A subject in payloadDecidesNo that the gate does not pass is
- * not satisfied, without query.
+ * Container rule: an entity to flag satisfies it when a container holding it (inferred references included) matches the
+ * rule and pir_filters. The containers of the batch are a gate only: those matching are attributed to the entities to
+ * flag among their objects. The explanation is replaced as a whole on each check, so every entity to flag, passed by
+ * the gate or not, is sent to Elasticsearch to collect all its containers, older ones included, in one query per chunk.
+ * An entity to flag in payloadDecidesNo that the gate does not pass is not satisfied, without query.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
  * @param rule The rule.
  * @param profile The profile of the rule.
- * @param subjects The candidates whose type fits the criterion.
+ * @param entitiesToFlag The candidates whose type fits the criterion.
  * @param elements The batch elements.
  * @param metrics The metrics of the batch.
- * @param payloadDecidesNo The subjects a failed payload check decides (see evaluateRule).
+ * @param payloadDecidesNo The entities to flag a failed payload check decides (see evaluateRule).
  * @returns The rule result.
  */
 const evaluateContainerRule = async (
@@ -818,7 +817,7 @@ const evaluateContainerRule = async (
   pir: ParsedPir,
   rule: ParsedPirRule,
   profile: RuleProfile,
-  subjects: Candidate[],
+  entitiesToFlag: Candidate[],
   elements: BatchElement[],
   metrics: PirEngineMetrics,
   payloadDecidesNo: ReadonlySet<string>,
@@ -838,23 +837,23 @@ const evaluateContainerRule = async (
   }
   const passed = new Set<string>();
   if (matchingContainers.length > 0) {
-    const standardIds = await resolveStandardIds(context, subjects, elements, metrics);
-    subjects
-      .filter((subject) => matchingContainers.some((container) => {
-        return listObjectRefs(container.stix).includes(standardIds.get(subject.id) ?? '');
+    const standardIds = await resolveStandardIds(context, entitiesToFlag, elements, metrics);
+    entitiesToFlag
+      .filter((entityToFlag) => matchingContainers.some((container) => {
+        return listObjectRefs(container.stix).includes(standardIds.get(entityToFlag.id) ?? '');
       }))
-      .forEach((subject) => passed.add(subject.id));
+      .forEach((entityToFlag) => passed.add(entityToFlag.id));
   }
   const toQuery = payloadAnswerable
-    ? subjectsToQuery(subjects, passed, payloadDecidesNo)
-    : subjects;
+    ? entitiesToQuery(entitiesToFlag, passed, payloadDecidesNo)
+    : entitiesToFlag;
 
   const result: RuleResult = new Map();
   if (toQuery.length === 0) {
     return result;
   }
-  for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, toQuery.map((subject) => subject.id))) {
-    // The objects of the containers are read to attribute each container to its subjects.
+  for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, toQuery.map((entityToFlag) => entityToFlag.id))) {
+    // The objects of the containers are read to attribute each container to its entities to flag.
     const args = {
       filters: andFilterGroups(singleFilterGroup(OBJECT_CONTAINS_FILTER, idsChunk), evidenceFilters),
       withoutRels: false,
@@ -883,14 +882,14 @@ const evaluateContainerRule = async (
 };
 
 /**
- * Evaluate one rule of a criterion for a set of candidates, as PIR_MANAGER_USER. Only the candidates whose type
- * fits the criterion's subject_types (parent types followed) are subjects; the others never satisfy the rule.
+ * Evaluate one rule of a criterion for a set of candidates, as PIR_MANAGER_USER. Only the candidates whose type fits
+ * the criterion's entity_types_to_flag (parent types followed) are entities to flag; the others never satisfy the rule.
  * - ids-only entity rule: answered from the candidate alone, no query.
- * - payload: when every key has an in-memory tester and the batch holds the rule's own object for a subject
- *   (the subject for an entity rule, a relationship on its subject_side for a relationship rule, a container
- *   holding it for a container rule). An entity payload answers yes or no, with complete evidence (the subject).
- *   A relationship or container payload is a gate only: the evidence must list every matching relationship or
- *   container of the subject (the explanation is replaced as a whole), so those rules always collect it from
+ * - payload: when every key has an in-memory tester and the batch holds the rule's own object for an entity to flag
+ *   (the entity to flag for an entity rule, a relationship on its relationship_side for a relationship rule, a
+ *   container holding it for a container rule). An entity payload answers yes or no, with complete evidence (the entity
+ *   to flag). A relationship or container payload is a gate only: the evidence must list every matching relationship or
+ *   container of the entity to flag (the explanation is replaced as a whole), so those rules always collect it from
  *   Elasticsearch.
  * - Elasticsearch otherwise, candidate ids sent by chunks of PIR_ENGINE_IDS_CHUNK.
  * Every candidate reported as satisfying the rule comes with its complete evidence.
@@ -902,11 +901,11 @@ const evaluateContainerRule = async (
  * when the batch cannot have left it satisfied through anything else than this rule's objects in the batch, i.e.:
  * - the candidate is not currently flagged for the criterion (no older evidence can still hold), and
  * - the only batch elements that made it a candidate for this rule are this rule's own objects in the batch
- *   (relationships on its subject_side, or containers holding it).
+ *   (relationships on its relationship_side, or containers holding it).
  * The lookups of the dynamic filter ends are shared by the payload check and the Elasticsearch path: no end id is
  * looked up twice.
  * - dynamicFrom / dynamicTo: never sent to Elasticsearch, see listMatchingRelationships.
- * pir_filters applies to the relationships and containers, never to the subject.
+ * pir_filters applies to the relationships and containers, never to the entity to flag.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
@@ -917,7 +916,7 @@ const evaluateContainerRule = async (
  * @param elements The batch elements.
  * @param metrics The metrics of the batch.
  * @param options Caller decisions, see above.
- * @returns The evidence of each candidate satisfying the rule: the subject itself for an entity rule, the
+ * @returns The evidence of each candidate satisfying the rule: the entity to flag itself for an entity rule, the
  * relationships or containers (with their author) for the other kinds.
  */
 export const evaluateRule = async (
@@ -936,18 +935,18 @@ export const evaluateRule = async (
   if (!rule) {
     throw UnknownError('Missing PIR rule', { criterion_id: criterion.id, rule_index: ruleIndex });
   }
-  const subjects = R.uniqBy((candidate) => candidate.id, candidates)
-    .filter((candidate) => isTypeMatching(candidate.entityType, criterion.subject_types));
-  if (subjects.length === 0) {
+  const entitiesToFlag = R.uniqBy((candidate) => candidate.id, candidates)
+    .filter((candidate) => isTypeMatching(candidate.entityType, criterion.entity_types_to_flag));
+  if (entitiesToFlag.length === 0) {
     return new Map();
   }
 
   if (rule.kind === 'entity') {
-    return evaluateEntityRule(context, criterion, rule, profile, subjects, elements, metrics);
+    return evaluateEntityRule(context, criterion, rule, profile, entitiesToFlag, elements, metrics);
   }
   if (rule.kind === 'relationship') {
-    return evaluateRelationshipRule(context, pir, criterion, rule, profile, subjects, elements, metrics, payloadDecidesNo);
+    return evaluateRelationshipRule(context, pir, criterion, rule, profile, entitiesToFlag, elements, metrics, payloadDecidesNo);
   }
 
-  return evaluateContainerRule(context, pir, rule, profile, subjects, elements, metrics, payloadDecidesNo);
+  return evaluateContainerRule(context, pir, rule, profile, entitiesToFlag, elements, metrics, payloadDecidesNo);
 };

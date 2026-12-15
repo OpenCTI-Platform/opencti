@@ -29,7 +29,7 @@ import {
   type PirCriterionInput,
   type PirFlagElementInput,
   PirRuleKind,
-  PirSubjectSide,
+  PirRelationshipSide,
   PirType,
 } from '../../../src/generated/graphql';
 import {
@@ -77,15 +77,15 @@ const buildFilters = (filters: [string, unknown[], FilterOperator?][], mode = Fi
 /**
  * Build a criterion input with a weight of 1.
  *
- * @param subjectTypes The subject types of the criterion.
+ * @param entityTypesToFlag The entity types to flag of the criterion.
  * @param mode How the rules combine.
  * @param rules The rules of the criterion.
  * @returns The criterion input.
  */
-const buildCriterion = (subjectTypes: string[], mode: FilterMode, rules: PirCriterionInput['rules']): PirCriterionInput => ({
+const buildCriterion = (entityTypesToFlag: string[], mode: FilterMode, rules: PirCriterionInput['rules']): PirCriterionInput => ({
   name: `${PREFIX} criterion`,
   weight: 1,
-  subject_types: subjectTypes,
+  entity_types_to_flag: entityTypesToFlag,
   mode,
   rules,
 });
@@ -324,7 +324,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       FilterMode.And,
       [{
         kind: PirRuleKind.Relationship,
-        subject_side: PirSubjectSide.From,
+        relationship_side: PirRelationshipSide.From,
         filters: buildFilters([['entity_type', ['targets']], ['toId', [s1.id]]]),
       }],
     );
@@ -332,7 +332,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
     pirNeighbour = await addPir('neighbour of an old shape', [targetsS1Criterion()]);
     pirE8 = await addPir('E8', [buildCriterion([ENTITY_TYPE_MALWARE], FilterMode.And, [{
       kind: PirRuleKind.Relationship,
-      subject_side: PirSubjectSide.To,
+      relationship_side: PirRelationshipSide.To,
       filters: buildFilters([['entity_type', ['uses']], ['fromId', [a1.id]]]),
     }])]);
     pirE9 = await addPir('E9', [buildCriterion([ENTITY_TYPE_MALWARE], FilterMode.Or, [
@@ -342,7 +342,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       },
       {
         kind: PirRuleKind.Relationship,
-        subject_side: PirSubjectSide.From,
+        relationship_side: PirRelationshipSide.From,
         filters: buildFilters([
           ['entity_type', ['uses']],
           ['dynamicTo', [buildFilters([['entity_type', [ENTITY_TYPE_ATTACK_PATTERN]], ['killChainPhases', [killChainPhase.id]]])]],
@@ -356,28 +356,28 @@ describe('Pir manager: evaluatePirBatch()', () => {
       },
       {
         kind: PirRuleKind.Relationship,
-        subject_side: PirSubjectSide.From,
+        relationship_side: PirRelationshipSide.From,
         filters: buildFilters([['entity_type', ['uses']], ['toId', [p1.id]]]),
       },
     ])]);
     pirUses = await addPir('uses', [buildCriterion([ENTITY_TYPE_MALWARE], FilterMode.And, [{
       kind: PirRuleKind.Relationship,
-      subject_side: PirSubjectSide.From,
+      relationship_side: PirRelationshipSide.From,
       filters: buildFilters([['entity_type', ['uses']], ['toTypes', [ENTITY_TYPE_ATTACK_PATTERN]]]),
     }])]);
     pirLabelled = await addPir('labelled', [buildCriterion([ENTITY_TYPE_MALWARE], FilterMode.And, [{
       kind: PirRuleKind.Relationship,
-      subject_side: PirSubjectSide.From,
+      relationship_side: PirRelationshipSide.From,
       filters: buildFilters([['entity_type', ['exploits']], ['dynamicTo', [buildFilters([['objectLabel', [label.id]]])]]]),
     }])]);
     pirSighting = await addPir('sighting', [buildCriterion([ENTITY_TYPE_MALWARE], FilterMode.And, [{
       kind: PirRuleKind.Relationship,
-      subject_side: PirSubjectSide.From,
+      relationship_side: PirRelationshipSide.From,
       filters: buildFilters([['entity_type', [STIX_SIGHTING_RELATIONSHIP]]]),
     }])]);
     pirPending = await addPir('pending', [buildCriterion([ENTITY_TYPE_MALWARE], FilterMode.And, [{
       kind: PirRuleKind.Relationship,
-      subject_side: PirSubjectSide.From,
+      relationship_side: PirRelationshipSide.From,
       filters: buildFilters([['entity_type', [STIX_SIGHTING_RELATIONSHIP]]]),
     }])]);
     pirOr = await addPir('or', [buildCriterion([ENTITY_TYPE_MALWARE], FilterMode.Or, [
@@ -387,7 +387,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       },
       {
         kind: PirRuleKind.Relationship,
-        subject_side: PirSubjectSide.From,
+        relationship_side: PirRelationshipSide.From,
         filters: buildFilters([['entity_type', ['uses']], ['toTypes', [ENTITY_TYPE_ATTACK_PATTERN]]]),
       },
     ])]);
@@ -555,7 +555,8 @@ describe('Pir manager: evaluatePirBatch()', () => {
       expect(calls[0].candidateIds).toEqual(new Set([m1.id, m2.id, m3.id, m4.id, m5.id, m6.id]));
       // The regardingOf rule (Elasticsearch) only runs for M2 and M3: M1 and M4 use P1 but are never queried.
       expect(calls[1].candidateIds).toEqual(new Set([m2.id, m3.id]));
-      // M3 uses nothing: only M2 satisfies both rules, the subject is the evidence of both. The others get a "no flag".
+      // M3 uses nothing: only M2 satisfies both rules, the entity to flag is the evidence of both. The others get a "no
+      // flag".
       expect(new Set(decisions.filter((decision) => decision.flag.length === 0).map((decision) => decision.sourceId)))
         .toEqual(new Set([m1.id, m3.id, m4.id, m5.id, m6.id]));
       expect(decisions.filter((decision) => decision.flag.length > 0)).toEqual([{
@@ -864,7 +865,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
         },
         {
           kind: PirRuleKind.Relationship,
-          subject_side: PirSubjectSide.From,
+          relationship_side: PirRelationshipSide.From,
           filters: buildFilters([['entity_type', ['targets']], ['toId', [sector.id]]]),
         },
       ])]);
@@ -1162,7 +1163,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       const m10 = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} M10` }, ENTITY_TYPE_MALWARE);
       const pirQueued = await addPir('queued flag', [buildCriterion([ENTITY_TYPE_MALWARE], FilterMode.And, [{
         kind: PirRuleKind.Relationship,
-        subject_side: PirSubjectSide.From,
+        relationship_side: PirRelationshipSide.From,
         filters: buildFilters([['entity_type', ['targets']], ['toId', [sector.id]]]),
       }])]);
       resetCacheForEntity(ENTITY_TYPE_PIR);
@@ -1674,7 +1675,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
        */
       const targetsS1Criterion = () => buildCriterion([ENTITY_TYPE_INTRUSION_SET], FilterMode.And, [{
         kind: PirRuleKind.Relationship,
-        subject_side: PirSubjectSide.From,
+        relationship_side: PirRelationshipSide.From,
         filters: buildFilters([['entity_type', ['targets']], ['toId', [s1.id]]]),
       }]);
       const failingPir = await addPir('handler failing', [targetsS1Criterion()]);

@@ -142,17 +142,17 @@ describe('Pir utilities: serializePir() and parsePir()', () => {
       {
         name: '  Ransomware  ',
         weight: 2,
-        subject_types: ['Malware'],
+        entity_types_to_flag: ['Malware'],
         mode: FilterMode.And,
         rules: [
           { kind: 'entity', filters: buildFilters('entity-id') },
-          { kind: 'relationship', subject_side: 'from', filters: buildFilters('relationship-id') },
+          { kind: 'relationship', relationship_side: 'from', filters: buildFilters('relationship-id') },
         ],
       },
       {
         name: 'Targets finance',
         weight: 1,
-        subject_types: ['Intrusion-Set'],
+        entity_types_to_flag: ['Intrusion-Set'],
         mode: FilterMode.Or,
         rules: [{ kind: 'container', filters: buildFilters('container-id') }],
       },
@@ -166,17 +166,17 @@ describe('Pir utilities: serializePir() and parsePir()', () => {
     expect(second.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
     expect(first.id).not.toEqual(second.id);
     expect(first.rules[0]).toEqual({ kind: 'entity', filters: JSON.stringify(buildFilters('entity-id')) });
-    expect(first.rules[1]).toEqual({ kind: 'relationship', subject_side: 'from', filters: JSON.stringify(buildFilters('relationship-id')) });
+    expect(first.rules[1]).toEqual({ kind: 'relationship', relationship_side: 'from', filters: JSON.stringify(buildFilters('relationship-id')) });
     expect(second.rules[0]).toEqual({ kind: 'container', filters: JSON.stringify(buildFilters('container-id')) });
     expect(serialized.pir_filters).toEqual(JSON.stringify(buildFilters('pir-filter-id')));
   });
 
-  it('serializePir trims the criterion name and omits subject_side on entity and container rules', () => {
+  it('serializePir trims the criterion name and omits relationship_side on entity and container rules', () => {
     const serialized = serializePir(pirInput);
     expect(serialized.pir_criteria[0].name).toEqual('Ransomware');
     expect(serialized.pir_criteria[1].name).toEqual('Targets finance');
-    expect(serialized.pir_criteria[0].rules[0]).not.toHaveProperty('subject_side');
-    expect(serialized.pir_criteria[1].rules[0]).not.toHaveProperty('subject_side');
+    expect(serialized.pir_criteria[0].rules[0]).not.toHaveProperty('relationship_side');
+    expect(serialized.pir_criteria[1].rules[0]).not.toHaveProperty('relationship_side');
   });
 
   it('parsePir parses each rule filters back into a FilterGroup', () => {
@@ -185,8 +185,8 @@ describe('Pir utilities: serializePir() and parsePir()', () => {
     expect(parsed.pir_filters).toEqual(pirInput.pir_filters);
     expect(parsed.pir_criteria.map((criterion) => criterion.rules.map((rule) => rule.filters)))
       .toEqual(pirInput.pir_criteria.map((criterion) => criterion.rules.map((rule) => rule.filters)));
-    expect(parsed.pir_criteria[0]).toMatchObject({ name: 'Ransomware', weight: 2, subject_types: ['Malware'], mode: 'and' });
-    expect(parsed.pir_criteria[0].rules[1].subject_side).toEqual('from');
+    expect(parsed.pir_criteria[0]).toMatchObject({ name: 'Ransomware', weight: 2, entity_types_to_flag: ['Malware'], mode: 'and' });
+    expect(parsed.pir_criteria[0].rules[1].relationship_side).toEqual('from');
     expect(parsed.pir_criteria[0].rules[0].filters).toEqual(pirInput.pir_criteria[0].rules[0].filters);
   });
 });
@@ -216,7 +216,7 @@ describe('Pir utilities: extractPirReferencedIds()', () => {
       id: `criterion-${index}`,
       name: `Criterion ${index}`,
       weight: 1,
-      subject_types: ['Malware'],
+      entity_types_to_flag: ['Malware'],
       mode: FilterMode.And,
       rules: [{ kind: 'entity', filters }],
     })),

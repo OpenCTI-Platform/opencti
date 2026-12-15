@@ -294,37 +294,37 @@ export const prepareBatch = (events: SseEvent<DataEvent>[]): BatchElement[] => {
 };
 
 /**
- * Tell if an entity identified by a STIX standard id may fit one of the subject types, from its id prefix alone.
+ * Tell if an entity identified by a STIX standard id may fit one of the entity types to flag, from its id prefix alone.
  * The prefix is only a first sort (threat-actor-- covers two OpenCTI types, identity-- several): the exact type
  * is checked once the entity is loaded. An unknown prefix is kept.
  *
  * @param standardId The STIX standard id.
- * @param subjectTypes The subject types of every criterion.
- * @returns False only if no subject type can fit the prefix.
+ * @param entityTypesToFlag The entity types to flag of every criterion.
+ * @returns False only if no entity type to flag can fit the prefix.
  */
-const mayFitSubjectTypes = (standardId: string, subjectTypes: string[]): boolean => {
+const mayFitEntityTypesToFlag = (standardId: string, entityTypesToFlag: string[]): boolean => {
   const [prefix] = standardId.split('--');
   const converted: string | string[] = convertStixToInternalTypes(prefix);
 
-  // An abstract type with its parents (identity, threat-actor, location...): a subject type fits if it is
+  // An abstract type with its parents (identity, threat-actor, location...): an entity type to flag fits if it is
   // that type, one of its parents or one of its children.
   if (Array.isArray(converted)) {
     const [prefixType, ...parentTypes] = converted;
 
-    return subjectTypes.some((subjectType) => subjectType === prefixType
-      || parentTypes.includes(subjectType)
-      || schemaTypesDefinition.isTypeIncludedIn(subjectType, prefixType));
+    return entityTypesToFlag.some((entityTypeToFlag) => entityTypeToFlag === prefixType
+      || parentTypes.includes(entityTypeToFlag)
+      || schemaTypesDefinition.isTypeIncludedIn(entityTypeToFlag, prefixType));
   }
 
   return !isStixCoreObject(converted)
-    || isTypeMatching(converted, subjectTypes);
+    || isTypeMatching(converted, entityTypesToFlag);
 };
 
 /**
  * Collect the candidates of a batch: the entity of each (not deleted) entity or container element, both ends of
  * each relationship or sighting element, and, when some criterion has a container rule, the objects of each
  * container element (all its objects when an attribute changed or on create/delete, plus the added and removed
- * ones). Candidates whose type fits no criterion's subject_types (parent types followed) are dropped.
+ * ones). Candidates whose type fits no criterion's entity_types_to_flag (parent types followed) are dropped.
  * Container objects are returned as standard ids, prefiltered on their STIX prefix, to be resolved by the caller.
  *
  * @param elements The batch elements.
@@ -332,19 +332,19 @@ const mayFitSubjectTypes = (standardId: string, subjectTypes: string[]): boolean
  * @returns The direct candidates by internal id, and the standard ids of the container objects.
  */
 export const collectCandidates = (elements: BatchElement[], pir: ParsedPir) => {
-  const subjectTypes = [...new Set(pir.pir_criteria.flatMap((criterion) => criterion.subject_types))];
+  const entityTypesToFlag = [...new Set(pir.pir_criteria.flatMap((criterion) => criterion.entity_types_to_flag))];
   const hasContainerRule = pir.pir_criteria.some((criterion) => criterion.rules.some((rule) => rule.kind === 'container'));
   const direct = new Map<string, Candidate>();
   const containerObjectStandardIds = new Set<string>();
 
   /**
-   * Add a direct candidate if its type fits some subject type.
+   * Add a direct candidate if its type fits some entity type to flag.
    *
    * @param id The internal id of the candidate.
    * @param entityType The OpenCTI type of the candidate.
    */
   const addCandidate = (id: string | undefined, entityType: string | undefined) => {
-    if (id && entityType && isTypeMatching(entityType, subjectTypes)) {
+    if (id && entityType && isTypeMatching(entityType, entityTypesToFlag)) {
       direct.set(id, { id, entityType });
     }
   };
@@ -362,7 +362,7 @@ export const collectCandidates = (elements: BatchElement[], pir: ParsedPir) => {
 
     if (element.kind === 'container' && hasContainerRule) {
       containerChangedObjectIds(element)
-        .filter((standardId) => mayFitSubjectTypes(standardId, subjectTypes))
+        .filter((standardId) => mayFitEntityTypesToFlag(standardId, entityTypesToFlag))
         .forEach((standardId) => containerObjectStandardIds.add(standardId));
     }
   });

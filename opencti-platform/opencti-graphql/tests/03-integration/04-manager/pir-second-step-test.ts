@@ -9,7 +9,7 @@ import { deletePir, pirAdd, pirFlagElement, pirUnflagElement } from '../../../sr
 import { parsePir } from '../../../src/modules/pir/pir-utils';
 import { PIR_MANAGER_USER } from '../../../src/utils/access';
 import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
-import { type FilterGroup, FilterMode, FilterOperator, type PirCriterionInput, PirRuleKind, PirSubjectSide, PirType } from '../../../src/generated/graphql';
+import { type FilterGroup, FilterMode, FilterOperator, type PirCriterionInput, PirRuleKind, PirRelationshipSide, PirType } from '../../../src/generated/graphql';
 import { ENTITY_TYPE_CONTAINER_REPORT, ENTITY_TYPE_LOCATION_REGION, ENTITY_TYPE_THREAT_ACTOR_GROUP } from '../../../src/schema/stixDomainObject';
 import { ENTITY_TYPE_VULNERABILITY } from '../../../src/modules/vulnerability/vulnerability-types';
 import { ENTITY_SOFTWARE } from '../../../src/schema/stixCyberObservable';
@@ -85,11 +85,11 @@ const buildTargetsCriterion = (
 ): PirCriterionInput => ({
   name: `${PREFIX} ${name} criterion`,
   weight: 1,
-  subject_types: [ENTITY_TYPE_VULNERABILITY],
+  entity_types_to_flag: [ENTITY_TYPE_VULNERABILITY],
   mode: FilterMode.And,
   rules: [{
     kind: PirRuleKind.Relationship,
-    subject_side: PirSubjectSide.To,
+    relationship_side: PirRelationshipSide.To,
     filters: buildFilters([
       ['entity_type', ['targets']],
       [dynamicKey, [buildFilters(dynamicFilters)]],
@@ -107,7 +107,7 @@ const buildTargetsCriterion = (
 const buildRegardingOfCriterion = (dynamicFilters: FilterSpec[]): PirCriterionInput => ({
   name: `${PREFIX} regardingOf criterion`,
   weight: 1,
-  subject_types: [ENTITY_TYPE_VULNERABILITY],
+  entity_types_to_flag: [ENTITY_TYPE_VULNERABILITY],
   mode: FilterMode.And,
   rules: [{
     kind: PirRuleKind.Entity,
@@ -214,9 +214,9 @@ describe('Pir engine: second step of relationship rules', () => {
   let pirEurope: ParsedPir;
   let pirNotEurope: ParsedPir;
   let pirAnyTargets: ParsedPir;
-  let pirSubject: ParsedPir;
+  let pirEntityToFlag: ParsedPir;
   let pirContainer: ParsedPir;
-  let pirSubjectContainer: ParsedPir;
+  let pirEntityToFlagContainer: ParsedPir;
 
   /**
    * Create a stored PIR with one criterion, cleaned up after the tests.
@@ -408,10 +408,10 @@ describe('Pir engine: second step of relationship rules', () => {
         ],
       ),
     );
-    pirSubject = await addPir(
-      'subject',
+    pirEntityToFlag = await addPir(
+      'entity to flag',
       buildTargetsCriterion(
-        'subject',
+        'entity to flag',
         'dynamicTo',
         [
           ['entity_type', [ENTITY_TYPE_VULNERABILITY]],
@@ -430,10 +430,10 @@ describe('Pir engine: second step of relationship rules', () => {
         ],
       ),
     );
-    pirSubjectContainer = await addPir(
-      'subject container',
+    pirEntityToFlagContainer = await addPir(
+      'entity to flag container',
       buildTargetsCriterion(
-        'subject container',
+        'entity to flag container',
         'dynamicTo',
         [
           ['entity_type', [ENTITY_TYPE_VULNERABILITY]],
@@ -565,10 +565,10 @@ describe('Pir engine: second step of relationship rules', () => {
     // Both ends are candidates, only A fits the types of the other end.
   });
 
-  it('subject side: "S has V" re-checks V and flags it', async () => {
-    const [criterion] = pirSubject.pir_criteria;
+  it('relationship side: "S has V" re-checks V and flags it', async () => {
+    const [criterion] = pirEntityToFlag.pir_criteria;
     const sHasV = await relate(s, 'has', v);
-    const { decisions } = await evaluate(pirSubject, [toEvent('create', await loadStix(sHasV.id))]);
+    const { decisions } = await evaluate(pirEntityToFlag, [toEvent('create', await loadStix(sHasV.id))]);
 
     expect(decisions).toEqual([{
       sourceId: v.id,
@@ -581,15 +581,15 @@ describe('Pir engine: second step of relationship rules', () => {
       }],
       unflagCriterionIds: [],
     }]);
-    await applyDecisions(pirSubject, decisions);
+    await applyDecisions(pirEntityToFlag, decisions);
 
-    const { decisions: deleteDecisions } = await evaluate(pirSubject, [await deleteRelationship(sHasV)]);
+    const { decisions: deleteDecisions } = await evaluate(pirEntityToFlag, [await deleteRelationship(sHasV)]);
     expect(deleteDecisions).toEqual([{
       sourceId: v.id,
       flag: [],
       unflagCriterionIds: [criterion.id],
     }]);
-    await applyDecisions(pirSubject, deleteDecisions);
+    await applyDecisions(pirEntityToFlag, deleteDecisions);
   });
 
   it('container: R adding A to its objects flags V', async () => {
@@ -617,13 +617,13 @@ describe('Pir engine: second step of relationship rules', () => {
     await applyDecisions(pirContainer, decisions);
   });
 
-  it('subject side container: R2 adding V to its objects flags V', async () => {
+  it('relationship side container: R2 adding V to its objects flags V', async () => {
     const event = await addToContainer(r2, v);
-    const { decisions } = await evaluate(pirSubjectContainer, [event]);
+    const { decisions } = await evaluate(pirEntityToFlagContainer, [event]);
     await stixDomainObjectDeleteRelation(testContext, ADMIN_USER, r2.id, v.id, RELATION_OBJECT);
 
     expect(decisions.map((decision) => decision.sourceId)).toEqual([v.id]);
-    expect(decisions[0].flag.map((explanation) => explanation.criterion.id)).toEqual([pirSubjectContainer.pir_criteria[0].id]);
+    expect(decisions[0].flag.map((explanation) => explanation.criterion.id)).toEqual([pirEntityToFlagContainer.pir_criteria[0].id]);
   });
 
   it('the entity-rule form of a relationship rule reading the other end is refused at creation', async () => {

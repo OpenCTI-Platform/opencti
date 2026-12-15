@@ -17,7 +17,7 @@ import { buildPirRuleProfiles, loadPirTesterKeys } from '../../../src/modules/pi
 import { newPirEngineMetrics } from '../../../src/modules/pir/engine/pir-engine-metrics';
 import { parsePirForStream } from '../../../src/manager/pirManager';
 import { PIR_MANAGER_USER, SYSTEM_USER } from '../../../src/utils/access';
-import { type FilterGroup, FilterMode, FilterOperator, PirRuleKind, PirSubjectSide, PirType } from '../../../src/generated/graphql';
+import { type FilterGroup, FilterMode, FilterOperator, PirRuleKind, PirRelationshipSide, PirType } from '../../../src/generated/graphql';
 import { ENTITY_TYPE_INTRUSION_SET, ENTITY_TYPE_LOCATION_COUNTRY } from '../../../src/schema/stixDomainObject';
 import { RELATION_IN_PIR } from '../../../src/schema/internalRelationship';
 import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, type PirInformation } from '../../../src/modules/pir/pir-types';
@@ -26,7 +26,7 @@ import type { DataEvent, SseEvent } from '../../../src/types/event';
 
 const PREFIX = 'pir-migration';
 
-const THREAT_SUBJECT_TYPES = ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'];
+const THREAT_ENTITY_TYPES_TO_FLAG = ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'];
 
 /**
  * Build the filters the previous version of the front built for a criterion: a relationship type and a target.
@@ -254,11 +254,11 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
       pir_criteria: [{
         name: 'placeholder',
         weight: 1,
-        subject_types: [ENTITY_TYPE_INTRUSION_SET],
+        entity_types_to_flag: [ENTITY_TYPE_INTRUSION_SET],
         mode: FilterMode.And,
         rules: [{
           kind: PirRuleKind.Relationship,
-          subject_side: PirSubjectSide.From,
+          relationship_side: PirRelationshipSide.From,
           filters: targetsFilters(france.id),
         }],
       }],
@@ -292,11 +292,11 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
       pir_criteria: [{
         name: 'targets France',
         weight: 1,
-        subject_types: [ENTITY_TYPE_INTRUSION_SET],
+        entity_types_to_flag: [ENTITY_TYPE_INTRUSION_SET],
         mode: FilterMode.And,
         rules: [{
           kind: PirRuleKind.Relationship,
-          subject_side: PirSubjectSide.From,
+          relationship_side: PirRelationshipSide.From,
           filters: targetsFilters(france.id),
         }],
       }],
@@ -445,11 +445,11 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
         id: expect.any(String),
         name: `targets ${PREFIX} France`,
         weight: 1,
-        subject_types: THREAT_SUBJECT_TYPES,
+        entity_types_to_flag: THREAT_ENTITY_TYPES_TO_FLAG,
         mode: 'and',
         rules: [{
           kind: 'relationship',
-          subject_side: 'from',
+          relationship_side: 'from',
           filters: storedTargetsFilters(france.id),
         }],
       },
@@ -457,11 +457,11 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
         id: expect.any(String),
         name: `targets ${PREFIX} Spain`,
         weight: 2,
-        subject_types: THREAT_SUBJECT_TYPES,
+        entity_types_to_flag: THREAT_ENTITY_TYPES_TO_FLAG,
         mode: 'and',
         rules: [{
           kind: 'relationship',
-          subject_side: 'from',
+          relationship_side: 'from',
           filters: storedTargetsFilters(spain.id),
         }],
       },
@@ -469,11 +469,11 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
         id: expect.any(String),
         name: `targets ${PREFIX} France`,
         weight: 1,
-        subject_types: THREAT_SUBJECT_TYPES,
+        entity_types_to_flag: THREAT_ENTITY_TYPES_TO_FLAG,
         mode: 'and',
         rules: [{
           kind: 'relationship',
-          subject_side: 'from',
+          relationship_side: 'from',
           filters: storedTargetsFilters(france.id),
         }],
       },
@@ -490,11 +490,11 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
         id: expect.any(String),
         name: `targets ${PREFIX} Spain`,
         weight: 1,
-        subject_types: ['Stix-Core-Object'],
+        entity_types_to_flag: ['Stix-Core-Object'],
         mode: 'and',
         rules: [{
           kind: 'relationship',
-          subject_side: 'from',
+          relationship_side: 'from',
           filters: storedTargetsFilters(spain.id),
         }],
       },
@@ -750,7 +750,7 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
       weight: 1,
       rules: [{
         kind: PirRuleKind.Relationship,
-        subject_side: PirSubjectSide.From,
+        relationship_side: PirRelationshipSide.From,
         filters: 'not json',
       }],
     });

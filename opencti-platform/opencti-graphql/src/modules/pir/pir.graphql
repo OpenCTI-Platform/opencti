@@ -4,14 +4,14 @@ enum PirRuleKind {
     container
 }
 
-enum PirSubjectSide {
+enum PirRelationshipSide {
     from
     to
 }
 
 type PirRule {
     kind: PirRuleKind!
-    subject_side: PirSubjectSide
+    relationship_side: PirRelationshipSide
     filters: String!
 }
 
@@ -19,7 +19,7 @@ type PirCriterion {
     id: ID!
     name: String!
     weight: Int!
-    subject_types: [String!]!
+    entity_types_to_flag: [String!]!
     mode: FilterMode!
     rules: [PirRule!]!
 }
@@ -221,14 +221,14 @@ type Query {
 # Mutations inputs
 input PirRuleInput {
     kind: PirRuleKind!
-    subject_side: PirSubjectSide
+    relationship_side: PirRelationshipSide
     filters: FilterGroup!
 }
 
 input PirCriterionInput {
     name: String!
     weight: Int!
-    subject_types: [String!]!
+    entity_types_to_flag: [String!]!
     mode: FilterMode!
     rules: [PirRuleInput!]!
 }

@@ -7,7 +7,7 @@ import {
   type PirCriterionInput,
   PirRuleKind,
   type PirRuleInput,
-  PirSubjectSide,
+  PirRelationshipSide,
   PirType,
 } from '../../../../src/generated/graphql';
 import { validatePirCriteria } from '../../../../src/modules/pir/pir-validation';
@@ -65,15 +65,15 @@ const entityRule = (filters: Filter[] = [buildFilter('objectLabel', [LABEL_ID])]
  * Build a valid relationship rule.
  *
  * @param filters The filters of the rule.
- * @param side The subject side of the rule.
+ * @param side The relationship side of the rule.
  * @returns A relationship rule.
  */
 const relationshipRule = (
   filters: Filter[] = [buildFilter('entity_type', ['targets']), buildFilter('toId', ['id'])],
-  side: PirSubjectSide | undefined = PirSubjectSide.From,
+  side: PirRelationshipSide | undefined = PirRelationshipSide.From,
 ): PirRuleInput => ({
   kind: PirRuleKind.Relationship,
-  subject_side: side,
+  relationship_side: side,
   filters: buildGroup(filters),
 });
 
@@ -86,7 +86,7 @@ const relationshipRule = (
 const buildCriterion = (override: Partial<PirCriterionInput> = {}): PirCriterionInput => ({
   name: 'Criterion',
   weight: 1,
-  subject_types: ['Malware'],
+  entity_types_to_flag: ['Malware'],
   mode: FilterMode.And,
   rules: [entityRule()],
   ...override,
@@ -144,33 +144,33 @@ describe('validatePirCriteria', () => {
       expect(await secondCriterionMessage({ rules: [] })).toEqual('Criterion 2 must have at least one rule');
     });
 
-    it('should reject a criterion without subject type', async () => {
-      expect(await secondCriterionMessage({ subject_types: [] })).toEqual('Criterion 2 must have at least one subject type');
+    it('should reject a criterion without entity type to flag', async () => {
+      expect(await secondCriterionMessage({ entity_types_to_flag: [] })).toEqual('Criterion 2 must have at least one entity type to flag');
     });
 
-    it('should reject subject types that are not entity types', async () => {
-      expect(await secondCriterionMessage({ subject_types: ['Malware', 'uses', 'Not-A-Type'] }))
-        .toEqual('Criterion 2 has subject types that are not entity types: uses, Not-A-Type');
+    it('should reject entity types to flag that are not entity types', async () => {
+      expect(await secondCriterionMessage({ entity_types_to_flag: ['Malware', 'uses', 'Not-A-Type'] }))
+        .toEqual('Criterion 2 has entity types to flag that are not entity types: uses, Not-A-Type');
     });
 
     it('should reject a threat landscape PIR flagging other types than threats', async () => {
-      expect(await secondCriterionMessage({ subject_types: ['Malware', 'Report', 'Indicator'] }, PirType.ThreatLandscape))
+      expect(await secondCriterionMessage({ entity_types_to_flag: ['Malware', 'Report', 'Indicator'] }, PirType.ThreatLandscape))
         .toEqual('Criterion 2 of a threat landscape PIR can only flag campaigns, intrusion sets, threat actors and malware: Report, Indicator');
     });
 
-    it('should reject a relationship rule without subject_side', async () => {
+    it('should reject a relationship rule without relationship_side', async () => {
       expect(await secondCriterionMessage({ rules: [relationshipRule(undefined, null as unknown as undefined)] }))
-        .toEqual('Criterion 2 has a relationship rule without subject_side');
+        .toEqual('Criterion 2 has a relationship rule without relationship_side');
     });
 
-    it('should reject a subject_side on an entity rule', async () => {
-      const rule = { ...entityRule(), subject_side: PirSubjectSide.To };
-      expect(await secondCriterionMessage({ rules: [rule] })).toEqual('Criterion 2 has a subject_side on a entity rule');
+    it('should reject a relationship_side on an entity rule', async () => {
+      const rule = { ...entityRule(), relationship_side: PirRelationshipSide.To };
+      expect(await secondCriterionMessage({ rules: [rule] })).toEqual('Criterion 2 has a relationship_side on a entity rule');
     });
 
-    it('should reject a subject_side on a container rule', async () => {
-      const rule = { kind: PirRuleKind.Container, subject_side: PirSubjectSide.To, filters: buildGroup([buildFilter('objectAssignee', ['id'])]) };
-      expect(await secondCriterionMessage({ rules: [rule] })).toEqual('Criterion 2 has a subject_side on a container rule');
+    it('should reject a relationship_side on a container rule', async () => {
+      const rule = { kind: PirRuleKind.Container, relationship_side: PirRelationshipSide.To, filters: buildGroup([buildFilter('objectAssignee', ['id'])]) };
+      expect(await secondCriterionMessage({ rules: [rule] })).toEqual('Criterion 2 has a relationship_side on a container rule');
     });
 
     it('should reject a rule with an empty filter group', async () => {
@@ -201,35 +201,35 @@ describe('validatePirCriteria', () => {
         .toEqual('Criterion 2 has a relationship rule without a relationship type');
     });
 
-    it('should reject a relationship type not allowed on the subject side', async () => {
-      const rule = relationshipRule([buildFilter('entity_type', ['authored-by'])], PirSubjectSide.To);
+    it('should reject a relationship type not allowed on the relationship side', async () => {
+      const rule = relationshipRule([buildFilter('entity_type', ['authored-by'])], PirRelationshipSide.To);
       expect(await secondCriterionMessage({ rules: [rule] }))
         .toEqual('Criterion 2: the relationship type authored-by is not allowed with Malware on the to side');
     });
 
-    it('should reject a relationship type allowed with none of the subject types', async () => {
+    it('should reject a relationship type allowed with none of the entity types to flag', async () => {
       const rule = relationshipRule([buildFilter('entity_type', ['targets', 'located-at'])]);
       expect(await secondCriterionMessage({
-        subject_types: ['Intrusion-Set', 'Malware'],
+        entity_types_to_flag: ['Intrusion-Set', 'Malware'],
         rules: [rule],
       }))
         .toEqual('Criterion 2: the relationship type located-at is not allowed with Intrusion-Set or Malware on the from side');
     });
 
-    it('should reject a subject type allowed with none of the relationship types', async () => {
+    it('should reject an entity type to flag allowed with none of the relationship types', async () => {
       const rule = relationshipRule([buildFilter('entity_type', ['targets', 'uses'])]);
       expect(await secondCriterionMessage({
-        subject_types: ['Malware', 'Sector'],
+        entity_types_to_flag: ['Malware', 'Sector'],
         rules: [rule],
       }))
-        .toEqual('Criterion 2: the subject type Sector is allowed with none of the relationship types targets, uses on the from side');
+        .toEqual('Criterion 2: the entity type to flag Sector is allowed with none of the relationship types targets, uses on the from side');
     });
   });
 
-  describe('abstract subject types on a relationship rule', () => {
+  describe('abstract entity types to flag on a relationship rule', () => {
     it('should accept the core object type on the from side of targets', async () => {
       const criterion = buildCriterion({
-        subject_types: ['Stix-Core-Object'],
+        entity_types_to_flag: ['Stix-Core-Object'],
         rules: [relationshipRule([buildFilter('entity_type', ['targets'])])],
       });
       expect(await validationMessage([criterion], PirType.ThreatCustom)).toBeUndefined();
@@ -237,7 +237,7 @@ describe('validatePirCriteria', () => {
 
     it('should accept the domain object type on the from side of targets', async () => {
       const criterion = buildCriterion({
-        subject_types: ['Stix-Domain-Object'],
+        entity_types_to_flag: ['Stix-Domain-Object'],
         rules: [relationshipRule([buildFilter('entity_type', ['targets'])])],
       });
       expect(await validationMessage([criterion], PirType.ThreatCustom)).toBeUndefined();
@@ -245,7 +245,7 @@ describe('validatePirCriteria', () => {
 
     it('should reject the container type on the from side of targets', async () => {
       const criterion = buildCriterion({
-        subject_types: ['Container'],
+        entity_types_to_flag: ['Container'],
         rules: [relationshipRule([buildFilter('entity_type', ['targets'])])],
       });
       expect(await validationMessage([criterion], PirType.ThreatCustom))
@@ -259,27 +259,27 @@ describe('validatePirCriteria', () => {
     });
 
     it('should accept a relationship rule on the to side with targets', async () => {
-      const rule = relationshipRule([buildFilter('entity_type', ['targets'])], PirSubjectSide.To);
-      expect(await validationMessage([buildCriterion({ subject_types: ['Sector'], rules: [rule] })])).toBeUndefined();
+      const rule = relationshipRule([buildFilter('entity_type', ['targets'])], PirRelationshipSide.To);
+      expect(await validationMessage([buildCriterion({ entity_types_to_flag: ['Sector'], rules: [rule] })])).toBeUndefined();
     });
 
     it('should accept an observable on the observable end of a relationship type', async () => {
-      const rule = relationshipRule([buildFilter('entity_type', ['based-on'])], PirSubjectSide.To);
-      expect(await validationMessage([buildCriterion({ subject_types: ['IPv4-Addr'], rules: [rule] })], PirType.ThreatCustom)).toBeUndefined();
+      const rule = relationshipRule([buildFilter('entity_type', ['based-on'])], PirRelationshipSide.To);
+      expect(await validationMessage([buildCriterion({ entity_types_to_flag: ['IPv4-Addr'], rules: [rule] })], PirType.ThreatCustom)).toBeUndefined();
     });
 
-    it('should accept relationship types each allowed with some of the subject types, not with all of them', async () => {
+    it('should accept relationship types each allowed with some of the entity types to flag, not with all of them', async () => {
       // Threats that target, exploit or use a system: an intrusion set cannot exploit, the engine matches nothing for it.
       const rule = relationshipRule([buildFilter('entity_type', ['targets', 'exploits', 'uses'])]);
       expect(await validationMessage([buildCriterion({
-        subject_types: ['Intrusion-Set', 'Malware'],
+        entity_types_to_flag: ['Intrusion-Set', 'Malware'],
         rules: [rule],
       })])).toBeUndefined();
     });
 
-    it('should accept related-to and revoked-by whatever the subject type', async () => {
+    it('should accept related-to and revoked-by whatever the entity type to flag', async () => {
       const rule = relationshipRule([buildFilter('entity_type', ['related-to', 'revoked-by'])]);
-      expect(await validationMessage([buildCriterion({ subject_types: ['Note'], rules: [rule] })], PirType.ThreatCustom)).toBeUndefined();
+      expect(await validationMessage([buildCriterion({ entity_types_to_flag: ['Note'], rules: [rule] })], PirType.ThreatCustom)).toBeUndefined();
     });
 
     // located-at is not allowed with Malware on the from side: the rules below are accepted because they are not
@@ -296,15 +296,15 @@ describe('validatePirCriteria', () => {
     it('should accept a relationship type in an OR next to a condition without type', async () => {
       const rule = {
         kind: PirRuleKind.Relationship,
-        subject_side: PirSubjectSide.From,
+        relationship_side: PirRelationshipSide.From,
         filters: buildGroup([buildFilter('entity_type', ['located-at']), buildFilter('toId', ['id'])], [], FilterMode.Or),
       };
       expect(await validationMessage([buildCriterion({ rules: [rule] })])).toBeUndefined();
     });
 
-    it('should accept the abstract stix-core-relationship type whatever the subject type', async () => {
+    it('should accept the abstract stix-core-relationship type whatever the entity type to flag', async () => {
       const rule = relationshipRule([buildFilter('entity_type', ['stix-core-relationship']), buildFilter('toId', ['id'])]);
-      expect(await validationMessage([buildCriterion({ subject_types: ['Note'], rules: [rule] })])).toBeUndefined();
+      expect(await validationMessage([buildCriterion({ entity_types_to_flag: ['Note'], rules: [rule] })])).toBeUndefined();
     });
 
     it('should accept a container rule with objectAssignee', async () => {
@@ -327,18 +327,18 @@ describe('validatePirCriteria', () => {
     });
 
     it('should accept the core object type for a custom PIR', async () => {
-      const criterion = buildCriterion({ subject_types: ['Stix-Core-Object'] });
+      const criterion = buildCriterion({ entity_types_to_flag: ['Stix-Core-Object'] });
       expect(await validationMessage([criterion], PirType.ThreatCustom)).toBeUndefined();
     });
 
     it('should accept a report for an origin PIR', async () => {
-      const criterion = buildCriterion({ subject_types: ['Report'] });
+      const criterion = buildCriterion({ entity_types_to_flag: ['Report'] });
       expect(await validationMessage([criterion], PirType.ThreatOrigin)).toBeUndefined();
     });
 
     it('should accept threat actors for a threat landscape PIR', async () => {
       const criterion = buildCriterion({
-        subject_types: [
+        entity_types_to_flag: [
           'Threat-Actor',
           'Threat-Actor-Group',
           'Threat-Actor-Individual',
@@ -408,10 +408,10 @@ describe('validatePirCriteria', () => {
      * @returns A criterion.
      */
     const targetsCriterion = (actor: FilterGroup): PirCriterionInput => buildCriterion({
-      subject_types: ['Vulnerability'],
+      entity_types_to_flag: ['Vulnerability'],
       rules: [relationshipRule(
         [buildFilter('entity_type', ['targets']), buildCompositeFilter('dynamicFrom', [actor])],
-        PirSubjectSide.To,
+        PirRelationshipSide.To,
       )],
     });
 
@@ -422,7 +422,7 @@ describe('validatePirCriteria', () => {
      * @returns A criterion.
      */
     const entityCriterion = (filters: Filter[]): PirCriterionInput => buildCriterion({
-      subject_types: ['Vulnerability'],
+      entity_types_to_flag: ['Vulnerability'],
       rules: [entityRule(filters)],
     });
 

@@ -21,7 +21,7 @@ export const USER_MERGE_FILTERS_HANDLER = 'filter-user-references';
 /** A rule of a stored PIR criterion, its filter group is a serialized string. */
 interface PirRule {
   kind?: string;
-  subject_side?: string;
+  relationship_side?: string;
   filters: string;
 }
 
@@ -29,7 +29,7 @@ interface PirRule {
 interface PirCriterion {
   id?: string;
   weight?: number;
-  subject_types?: string[];
+  entity_types_to_flag?: string[];
   mode?: string;
   rules: PirRule[];
 }

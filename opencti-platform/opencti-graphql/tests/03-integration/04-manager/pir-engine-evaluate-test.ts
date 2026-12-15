@@ -12,7 +12,7 @@ import { parsePir } from '../../../src/modules/pir/pir-utils';
 import { getFullFilterKeyTestersMap } from '../../../src/utils/filtering/filtering-stix/stix-testers';
 import { PIR_MANAGER_USER } from '../../../src/utils/access';
 import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
-import { type FilterGroup, FilterMode, FilterOperator, PirRuleKind, PirSubjectSide, PirType } from '../../../src/generated/graphql';
+import { type FilterGroup, FilterMode, FilterOperator, PirRuleKind, PirRelationshipSide, PirType } from '../../../src/generated/graphql';
 import { ENTITY_TYPE_ATTACK_PATTERN, ENTITY_TYPE_CONTAINER_REPORT, ENTITY_TYPE_INTRUSION_SET, ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { ENTITY_TYPE_VULNERABILITY } from '../../../src/modules/vulnerability/vulnerability-types';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organization/organization-types';
@@ -54,29 +54,29 @@ const buildFilters = (filters: [string, unknown[], FilterOperator?][], mode = Fi
  *
  * @param kind The kind of the rule.
  * @param filters The filters of the rule.
- * @param subjectSide The subject side, for a relationship rule.
+ * @param relationshipSide The relationship side, for a relationship rule.
  * @returns A parsed rule.
  */
-const buildRule = (kind: ParsedPirRule['kind'], filters: FilterGroup, subjectSide?: ParsedPirRule['subject_side']): ParsedPirRule => ({
+const buildRule = (kind: ParsedPirRule['kind'], filters: FilterGroup, relationshipSide?: ParsedPirRule['relationship_side']): ParsedPirRule => ({
   kind,
   filters,
-  ...(subjectSide ? { subject_side: subjectSide } : {}),
+  ...(relationshipSide ? { relationship_side: relationshipSide } : {}),
 });
 
 /**
  * Build a parsed PIR holding a single criterion with a single rule.
  *
- * @param subjectTypes The subject types of the criterion.
+ * @param entityTypesToFlag The entity types to flag of the criterion.
  * @param rule The rule.
  * @param pirFilters The global filters of the PIR.
  * @returns The PIR and its criterion.
  */
-const buildPir = (subjectTypes: string[], rule: ParsedPirRule, pirFilters?: FilterGroup) => {
+const buildPir = (entityTypesToFlag: string[], rule: ParsedPirRule, pirFilters?: FilterGroup) => {
   const criterion: ParsedPirCriterion = {
     id: uuidv4(),
     name: `${PREFIX} criterion`,
     weight: 1,
-    subject_types: subjectTypes,
+    entity_types_to_flag: entityTypesToFlag,
     mode: 'and',
     rules: [rule],
   };
@@ -176,7 +176,7 @@ const candidateOf = (entity: BasicStoreEntity): Candidate => ({
 });
 
 /**
- * Build the dynamic rule "exploits ∧ dynamicTo{label}", subject on side from.
+ * Build the dynamic rule "exploits ∧ dynamicTo{label}", entity to flag on side from.
  *
  * @param labelId The internal id of the label.
  * @returns The rule.
@@ -187,7 +187,7 @@ const buildExploitsLabelledRule = (labelId: string) => buildRule('relationship',
 ]), 'from');
 
 /**
- * Build the dynamic rule "exploits ∧ (dynamicTo{label} ∨ confidence ≥ 90)", subject on side from.
+ * Build the dynamic rule "exploits ∧ (dynamicTo{label} ∨ confidence ≥ 90)", entity to flag on side from.
  *
  * @param labelId The internal id of the label.
  * @returns The rule.
@@ -299,11 +299,11 @@ describe('Pir engine: evaluateRule()', () => {
       pir_criteria: [{
         name: `${PREFIX} stored criterion`,
         weight: 1,
-        subject_types: [ENTITY_TYPE_MALWARE],
+        entity_types_to_flag: [ENTITY_TYPE_MALWARE],
         mode: FilterMode.And,
         rules: [{
           kind: PirRuleKind.Relationship,
-          subject_side: PirSubjectSide.To,
+          relationship_side: PirRelationshipSide.To,
           filters: buildFilters([['entity_type', ['uses']], ['fromId', [a1.id]]]),
         }],
       }],
@@ -457,7 +457,7 @@ describe('Pir engine: evaluateRule()', () => {
     expect(metrics.elasticQueries).toBe(1);
   });
 
-  it('relationship rule from Elasticsearch when the event is about the subject', async () => {
+  it('relationship rule from Elasticsearch when the event is about the entity to flag', async () => {
     const { pir } = buildPir(
       [ENTITY_TYPE_MALWARE],
       buildRule('relationship', buildFilters([['entity_type', ['uses']]]), 'to'),
@@ -472,7 +472,7 @@ describe('Pir engine: evaluateRule()', () => {
     expect(metrics.elasticQueries).toBe(1);
   });
 
-  it('only the subject_side end gets evidence', async () => {
+  it('only the relationship_side end gets evidence', async () => {
     const { pir } = buildPir(
       [ENTITY_TYPE_MALWARE, ENTITY_TYPE_INTRUSION_SET],
       buildRule('relationship', buildFilters([['entity_type', ['uses']]]), 'to'),
@@ -640,7 +640,7 @@ describe('Pir engine: evaluateRule()', () => {
     expect(orFromPayload.size).toBe(0);
   });
 
-  it('pir_filters confidence applies to relationships, not to the subject', async () => {
+  it('pir_filters confidence applies to relationships, not to the entity to flag', async () => {
     const confidenceFilters = buildFilters([['confidence', ['50'], FilterOperator.Gte]]);
     const entityPir = buildPir([ENTITY_TYPE_MALWARE], buildRule('entity', buildFilters([['malware_types', ['spyware']]])), confidenceFilters);
     const exploitsPir = buildPir(
@@ -681,7 +681,7 @@ describe('Pir engine: evaluateRule()', () => {
     expect(m1UsesP1.toId).toBe(p1.id);
   });
 
-  it('a candidate outside the subject types gives nothing, without querying', async () => {
+  it('a candidate outside the entity types to flag gives nothing, without querying', async () => {
     const { pir } = buildPir([ENTITY_TYPE_MALWARE], buildRule('entity', buildFilters([['malware_types', ['spyware']]])));
     const metrics = newPirEngineMetrics(pir.id);
 
@@ -710,11 +710,11 @@ describe('Pir engine: evaluateRule()', () => {
     )).rejects.toThrow('Missing PIR rule');
   });
 
-  it('a relationship rule without subject_side throws', async () => {
+  it('a relationship rule without relationship_side throws', async () => {
     const { pir } = buildPir([ENTITY_TYPE_MALWARE], buildRule('relationship', buildFilters([['entity_type', ['uses']]])));
     const metrics = newPirEngineMetrics(pir.id);
 
-    await expect(evaluate(pir, [candidateOf(m1)], [], metrics)).rejects.toThrow('PIR relationship rule without subject_side');
+    await expect(evaluate(pir, [candidateOf(m1)], [], metrics)).rejects.toThrow('PIR relationship rule without relationship_side');
   });
 
   it('chunks candidate ids above PIR_ENGINE_IDS_CHUNK', async () => {
@@ -907,12 +907,12 @@ describe('Pir engine: evaluateRule() text conditions', () => {
   });
 
   it('a text operator in pir_filters on a container rule never decides from a payload', async () => {
-    const subject = await createMalware(`${PREFIX} pir filters container subject`);
+    const entityToFlag = await createMalware(`${PREFIX} pir filters container entity to flag`);
     const report = await createEntity(testContext, ADMIN_USER, {
       name: `${PREFIX} pir filters report`,
       published: '2026-11-25T00:00:00.000Z',
       description: 'advances in quantum computing',
-      objects: [subject.id],
+      objects: [entityToFlag.id],
     }, ENTITY_TYPE_CONTAINER_REPORT) as BasicStoreEntity;
     created.push(report);
     const { pir } = buildPir(
@@ -923,9 +923,15 @@ describe('Pir engine: evaluateRule() text conditions', () => {
     const metrics = newPirEngineMetrics(pir.id);
     const elements = toElements([await loadStix(report.id)]);
 
-    const result = await evaluate(pir, [{ id: subject.internal_id, entityType: subject.entity_type }], elements, metrics, { payloadDecidesNo: new Set([subject.internal_id]) });
+    const result = await evaluate(
+      pir,
+      [{ id: entityToFlag.internal_id, entityType: entityToFlag.entity_type }],
+      elements,
+      metrics,
+      { payloadDecidesNo: new Set([entityToFlag.internal_id]) },
+    );
 
-    expect([...result.keys()]).toEqual([subject.internal_id]);
+    expect([...result.keys()]).toEqual([entityToFlag.internal_id]);
   });
 
   it('a text operator in pir_filters on a relationship rule never decides from a payload', async () => {

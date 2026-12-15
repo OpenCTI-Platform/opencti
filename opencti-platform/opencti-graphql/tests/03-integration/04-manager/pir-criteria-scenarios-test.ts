@@ -26,7 +26,7 @@ import {
   type PirCriterionInput,
   type PirFlagElementInput,
   PirRuleKind,
-  PirSubjectSide,
+  PirRelationshipSide,
   PirType,
   type PirUnflagElementInput,
   VocabularyCategory,
@@ -135,13 +135,13 @@ const entityRule = (filters: FilterGroup): PirCriterionInput['rules'][number] =>
 /**
  * Build a relationship rule.
  *
- * @param subjectSide The end of the relationship the subject is.
+ * @param relationshipSide The end of the relationship the entity to flag is.
  * @param filters The filters of the rule.
  * @returns The rule input.
  */
-const relationshipRule = (subjectSide: PirSubjectSide, filters: FilterGroup): PirCriterionInput['rules'][number] => ({
+const relationshipRule = (relationshipSide: PirRelationshipSide, filters: FilterGroup): PirCriterionInput['rules'][number] => ({
   kind: PirRuleKind.Relationship,
-  subject_side: subjectSide,
+  relationship_side: relationshipSide,
   filters,
 });
 
@@ -149,20 +149,20 @@ const relationshipRule = (subjectSide: PirSubjectSide, filters: FilterGroup): Pi
  * Build a criterion input with a weight of 1.
  *
  * @param name The name of the criterion.
- * @param subjectTypes The subject types of the criterion.
+ * @param entityTypesToFlag The entity types to flag of the criterion.
  * @param rules The rules of the criterion.
  * @param mode How the rules combine.
  * @returns The criterion input.
  */
 const buildCriterion = (
   name: string,
-  subjectTypes: string[],
+  entityTypesToFlag: string[],
   rules: PirCriterionInput['rules'],
   mode = FilterMode.And,
 ): PirCriterionInput => ({
   name: `${PREFIX} ${name}`,
   weight: 1,
-  subject_types: subjectTypes,
+  entity_types_to_flag: entityTypesToFlag,
   mode,
   rules,
 });
@@ -465,7 +465,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
         'target, exploit or use Exchange',
         [ENTITY_TYPE_INTRUSION_SET, ENTITY_TYPE_MALWARE],
         [relationshipRule(
-          PirSubjectSide.From,
+          PirRelationshipSide.From,
           buildFilters([
             ['entity_type', ['targets', 'exploits', 'uses']],
             ['toId', [exchange.id]],
@@ -502,7 +502,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
         'affects the technology list',
         [ENTITY_TYPE_VULNERABILITY],
         [relationshipRule(
-          PirSubjectSide.To,
+          PirRelationshipSide.To,
           buildFilters([
             ['entity_type', ['has']],
             ['fromId', [softwareA.id, softwareB.id]],
@@ -705,7 +705,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
         [
           entityRule(buildFilters([['malware_types', ['trojan', 'remote-access-trojan']]])),
           relationshipRule(
-            PirSubjectSide.From,
+            PirRelationshipSide.From,
             buildFilters([
               ['entity_type', ['targets']],
               ['toId', [financial.id]],
@@ -742,14 +742,14 @@ describe('Pir manager: criteria scenarios and scoring', () => {
         [ENTITY_TYPE_INTRUSION_SET],
         [
           relationshipRule(
-            PirSubjectSide.From,
+            PirRelationshipSide.From,
             buildFilters([
               ['entity_type', ['targets']],
               ['toId', [esxi.id]],
             ]),
           ),
           relationshipRule(
-            PirSubjectSide.From,
+            PirRelationshipSide.From,
             buildFilters([
               ['entity_type', ['targets']],
               ['toId', [healthcare.id]],
@@ -845,7 +845,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
         [
           entityRule(buildFilters([['malware_types', ['ransomware']]])),
           relationshipRule(
-            PirSubjectSide.From,
+            PirRelationshipSide.From,
             buildFilters([
               ['entity_type', ['targets']],
               ['toId', [financial.id]],
@@ -882,7 +882,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
         'attributed to a financially motivated actor',
         [ENTITY_TYPE_CAMPAIGN],
         [relationshipRule(
-          PirSubjectSide.From,
+          PirRelationshipSide.From,
           buildFilters([
             ['entity_type', ['attributed-to']],
             ['dynamicTo', [buildFilters([['primary_motivation', ['financial-gain']]])]],
@@ -929,7 +929,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
       name,
       [ENTITY_TYPE_INTRUSION_SET],
       [relationshipRule(
-        PirSubjectSide.From,
+        PirRelationshipSide.From,
         buildFilters([
           ['entity_type', ['targets']],
           ['toId', [financial.id, france.id, spain.id]],
@@ -1166,7 +1166,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
             'scoring targets the sector',
             [ENTITY_TYPE_MALWARE],
             [relationshipRule(
-              PirSubjectSide.From,
+              PirRelationshipSide.From,
               buildFilters([
                 ['entity_type', ['targets']],
                 ['toId', [sector.id]],
@@ -1213,7 +1213,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
             'partial scoring targets the sector',
             [ENTITY_TYPE_MALWARE],
             [relationshipRule(
-              PirSubjectSide.From,
+              PirRelationshipSide.From,
               buildFilters([
                 ['entity_type', ['targets']],
                 ['toId', [sector.id]],

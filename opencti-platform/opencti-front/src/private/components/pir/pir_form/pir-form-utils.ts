@@ -33,7 +33,7 @@ export interface PirCreationFormData {
 }
 
 // Entities a threat landscape PIR flags (the same list as the migration of existing PIRs).
-const THREAT_LANDSCAPE_SUBJECT_TYPES = ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'];
+const THREAT_LANDSCAPE_ENTITY_TYPES_TO_FLAG = ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'];
 
 /**
  * Helper function to convert a list of entities to a PIR criteria.
@@ -46,11 +46,11 @@ const formOptionsToPirCriteria = (options: FieldOption[], relType: string): PirA
   return options.map((option) => ({
     name: `${relType} ${option.label}`,
     weight: 1,
-    subject_types: THREAT_LANDSCAPE_SUBJECT_TYPES,
+    entity_types_to_flag: THREAT_LANDSCAPE_ENTITY_TYPES_TO_FLAG,
     mode: 'and',
     rules: [{
       kind: 'relationship',
-      subject_side: 'from',
+      relationship_side: 'from',
       filters: {
         mode: 'and',
         filterGroups: [],

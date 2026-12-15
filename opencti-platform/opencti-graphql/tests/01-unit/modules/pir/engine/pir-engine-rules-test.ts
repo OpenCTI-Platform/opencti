@@ -182,7 +182,7 @@ describe('Pir engine: buildRuleProfile()', () => {
     }]);
   });
 
-  it('profile: dynamicTo on the subject side fills subjectTriggers', () => {
+  it('profile: dynamicTo on the relationship side fills entityToFlagTriggers', () => {
     const vulnerability = buildAndFilterGroup([
       ['entity_type', ['Vulnerability']],
       ['regardingOf', [{ key: 'relationship_type', values: ['has'] }, { key: 'id', values: [MALWARE.id] }]],
@@ -190,7 +190,7 @@ describe('Pir engine: buildRuleProfile()', () => {
     const rule = buildRule('relationship', buildFilterGroup('dynamicTo', [vulnerability]), 'to');
     const profile = buildRuleProfile(rule, testerKeys);
 
-    expect(profile.subjectTriggers).toEqual([{ relationshipTypes: ['has'], ids: [MALWARE.id] }]);
+    expect(profile.entityToFlagTriggers).toEqual([{ relationshipTypes: ['has'], ids: [MALWARE.id] }]);
     expect(profile.otherEndReaches).toEqual([]);
   });
 
@@ -409,7 +409,7 @@ describe('Pir engine: rulesToRecheck()', () => {
     ]);
   });
 
-  it('a relationship of the subject read by the dynamic group on the subject side re-checks that rule (second step)', () => {
+  it('a relationship of the entity to flag read by the dynamic group on the relationship side re-checks that rule (second step)', () => {
     const software: FixtureElement = {
       id: 'software-internal-id',
       type: 'Software',
@@ -440,7 +440,7 @@ describe('Pir engine: rulesToRecheck()', () => {
     expect(recheck(buildRelationshipElement('has', MALWARE, vulnerability), toCandidate(vulnerability), pir)).toEqual([]);
   });
 
-  it('a container read by the dynamic group on the subject side re-checks that rule for its objects (second step)', () => {
+  it('a container read by the dynamic group on the relationship side re-checks that rule for its objects (second step)', () => {
     const usedFromReport = buildRule(
       'relationship',
       buildAndFilterGroup([
@@ -468,7 +468,7 @@ describe('Pir engine: rulesToRecheck()', () => {
     expect(recheck(otherReport, toCandidate(MALWARE), orPir)).toEqual([]);
   });
 
-  it('skips the criteria whose subject_types do not include the candidate', () => {
+  it('skips the criteria whose entity_types_to_flag do not include the candidate', () => {
     const pir = buildPir([buildCriterion('c1', 'and', ['Intrusion-Set'], [MALWARE_TYPES])]);
 
     expect(recheck(buildEntityElement(MALWARE), toCandidate(MALWARE), pir)).toEqual([]);

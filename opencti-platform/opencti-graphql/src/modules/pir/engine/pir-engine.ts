@@ -20,7 +20,7 @@ import type { DataEvent, SseEvent } from '../../../types/event';
 import type { StixObject } from '../../../types/stix-2-1-common';
 import type { BasicStoreObject, BasicStoreRelation } from '../../../types/store';
 import { FilterMode, type PirFlagElementInput, type PirUnflagElementInput } from '../../../generated/graphql';
-import type { BasicStoreRelationPir, ParsedPir, ParsedPirCriterion, ParsedPirRule, PirExplanation, PirSubjectSide } from '../pir-types';
+import type { BasicStoreRelationPir, ParsedPir, ParsedPirCriterion, ParsedPirRule, PirExplanation, PirRelationshipSide } from '../pir-types';
 import { extractRestrictingRelationshipTypes } from '../pir-relationship-types';
 import type { BatchElement, Candidate, RuleProfile } from './pir-engine-types';
 import { countElastic, type PirEngineMetrics } from './pir-engine-metrics';
@@ -105,7 +105,7 @@ export const toPirUnflagElementInput = (decision: PirDecision): PirUnflagElement
  * @param side The end.
  * @returns The internal id of that end.
  */
-const elementEndId = (element: BatchElement, side: PirSubjectSide) => (side === 'from' ? element.fromId : element.toId);
+const elementEndId = (element: BatchElement, side: PirRelationshipSide) => (side === 'from' ? element.fromId : element.toId);
 
 /**
  * Step 1: resolve the objects of the containers of the batch, collected as standard ids, one query per chunk.
@@ -143,15 +143,13 @@ const resolveContainerObjects = async (
 };
 
 /**
- * Step 1: collect the candidates of the batch and why each one is a candidate. Entities deleted in the batch are
- * left out: deleting an entity deletes its in-pir relationships.
- * The changed objects of a container are candidates when some criterion has a container rule (see
- * containerChangedObjectIds), or else the objects whose membership changed when the container fires a subject trigger
- * (second step: a relationship rule reading the membership of its subject in that container, see
- * containerMembershipChangedObjectIds).
- * The objects of the containers are resolved once for the whole batch: those candidates, and the objects whose
- * membership changed in the containers firing a trigger of an other-end reach (second step, see
- * changedOtherEndSources).
+ * Step 1: collect the candidates of the batch and why each one is a candidate. Entities deleted in the batch are left
+ * out: deleting an entity deletes its in-pir relationships. The changed objects of a container are candidates when some
+ * criterion has a container rule (see containerChangedObjectIds), or else the objects whose membership changed when the
+ * container fires a trigger on the entity to flag (second step: a relationship rule reading the membership of its
+ * entity to flag in that container, see containerMembershipChangedObjectIds). The objects of the containers are
+ * resolved once for the whole batch: those candidates, and the objects whose membership changed in the containers
+ * firing a trigger of an other-end reach (second step, see changedOtherEndSources).
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
@@ -173,14 +171,14 @@ const collectBatchCandidates = async (
     containerObjectStandardIds,
   } = collectCandidates(elements, pir);
   const hasContainerRule = pir.pir_criteria.some((criterion) => criterion.rules.some((rule) => rule.kind === 'container'));
-  const subjectTriggers = [...profiles.values()].flatMap((profile) => profile.subjectTriggers);
+  const entityToFlagTriggers = [...profiles.values()].flatMap((profile) => profile.entityToFlagTriggers);
   const reachTriggers = [...profiles.values()]
     .flatMap((profile) => profile.otherEndReaches)
     .flatMap((reach) => reach.triggers);
   const containers = elements.filter((element) => element.kind === 'container');
-  const subjectContainers = containers.filter((container) => {
+  const candidateContainers = containers.filter((container) => {
     return hasContainerRule
-      || subjectTriggers.some((trigger) => isContainerTrigger(trigger, container));
+      || entityToFlagTriggers.some((trigger) => isContainerTrigger(trigger, container));
   });
   const otherEndContainers = containers.filter((container) => {
     return reachTriggers.some((trigger) => isContainerTrigger(trigger, container));
@@ -239,26 +237,26 @@ const collectBatchCandidates = async (
   });
 
   // With a container rule, collectCandidates already collected the objects of every container, prefiltered on the
-  // subject types: all its objects when an attribute changed, since container rules read the container's attributes.
-  // Without one, only the triggers read the containers, and they read membership only.
-  const subjectContainerObjectIds = hasContainerRule
+  // entity types to flag: all its objects when an attribute changed, since container rules read the container's
+  // attributes. Without one, only the triggers read the containers, and they read membership only.
+  const candidateContainerObjectIds = hasContainerRule
     ? containerChangedObjectIds
     : containerMembershipChangedObjectIds;
-  const subjectObjectIds = hasContainerRule
+  const candidateObjectIds = hasContainerRule
     ? [...containerObjectStandardIds]
-    : subjectContainers.flatMap(containerMembershipChangedObjectIds);
+    : candidateContainers.flatMap(containerMembershipChangedObjectIds);
   const objectStandardIds = new Set([
-    ...subjectObjectIds,
+    ...candidateObjectIds,
     ...otherEndContainers.flatMap(containerMembershipChangedObjectIds),
   ]);
   const containerObjects = objectStandardIds.size > 0
     ? await resolveContainerObjects(context, [...objectStandardIds], metrics)
     : new Map<string, Candidate>();
-  const subjectTypes = [...new Set(pir.pir_criteria.flatMap((criterion) => criterion.subject_types))];
-  subjectContainers.forEach((container) => {
-    subjectContainerObjectIds(container).forEach((standardId) => {
+  const entityTypesToFlag = [...new Set(pir.pir_criteria.flatMap((criterion) => criterion.entity_types_to_flag))];
+  candidateContainers.forEach((container) => {
+    candidateContainerObjectIds(container).forEach((standardId) => {
       const candidate = containerObjects.get(standardId);
-      if (candidate && candidate.id !== container.id && isTypeMatching(candidate.entityType, subjectTypes)) {
+      if (candidate && candidate.id !== container.id && isTypeMatching(candidate.entityType, entityTypesToFlag)) {
         addSource(candidate, {
           element: container,
           via: 'container',
@@ -291,21 +289,21 @@ const ruleQueryTypes = (rule: ParsedPirRule): string[] => {
 
 /**
  * Step 2, expansion of one reach of a rule (first and second step): the related entities the rule reads may change its
- * answer for the subjects linked to them. Those related entities (the ends) are:
+ * answer for the entities to flag linked to them. Those related entities (the ends) are:
  * - the entities of the batch (not deleted) whose type fits the other-end types of the reach: their own attributes
  *   and references changed (first step);
  * - the changed other ends of the reach (second step, see changedOtherEndSources): one of their relationships the
  *   rule reads was created, updated or deleted, or their membership in a container it reads changed.
- * One query per chunk of those ends (both sets united, each end once) lists the relationships of queryTypes with an
- * end on the side opposite the subject side, typed as a subject on that side. Their subject ends become candidates,
- * and the rule's criterion is re-checked for them. The source of a subject is the entity element of its end, or else
- * the element that changed its end.
+ * One query per chunk of those ends (both sets united, each end once) lists the relationships of queryTypes with an end
+ * on the side opposite the relationship side, typed as an entity to flag on that side. Their ends on the relationship
+ * side become candidates, and the rule's criterion is re-checked for them. The source of an entity to flag is the
+ * entity element of its end, or else the element that changed its end.
  *
  * @param context To call internal stuff.
  * @param criterion The criterion of the rule.
  * @param reach The reach.
- * @param subjectSide The side of the subject in the listed relationships.
- * @param queryTypes The relationship types linking the subject to the related entity.
+ * @param relationshipSide The side of the entity to flag in the listed relationships.
+ * @param queryTypes The relationship types linking the entity to flag to the related entity.
  * @param elements The batch elements.
  * @param containerObjects The resolved objects of the containers of the batch, by standard id.
  * @param addSource Adds a source to a candidate entry.
@@ -315,7 +313,7 @@ const expandReach = async (
   context: AuthContext,
   criterion: ParsedPirCriterion,
   reach: OtherEndReach,
-  subjectSide: PirSubjectSide,
+  relationshipSide: PirRelationshipSide,
   queryTypes: string[],
   elements: BatchElement[],
   containerObjects: Map<string, Candidate>,
@@ -340,7 +338,7 @@ const expandReach = async (
   for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, [...endSources.keys()])) {
     const args = {
       ...(reach.end === 'from' ? { fromId: idsChunk } : { toId: idsChunk }),
-      ...(subjectSide === 'from' ? { fromTypes: criterion.subject_types } : { toTypes: criterion.subject_types }),
+      ...(relationshipSide === 'from' ? { fromTypes: criterion.entity_types_to_flag } : { toTypes: criterion.entity_types_to_flag }),
       baseData: true,
     };
     const relationships = await elTimed(
@@ -353,14 +351,14 @@ const expandReach = async (
       countElastic(metrics),
     );
     relationships.forEach((relationship) => {
-      const subject: Candidate = subjectSide === 'from'
+      const entityToFlag: Candidate = relationshipSide === 'from'
         ? { id: relationship.fromId, entityType: relationship.fromType }
         : { id: relationship.toId, entityType: relationship.toType };
-      const endElement = endSources.get(subjectSide === 'from' ? relationship.toId : relationship.fromId);
-      if (!endElement || !isTypeMatching(subject.entityType, criterion.subject_types)) {
+      const endElement = endSources.get(relationshipSide === 'from' ? relationship.toId : relationship.fromId);
+      if (!endElement || !isTypeMatching(entityToFlag.entityType, criterion.entity_types_to_flag)) {
         return;
       }
-      const entry = addSource(subject, {
+      const entry = addSource(entityToFlag, {
         element: endElement,
         via: 'other-end',
       });
@@ -371,8 +369,8 @@ const expandReach = async (
 
 /**
  * Step 2, other-end expansion of relationship rules (first and second step): the related entity is the end of a
- * relationship rule read by dynamicFrom / dynamicTo, opposite the subject side. The rule's relationships are listed
- * (see expandReach), the subject on its subject side.
+ * relationship rule read by dynamicFrom / dynamicTo, opposite the relationship side. The rule's relationships are
+ * listed (see expandReach), the entity to flag on its relationship side.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
@@ -393,16 +391,16 @@ const expandOtherEnds = async (
 ) => {
   for (const criterion of pir.pir_criteria) {
     for (const [ruleIndex, rule] of criterion.rules.entries()) {
-      const subjectSide = rule.subject_side;
+      const relationshipSide = rule.relationship_side;
       const [reach] = getRuleProfile(profiles, criterion.id, ruleIndex).otherEndReaches;
-      if (rule.kind !== 'relationship' || !subjectSide || !reach) {
+      if (rule.kind !== 'relationship' || !relationshipSide || !reach) {
         continue;
       }
       await expandReach(
         context,
         criterion,
         reach,
-        subjectSide,
+        relationshipSide,
         ruleQueryTypes(rule),
         elements,
         containerObjects,
@@ -517,15 +515,16 @@ const ruleOrderOf = async (
  * Tell if a rule's payload check can decide "not satisfied" for a criterion without an Elasticsearch query, apart
  * from the candidate's own state:
  * - it is a relationship or container rule (an entity payload answers exactly anyway);
- * - neither the rule nor, in an AND criterion, another rule reads relationships of the subject through its dynamic
- *   group on the subject side (subject triggers, second step): a relationship or container of the batch can then
- *   change the answer of that rule for the older relationships of the subject, which the payload does not hold;
+ * - neither the rule nor, in an AND criterion, another rule reads relationships of the entity to flag through its
+ *   dynamic group on the relationship side (triggers on the entity to flag, second step): a relationship or container
+ *   of the batch can then change the answer of that rule for the older relationships of the entity to flag, which the
+ *   payload does not hold;
  * - every value the payload check resolves through the resolved-filters cache (fromId, toId, objects, labels,
  *   markings, author... of the rule and of pir_filters, outside dynamic filters) is in that cache: a missing one would
  *   be compared as an internal id with STIX ids, and give a false "no";
  * - in an AND criterion, no other rule can be changed by this rule's objects: no other rule of the same kind (on the
- *   same subject side for relationship rules), and no entity rule using regardingOf / dynamicRegardingOf. Otherwise
- *   the batch could make another rule true while this rule holds through an older relationship or container.
+ *   same relationship side for relationship rules), and no entity rule using regardingOf / dynamicRegardingOf.
+ *   Otherwise the batch could make another rule true while this rule holds through an older relationship or container.
  *
  * @param pir The PIR.
  * @param criterion The criterion.
@@ -545,11 +544,11 @@ const canPayloadDecideNo = (
   if (rule.kind === 'entity') {
     return false;
   }
-  const hasSubjectTriggers = criterion.rules.some((_, index) => {
+  const hasEntityToFlagTriggers = criterion.rules.some((_, index) => {
     return (index === ruleIndex || criterion.mode === 'and')
-      && getRuleProfile(profiles, criterion.id, index).subjectTriggers.length > 0;
+      && getRuleProfile(profiles, criterion.id, index).entityToFlagTriggers.length > 0;
   });
-  if (hasSubjectTriggers) {
+  if (hasEntityToFlagTriggers) {
     return false;
   }
   const resolvedValues = extractFilterGroupValues(
@@ -576,13 +575,13 @@ const canPayloadDecideNo = (
     }
 
     return other.kind !== rule.kind
-      || (rule.kind === 'relationship' && other.subject_side !== rule.subject_side);
+      || (rule.kind === 'relationship' && other.relationship_side !== rule.relationship_side);
   });
 };
 
 /**
  * Tell if a source of a candidate is one of a rule's own objects in the batch: a relationship or sighting with the
- * candidate on the rule's subject side for a relationship rule, a container holding the candidate for a container
+ * candidate on the rule's relationship side for a relationship rule, a container holding the candidate for a container
  * rule.
  *
  * @param rule The rule.
@@ -593,8 +592,8 @@ const canPayloadDecideNo = (
 const isOwnObjectOf = (rule: ParsedPirRule, candidateId: string, source: CandidateSource) => {
   if (rule.kind === 'relationship') {
     return source.via === 'relationship'
-      && !!rule.subject_side
-      && elementEndId(source.element, rule.subject_side) === candidateId;
+      && !!rule.relationship_side
+      && elementEndId(source.element, rule.relationship_side) === candidateId;
   }
 
   return rule.kind === 'container'
@@ -794,9 +793,9 @@ const evaluateCriterionIsolatingErrors = async (
 /**
  * Evaluate a batch of stream events for a PIR, and decide what to flag and unflag.
  * 1. Prepare the batch and collect the candidates; resolve the container objects.
- * 2. Other-end expansion (first and second step): the subjects linked, through a relationship rule reading that end
- *    with dynamicFrom / dynamicTo, to an entity of the batch or to an end whose relationships the rule reads changed
- *    in the batch, become candidates for that rule's criterion.
+ * 2. Other-end expansion (first and second step): the entities to flag linked, through a relationship rule reading that
+ *    end with dynamicFrom / dynamicTo, to an entity of the batch or to an end whose relationships the rule reads
+ *    changed in the batch, become candidates for that rule's criterion.
  * 3. Select the criteria to re-check per candidate; all rules of a selected criterion are evaluated.
  * 4. Read the explanations of the candidates stored in Elasticsearch. They feed the payload gate of step 5 only,
  *    never the decisions: they lag behind the messages still in the queue of the PIR.

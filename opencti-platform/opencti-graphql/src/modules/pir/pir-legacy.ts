@@ -37,9 +37,9 @@ export interface LegacyPirExplanation {
   };
 }
 
-// The subject types given to a migrated criterion of a threat landscape PIR: the types the previous version could
-// flag, threat actors as a whole. A subset of the types the validation allows for such a PIR.
-const LEGACY_THREAT_LANDSCAPE_SUBJECT_TYPES = [
+// The entity types to flag given to a migrated criterion of a threat landscape PIR: the types the previous version
+// could flag, threat actors as a whole. A subset of the types the validation allows for such a PIR.
+const LEGACY_THREAT_LANDSCAPE_ENTITY_TYPES_TO_FLAG = [
   ENTITY_TYPE_CAMPAIGN,
   ENTITY_TYPE_INTRUSION_SET,
   ENTITY_TYPE_THREAT_ACTOR,
@@ -218,7 +218,7 @@ export const legacyCriterionName = (filters: FilterGroup, targetNames: Map<strin
 
 /**
  * Convert a criterion of the previous version: its filters become a single relationship rule on the source of the
- * relationship, its subject types are the ones the previous version could flag for the type of the PIR.
+ * relationship, its entity types to flag are the ones the previous version could flag for the type of the PIR.
  *
  * @param criterion The criterion of the previous version.
  * @param pirType The type of the PIR.
@@ -229,13 +229,13 @@ export const convertLegacyCriterion = (criterion: LegacyPirCriterion, pirType: P
   id: uuidv4(),
   name,
   weight: criterion.weight,
-  subject_types: pirType === PirType.ThreatLandscape
-    ? [...LEGACY_THREAT_LANDSCAPE_SUBJECT_TYPES]
+  entity_types_to_flag: pirType === PirType.ThreatLandscape
+    ? [...LEGACY_THREAT_LANDSCAPE_ENTITY_TYPES_TO_FLAG]
     : [ABSTRACT_STIX_CORE_OBJECT],
   mode: 'and',
   rules: [{
     kind: 'relationship',
-    subject_side: 'from',
+    relationship_side: 'from',
     filters: criterion.filters,
   }],
 });

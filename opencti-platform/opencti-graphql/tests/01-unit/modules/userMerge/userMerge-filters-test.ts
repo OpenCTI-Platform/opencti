@@ -9,8 +9,8 @@ import {
 import { USER_MERGE_REGISTER } from '../../../../src/modules/userMerge/userMerge-register';
 import { rewriteUserInPirCriteria } from '../../../../src/modules/userMerge/userMerge-filtersHandler';
 
-interface PirRule { kind: string; subject_side?: string; filters: string }
-interface PirCriterion { id: string; name: string; weight: number; subject_types: string[]; mode: string; rules: PirRule[] }
+interface PirRule { kind: string; relationship_side?: string; filters: string }
+interface PirCriterion { id: string; name: string; weight: number; entity_types_to_flag: string[]; mode: string; rules: PirRule[] }
 
 const SOURCE = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 const TARGET = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
@@ -166,7 +166,7 @@ describe('userMerge PIR criteria remapping', () => {
     id,
     name: `Criterion ${id}`,
     weight,
-    subject_types: ['Malware'],
+    entity_types_to_flag: ['Malware'],
     mode: 'and',
     rules,
   });
@@ -182,13 +182,13 @@ describe('userMerge PIR criteria remapping', () => {
   it('should remap the user id held by the filters of every rule, whatever its kind', () => {
     const criterion = criterionOf('c1', [
       { kind: 'entity', filters: filterGroup([SOURCE]) },
-      { kind: 'relationship', subject_side: 'from', filters: filterGroup([OTHER, SOURCE]) },
+      { kind: 'relationship', relationship_side: 'from', filters: filterGroup([OTHER, SOURCE]) },
       { kind: 'container', filters: filterGroup([OTHER]) },
     ], 3);
     const result = rewriteUserInPirCriteria(candidateOf([criterion]), target, SOURCE, TARGET);
     expect(rulesOf(result)).toEqual([criterionOf('c1', [
       { kind: 'entity', filters: filterGroup([TARGET]) },
-      { kind: 'relationship', subject_side: 'from', filters: filterGroup([OTHER, TARGET]) },
+      { kind: 'relationship', relationship_side: 'from', filters: filterGroup([OTHER, TARGET]) },
       { kind: 'container', filters: filterGroup([OTHER]) },
     ], 3)]);
   });

@@ -70,17 +70,17 @@ export interface RuleProfile {
   // Values of entity_type in a relationship rule.
   relationshipTypes: string[];
   // Relationship rules: every end read by a dynamic key, 'from' for dynamicFrom and 'to' for dynamicTo.
-  // An end may be the subject side: its lookup is then on the subject end.
+  // An end may be the relationship side: its lookup is then on the end of the entity to flag.
   dynamicEnds: Array<'from' | 'to'>;
   // Relationship types read by regardingOf / dynamicRegardingOf in an entity rule: a relationship of such a type
   // touching the candidate, created or deleted, re-checks the rule.
   regardingOfTypes: string[];
-  // Relationship rules: how the rule reaches its subjects from the end opposite the subject side, and the
+  // Relationship rules: how the rule reaches its entities to flag from the end opposite the relationship side, and the
   // relationships of that end it reads (see readOtherEndReaches).
   otherEndReaches: OtherEndReach[];
-  // Relationship rules: the relationships of the subject read by the dynamic group on the subject side
-  // (see readSubjectTriggers).
-  subjectTriggers: SecondStepTrigger[];
+  // Relationship rules: the relationships of the entity to flag read by the dynamic group on the relationship side
+  // (see readEntityToFlagTriggers).
+  entityToFlagTriggers: SecondStepTrigger[];
 }
 
 // A rule of a PIR, identified by its criterion and its position in the criterion.

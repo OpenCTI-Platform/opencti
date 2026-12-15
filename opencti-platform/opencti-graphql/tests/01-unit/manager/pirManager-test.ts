@@ -76,11 +76,11 @@ const buildPir = (pirId: string, pirFilterKey = 'confidence', ruleFilters?: unkn
     id: 'criterion-id',
     name: 'Targets a location',
     weight: 1,
-    subject_types: ['Malware'],
+    entity_types_to_flag: ['Malware'],
     mode: 'and',
     rules: [{
       kind: 'relationship',
-      subject_side: 'from',
+      relationship_side: 'from',
       filters: ruleFilters ?? {
         mode: 'and',
         filters: [

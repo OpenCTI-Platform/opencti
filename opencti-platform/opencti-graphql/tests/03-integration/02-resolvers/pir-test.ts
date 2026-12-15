@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { now } from 'moment';
 import { ADMIN_USER, buildStandardUser, ONE_MINUTE, testContext } from '../../utils/testQuery';
 import { queryAsAdmin } from '../../utils/testQueryHelper';
-import { FilterMode, FilterOperator, PirRuleKind, PirSubjectSide, PirType, StatsOperation } from '../../../src/generated/graphql';
+import { FilterMode, FilterOperator, PirRuleKind, PirRelationshipSide, PirType, StatsOperation } from '../../../src/generated/graphql';
 import { SYSTEM_USER } from '../../../src/utils/access';
 import { internalLoadById, pageEntitiesConnection, pageRelationsConnection } from '../../../src/database/middleware-loader';
 import { ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
@@ -42,11 +42,11 @@ const LIST_QUERY = gql`
             id
             name
             weight
-            subject_types
+            entity_types_to_flag
             mode
             rules {
               kind
-              subject_side
+              relationship_side
               filters
             }
           }
@@ -103,11 +103,11 @@ const READ_QUERY = gql`
         id
         name
         weight
-        subject_types
+        entity_types_to_flag
         mode
         rules {
           kind
-          subject_side
+          relationship_side
           filters
         }
       }
@@ -265,11 +265,11 @@ describe('PIR resolver standard behavior', () => {
             id
             name
             weight
-            subject_types
+            entity_types_to_flag
             mode
             rules {
               kind
-              subject_side
+              relationship_side
               filters
             }
           }
@@ -293,7 +293,7 @@ describe('PIR resolver standard behavior', () => {
           {
             name: 'Ransomware',
             weight: 2,
-            subject_types: ['Malware'],
+            entity_types_to_flag: ['Malware'],
             mode: FilterMode.And,
             rules: [
               {
@@ -311,12 +311,12 @@ describe('PIR resolver standard behavior', () => {
           {
             name: 'Targets finance',
             weight: 1,
-            subject_types: ['Malware'],
+            entity_types_to_flag: ['Malware'],
             mode: FilterMode.And,
             rules: [
               {
                 kind: PirRuleKind.Relationship,
-                subject_side: PirSubjectSide.From,
+                relationship_side: PirRelationshipSide.From,
                 filters: {
                   mode: FilterMode.And,
                   filterGroups: [],
@@ -347,12 +347,12 @@ describe('PIR resolver standard behavior', () => {
           {
             name: 'Targets finance',
             weight: 1,
-            subject_types: ['Malware'],
+            entity_types_to_flag: ['Malware'],
             mode: FilterMode.And,
             rules: [
               {
                 kind: PirRuleKind.Relationship,
-                subject_side: PirSubjectSide.From,
+                relationship_side: PirRelationshipSide.From,
                 filters: {
                   mode: FilterMode.And,
                   filterGroups: [],
@@ -367,12 +367,12 @@ describe('PIR resolver standard behavior', () => {
           {
             name: 'Targets energy',
             weight: 1,
-            subject_types: ['Malware'],
+            entity_types_to_flag: ['Malware'],
             mode: FilterMode.And,
             rules: [
               {
                 kind: PirRuleKind.Relationship,
-                subject_side: PirSubjectSide.From,
+                relationship_side: PirRelationshipSide.From,
                 filters: {
                   mode: FilterMode.And,
                   filterGroups: [],
@@ -399,7 +399,7 @@ describe('PIR resolver standard behavior', () => {
     expect(pir1.data?.pirAdd).not.toBeNull();
     expect(pir1.data?.pirAdd.name).toEqual('MyPir1');
     pirInternalId1 = pir1.data?.pirAdd.id;
-    // each criterion has its own generated id and keeps its name, weight, subject types, mode and rules
+    // each criterion has its own generated id and keeps its name, weight, entity types to flag, mode and rules
     const [criterion1, criterion2] = pir1.data?.pirAdd.pir_criteria ?? [];
     expect(pir1.data?.pirAdd.pir_type).toEqual(PirType.ThreatCustom);
     expect(criterion1.id).toMatch(UUID_REGEX);
@@ -407,15 +407,15 @@ describe('PIR resolver standard behavior', () => {
     expect(criterion1.id).not.toEqual(criterion2.id);
     expect(criterion1.name).toEqual('Ransomware');
     expect(criterion1.weight).toEqual(2);
-    expect(criterion1.subject_types).toEqual(['Malware']);
+    expect(criterion1.entity_types_to_flag).toEqual(['Malware']);
     expect(criterion1.mode).toEqual(FilterMode.And);
     expect(criterion1.rules.length).toEqual(1);
     expect(criterion1.rules[0].kind).toEqual(PirRuleKind.Entity);
-    expect(criterion1.rules[0].subject_side).toBeNull();
+    expect(criterion1.rules[0].relationship_side).toBeNull();
     expect(JSON.parse(criterion1.rules[0].filters)).toEqual(PIR_TO_CREATE_1.input.pir_criteria[0].rules[0].filters);
     expect(criterion2.name).toEqual('Targets finance');
     expect(criterion2.rules[0].kind).toEqual(PirRuleKind.Relationship);
-    expect(criterion2.rules[0].subject_side).toEqual(PirSubjectSide.From);
+    expect(criterion2.rules[0].relationship_side).toEqual(PirRelationshipSide.From);
     expect(JSON.parse(criterion2.rules[0].filters)).toEqual(PIR_TO_CREATE_1.input.pir_criteria[1].rules[0].filters);
     pirCriteria1 = pir1.data?.pirAdd.pir_criteria;
     expect(pir2.data?.pirAdd.name).toEqual('MyPir2');
@@ -465,9 +465,9 @@ describe('PIR resolver standard behavior', () => {
           pir_criteria: [{
             name: 'Invalid',
             weight: 1,
-            subject_types: ['Malware'],
+            entity_types_to_flag: ['Malware'],
             mode: FilterMode.And,
-            rules: [{ kind: PirRuleKind.Relationship, subject_side: PirSubjectSide.From, filters: criterionFilters }],
+            rules: [{ kind: PirRuleKind.Relationship, relationship_side: PirRelationshipSide.From, filters: criterionFilters }],
           }],
         },
       },
@@ -509,14 +509,14 @@ describe('PIR resolver standard behavior', () => {
             {
               name: 'Valid',
               weight: 1,
-              subject_types: ['Malware'],
+              entity_types_to_flag: ['Malware'],
               mode: FilterMode.And,
               rules: [entityRule],
             },
             {
               name: 'Without rule',
               weight: 1,
-              subject_types: ['Malware'],
+              entity_types_to_flag: ['Malware'],
               mode: FilterMode.And,
               rules: [],
             },
@@ -568,11 +568,11 @@ describe('PIR resolver standard behavior', () => {
           pir_criteria: [{
             name: 'Deeper condition',
             weight: 1,
-            subject_types: ['Malware'],
+            entity_types_to_flag: ['Malware'],
             mode: FilterMode.And,
             rules: [{
               kind: PirRuleKind.Relationship,
-              subject_side: PirSubjectSide.From,
+              relationship_side: PirRelationshipSide.From,
               filters: {
                 mode: FilterMode.And,
                 filterGroups: [],
@@ -1214,11 +1214,11 @@ describe('PIR resolver standard behavior', () => {
             pir_criteria: [{
               name: 'Targets finance',
               weight: 1,
-              subject_types: ['Malware'],
+              entity_types_to_flag: ['Malware'],
               mode: FilterMode.And,
               rules: [{
                 kind: PirRuleKind.Relationship,
-                subject_side: PirSubjectSide.From,
+                relationship_side: PirRelationshipSide.From,
                 filters: legacyFilters,
               }],
             }],
@@ -1406,7 +1406,7 @@ describe('PIR resolver standard behavior', () => {
             pir_criteria: [{
               name: `${name} criterion`,
               weight: 1,
-              subject_types: ['Malware'],
+              entity_types_to_flag: ['Malware'],
               mode: FilterMode.And,
               rules: [{ kind: PirRuleKind.Entity, filters }],
             }],

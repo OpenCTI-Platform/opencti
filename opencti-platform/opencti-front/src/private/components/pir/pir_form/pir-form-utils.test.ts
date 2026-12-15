@@ -23,11 +23,11 @@ describe('PIR form utils', () => {
           {
             name: 'targets FR',
             weight: 1,
-            subject_types: ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'],
+            entity_types_to_flag: ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'],
             mode: 'and',
             rules: [{
               kind: 'relationship',
-              subject_side: 'from',
+              relationship_side: 'from',
               filters: {
                 mode: 'and',
                 filterGroups: [],
@@ -41,11 +41,11 @@ describe('PIR form utils', () => {
           {
             name: 'targets EN',
             weight: 1,
-            subject_types: ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'],
+            entity_types_to_flag: ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'],
             mode: 'and',
             rules: [{
               kind: 'relationship',
-              subject_side: 'from',
+              relationship_side: 'from',
               filters: {
                 mode: 'and',
                 filterGroups: [],
@@ -59,11 +59,11 @@ describe('PIR form utils', () => {
           {
             name: 'targets Energy',
             weight: 1,
-            subject_types: ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'],
+            entity_types_to_flag: ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'],
             mode: 'and',
             rules: [{
               kind: 'relationship',
-              subject_side: 'from',
+              relationship_side: 'from',
               filters: {
                 mode: 'and',
                 filterGroups: [],

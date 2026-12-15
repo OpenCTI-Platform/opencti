@@ -14,12 +14,12 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import type { FilterGroup } from '../../../generated/graphql';
-import type { ParsedPir, ParsedPirCriterion, ParsedPirRule, PirSubjectSide } from '../pir-types';
+import type { ParsedPir, ParsedPirCriterion, ParsedPirRule, PirRelationshipSide } from '../pir-types';
 import type { BatchElement, Candidate, RuleProfile, RuleRef } from './pir-engine-types';
 import { isTypeMatching } from './pir-engine-type-matching';
 import { extractFilterKeys, extractFiltersFromGroup } from '../../../utils/filtering/filtering-utils';
 import { extractRestrictingRelationshipTypes } from '../pir-relationship-types';
-import { isContainerTrigger, readOtherEndReaches, readSubjectTriggers, type SecondStepTrigger, triggeredEnds } from './pir-engine-second-step';
+import { isContainerTrigger, readOtherEndReaches, readEntityToFlagTriggers, type SecondStepTrigger, triggeredEnds } from './pir-engine-second-step';
 import {
   IDS_FILTER,
   INSTANCE_DYNAMIC_REGARDING_OF,
@@ -100,12 +100,11 @@ export const hasTextOperator = (filters: FilterGroup): boolean => {
 };
 
 /**
- * Describe a rule for the engine: its keys, how it can be answered, and which events can affect it.
- * dynamicEnds lists every end a relationship rule reads through dynamicFrom ('from') or dynamicTo ('to'),
- * both when the rule holds both keys, on the subject side or not. otherEndReaches and subjectTriggers give the
- * second step of a relationship rule: the related entity the rule reads, and the relationships of that entity or of
- * the subject it reads.
- * A rule using a text operator is never payload answerable.
+ * Describe a rule for the engine: its keys, how it can be answered, and which events can affect it. dynamicEnds lists
+ * every end a relationship rule reads through dynamicFrom ('from') or dynamicTo ('to'), both when the rule holds both
+ * keys, on the relationship side or not. otherEndReaches and entityToFlagTriggers give the second step of a
+ * relationship rule: the related entity the rule reads, and the relationships of that entity or of the entity to flag
+ * it reads. A rule using a text operator is never payload answerable.
  *
  * @param rule The rule.
  * @param testerKeys The filter keys having an in-memory STIX tester (from getFullFilterKeyTestersMap).
@@ -122,7 +121,8 @@ export const buildRuleProfile = (rule: ParsedPirRule, testerKeys: Set<string>): 
     && keys.length > 0
     && keys.every((key) => IDS_ONLY_KEYS.includes(key));
 
-  // Every end read by a dynamic key, whatever the subject side: a key on the subject side is looked up on the subject end.
+  // Every end read by a dynamic key, whatever the relationship side: a key on the relationship side is looked up on the
+  // end of the entity to flag.
   const dynamicEnds: RuleProfile['dynamicEnds'] = rule.kind === 'relationship'
     ? [
         ...(keys.includes(RELATION_DYNAMIC_FROM_FILTER) ? ['from' as const] : []),
@@ -143,7 +143,7 @@ export const buildRuleProfile = (rule: ParsedPirRule, testerKeys: Set<string>): 
       ? extractRegardingOfTypes(rule.filters)
       : [],
     otherEndReaches: readOtherEndReaches(rule),
-    subjectTriggers: readSubjectTriggers(rule),
+    entityToFlagTriggers: readEntityToFlagTriggers(rule),
   };
 };
 
@@ -225,29 +225,29 @@ const rulesOfAffectedKind = (criterion: ParsedPirCriterion, affectedKind: Parsed
 };
 
 /**
- * List the relationship rules of a criterion reading, through their dynamic group on the subject side, a relationship
- * of the subject that an element changes (second step, see readSubjectTriggers).
+ * List the relationship rules of a criterion reading, through their dynamic group on the relationship side, a
+ * relationship of the entity to flag that an element changes (second step, see readEntityToFlagTriggers).
  *
  * @param criterion The criterion.
  * @param profiles The profiles by rule key.
- * @param isFired Tells if a subject trigger of a rule is fired by the element for the candidate.
+ * @param isFired Tells if a trigger on the entity to flag of a rule is fired by the element for the candidate.
  * @returns The rule indexes.
  */
-const rulesOfSubjectTriggers = (
+const rulesOfEntityToFlagTriggers = (
   criterion: ParsedPirCriterion,
   profiles: Map<string, RuleProfile>,
   isFired: (trigger: SecondStepTrigger) => boolean,
 ): number[] => {
   return ruleIndexesOfKind(criterion, 'relationship').filter((ruleIndex) => {
-    return getRuleProfile(profiles, criterion.id, ruleIndex).subjectTriggers.some(isFired);
+    return getRuleProfile(profiles, criterion.id, ruleIndex).entityToFlagTriggers.some(isFired);
   });
 };
 
 /**
- * A relationship or sighting event touching the candidate, on the subject side of a rule or not.
- * - A relationship rule is re-checked when the relationship type is one of its types (or it names none)
- *   and the candidate sits on its subject_side end, or when the relationship is one of the candidate's own
- *   relationships its dynamic group on the subject side reads (a subject trigger with the candidate among the
+ * A relationship or sighting event touching the candidate, on the relationship side of a rule or not.
+ * - A relationship rule is re-checked when the relationship type is one of its types (or it names none) and the
+ *   candidate sits on its relationship_side end, or when the relationship is one of the candidate's own relationships
+ *   its dynamic group on the relationship side reads (a trigger on the entity to flag with the candidate among the
  *   triggered ends). If one is, an AND criterion also re-checks its entity and container rules.
  * - An entity rule using regardingOf / dynamicRegardingOf on the relationship type is always re-checked.
  *
@@ -262,13 +262,13 @@ const rulesOfRelationshipEvent = (
   criterion: ParsedPirCriterion,
   element: BatchElement,
   candidate: Candidate,
-  candidateSides: PirSubjectSide[],
+  candidateSides: PirRelationshipSide[],
   profiles: Map<string, RuleProfile>,
 ): number[] => {
   const relationshipType = element.relationshipType ?? element.entityType;
 
   const typeRules = criterion.rules.flatMap((rule, ruleIndex) => {
-    if (rule.kind !== 'relationship' || !rule.subject_side || !candidateSides.includes(rule.subject_side)) {
+    if (rule.kind !== 'relationship' || !rule.relationship_side || !candidateSides.includes(rule.relationship_side)) {
       return [];
     }
     const { relationshipTypes } = getRuleProfile(profiles, criterion.id, ruleIndex);
@@ -277,10 +277,10 @@ const rulesOfRelationshipEvent = (
       ? [ruleIndex]
       : [];
   });
-  const subjectTriggerRules = rulesOfSubjectTriggers(criterion, profiles, (trigger) => {
+  const entityToFlagTriggerRules = rulesOfEntityToFlagTriggers(criterion, profiles, (trigger) => {
     return triggeredEnds(trigger, element).some((end) => end.id === candidate.id);
   });
-  const sideRules = [...typeRules, ...subjectTriggerRules];
+  const sideRules = [...typeRules, ...entityToFlagTriggerRules];
 
   const regardingOfRules = ruleIndexesOfKind(criterion, 'entity').filter((ruleIndex) => {
     const { regardingOfTypes } = getRuleProfile(profiles, criterion.id, ruleIndex);
@@ -301,9 +301,9 @@ const rulesOfRelationshipEvent = (
 
 /**
  * A container event for a candidate among its objects, with the second step: the container rules (see
- * rulesOfAffectedKind), and the relationship rules whose dynamic group on the subject side reads the membership of
- * the container (a subject trigger fired by the container). An AND criterion re-checks all its rules when one of
- * these is.
+ * rulesOfAffectedKind), and the relationship rules whose dynamic group on the relationship side reads the membership of
+ * the container (a trigger on the entity to flag fired by the container). An AND criterion re-checks all its rules when
+ * one of these is.
  *
  * @param criterion The criterion.
  * @param container The container element.
@@ -315,21 +315,21 @@ const rulesOfContainerEvent = (
   container: BatchElement,
   profiles: Map<string, RuleProfile>,
 ): number[] => {
-  const subjectTriggerRules = rulesOfSubjectTriggers(criterion, profiles, (trigger) => isContainerTrigger(trigger, container));
-  const andRules = subjectTriggerRules.length > 0 && criterion.mode === 'and'
+  const entityToFlagTriggerRules = rulesOfEntityToFlagTriggers(criterion, profiles, (trigger) => isContainerTrigger(trigger, container));
+  const andRules = entityToFlagTriggerRules.length > 0 && criterion.mode === 'and'
     ? criterion.rules.map((_, ruleIndex) => ruleIndex)
     : [];
 
   return [...new Set([
     ...rulesOfAffectedKind(criterion, 'container'),
-    ...subjectTriggerRules,
+    ...entityToFlagTriggerRules,
     ...andRules,
   ])].sort((a, b) => a - b);
 };
 
 /**
  * List the rules a batch element can affect for one candidate. Only the criteria whose
- * subject_types include the candidate's type (parent types followed) are considered.
+ * entity_types_to_flag include the candidate's type (parent types followed) are considered.
  *
  * The candidate is the entity considered, the element is the batch element that made it a candidate:
  * - element is the candidate itself (entity or container event): entity rules, plus every rule of an AND
@@ -338,10 +338,10 @@ const rulesOfContainerEvent = (
  *   a relationship rule gets nothing from it;
  * - element is a container, candidate among its (added or removed) objects: see rulesOfContainerEvent.
  *
- * An entity created or updated on the other end of a relationship rule with dynamicFrom / dynamicTo is not
- * handled here: the entity is not the subject of that rule, so this function returns
- * nothing for it. The batch engine expands it (the subject ends of the entity's relationships of the rule's
- * type become candidates, re-checked through their relationship rule).
+ * An entity created or updated on the other end of a relationship rule with dynamicFrom / dynamicTo is not handled
+ * here: the entity is not the entity to flag of that rule, so this function returns nothing for it. The batch engine
+ * expands it (the ends on the relationship side of the entity's relationships of the rule's type become candidates,
+ * re-checked through their relationship rule).
  *
  * @param element The batch element.
  * @param candidate The candidate.
@@ -355,7 +355,7 @@ export const rulesToRecheck = (
   pir: ParsedPir,
   profiles: Map<string, RuleProfile>,
 ): RuleRef[] => {
-  const criteria = pir.pir_criteria.filter((criterion) => isTypeMatching(candidate.entityType, criterion.subject_types));
+  const criteria = pir.pir_criteria.filter((criterion) => isTypeMatching(candidate.entityType, criterion.entity_types_to_flag));
 
   return criteria.flatMap((criterion) => {
     let ruleIndexes: number[] = [];
@@ -364,7 +364,7 @@ export const rulesToRecheck = (
         ? []
         : rulesOfAffectedKind(criterion, 'entity');
     } else if (element.kind === 'relationship' || element.kind === 'sighting') {
-      const candidateSides: PirSubjectSide[] = [
+      const candidateSides: PirRelationshipSide[] = [
         ...(element.fromId === candidate.id ? ['from' as const] : []),
         ...(element.toId === candidate.id ? ['to' as const] : []),
       ];

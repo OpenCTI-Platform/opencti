@@ -14,7 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import { type Filter, type FilterGroup, FilterMode, FilterOperator } from '../../../generated/graphql';
-import type { ParsedPirRule, PirSubjectSide } from '../pir-types';
+import type { ParsedPirRule, PirRelationshipSide } from '../pir-types';
 import type { StixRelation, StixSighting } from '../../../types/stix-2-1-sro';
 import type { BatchElement, Candidate } from './pir-engine-types';
 import { containerMembershipChangedObjectIds } from './pir-engine-batch';
@@ -32,16 +32,16 @@ import {
   TYPE_FILTER,
 } from '../../../utils/filtering/filtering-constants';
 
-// A relationship of the other end (or of the subject) that changes the answer. Empty arrays mean "any".
+// A relationship of the other end (or of the entity to flag) that changes the answer. Empty arrays mean "any".
 export interface SecondStepTrigger {
   relationshipTypes: string[];
   ids: string[];
 }
 
-// How a relationship rule reaches its subjects from a related entity, and what of that entity it reads: the related
-// entity is the end of the rule opposite the subject side, read by dynamicFrom ('from') or dynamicTo ('to').
-// otherEndTypes are the types the related entity may have, null for any type. triggers are its own relationships
-// read by the rule.
+// How a relationship rule reaches its entities to flag from a related entity, and what of that entity it reads: the
+// related entity is the end of the rule opposite the relationship side, read by dynamicFrom ('from') or dynamicTo
+// ('to'). otherEndTypes are the types the related entity may have, null for any type. triggers are its own
+// relationships read by the rule.
 export interface OtherEndReach {
   end: 'from' | 'to';
   otherEndTypes: string[] | null;
@@ -185,31 +185,33 @@ const readFiltersTriggers = (filters: Filter[]): SecondStepTrigger[] => {
  * @param end The end.
  * @returns dynamicFrom for 'from', dynamicTo for 'to'.
  */
-const dynamicEndKey = (end: PirSubjectSide): string => {
+const dynamicEndKey = (end: PirRelationshipSide): string => {
   return end === 'from'
     ? RELATION_DYNAMIC_FROM_FILTER
     : RELATION_DYNAMIC_TO_FILTER;
 };
 
 /**
- * Read how a relationship rule reaches its subjects from a related entity: the dynamicFrom / dynamicTo filters on the
- * end opposite subjectSide give one reach, even without relationship condition (triggers empty, the other-end types
- * still read). The subject-side group is read by readSubjectTriggers. An entity or container rule reaches no related
- * entity: the relationships of a dynamicRegardingOf are its first step, and a dynamicRegardingOf with a condition on
- * the related entity is refused at creation (a PIR stored before is evaluated without following that entity).
+ * Read how a relationship rule reaches its entities to flag from a related entity: the dynamicFrom / dynamicTo filters
+ * on the end opposite relationshipSide give one reach, even without relationship condition (triggers empty, the
+ * other-end types still read). The group on the relationship side is read by readEntityToFlagTriggers. An entity or
+ * container rule reaches no related entity: the relationships of a dynamicRegardingOf are its first step, and a
+ * dynamicRegardingOf with a condition on the related entity is refused at creation (a PIR stored before is evaluated
+ * without following that entity).
  *
  * @param rule The rule.
- * @param subjectSide The side of the subject in a relationship rule, the rule's subject_side by default.
+ * @param relationshipSide The side of the entity to flag in a relationship rule, the rule's relationship_side by
+ * default.
  * @returns The reaches of the rule, empty when it reads no related entity.
  */
 export const readOtherEndReaches = (
   rule: ParsedPirRule,
-  subjectSide: PirSubjectSide | undefined = rule.subject_side,
+  relationshipSide: PirRelationshipSide | undefined = rule.relationship_side,
 ): OtherEndReach[] => {
-  if (rule.kind !== 'relationship' || !subjectSide) {
+  if (rule.kind !== 'relationship' || !relationshipSide) {
     return [];
   }
-  const end = subjectSide === 'from' ? 'to' : 'from';
+  const end = relationshipSide === 'from' ? 'to' : 'from';
   const endFilters = extractFiltersFromGroup(rule.filters, [dynamicEndKey(end)]);
   if (endFilters.length === 0) {
     return [];
@@ -226,18 +228,18 @@ export const readOtherEndReaches = (
 };
 
 /**
- * Read the relationships of the subject that a relationship rule reads through its dynamic group on the subject
- * side (dynamicFrom when the subject is the source, dynamicTo when it is the target).
+ * Read the relationships of the entity to flag that a relationship rule reads through its dynamic group on the
+ * relationship side (dynamicFrom when the entity to flag is the source, dynamicTo when it is the target).
  *
  * @param rule The rule.
  * @returns The triggers, empty for an entity or container rule.
  */
-export const readSubjectTriggers = (rule: ParsedPirRule): SecondStepTrigger[] => {
-  if (rule.kind !== 'relationship' || !rule.subject_side) {
+export const readEntityToFlagTriggers = (rule: ParsedPirRule): SecondStepTrigger[] => {
+  if (rule.kind !== 'relationship' || !rule.relationship_side) {
     return [];
   }
 
-  return readFiltersTriggers(extractFiltersFromGroup(rule.filters, [dynamicEndKey(rule.subject_side)]));
+  return readFiltersTriggers(extractFiltersFromGroup(rule.filters, [dynamicEndKey(rule.relationship_side)]));
 };
 
 /**

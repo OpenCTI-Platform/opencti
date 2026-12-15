@@ -44,7 +44,7 @@ export const pirExplanation: AttributeDefinition = {
           type: 'string',
           format: 'id',
           // A relationship or sighting matching a relationship rule, a container matching a container rule, or the
-          // subject itself for an entity rule.
+          // entity to flag itself for an entity rule.
           entityTypes: [ABSTRACT_STIX_CORE_RELATIONSHIP, STIX_SIGHTING_RELATIONSHIP, ABSTRACT_STIX_CORE_OBJECT],
           editDefault: false,
           mandatoryType: 'no',

@@ -24713,19 +24713,19 @@ export type PirConnection = {
 
 export type PirCriterion = {
   __typename?: 'PirCriterion';
+  entity_types_to_flag: Array<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
   mode: FilterMode;
   name: Scalars['String']['output'];
   rules: Array<PirRule>;
-  subject_types: Array<Scalars['String']['output']>;
   weight: Scalars['Int']['output'];
 };
 
 export type PirCriterionInput = {
+  entity_types_to_flag: Array<Scalars['String']['input']>;
   mode: FilterMode;
   name: Scalars['String']['input'];
   rules: Array<PirRuleInput>;
-  subject_types: Array<Scalars['String']['input']>;
   weight: Scalars['Int']['input'];
 };
 
@@ -24831,6 +24831,11 @@ export enum PirRelationshipOrdering {
   UpdatedAt = 'updated_at'
 }
 
+export enum PirRelationshipSide {
+  From = 'from',
+  To = 'to'
+}
+
 export type PirRelationshipsTimeSeriesParameters = {
   confidences?: InputMaybe<Array<InputMaybe<Scalars['Int']['input']>>>;
   dynamicFrom?: InputMaybe<FilterGroup>;
@@ -24848,13 +24853,13 @@ export type PirRule = {
   __typename?: 'PirRule';
   filters: Scalars['String']['output'];
   kind: PirRuleKind;
-  subject_side?: Maybe<PirSubjectSide>;
+  relationship_side?: Maybe<PirRelationshipSide>;
 };
 
 export type PirRuleInput = {
   filters: FilterGroup;
   kind: PirRuleKind;
-  subject_side?: InputMaybe<PirSubjectSide>;
+  relationship_side?: InputMaybe<PirRelationshipSide>;
 };
 
 export enum PirRuleKind {
@@ -24868,11 +24873,6 @@ export type PirScore = {
   pir_id: Scalars['ID']['output'];
   pir_score: Scalars['Int']['output'];
 };
-
-export enum PirSubjectSide {
-  From = 'from',
-  To = 'to'
-}
 
 export enum PirType {
   ThreatCustom = 'THREAT_CUSTOM',
@@ -43009,12 +43009,12 @@ export type ResolversTypes = ResolversObject<{
   PirRelationshipConnection: ResolverTypeWrapper<Omit<PirRelationshipConnection, 'edges'> & { edges: Array<ResolversTypes['PirRelationshipEdge']> }>;
   PirRelationshipEdge: ResolverTypeWrapper<Omit<PirRelationshipEdge, 'node'> & { node: ResolversTypes['PirRelationship'] }>;
   PirRelationshipOrdering: PirRelationshipOrdering;
+  PirRelationshipSide: PirRelationshipSide;
   PirRelationshipsTimeSeriesParameters: PirRelationshipsTimeSeriesParameters;
   PirRule: ResolverTypeWrapper<PirRule>;
   PirRuleInput: PirRuleInput;
   PirRuleKind: PirRuleKind;
   PirScore: ResolverTypeWrapper<PirScore>;
-  PirSubjectSide: PirSubjectSide;
   PirType: PirType;
   PirUnflagElementInput: PirUnflagElementInput;
   PlatformBootstrapStatus: PlatformBootstrapStatus;
@@ -52487,11 +52487,11 @@ export type PirConnectionResolvers<ContextType = any, ParentType extends Resolve
 }>;
 
 export type PirCriterionResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirCriterion'] = ResolversParentTypes['PirCriterion']> = ResolversObject<{
+  entity_types_to_flag?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   mode?: Resolver<ResolversTypes['FilterMode'], ParentType, ContextType>;
   name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   rules?: Resolver<Array<ResolversTypes['PirRule']>, ParentType, ContextType>;
-  subject_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   weight?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
@@ -52556,7 +52556,7 @@ export type PirRelationshipEdgeResolvers<ContextType = any, ParentType extends R
 export type PirRuleResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirRule'] = ResolversParentTypes['PirRule']> = ResolversObject<{
   filters?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   kind?: Resolver<ResolversTypes['PirRuleKind'], ParentType, ContextType>;
-  subject_side?: Resolver<Maybe<ResolversTypes['PirSubjectSide']>, ParentType, ContextType>;
+  relationship_side?: Resolver<Maybe<ResolversTypes['PirRelationshipSide']>, ParentType, ContextType>;
 }>;
 
 export type PirScoreResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirScore'] = ResolversParentTypes['PirScore']> = ResolversObject<{

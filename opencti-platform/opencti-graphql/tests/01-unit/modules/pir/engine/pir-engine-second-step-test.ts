@@ -9,7 +9,7 @@ import {
   isContainerTrigger,
   type OtherEndReach,
   readOtherEndReaches,
-  readSubjectTriggers,
+  readEntityToFlagTriggers,
   type SecondStepTrigger,
   triggeredEnds,
 } from '../../../../../src/modules/pir/engine/pir-engine-second-step';
@@ -231,7 +231,7 @@ describe('Pir engine: readOtherEndReaches()', () => {
     }]);
   });
 
-  it('relationship rule: the subject side defaults to the subject side of the rule', () => {
+  it('relationship rule: the relationship side defaults to the relationship side of the rule', () => {
     const rule = buildRule('relationship', buildFilterGroup('dynamicFrom', [ACTOR_TARGETS_EU]), 'to');
 
     expect(readOtherEndReaches(rule)).toEqual(readOtherEndReaches(rule, 'to'));
@@ -253,11 +253,11 @@ describe('Pir engine: readOtherEndReaches()', () => {
     expect(readOtherEndReaches(rule)).toEqual([]);
   });
 
-  it('relationship rule: the subject side dynamic group gives subject triggers and no reach', () => {
+  it('relationship rule: the relationship side dynamic group gives triggers on the entity to flag and no reach', () => {
     const vulnerability = buildAndFilterGroup([['entity_type', ['Vulnerability']], ['regardingOf', regardingOf(['has'], [X])]]);
     const rule = buildRule('relationship', buildFilterGroup('dynamicTo', [vulnerability]), 'to');
 
-    expect(readSubjectTriggers(rule)).toEqual([{ relationshipTypes: ['has'], ids: [X] }]);
+    expect(readEntityToFlagTriggers(rule)).toEqual([{ relationshipTypes: ['has'], ids: [X] }]);
     expect(readOtherEndReaches(rule, 'to')).toEqual([]);
   });
 });

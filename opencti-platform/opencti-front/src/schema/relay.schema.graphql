@@ -11390,19 +11390,19 @@ type PirConnection {
 }
 
 type PirCriterion {
+  entity_types_to_flag: [String!]!
   id: ID!
   mode: FilterMode!
   name: String!
   rules: [PirRule!]!
-  subject_types: [String!]!
   weight: Int!
 }
 
 input PirCriterionInput {
+  entity_types_to_flag: [String!]!
   mode: FilterMode!
   name: String!
   rules: [PirRuleInput!]!
-  subject_types: [String!]!
   weight: Int!
 }
 
@@ -11500,6 +11500,11 @@ enum PirRelationshipOrdering {
   updated_at
 }
 
+enum PirRelationshipSide {
+  from
+  to
+}
+
 input PirRelationshipsTimeSeriesParameters {
   confidences: [Int]
   dynamicFrom: FilterGroup
@@ -11516,13 +11521,13 @@ input PirRelationshipsTimeSeriesParameters {
 type PirRule {
   filters: String!
   kind: PirRuleKind!
-  subject_side: PirSubjectSide
+  relationship_side: PirRelationshipSide
 }
 
 input PirRuleInput {
   filters: FilterGroup!
   kind: PirRuleKind!
-  subject_side: PirSubjectSide
+  relationship_side: PirRelationshipSide
 }
 
 enum PirRuleKind {
@@ -11534,11 +11539,6 @@ enum PirRuleKind {
 type PirScore {
   pir_id: ID!
   pir_score: Int!
-}
-
-enum PirSubjectSide {
-  from
-  to
 }
 
 enum PirType {

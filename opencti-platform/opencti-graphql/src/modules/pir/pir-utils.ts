@@ -85,11 +85,11 @@ export const serializePir = (pir: PirAddInput) => {
     id: uuidv4(),
     name: criterion.name.trim(),
     weight: criterion.weight,
-    subject_types: criterion.subject_types,
+    entity_types_to_flag: criterion.entity_types_to_flag,
     mode: criterion.mode,
     rules: criterion.rules.map((rule) => ({
       kind: rule.kind,
-      ...(rule.subject_side ? { subject_side: rule.subject_side } : {}),
+      ...(rule.relationship_side ? { relationship_side: rule.relationship_side } : {}),
       filters: JSON.stringify(rule.filters),
     })),
   }));

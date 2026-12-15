@@ -22,12 +22,12 @@ export const ENTITY_TYPE_PIR = 'Pir';
 export const PIR_TYPES = Object.values(PirType);
 
 export type PirRuleKind = 'entity' | 'relationship' | 'container';
-export type PirSubjectSide = 'from' | 'to';
+export type PirRelationshipSide = 'from' | 'to';
 
 // A rule as stored: its filters are saved as a JSON string.
 export interface PirRule {
   kind: PirRuleKind;
-  subject_side?: PirSubjectSide;
+  relationship_side?: PirRelationshipSide;
   filters: string;
 }
 
@@ -36,7 +36,7 @@ export interface PirCriterion {
   id: string;
   name: string;
   weight: number;
-  subject_types: string[];
+  entity_types_to_flag: string[];
   mode: 'and' | 'or';
   rules: PirRule[];
 }
@@ -69,7 +69,7 @@ export interface StixPir extends StixInternal {
 
 export interface ParsedPirRule {
   kind: PirRuleKind;
-  subject_side?: PirSubjectSide;
+  relationship_side?: PirRelationshipSide;
   filters: FilterGroup;
 }
 
@@ -77,7 +77,7 @@ export interface ParsedPirCriterion {
   id: string;
   name: string;
   weight: number;
-  subject_types: string[];
+  entity_types_to_flag: string[];
   mode: 'and' | 'or';
   rules: ParsedPirRule[];
 }

@@ -42,7 +42,7 @@ import type { ParsedPirRule } from './pir-types';
 /**
  * Abstract types of the core object tree, a criterion can flag them as a whole.
  */
-const ABSTRACT_SUBJECT_TYPES = [
+const ABSTRACT_ENTITY_TYPES_TO_FLAG = [
   ABSTRACT_STIX_CORE_OBJECT,
   ABSTRACT_STIX_DOMAIN_OBJECT,
   ABSTRACT_STIX_CYBER_OBSERVABLE,
@@ -51,10 +51,10 @@ const ABSTRACT_SUBJECT_TYPES = [
 ];
 
 /**
- * The subject types a criterion of a threat landscape PIR may list: the threats, threat actors as a whole or by
+ * The entity types to flag a criterion of a threat landscape PIR may list: the threats, threat actors as a whole or by
  * concrete kind. The migrated criteria list the abstract kind only (see convertLegacyCriterion).
  */
-const THREAT_LANDSCAPE_ALLOWED_SUBJECT_TYPES = [
+const THREAT_LANDSCAPE_ALLOWED_ENTITY_TYPES_TO_FLAG = [
   ENTITY_TYPE_CAMPAIGN,
   ENTITY_TYPE_INTRUSION_SET,
   ENTITY_TYPE_THREAT_ACTOR,
@@ -69,7 +69,7 @@ const THREAT_LANDSCAPE_ALLOWED_SUBJECT_TYPES = [
  * @param type The type to check.
  * @returns True if the type is an entity type.
  */
-const isPirSubjectType = (type: string) => isStixCoreObject(type) || ABSTRACT_SUBJECT_TYPES.includes(type);
+const isPirEntityTypeToFlag = (type: string) => isStixCoreObject(type) || ABSTRACT_ENTITY_TYPES_TO_FLAG.includes(type);
 
 /**
  * Tell if a type matches one end of a relationship mapping key, an end can be the abstract observable type.
@@ -136,21 +136,21 @@ const isTypeAllowedOnRelationshipSide = (relationshipType: string, side: 'from' 
 };
 
 /**
- * Check that the relationship types a relationship rule is restricted to fit its subject types on its subject side,
- * throws on the first violation. Only the types the rule is restricted to are checked: a negated type or a type in an
- * OR next to an untyped condition does not restrict the relationships the rule matches. Each relationship type must
- * fit at least one subject type, and each subject type at least one relationship type: a pair that does not fit
- * inside such a set is accepted, the rule simply matches nothing for it.
+ * Check that the relationship types a relationship rule is restricted to fit its entity types to flag on its
+ * relationship side, throws on the first violation. Only the types the rule is restricted to are checked: a negated
+ * type or a type in an OR next to an untyped condition does not restrict the relationships the rule matches. Each
+ * relationship type must fit at least one entity type to flag, and each entity type to flag at least one relationship
+ * type: a pair that does not fit inside such a set is accepted, the rule simply matches nothing for it.
  *
  * @param filters The filters of the rule.
- * @param subjectTypes The subject types of the criterion holding the rule.
- * @param subjectSide The side of the relationship where the subject sits.
+ * @param entityTypesToFlag The entity types to flag of the criterion holding the rule.
+ * @param relationshipSide The side of the relationship where the entity to flag sits.
  * @param criterionPosition The 1-based position of the criterion holding the rule.
  */
-const validateRelationshipTypesOnSubjectSide = (
+const validateRelationshipTypesOnSide = (
   filters: PirRuleInput['filters'],
-  subjectTypes: string[],
-  subjectSide: 'from' | 'to',
+  entityTypesToFlag: string[],
+  relationshipSide: 'from' | 'to',
   criterionPosition: number,
 ) => {
   const relationshipTypes = extractRestrictingRelationshipTypes(filters)
@@ -159,30 +159,30 @@ const validateRelationshipTypesOnSubjectSide = (
     return;
   }
 
-  const unfitRelationshipType = relationshipTypes.find((relationshipType) => subjectTypes
-    .every((subjectType) => !isTypeAllowedOnRelationshipSide(relationshipType, subjectSide, subjectType)));
+  const unfitRelationshipType = relationshipTypes.find((relationshipType) => entityTypesToFlag
+    .every((entityTypeToFlag) => !isTypeAllowedOnRelationshipSide(relationshipType, relationshipSide, entityTypeToFlag)));
   if (unfitRelationshipType) {
     throw FunctionalError(
-      `Criterion ${criterionPosition}: the relationship type ${unfitRelationshipType} is not allowed with ${subjectTypes.join(' or ')} on the ${subjectSide} side`,
+      `Criterion ${criterionPosition}: the relationship type ${unfitRelationshipType} is not allowed with ${entityTypesToFlag.join(' or ')} on the ${relationshipSide} side`,
       {
         criterion: criterionPosition,
         relationship_type: unfitRelationshipType,
-        subject_types: subjectTypes,
-        subject_side: subjectSide,
+        entity_types_to_flag: entityTypesToFlag,
+        relationship_side: relationshipSide,
       },
     );
   }
 
-  const unfitSubjectType = subjectTypes.find((subjectType) => relationshipTypes
-    .every((relationshipType) => !isTypeAllowedOnRelationshipSide(relationshipType, subjectSide, subjectType)));
-  if (unfitSubjectType) {
+  const unfitEntityTypeToFlag = entityTypesToFlag.find((entityTypeToFlag) => relationshipTypes
+    .every((relationshipType) => !isTypeAllowedOnRelationshipSide(relationshipType, relationshipSide, entityTypeToFlag)));
+  if (unfitEntityTypeToFlag) {
     throw FunctionalError(
-      `Criterion ${criterionPosition}: the subject type ${unfitSubjectType} is allowed with none of the relationship types ${relationshipTypes.join(', ')} on the ${subjectSide} side`,
+      `Criterion ${criterionPosition}: the entity type to flag ${unfitEntityTypeToFlag} is allowed with none of the relationship types ${relationshipTypes.join(', ')} on the ${relationshipSide} side`,
       {
         criterion: criterionPosition,
         relationship_types: relationshipTypes,
-        subject_type: unfitSubjectType,
-        subject_side: subjectSide,
+        entity_type_to_flag: unfitEntityTypeToFlag,
+        relationship_side: relationshipSide,
       },
     );
   }
@@ -194,26 +194,26 @@ const validateRelationshipTypesOnSubjectSide = (
  * @param context To call internal stuff.
  * @param user The user creating the PIR.
  * @param rule The rule to validate.
- * @param subjectTypes The subject types of the criterion holding the rule.
+ * @param entityTypesToFlag The entity types to flag of the criterion holding the rule.
  * @param criterionPosition The 1-based position of the criterion holding the rule.
  */
 const validatePirRule = async (
   context: AuthContext,
   user: AuthUser,
   rule: PirRuleInput,
-  subjectTypes: string[],
+  entityTypesToFlag: string[],
   criterionPosition: number,
 ) => {
   const {
     kind,
-    subject_side: subjectSide,
+    relationship_side: relationshipSide,
     filters,
   } = rule;
-  if (kind === 'relationship' && !subjectSide) {
-    throw FunctionalError(`Criterion ${criterionPosition} has a relationship rule without subject_side`, { criterion: criterionPosition });
+  if (kind === 'relationship' && !relationshipSide) {
+    throw FunctionalError(`Criterion ${criterionPosition} has a relationship rule without relationship_side`, { criterion: criterionPosition });
   }
-  if (kind !== 'relationship' && subjectSide) {
-    throw FunctionalError(`Criterion ${criterionPosition} has a subject_side on a ${kind} rule`, { criterion: criterionPosition, subject_side: subjectSide });
+  if (kind !== 'relationship' && relationshipSide) {
+    throw FunctionalError(`Criterion ${criterionPosition} has a relationship_side on a ${kind} rule`, { criterion: criterionPosition, relationship_side: relationshipSide });
   }
   if (!isFilterGroupNotEmpty(filters)) {
     throw FunctionalError(`Criterion ${criterionPosition} has a rule without conditions`, { criterion: criterionPosition });
@@ -227,11 +227,11 @@ const validatePirRule = async (
     throw FunctionalError(`Criterion ${criterionPosition} has filter groups nested more than one level deep`, { criterion: criterionPosition });
   }
 
-  if (kind === 'relationship' && subjectSide) {
+  if (kind === 'relationship' && relationshipSide) {
     if (extractFilterKeyValues(TYPE_FILTER, filters).length === 0) {
       throw FunctionalError(`Criterion ${criterionPosition} has a relationship rule without a relationship type`, { criterion: criterionPosition });
     }
-    validateRelationshipTypesOnSubjectSide(filters, subjectTypes, subjectSide, criterionPosition);
+    validateRelationshipTypesOnSide(filters, entityTypesToFlag, relationshipSide, criterionPosition);
   }
 };
 
@@ -287,12 +287,13 @@ const validatePirRuleDepth = (rule: PirRuleInput, criterionPosition: number) => 
 
 /**
  * Validate the criteria of a PIR at creation, throws a FunctionalError on the first violation:
- * - at least one criterion, each with a name, a weight of at least 1, at least one rule and one subject type;
- * - subject types are entity types only, and threats only for a threat landscape PIR;
- * - subject_side set on every relationship rule and on no other rule;
+ * - at least one criterion, each with a name, a weight of at least 1, at least one rule and one entity type to flag;
+ * - entity types to flag are entity types only, and threats only for a threat landscape PIR;
+ * - relationship_side set on every relationship rule and on no other rule;
  * - no rule with an empty filter group, every filter group well formed and nested one level deep at most;
- * - every relationship rule names a relationship type; on the subject side, each relationship type it is restricted
- *   to fits at least one subject type and each subject type fits at least one of them (sightings are not restricted);
+ * - every relationship rule names a relationship type; on the relationship side, each relationship type it is
+ *   restricted to fits at least one entity type to flag and each entity type to flag fits at least one of them
+ *   (sightings are not restricted);
  * - no regardingOf or dynamicRegardingOf carrying a condition on the related entity, and no condition more than one
  *   step away from the related entity (a dynamicFrom / dynamicTo inside a dynamicFrom / dynamicTo).
  *
@@ -323,27 +324,27 @@ export const validatePirCriteria = async (
     if (criterion.rules.length === 0) {
       throw FunctionalError(`Criterion ${position} must have at least one rule`, { criterion: position });
     }
-    if (criterion.subject_types.length === 0) {
-      throw FunctionalError(`Criterion ${position} must have at least one subject type`, { criterion: position });
+    if (criterion.entity_types_to_flag.length === 0) {
+      throw FunctionalError(`Criterion ${position} must have at least one entity type to flag`, { criterion: position });
     }
-    const invalidTypes = criterion.subject_types.filter((type) => !isPirSubjectType(type));
+    const invalidTypes = criterion.entity_types_to_flag.filter((type) => !isPirEntityTypeToFlag(type));
     if (invalidTypes.length > 0) {
       throw FunctionalError(
-        `Criterion ${position} has subject types that are not entity types: ${invalidTypes.join(', ')}`,
-        { criterion: position, subject_types: invalidTypes },
+        `Criterion ${position} has entity types to flag that are not entity types: ${invalidTypes.join(', ')}`,
+        { criterion: position, entity_types_to_flag: invalidTypes },
       );
     }
     if (pirType === PirType.ThreatLandscape) {
-      const nonThreatTypes = criterion.subject_types.filter((type) => !THREAT_LANDSCAPE_ALLOWED_SUBJECT_TYPES.includes(type));
+      const nonThreatTypes = criterion.entity_types_to_flag.filter((type) => !THREAT_LANDSCAPE_ALLOWED_ENTITY_TYPES_TO_FLAG.includes(type));
       if (nonThreatTypes.length > 0) {
         throw FunctionalError(
           `Criterion ${position} of a threat landscape PIR can only flag campaigns, intrusion sets, threat actors and malware: ${nonThreatTypes.join(', ')}`,
-          { criterion: position, subject_types: nonThreatTypes },
+          { criterion: position, entity_types_to_flag: nonThreatTypes },
         );
       }
     }
     for (let ruleIndex = 0; ruleIndex < criterion.rules.length; ruleIndex += 1) {
-      await validatePirRule(context, user, criterion.rules[ruleIndex], criterion.subject_types, position);
+      await validatePirRule(context, user, criterion.rules[ruleIndex], criterion.entity_types_to_flag, position);
       validatePirRuleDepth(criterion.rules[ruleIndex], position);
     }
   }

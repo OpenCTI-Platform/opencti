@@ -220,7 +220,7 @@ describe('Pir engine: prepareBatch()', () => {
 });
 
 describe('Pir engine: collectCandidates()', () => {
-  it('drops candidates outside every subject_types', () => {
+  it('drops candidates outside every entity_types_to_flag', () => {
     const pir = buildPir([buildCriterion('c1', 'or', ['Malware'], [MALWARE_TYPES])]);
     const elements = prepareBatch([
       buildEvent('create', buildRelationshipStix('uses-internal-id', 'uses', INTRUSION_SET, MALWARE)),
@@ -235,7 +235,7 @@ describe('Pir engine: collectCandidates()', () => {
     expect(containerObjectStandardIds.size).toBe(0);
   });
 
-  it('matches subject_types through parent types', () => {
+  it('matches entity_types_to_flag through parent types', () => {
     const pir = buildPir([buildCriterion('c1', 'or', ['Stix-Domain-Object'], [MALWARE_TYPES])]);
     const elements = prepareBatch([buildEvent('create', buildRelationshipStix('uses-internal-id', 'uses', INTRUSION_SET, MALWARE))]);
     const { direct } = collectCandidates(elements, pir);
@@ -256,11 +256,11 @@ describe('Pir engine: collectCandidates()', () => {
     } = collectCandidates(prepareBatch([buildEvent('create', report)]), pir);
 
     expect(direct.size).toBe(0);
-    // The sector is dropped from its STIX id prefix (identity--), which no subject type fits.
+    // The sector is dropped from its STIX id prefix (identity--), which no entity type to flag fits.
     expect([...containerObjectStandardIds].sort()).toEqual([ATTACK_PATTERN.standardId, MALWARE.standardId].sort());
   });
 
-  it('keeps the container objects whose STIX prefix fits an abstract subject type', () => {
+  it('keeps the container objects whose STIX prefix fits an abstract entity type to flag', () => {
     const pir = buildPir([buildCriterion('c1', 'or', ['Stix-Domain-Object'], [REPORT_TYPES])]);
     const report = buildEntityStix(REPORT, { object_refs: [MALWARE.standardId, SECTOR.standardId] });
     const { containerObjectStandardIds } = collectCandidates(prepareBatch([buildEvent('create', report)]), pir);
