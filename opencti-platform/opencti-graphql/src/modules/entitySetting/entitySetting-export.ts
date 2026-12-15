@@ -5,6 +5,8 @@ import { getAttributesConfiguration } from './entitySetting-utils';
 import { schemaRelationsRefDefinition } from '../../schema/schema-relationsRef';
 import { INPUT_AUTHORIZED_MEMBERS, INPUT_MARKINGS } from '../../schema/general';
 import { MEMBER_ACCESS_ALL, MEMBER_ACCESS_CREATOR, SYSTEM_USER } from '../../utils/access';
+import { ENTITY_TYPE_GROUP, ENTITY_TYPE_USER } from '../../schema/internalObject';
+import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../organization/organization-types';
 import { internalFindByIdsMapped } from '../../database/middleware-loader';
 import { extractRepresentative } from '../../database/entity-representative';
 import { isInternalId } from '../../schema/schemaUtils';
@@ -19,6 +21,8 @@ export const exportOverviewLayout = (entitySetting: BasicStoreEntityEntitySettin
 });
 
 const SPECIAL_MEMBER_IDS = [MEMBER_ACCESS_ALL, MEMBER_ACCESS_CREATOR];
+const MEMBER_TYPES = [ENTITY_TYPE_USER, ENTITY_TYPE_GROUP, ENTITY_TYPE_IDENTITY_ORGANIZATION];
+const RESTRICTION_TYPES = [ENTITY_TYPE_GROUP];
 
 interface DefaultAuthorizedMember {
   id: string;
@@ -26,10 +30,12 @@ interface DefaultAuthorizedMember {
   [key: string]: unknown;
 }
 
-const parseAuthorizedMember = (value: string): DefaultAuthorizedMember | undefined => {
+export const parseAuthorizedMember = (value: string): DefaultAuthorizedMember | undefined => {
   try {
     const parsed = JSON.parse(value);
-    return parsed && typeof parsed === 'object' && typeof parsed.id === 'string' ? parsed : undefined;
+    const validRestrictions = parsed?.groups_restriction_ids === undefined
+      || (Array.isArray(parsed.groups_restriction_ids) && parsed.groups_restriction_ids.every((id: unknown) => typeof id === 'string'));
+    return parsed && typeof parsed === 'object' && typeof parsed.id === 'string' && validRestrictions ? parsed : undefined;
   } catch {
     return undefined;
   }
@@ -37,24 +43,36 @@ const parseAuthorizedMember = (value: string): DefaultAuthorizedMember | undefin
 
 const isReferenceAttribute = (targetType: string, name: string) => name !== INPUT_MARKINGS && !!schemaRelationsRefDefinition.getRelationRef(targetType, name);
 
-// The ids an attribute holds in its default values: the refs (author, assignees, kill chain phases...) and the members of the authorized members.
-// The marking default is a flag, not an id.
-export const attributeReferenceIds = (targetType: string, attribute: Pick<AttributeConfiguration, 'name' | 'default_values'>): string[] => {
+// An id of a default value, with the entity types it may point to
+export interface AttributeReference {
+  id: string;
+  types: string[];
+}
+
+// The ids an attribute holds in its default values: the refs (author, assignees, kill chain phases...) and the members of the authorized members
+// with their group restrictions. The marking default is a flag, not an id.
+export const attributeReferences = (targetType: string, attribute: Pick<AttributeConfiguration, 'name' | 'default_values'>): AttributeReference[] => {
   const values = attribute.default_values ?? [];
   if (attribute.name === INPUT_AUTHORIZED_MEMBERS) {
-    return values.map(parseAuthorizedMember)
-      .flatMap((member) => (member ? [member.id, ...(member.groups_restriction_ids ?? [])] : []))
-      .filter((id) => !SPECIAL_MEMBER_IDS.includes(id));
+    return values.map(parseAuthorizedMember).flatMap((member) => (member ? [
+      ...(SPECIAL_MEMBER_IDS.includes(member.id) ? [] : [{ id: member.id, types: MEMBER_TYPES }]),
+      ...(member.groups_restriction_ids ?? []).map((id) => ({ id, types: RESTRICTION_TYPES })),
+    ] : []));
   }
-  return isReferenceAttribute(targetType, attribute.name) ? values : [];
+  const ref = isReferenceAttribute(targetType, attribute.name) ? schemaRelationsRefDefinition.getRelationRef(targetType, attribute.name) : undefined;
+  return ref ? values.map((id) => ({ id, types: ref.toTypes })) : [];
 };
 
-// The default values with each id replaced, or left out when the replacement is undefined. A member whose own id is left out is left out
-// with its restrictions; a restriction left out leaves the member.
+export const attributeReferenceIds = (targetType: string, attribute: Pick<AttributeConfiguration, 'name' | 'default_values'>) => {
+  return attributeReferences(targetType, attribute).map(({ id }) => id);
+};
+
+// The default values with each id replaced, or left out when the replacement is undefined. A member of the authorized members is left out
+// whole when its own id or one of its group restrictions is: a member never loses a restriction, which would give access to more users.
 export const mapAttributeReferences = <T extends Pick<AttributeConfiguration, 'name' | 'default_values'>>(
   targetType: string,
   attribute: T,
-  mapId: (id: string) => string | undefined,
+  mapId: (reference: AttributeReference) => string | undefined,
 ): T => {
   if (!attribute.default_values) {
     return attribute;
@@ -66,15 +84,18 @@ export const mapAttributeReferences = <T extends Pick<AttributeConfiguration, 'n
       if (!member) {
         return [value];
       }
-      const id = SPECIAL_MEMBER_IDS.includes(member.id) ? member.id : mapId(member.id);
-      if (!id) {
+      const id = SPECIAL_MEMBER_IDS.includes(member.id) ? member.id : mapId({ id: member.id, types: MEMBER_TYPES });
+      const restrictions = member.groups_restriction_ids?.map((restriction) => mapId({ id: restriction, types: RESTRICTION_TYPES }));
+      if (!id || restrictions?.some((restriction) => !restriction)) {
         return [];
       }
-      const restrictions = member.groups_restriction_ids?.map(mapId).filter((restriction): restriction is string => !!restriction);
       return [JSON.stringify({ ...member, id, ...(restrictions ? { groups_restriction_ids: restrictions } : {}) })];
     });
-  } else if (isReferenceAttribute(targetType, attribute.name)) {
-    defaultValues = defaultValues.map(mapId).filter((id): id is string => !!id);
+  } else {
+    const ref = isReferenceAttribute(targetType, attribute.name) ? schemaRelationsRefDefinition.getRelationRef(targetType, attribute.name) : undefined;
+    if (ref) {
+      defaultValues = defaultValues.map((id) => mapId({ id, types: ref.toTypes })).filter((id): id is string => !!id);
+    }
   }
   const { default_values: _, ...rest } = attribute;
   return (defaultValues.length > 0 ? { ...rest, default_values: defaultValues } : rest) as T;
@@ -88,17 +109,18 @@ export const loadAttributesConfigurationReferences = async (context: AuthContext
 };
 
 // The attribute settings of an entity type as a configuration item. The ids of the default values are written as standard ids, with their
-// names in `references`; an id the platform no longer has is left out.
+// names in `references`.
 export const exportAttributesConfiguration = async (
   context: AuthContext,
   entitySetting: BasicStoreEntityEntitySetting,
 ): Promise<AttributesConfigurationImportConfiguration> => {
   const found = await loadAttributesConfigurationReferences(context, entitySetting);
   const references: Record<string, string> = {};
-  const toStandardId = (id: string) => {
+  // An id the platform no longer has is written as is: the import does not find it, and reports it (an authorized member refuses the item)
+  const toStandardId = ({ id }: AttributeReference) => {
     const entity = found[id];
     if (!entity) {
-      return isInternalId(id) ? undefined : id;
+      return id;
     }
     references[entity.standard_id] = extractRepresentative(entity).main ?? entity.standard_id;
     return entity.standard_id;

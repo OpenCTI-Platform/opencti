@@ -3,12 +3,13 @@ import type { AuthContext, AuthUser } from '../../types/user';
 import { fullEntitiesList, internalFindByIdsMapped } from '../../database/middleware-loader';
 import { ConfigImportMode, type ConfigImportOptions, type ConfigImportResult } from '../configImport/configImport-types';
 import { configImportValidationReason } from '../configImport/configImport-utils';
-import { SYSTEM_USER } from '../../utils/access';
+import { MEMBER_ACCESS_RIGHT_ADMIN, SYSTEM_USER } from '../../utils/access';
 import { schemaAttributesDefinition } from '../../schema/schema-attributes';
 import { schemaRelationsRefDefinition } from '../../schema/schema-relationsRef';
 import type { BasicStoreObject } from '../../types/store';
 import { checkDefaultAuthorizedMembers, entitySettingEditField, entitySettingsEditField, findByType, getOverviewLayoutCustomization } from './entitySetting-domain';
-import { attributeReferenceIds, mapAttributeReferences } from './entitySetting-export';
+import { type AttributeReference, attributeReferenceIds, mapAttributeReferences, parseAuthorizedMember } from './entitySetting-export';
+import { INPUT_AUTHORIZED_MEMBERS } from '../../schema/general';
 import { validateEntitySettingUpdate } from './entitySetting-validators';
 import {
   type AttributesConfigurationImportConfiguration,
@@ -140,7 +141,7 @@ export const importOverviewLayout = async (
   return { status: 'overwritten', exists: true, configuration: parsed.data, ...(notes.length > 0 ? { reason: notes.join('. ') } : {}) };
 };
 
-export type AttributesConfigurationImportCode = 'invalid' | 'not_overwrite' | 'unknown_type' | 'invalid_settings' | 'unchanged';
+export type AttributesConfigurationImportCode = 'invalid' | 'not_overwrite' | 'unknown_type' | 'authorized_members_missing' | 'invalid_settings' | 'unchanged';
 
 export type AttributesConfigurationImportResult = ConfigImportResult<AttributesConfigurationImportConfiguration, AttributesConfigurationImportCode>;
 
@@ -180,7 +181,8 @@ const errorReason = (error: unknown) => (error instanceof Error ? error.message 
 
 // The attribute settings of the entity type (mandatory, default values, scales) become the ones of the configuration: an attribute it does
 // not list goes back to its default. An attribute this platform does not know for the type is left out, a default value pointing to what
-// the platform does not have is left out: both are reported. A setting the module refuses (an attribute that cannot be mandatory, a scale
+// the platform does not have (or to an entity of a type the attribute does not accept) is left out: both are reported. A default
+// authorized member that cannot be found refuses the item. A setting the module refuses (an attribute that cannot be mandatory, a scale
 // out of bounds, no admin among the default authorized members) refuses the item. It always exists, so only an overwrite writes it.
 export const importAttributesConfiguration = async (
   context: AuthContext,
@@ -206,20 +208,33 @@ export const importAttributesConfiguration = async (
   const lookupIds = [...new Set(known.flatMap((attribute) => attributeReferenceIds(targetType, attribute)).map(targetOf))].filter((id): id is string => !!id);
   const found = lookupIds.length > 0 ? await internalFindByIdsMapped<BasicStoreObject>(context, SYSTEM_USER, lookupIds, { mapWithAllIds: true }) : {};
   const missing = new Set<string>();
-  let planned = false;
-  const toInternalId = (id: string) => {
+  const missingMembers = new Set<string>();
+  const planned = new Set<string>();
+  // A default value is kept when it points to an entity of a type the attribute accepts (an identity as author, a group as restriction)
+  const resolve = ({ id, types }: AttributeReference) => {
     const target = targetOf(id);
-    if (target && found[target]) {
-      return found[target].internal_id;
+    const entity = target ? found[target] : undefined;
+    if (entity && [entity.entity_type, ...(entity.parent_types ?? [])].some((type) => types.includes(type))) {
+      return entity.internal_id;
     }
-    if (dryRun && target && plannedIds?.has(target)) {
-      planned = true;
+    if (!entity && dryRun && target && plannedIds?.has(target)) {
+      planned.add(id);
       return id;
     }
-    missing.add(references[id] ?? id);
     return undefined;
   };
-  const wanted = known.map((attribute) => mapAttributeReferences(targetType, attribute, toInternalId));
+  const wanted = known.map((attribute) => mapAttributeReferences(targetType, attribute, (reference) => {
+    const internalId = resolve(reference);
+    if (!internalId) {
+      (attribute.name === INPUT_AUTHORIZED_MEMBERS ? missingMembers : missing).add(references[reference.id] ?? reference.id);
+    }
+    return internalId;
+  }));
+  // Leaving out a default authorized member, or one of its restrictions, would give access to other users than the configuration says
+  if (missingMembers.size > 0) {
+    const reason = `Default authorized members not found on this platform: ${[...missingMembers].sort().join(', ')}`;
+    return { status: 'failed', code: 'authorized_members_missing', reason, exists: true, configuration: parsed.data };
+  }
   const current = (getAttributesConfiguration(entitySetting) ?? []) as ImportedAttribute[];
   const wantedNames = new Set(wanted.map(({ name }) => name));
   const reset = current.filter(({ name }) => !wantedNames.has(name)).map(({ name }) => name).sort();
@@ -234,8 +249,11 @@ export const importAttributesConfiguration = async (
   const value = JSON.stringify(wanted);
   try {
     await validateEntitySettingUpdate(context, user, { [ATTRIBUTES_CONFIGURATION]: value }, entitySetting as unknown as Record<string, unknown>);
-    // A group the import creates is not there yet: whether it has an admin is known once it is written
-    if (!planned) {
+    // An admin the import creates (a group) is not there yet: whether it gives admin access is known once it is written
+    const plannedAdmin = (wanted.find(({ name }) => name === INPUT_AUTHORIZED_MEMBERS)?.default_values ?? [])
+      .map(parseAuthorizedMember)
+      .some((member) => member?.access_right === MEMBER_ACCESS_RIGHT_ADMIN && planned.has(member.id));
+    if (!plannedAdmin) {
       await checkDefaultAuthorizedMembers(context, wanted);
     }
     if (!dryRun) {

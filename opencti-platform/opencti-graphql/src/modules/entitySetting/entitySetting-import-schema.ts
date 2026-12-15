@@ -39,6 +39,20 @@ const scaleTickSchema = z.strictObject({
   label: z.string().min(1).max(MAX_ATTRIBUTE_NAME_LENGTH),
 });
 
+const authorizedMemberSchema = z.object({
+  id: z.string().min(1).max(MAX_DEFAULT_VALUE_LENGTH),
+  access_right: z.string().min(1).max(MAX_ATTRIBUTE_NAME_LENGTH),
+  groups_restriction_ids: z.array(z.string().min(1).max(MAX_DEFAULT_VALUE_LENGTH)).max(MAX_DEFAULT_VALUES).optional(),
+});
+
+const isAuthorizedMember = (value: string) => {
+  try {
+    return authorizedMemberSchema.safeParse(JSON.parse(value)).success;
+  } catch {
+    return false;
+  }
+};
+
 // The default values that are references hold standard ids, `references` gives their names for the report of the ones the import cannot find
 export const attributesConfigurationImportSchema = z.strictObject({
   target_type: z.string().trim().min(1).max(MAX_ENTITY_TYPE_LENGTH),
@@ -54,6 +68,9 @@ export const attributesConfigurationImportSchema = z.strictObject({
         ticks: z.array(scaleTickSchema).max(MAX_SCALE_TICKS).optional(),
       }),
     }).optional(),
+  }).refine(({ name, default_values }) => name !== 'restricted_members' || (default_values ?? []).every(isAuthorizedMember), {
+    message: 'Invalid default authorized members',
+    path: ['default_values'],
   })).max(MAX_ATTRIBUTES)
     .refine((attributes) => new Set(attributes.map(({ name }) => name)).size === attributes.length, { message: 'Duplicate attribute names' }),
   references: z.record(z.string().max(MAX_DEFAULT_VALUE_LENGTH), z.string().max(MAX_DEFAULT_VALUE_LENGTH))
