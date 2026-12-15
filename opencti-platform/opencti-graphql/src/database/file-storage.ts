@@ -10,7 +10,7 @@ import type { BasicStoreEntityDocument } from '../modules/internal/document/docu
 import type { BasicStoreBase, BasicStoreEntity, BasicStoreObject, StoreFile } from '../types/store';
 import type { BasicStoreEntityConnector } from '../modules/connector/connector-types';
 import type { BasicStoreEntitySynchronizer } from '../types/connector';
-import conf, { logApp } from '../config/conf';
+import conf, { logApp, storageConfKey } from '../config/conf';
 import { now, sinceNowInMinutes, truncate, utcDate } from '../utils/format';
 import { FunctionalError, ResourceNotFoundError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
 import { createWork, deleteWorkForFile, deleteWorkForSource, reportExpectation } from '../domain/work';
@@ -39,7 +39,7 @@ import { internalLoadById } from './middleware-loader';
 import { getDraftContext } from '../utils/draftContext';
 import { isModuleActivated } from './cluster-module';
 import { getDraftFilePrefix, isDraftFile } from './draft-utils';
-import { deleteFileFromStorage, downloadFileWithoutLogging, getFileSize, rawCopyFile, rawListObjects, rawUpload, storageConfKey } from './raw-file-storage';
+import { deleteFileFromStorage, downloadFileWithoutLogging, getFileSize, rawCopyFile, rawListObjects, rawUpload } from './raw-file-storage';
 import { promiseMap } from '../utils/promiseUtils';
 import { ENTITY_TYPE_SUPPORT_PACKAGE } from '../modules/support/support-types';
 import { pushAll } from '../utils/arrayUtil';

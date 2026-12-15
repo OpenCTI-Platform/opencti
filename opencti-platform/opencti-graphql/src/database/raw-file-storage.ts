@@ -18,15 +18,14 @@ import { defaultProvider } from '@aws-sdk/credential-provider-node';
 import { Upload } from '@aws-sdk/lib-storage';
 import { enrichWithRemoteCredentials } from '../config/credentials';
 import { checkResolvedMinioCredentials } from '../config/default-credentials';
-import conf, { booleanConf, confNameToEnvName, isConfKeyDefined, logApp, logS3Debug, resolveRenamedConfKey } from '../config/conf';
+import conf, { booleanConf, confNameToEnvName, isConfKeyDefined, logApp, logS3Debug, storageConfKey } from '../config/conf';
 import { UnsupportedError } from '../config/errors';
 import type { AuthUser } from '../types/user';
 import { getRoleAssumerWithWebIdentity, setupAwsClient } from '../utils/awsSdk';
 
-// Object storage configuration, `s3` section. The former `minio` section is still read as an alias.
+// Object storage configuration names (see storageConfKey).
 const STORAGE_CONF_NAMES = ['endpoint', 'port', 'access_key', 'secret_key', 'session_token', 'bucket_name', 'bucket_region',
   'use_ssl', 'use_aws_role', 'use_aws_logs', 'disable_checksum_validation', 'excluded_files', 'credentials_provider'];
-export const storageConfKey = (name: string) => resolveRenamedConfKey(`s3:${name}`, `minio:${name}`);
 
 // Former names read (used), former names hidden by a new name (ignored), new names hidden by a former name of higher
 // priority (shadowed). Key names only, never values.

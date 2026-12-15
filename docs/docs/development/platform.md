@@ -89,7 +89,7 @@ You should have:
 - redis
 - redis insight
 - rabbitmq
-- rustfs (S3 object storage)
+- silo (S3 object storage)
 
 #### Start backend
 

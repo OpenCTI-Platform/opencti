@@ -88,6 +88,9 @@ export const resolveRenamedConfKey = (key, legacyKey, stores = nconf.stores) => 
   return store && store.get(key) === undefined ? legacyKey : key;
 };
 
+// Object storage configuration, `s3` section. The former `minio` section is read as an alias.
+export const storageConfKey = (name) => resolveRenamedConfKey(`s3:${name}`, `minio:${name}`);
+
 // Environment from NODE_ENV environment variable
 const envSeparator = '__';
 nconf.env({ separator: envSeparator, lowerCase: true, parseValues: true });

@@ -60,8 +60,30 @@ describe('Object storage configuration', () => {
     });
     await expect(storage.storageInit()).rejects.toThrow('warned');
   });
-  it('should take the remote credentials provider from the minio section when only it is set', async () => {
-    const { storage } = await loadStorage({ MINIO__CREDENTIALS_PROVIDER__SELECTOR: 'cyberark' });
-    expect(storage.storageConfKey('credentials_provider')).toBe('minio:credentials_provider');
+  describe('Remote credentials provider section given to the client', () => {
+    // Records the section the storage client asks the remote credentials provider for, without calling it.
+    const loadStorageWithProviderSpy = async (env: Record<string, string>) => {
+      const enrich = vi.fn(async (_prefix: string, base: unknown) => base);
+      vi.doMock('../../../src/config/credentials', async (importOriginal) => ({
+        ...(await importOriginal<typeof import('../../../src/config/credentials')>()),
+        enrichWithRemoteCredentials: enrich,
+      }));
+      const { storage } = await loadStorage(env);
+      await storage.initializeFileStorageClient();
+      return enrich;
+    };
+    afterEach(() => {
+      vi.doUnmock('../../../src/config/credentials');
+    });
+
+    it.each([
+      ['the s3 section', { S3__CREDENTIALS_PROVIDER__SELECTOR: 'unsupported' }, 's3'],
+      ['the minio section when only it is set', { MINIO__CREDENTIALS_PROVIDER__SELECTOR: 'unsupported' }, 'minio'],
+      ['the s3 section when both are set', { S3__CREDENTIALS_PROVIDER__SELECTOR: 'unsupported', MINIO__CREDENTIALS_PROVIDER__SELECTOR: 'unsupported' }, 's3'],
+    ])('should read %s', async (_label, env, prefix) => {
+      const enrich = await loadStorageWithProviderSpy(env);
+      expect(enrich).toHaveBeenCalledTimes(1);
+      expect(enrich.mock.calls[0][0]).toBe(prefix);
+    });
   });
 });

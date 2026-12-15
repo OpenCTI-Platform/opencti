@@ -1,4 +1,4 @@
-import conf, { booleanConf, logApp, resolveRenamedConfKey } from './conf';
+import conf, { booleanConf, logApp, storageConfKey } from './conf';
 import { getRemoteCredentialsProviderFields, getRemoteCredentialsProviderSelector, isSupportedRemoteCredentialsProvider } from './credentials';
 import { ConfigurationError } from './errors';
 
@@ -7,7 +7,8 @@ const CHANGE_ME = 'changeme';
 // The default of app:health_access_key, which keeps /health disabled (same value as DEFAULT_INVALID_CONF_VALUE).
 const HEALTH_DISABLED_VALUE = 'ChangeMe';
 const RABBITMQ_DEFAULTS = [CHANGE_ME, 'guest'];
-const MINIO_DEFAULTS = [CHANGE_ME, 'minioadmin'];
+// The sample root credentials of MinIO (minioadmin) and RustFS (rustfsadmin).
+const MINIO_DEFAULTS = [CHANGE_ME, 'minioadmin', 'rustfsadmin'];
 // The sample defaults of Elasticsearch (elastic/changeme) and OpenSearch (admin/admin), as config/default.json ships none.
 // Each user name counts with each default password: elastic/admin or admin/changeme are reported too.
 const ELASTICSEARCH_PASSWORD_DEFAULTS = [CHANGE_ME, 'admin'];
@@ -24,8 +25,6 @@ const REDIS_PAIR: CredentialPair = { userKey: 'redis:username', passwordKey: 're
 const REDIS_SENTINEL_PAIR: CredentialPair = {
   userKey: 'redis:sentinel_username', passwordKey: 'redis:sentinel_password', userField: 'sentinelUsername', passwordField: 'sentinelPassword',
 };
-// The object storage settings, `s3` section or its former `minio` name, resolved as raw-file-storage.ts reads them.
-const storageConfKey = (name: string) => resolveRenamedConfKey(`s3:${name}`, `minio:${name}`);
 // The MinIO keys, and the fields of the resolved credentials that hold them.
 const MINIO_ACCESS_KEY = { key: () => storageConfKey('access_key'), field: 'accessKeyId' };
 const MINIO_SECRET_KEY = { key: () => storageConfKey('secret_key'), field: 'secretAccessKey' };

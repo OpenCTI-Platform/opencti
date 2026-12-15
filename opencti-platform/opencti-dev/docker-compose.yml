@@ -108,8 +108,7 @@ services:
       RUSTFS_OBS_LOG_DIRECTORY: "" # logs to stdout instead of /logs
       RUSTFS_CHECK_UPDATE: "false" # no call to version.rustfs.com at each start
     volumes:
-      # Named volume: the anonymous /data volume of a previous MinIO or Silo container is owned by root,
-      # and RustFS (uid 10001) cannot start on it
+      # Named volume: the storage keeps its files when the container is recreated
       - rustfsdata:/data
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9000/health/ready"]
@@ -235,5 +234,6 @@ volumes:
   keycloakdata:
     driver: local
   grafanadata:
+    driver: local
   rustfsdata:
     driver: local
