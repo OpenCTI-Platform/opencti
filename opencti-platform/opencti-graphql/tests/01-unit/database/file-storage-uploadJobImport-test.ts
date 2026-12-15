@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContext, AuthUser } from '../../../src/types/user';
+import { INTERNAL_ERROR } from '../../../src/config/errors';
 import type { LoadedFile } from '../../../src/database/file-storage';
 
 const { mockConnectorsForImport, mockCreateWork, mockPushToConnector } = vi.hoisted(() => ({
@@ -63,7 +64,10 @@ describe('uploadJobImport', () => {
       return connector.id === 'connector-2' ? undefined : { id: `work-of-${connector.id}` };
     });
 
-    await expect(uploadJobImport(context, user, file, undefined)).rejects.toThrow('Unable to create connector work');
+    await expect(uploadJobImport(context, user, file, undefined)).rejects.toMatchObject({
+      message: 'Unable to create connector work',
+      extensions: { code: INTERNAL_ERROR, data: { http_status: 500 } },
+    });
     expect(mockCreateWork).toHaveBeenCalledTimes(2);
     expect(mockPushToConnector).not.toHaveBeenCalled();
   });

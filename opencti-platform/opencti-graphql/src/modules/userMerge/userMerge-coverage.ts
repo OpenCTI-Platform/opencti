@@ -1,4 +1,4 @@
-import { UnsupportedError } from '../../config/errors';
+import { InternalError } from '../../config/errors';
 import { UserMergeDisposition as GraphQLUserMergeDisposition } from '../../generated/graphql';
 import { USER_MERGE_REGISTER, UserMergeDisposition, type UserMergeRegisterRow } from './userMerge-register';
 import type { UserMergeHandler } from './userMerge-handler';
@@ -113,7 +113,7 @@ export const toRegisterDisposition = (value?: string | null): UserMergeDispositi
   if (!graphQLDisposition) {
     // Silently dropping the filter would answer a different question than the one asked, on
     // the very manifest that decides whether the source account may be deleted.
-    throw UnsupportedError('Unknown merge register disposition', { disposition: value });
+    throw InternalError('Unknown merge register disposition', { disposition: value });
   }
   return GRAPHQL_DISPOSITIONS[graphQLDisposition];
 };

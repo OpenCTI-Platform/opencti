@@ -2,7 +2,7 @@ import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
 import * as R from 'ramda';
 import * as jsonpatch from 'fast-json-patch';
 import jsonCanonicalize from 'canonicalize';
-import { DatabaseError, FunctionalError, UnsupportedError } from '../config/errors';
+import { DatabaseError, FunctionalError, InternalError } from '../config/errors';
 import * as I from './internalObject';
 import { isInternalObject } from './internalObject';
 import * as D from './stixDomainObject';
@@ -338,7 +338,7 @@ const resolveContribution = (type) => {
   const finder = (c) => Object.keys(c.definition).includes(type);
   const ident = identifierContributions.find(finder);
   if (!ident) {
-    throw UnsupportedError(`Type ${type} has not available resolution`);
+    throw InternalError(`Type ${type} has not available resolution`);
   }
   return ident;
 };
@@ -532,7 +532,7 @@ export const generateStandardId = (type, data) => {
   if (isStixCoreRelationship(type)) return generateStixId('relationship', data);
   if (isStixSightingRelationship(type)) return generateStixId('sighting', data);
   // Unknown
-  throw UnsupportedError(`${type} is not supported by the platform`);
+  throw InternalError(`${type} is not supported by the platform`);
 };
 export const getInferredStandardIdPrefix = (type) => {
   if (isStixCoreRelationship(type)) return STIX_TYPE_RELATION;
@@ -546,7 +546,7 @@ export const generateInferredStandardId = (type, internalId) => {
 };
 export const generateAliasesId = (rawAliases, instance) => {
   if (isEmptyField(instance.entity_type)) {
-    throw UnsupportedError('Cant generate alias without entity type ', { instance });
+    throw InternalError('Cant generate alias without entity type ', { instance });
   }
   if (!isStixObjectAliased(instance.entity_type)) {
     return [];

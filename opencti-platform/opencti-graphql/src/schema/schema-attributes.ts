@@ -1,7 +1,7 @@
 import * as R from 'ramda';
 import { GraphQLDateTime } from 'graphql-scalars';
 import { RULE_PREFIX } from './general';
-import { FunctionalError, UnsupportedError } from '../config/errors';
+import { FunctionalError, InternalError } from '../config/errors';
 import type { AttributeDefinition, AttrType, ComplexAttributeWithMappings, MappingDefinition, NestedObjectAttribute } from './attribute-definition';
 import { shortStringFormats } from './attribute-definition';
 import { getParentTypes } from './schemaUtils';
@@ -85,18 +85,18 @@ const checkAttributesHomogeneity = (
 ) => {
   const errorData = { existingAttribute, attribute, path };
   if (existingAttribute.type !== attribute.type) {
-    throw UnsupportedError('You can\'t have two attributes with the same name and a different type in the platform', errorData);
+    throw InternalError('You can\'t have two attributes with the same name and a different type in the platform', errorData);
   }
   if (existingAttribute.type === 'string' && attribute.type === 'string' && existingAttribute.format !== attribute.format) {
     if (!(shortStringFormats.includes(existingAttribute.format) && shortStringFormats.includes(attribute.format))) {
-      throw UnsupportedError('You can\'t have two string attributes with the same name and different format if the formats are not both short format', errorData);
+      throw InternalError('You can\'t have two string attributes with the same name and different format if the formats are not both short format', errorData);
     }
   }
   if (existingAttribute.type === 'numeric' && attribute.type === 'numeric' && existingAttribute.precision !== attribute.precision) {
-    throw UnsupportedError('You can\'t have two attributes with the same name and a different type in the platform', errorData);
+    throw InternalError('You can\'t have two attributes with the same name and a different type in the platform', errorData);
   }
   if (existingAttribute.type === 'object' && attribute.type === 'object' && existingAttribute.format !== attribute.format) {
-    throw UnsupportedError('You can\'t have two attributes with the same name and a different type in the platform', errorData);
+    throw InternalError('You can\'t have two attributes with the same name and a different type in the platform', errorData);
   }
   // Objects with the same name share the same engine mapping, so their mappings must be identical
   if (isObjectAttributeWithMappings(existingAttribute) && isObjectAttributeWithMappings(attribute)) {
@@ -107,7 +107,7 @@ const checkAttributesHomogeneity = (
       const existingMapping = existingMappings.get(name);
       const mapping = mappings.get(name);
       if (!existingMapping || !mapping) {
-        throw UnsupportedError('You can\'t have two object attributes with the same name and different mappings in the platform', { ...errorData, path: mappingPath });
+        throw InternalError('You can\'t have two object attributes with the same name and different mappings in the platform', { ...errorData, path: mappingPath });
       }
       checkAttributesHomogeneity(existingMapping, mapping, mappingPath);
     });
@@ -137,7 +137,7 @@ export const schemaAttributesDefinition = {
   registerAttributes(entityType: string, attributes: AttributeDefinition[]) {
     // Check if imported before any business code
     if (usageProtection) {
-      throw UnsupportedError('Register attributes use after usage, please check your imports');
+      throw InternalError('Register attributes use after usage, please check your imports');
     }
     // A type can be registered several times: a module can add its attributes to the platform settings
     if (!this.registeredTypes.includes(entityType)) {
@@ -153,7 +153,7 @@ export const schemaAttributesDefinition = {
           const attributeDefinitionsList = Array.from(m.values());
           const attributesWithSameLabelAndDifferentName = attributeDefinitionsList.filter((a) => (a.label === attribute.label) && (a.name !== attribute.name));
           if (attributesWithSameLabelAndDifferentName.length > 0) {
-            throw UnsupportedError('You can\'t have two attributes with the same label and a different name in the platform', {
+            throw InternalError('You can\'t have two attributes with the same label and a different name in the platform', {
               attributesWithSameLabelAndDifferentName,
               attribute,
             });
@@ -168,7 +168,7 @@ export const schemaAttributesDefinition = {
       }
       // Check duplicate attributes
       if (directAttributes.has(attribute.name)) {
-        throw UnsupportedError('You can\'t register two attributes with the same name on an entity', {
+        throw InternalError('You can\'t register two attributes with the same name on an entity', {
           attributeName: attribute.name,
           entityType,
         });
@@ -177,7 +177,7 @@ export const schemaAttributesDefinition = {
       if (isObjectAttributeWithMappings(attribute) && attribute.sortBy) {
         const correspondingMapping = getAttributeMappingFromPath(attribute.sortBy.path, attribute);
         if (correspondingMapping.type !== attribute.sortBy.type) {
-          throw UnsupportedError('You can\'t define a sortBy with path and type that do not match the corresponding mapping', {
+          throw InternalError('You can\'t define a sortBy with path and type that do not match the corresponding mapping', {
             attributeName: attribute.name,
             entityType,
           });
@@ -218,7 +218,7 @@ export const schemaAttributesDefinition = {
         return type;
       }
     }
-    throw UnsupportedError('Register relations has no registration for type', { type: entityType });
+    throw InternalError('Register relations has no registration for type', { type: entityType });
   },
 
   // Usage of raw attributes

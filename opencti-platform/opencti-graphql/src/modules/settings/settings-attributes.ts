@@ -1,5 +1,5 @@
 import { BUS_TOPICS } from '../../config/conf';
-import { FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR, UnsupportedError } from '../../config/errors';
+import { InternalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../../config/errors';
 import { getEntityFromCache } from '../../database/cache';
 import { patchAttributeFromLoadedWithRefs, storeLoadByIdWithRefs } from '../../database/middleware';
 import { notify } from '../../database/redis';
@@ -20,7 +20,7 @@ const moduleSettingsAttributes = new Set<string>();
 
 const checkModuleSettingsAttribute = (name: string) => {
   if (!moduleSettingsAttributes.has(name)) {
-    throw UnsupportedError('Settings attribute not registered by a module', { name });
+    throw InternalError('Settings attribute not registered by a module', { name });
   }
 };
 
@@ -56,7 +56,7 @@ export const editSettingsAttribute = async <T>(
     lock = await lockResources(participantIds, { draftId: getDraftContext(context, user) });
     const settings = await storeLoadByIdWithRefs<StoreEntity>(context, user, id, { type: ENTITY_TYPE_SETTINGS });
     if (!settings) {
-      throw FunctionalError('Cant find the platform settings', { id });
+      throw InternalError('Cant find the platform settings', { id });
     }
     const value = await buildValue((settings as unknown as Record<string, T | null | undefined>)[name]);
     // From the loaded settings: patchAttribute would reject the attribute, not updatable.

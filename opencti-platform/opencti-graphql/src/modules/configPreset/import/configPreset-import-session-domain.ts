@@ -1,5 +1,5 @@
 import { logApp } from '../../../config/conf';
-import { FunctionalError, UnsupportedError } from '../../../config/errors';
+import { FunctionalError, InternalError } from '../../../config/errors';
 import { deleteFile } from '../../../database/file-storage';
 import { redisDeleteConfigPresetImportSession, redisGetConfigPresetImportSession, redisSetConfigPresetImportSession } from '../../../database/redis';
 import { lockResources } from '../../../lock/master-lock';
@@ -209,7 +209,7 @@ const toGraphqlSession = (session: ConfigPresetImportSession, progress: ConfigPr
 // The events that keep a session (save, back to the selection) never end it: the schema returns a session, not null
 const toKeptGraphqlSession = (session: ConfigPresetImportSession | null, event: ConfigPresetImportSessionEvent): ConfigPresetImportGraphqlSession => {
   if (!session) {
-    throw UnsupportedError('The import session was deleted by an event that keeps it', { event });
+    throw InternalError('The import session was deleted by an event that keeps it', { event });
   }
   return toGraphqlSession(session);
 };

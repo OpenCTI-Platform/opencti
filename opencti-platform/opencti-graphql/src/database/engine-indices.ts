@@ -20,7 +20,7 @@ import {
   READ_RELATIONSHIPS_INDICES,
   READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED,
 } from './utils';
-import { UnsupportedError } from '../config/errors';
+import { InternalError } from '../config/errors';
 import { isStixRefRelationship, STIX_REF_RELATIONSHIP_TYPES } from '../schema/stixRefRelationship';
 import { isAbstract } from '../schema/general';
 import { isStixDomainObject } from '../schema/stixDomainObject';
@@ -96,7 +96,7 @@ export const computeQueryIndices = (
           return withInferences ? READ_RELATIONSHIPS_INDICES : READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED;
         }
         // Fallback
-        throw UnsupportedError('Fail to compute indices for unknown type', { type: findType });
+        throw InternalError('Fail to compute indices for unknown type', { type: findType });
       }
       // If concrete type, infer the index from the type
       if (isBasicObject(findType)) {

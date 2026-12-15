@@ -65,7 +65,7 @@ import {
 } from '../schema/stixCyberObservable';
 import type * as SCO from '../types/stix-2-1-sco';
 import { hashValue } from '../utils/format';
-import { UnsupportedError } from '../config/errors';
+import { InternalError } from '../config/errors';
 import { isInternalObject } from '../schema/internalObject';
 import { ENTITY_TYPE_INDICATOR, type StixIndicator } from '../modules/indicator/indicator-types';
 import { isUserCanAccessStoreElement } from '../utils/access';
@@ -308,7 +308,7 @@ export const extractStixRepresentative = (
     return (stix as SCO.StixIMSI).value ?? 'Unknown';
   }
   // endregion
-  throw UnsupportedError('No representative extractor available', { type: entityType });
+  throw InternalError('No representative extractor available', { type: entityType });
 };
 
 // region: user access information extractors

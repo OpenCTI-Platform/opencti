@@ -7,7 +7,7 @@ import { SYSTEM_USER } from '../utils/access';
 import { getFileContent } from './raw-file-storage';
 import { logApp, PLATFORM_INSTANCE_ID } from '../config/conf';
 import { redisGetExclusionListCache, redisSetExclusionListCache, redisUpdateExclusionListStatus } from './redis';
-import { FunctionalError } from '../config/errors';
+import { InternalError } from '../config/errors';
 import type { HashInput } from '../generated/graphql';
 import { pushAll } from '../utils/arrayUtil';
 
@@ -103,7 +103,7 @@ export const checkObservableValue = async (observableValue: { type: string; valu
     return null;
   }
   if (!exclusionListCache) {
-    throw FunctionalError('Failed to load exclusion list cache.', { exclusionListCache });
+    throw InternalError('Failed to load exclusion list cache.', { exclusionListCache });
   }
   if (isStixCyberObservableHashedObservable(type)) {
     const hashesValues = hashes.map((h) => h.hash);

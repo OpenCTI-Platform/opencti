@@ -1,7 +1,7 @@
 import { getDirective, MapperKind, mapSchema } from '@graphql-tools/utils';
 import type { GraphQLFieldConfig, GraphQLSchema } from 'graphql';
 import { defaultFieldResolver, getNamedType, isLeafType } from 'graphql';
-import { AuthRequired, ForbiddenAccess, LtsRequiredActivation, OtpRequired, OtpRequiredActivation, PasswordChangeRequired, UnsupportedError } from '../config/errors';
+import { AuthRequired, ForbiddenAccess, InternalError, LtsRequiredActivation, OtpRequired, OtpRequiredActivation, PasswordChangeRequired } from '../config/errors';
 import { Capabilities } from '../generated/graphql';
 import { OPENCTI_ADMIN_UUID } from '../schema/general';
 import type { AuthContext, AuthUser } from '../types/user';
@@ -89,7 +89,7 @@ export const authDirectiveBuilder = (directiveName: string): AuthDirectiveBuilde
         if (!authDirective && (typeName === TYPE_QUERY || typeName === TYPE_MUTATION)) {
           const publicDirective = getDirective(schema, fieldConfig, PUBLIC_PROTECT_DIRECTIVE)?.[0];
           if (!publicDirective) {
-            throw UnsupportedError('Unsecure schema: missing auth or public directive', { field: _fieldName });
+            throw InternalError('Unsecure schema: missing auth or public directive', { field: _fieldName });
           }
           // A public field answers a session that must change its expired password as it answers an anonymous user:
           // some of them return more to an authenticated user

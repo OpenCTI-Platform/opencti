@@ -19,7 +19,7 @@ import { Upload } from '@aws-sdk/lib-storage';
 import { enrichWithRemoteCredentials } from '../config/credentials';
 import { checkResolvedMinioCredentials } from '../config/default-credentials';
 import conf, { booleanConf, logApp, logS3Debug } from '../config/conf';
-import { UnsupportedError } from '../config/errors';
+import { FilesystemError } from '../config/errors';
 import type { AuthUser } from '../types/user';
 import { getRoleAssumerWithWebIdentity, setupAwsClient } from '../utils/awsSdk';
 
@@ -145,7 +145,7 @@ export const deleteFileFromStorage = async (id: string) => {
  * Download a file from S3 at given S3 key (id)
  * @param id
  * @returns {Promise<Readable | null>} Readable stream of the file content, or null if file doesn't exist
- * @throws {UnsupportedError} when file body is null or undefined
+ * @throws {FilesystemError} when file body is null or undefined
  */
 export const downloadFile = async (id: string): Promise<Readable | null> => {
   try {
@@ -155,7 +155,7 @@ export const downloadFile = async (id: string): Promise<Readable | null> => {
     }));
     if (!object || !object.Body) {
       logApp.error('[FILE STORAGE] Cannot retrieve file from S3, null body in response', { fileId: id });
-      throw UnsupportedError('File body is null or undefined', { fileId: id });
+      throw FilesystemError('File body is null or undefined', { fileId: id });
     }
     return object.Body as Readable;
   } catch (err: any) {
@@ -180,7 +180,7 @@ export const downloadFileWithoutLogging = async (key: string): Promise<Readable 
     throw err;
   }
   if (!object.Body) {
-    throw UnsupportedError('File body is null or undefined');
+    throw FilesystemError('File body is null or undefined');
   }
   return object.Body as Readable;
 };
@@ -215,7 +215,7 @@ export const downloadFileRange = async (id: string, range?: string): Promise<Ran
     const object = await s3Client.send(new s3.GetObjectCommand(getParams));
     if (!object || !object.Body) {
       logApp.error('[FILE STORAGE] Cannot retrieve file from S3, null body in response', { fileId: id });
-      throw UnsupportedError('File body is null or undefined', { fileId: id });
+      throw FilesystemError('File body is null or undefined', { fileId: id });
     }
     return {
       stream: object.Body as Readable,
@@ -316,7 +316,7 @@ export const getFileSize = async (user: AuthUser, fileS3Path: string): Promise<n
     }));
     return object.ContentLength;
   } catch (err) {
-    throw UnsupportedError('Load file from storage fail', { cause: err, user_id: user.id, filename: fileS3Path });
+    throw FilesystemError('Load file from storage fail', { cause: err, user_id: user.id, filename: fileS3Path });
   }
 };
 

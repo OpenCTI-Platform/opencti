@@ -1,6 +1,6 @@
 import semver from 'semver';
 import validRange from 'semver/ranges/valid.js';
-import { UnsupportedError } from '../../config/errors';
+import { InternalError } from '../../config/errors';
 import { logApp, PLATFORM_VERSION } from '../../config/conf';
 import type { BasicStoreEntityCatalogContract, CatalogContractCompatibility, CatalogContractVersion } from './catalog-types';
 
@@ -55,7 +55,7 @@ export const isSupportVersionCompatible = (
     }
   };
   if (!parsedPlatformVersion) {
-    throw UnsupportedError('Invalid platform version for catalog contract compatibility', { platformVersion });
+    throw InternalError('Invalid platform version for catalog contract compatibility', { platformVersion });
   }
 
   if (supportVersion) {

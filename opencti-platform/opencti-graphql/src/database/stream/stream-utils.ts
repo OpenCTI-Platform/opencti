@@ -5,7 +5,7 @@ import { generateMergeMessage } from '../data-changes';
 import { convertStoreToStix_2_1 } from '../stix-2-1-converter';
 import type { StixCoreObject, StixObject } from '../../types/stix-2-1-common';
 import { asyncListTransformation, EVENT_TYPE_CREATE, EVENT_TYPE_DELETE, EVENT_TYPE_DEPENDENCIES, EVENT_TYPE_INIT, EVENT_TYPE_MERGE, EVENT_TYPE_UPDATE } from '../utils';
-import { UnsupportedError } from '../../config/errors';
+import { InternalError } from '../../config/errors';
 import { INTERNAL_EXPORTABLE_TYPES } from '../../schema/stixCoreObject';
 import type {
   ActivityStreamEvent,
@@ -141,10 +141,10 @@ export const buildStixUpdateEvent = (
   const patch = jsonpatch.compare(previousStix, stix);
   const previousPatch = jsonpatch.compare(stix, previousStix);
   if (patch.length === 0 || previousPatch.length === 0) {
-    throw UnsupportedError('Update event must contains a valid previous patch');
+    throw InternalError('Update event must contains a valid previous patch');
   }
   if (patch.length === 1 && patch[0].path === '/modified' && !opts.allow_only_modified) {
-    throw UnsupportedError('Update event must contains more operation than just modified/updated_at value');
+    throw InternalError('Update event must contains more operation than just modified/updated_at value');
   }
   const entityType = stix.extensions[STIX_EXT_OCTI].type;
   const scope = INTERNAL_EXPORTABLE_TYPES.includes(entityType) ? 'internal' : 'external';
