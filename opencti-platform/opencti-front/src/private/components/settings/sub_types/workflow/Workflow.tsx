@@ -24,7 +24,7 @@ import { getHoverHighlight, HoverHighlightContext } from './hoverHighlight';
 import useDeleteConnection from './hooks/useDeleteConnection';
 import useDeleteKey from './hooks/useDeleteKey';
 import { WorkflowEdgeActionsContext, type EdgeRef } from './EdgeTypes/WorkflowEdgeActionsContext';
-import { useTheme } from '@mui/material/styles';
+import { useTheme, type Theme as MuiTheme } from '@mui/material/styles';
 import type { Theme } from '../../../../../components/Theme';
 import PublishButton from './PublishButton';
 import RestoreConfirmDialog from './RestoreConfirmDialog';
@@ -177,7 +177,9 @@ const Workflow = ({
   const { fitView, getNode } = useReactFlow();
   const rootRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const { toggle: toggleFullscreen, exit: exitFullscreen } = useGraphFullscreen(rootRef, isFullscreen, setIsFullscreen, theme.palette.background.default);
+  // The application theme sets every palette entry; its declared type keeps them optional.
+  const overlayBackground = (theme as unknown as MuiTheme).palette.background.default;
+  const { toggle: toggleFullscreen, exit: exitFullscreen } = useGraphFullscreen(rootRef, isFullscreen, setIsFullscreen, overlayBackground);
   // Without the browser full screen (refused or unavailable), the overlay is left with Escape too.
   // The drawers, dialogs and menus close first: they stop the key or mark it handled.
   useEffect(() => {
