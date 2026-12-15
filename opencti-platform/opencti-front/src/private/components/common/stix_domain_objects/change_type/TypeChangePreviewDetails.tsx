@@ -42,6 +42,8 @@ const fieldStatus: Record<string, { label: string; severity: ChipSeverity }> = {
   kept: { label: 'Kept', severity: 'neutral' },
   merged: { label: 'Merged', severity: 'info' },
   note: { label: 'To note', severity: 'medium' },
+  // The workflow status of a change of type: the first one of the new type's workflow
+  reset: { label: 'Started over', severity: 'info' },
 };
 
 const relationStatus: Record<string, { label: string; severity: ChipSeverity }> = {

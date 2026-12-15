@@ -53,6 +53,8 @@
   "This can't be undone.": "이 작업은 취소할 수 없습니다.",
   "To note": "노트로",
   "to note": "노트로",
+  "Started over": "초기화됨",
+  "started over": "초기화됨",
   "Unchanged": "변경 없음",
   "Values that don't fit the {target} are saved in a note with the {source}'s markings and author.": "{target}에 맞지 않는 값은 {source}의 마킹과 작성자와 함께 노트에 저장됩니다.",
   "View all relations": "모든 관계 보기",

@@ -1,6 +1,6 @@
 // Helpers of the change of type and cross-type merge previews (opencti#3571): what the summary and the detail show.
 
-export type TypeChangeFieldStatus = 'kept' | 'merged' | 'note' | '%future added value';
+export type TypeChangeFieldStatus = 'kept' | 'merged' | 'note' | 'reset' | '%future added value';
 export type TypeChangeRelationAction = 'kept' | 'changed' | 'related_to' | 'removed' | '%future added value';
 
 export interface TypeChangePreviewFieldData {
@@ -33,6 +33,7 @@ export const fieldsSummary = (fields: ReadonlyArray<TypeChangePreviewFieldData>,
     { n: count('kept'), label: t('kept') },
     { n: count('merged'), label: t('merged') },
     { n: count('note'), label: t('to note') },
+    { n: count('reset'), label: t('started over') },
   ].filter((p) => p.n > 0).map((p) => `${p.n} ${p.label}`);
   return parts.length > 0 ? join(parts) : t('None');
 };

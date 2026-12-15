@@ -53,6 +53,8 @@
   "This can't be undone.": "この操作は元に戻せません。",
   "To note": "ノートへ",
   "to note": "ノートへ",
+  "Started over": "リセット済み",
+  "started over": "リセット済み",
   "Unchanged": "変更なし",
   "Values that don't fit the {target} are saved in a note with the {source}'s markings and author.": "{target} に合わない値は、{source} のマーキングと作成者を付けてノートに保存されます。",
   "View all relations": "すべてのリレーションを表示",

@@ -53,6 +53,8 @@
   "This can't be undone.": "Esto no se puede deshacer.",
   "To note": "A la nota",
   "to note": "a la nota",
+  "Started over": "Reiniciado",
+  "started over": "reiniciado",
   "Unchanged": "Sin cambios",
   "Values that don't fit the {target} are saved in a note with the {source}'s markings and author.": "Los valores que no encajan en el/la {target} se guardan en una nota con los marcados y el autor del/de la {source}.",
   "View all relations": "Ver todas las relaciones",

@@ -53,6 +53,8 @@
   "This can't be undone.": "此操作无法撤消。",
   "To note": "移至笔记",
   "to note": "移至笔记",
+  "Started over": "已重置",
+  "started over": "已重置",
   "Unchanged": "未更改",
   "Values that don't fit the {target} are saved in a note with the {source}'s markings and author.": "不适合 {target} 的值将保存在带有 {source} 标记和作者的笔记中。",
   "View all relations": "查看所有关系",

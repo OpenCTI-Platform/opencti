@@ -53,6 +53,8 @@
   "This can't be undone.": "Cette action est irréversible.",
   "To note": "Vers la note",
   "to note": "vers la note",
+  "Started over": "Réinitialisé",
+  "started over": "réinitialisé",
   "Unchanged": "Inchangée",
   "Values that don't fit the {target} are saved in a note with the {source}'s markings and author.": "Les valeurs qui ne correspondent pas au {target} sont enregistrées dans une note avec les marquages et l'auteur du {source}.",
   "View all relations": "Voir toutes les relations",

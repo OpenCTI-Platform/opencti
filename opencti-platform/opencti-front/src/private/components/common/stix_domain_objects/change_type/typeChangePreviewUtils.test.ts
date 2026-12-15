@@ -30,6 +30,7 @@ const group = (overrides: Partial<TypeChangePreviewRelationGroupData>): TypeChan
 describe('typeChangePreviewUtils', () => {
   it('summarizes the fields by status, leaving out empty ones', () => {
     expect(fieldsSummary([{ status: 'kept' }, { status: 'kept' }, { status: 'note' }], t)).toBe('2 kept · 1 to note');
+    expect(fieldsSummary([{ status: 'kept' }, { status: 'reset' }], t)).toBe('1 kept · 1 started over');
     expect(fieldsSummary([], t)).toBe('None');
   });
 
