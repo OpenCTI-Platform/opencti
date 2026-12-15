@@ -290,7 +290,7 @@ export const resolveDraftUpdateFiles = async (
   // File patches are rebuilt separately with full file payload objects.
   const nonFileDraftUpdates = draftUpdates.filter((update) => update.key !== files.name);
   const resolvedNonFilePatches = (options.entityType && options.entityId)
-    ? await rewriteMarkdownPatchUpdatesForExport(context, nonFileDraftUpdates, {
+    ? await rewriteMarkdownPatchUpdatesForExport(context, user, nonFileDraftUpdates, {
         entityType: options.entityType,
         entityId: options.entityId,
       })

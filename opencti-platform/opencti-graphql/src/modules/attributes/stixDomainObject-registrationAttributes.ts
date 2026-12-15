@@ -1,4 +1,5 @@
 import * as R from 'ramda';
+import { CROSS_TYPE_MERGE_FEATURE_FLAG } from '../../config/conf';
 
 import {
   aliases,
@@ -84,6 +85,22 @@ const closingReason: AttributeDefinition = {
   isFilterable: true,
 };
 
+// Alias ids an entity had under its previous type, kept after a change of type (opencti#3571).
+// i_aliases_ids is regenerated with the new type, so the old ones would be lost.
+const iRedirectIds: AttributeDefinition = {
+  name: 'i_redirect_ids',
+  label: 'Redirected ids',
+  type: 'string',
+  format: 'short', // Not ID as alias is not really an entity
+  update: false,
+  mandatoryType: 'no',
+  editDefault: false,
+  multiple: true,
+  upsert: false,
+  isFilterable: false,
+  featureFlag: CROSS_TYPE_MERGE_FEATURE_FLAG,
+};
+
 const stixDomainObjectAttributes: Array<AttributeDefinition<any>> = [
   created,
   modified,
@@ -95,6 +112,7 @@ const stixDomainObjectAttributes: Array<AttributeDefinition<any>> = [
   { name: 'x_opencti_graph_data', label: 'Graph data', type: 'string', format: 'text', mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: false },
   workflowId,
   closingReason,
+  iRedirectIds,
   {
     name: 'pir_information',
     label: 'PIR information',

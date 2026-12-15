@@ -110,7 +110,7 @@ export const importConfigPresetPlaybook = async (
   const resolvedDefinition = JSON.stringify(definition);
   const playbookDefinition = (await sanitizeDefinitionRunAs(context, user, resolvedDefinition)) as string;
   try {
-    assertPlaybookDefinitionStringIsValid(playbookDefinition);
+    assertPlaybookDefinitionStringIsValid(playbookDefinition, user);
   } catch (error) {
     return refused('invalid', (error as Error).message, exists, bundlePlaybook);
   }

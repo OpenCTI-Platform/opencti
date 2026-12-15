@@ -5,12 +5,13 @@ import type { AuthContext, AuthUser } from '../../types/user';
 import { fromB64, toB64 } from '../../utils/base64';
 import { isNotEmptyField } from '../../database/utils';
 import { FunctionalError } from '../../config/errors';
+import { checkApiFilterGroup, checkApiFilterGroupString } from '../../utils/filtering/filtering-utils';
 import { extractContentFrom } from '../../utils/fileToContent';
 import { convertDashboardIds, convertWidgetsIds } from '../workspace/workspace-utils';
 import { isCompatibleVersionWithMinimal } from '../../utils/version';
 import type { ConfigImportData, WidgetConfigImportData, WidgetConfiguration } from './dashboard-types';
 import { findSavedFilter } from '../savedFilter/savedFilter-domain';
-import type { Widget, WidgetDataSelection } from '../../generated/graphql';
+import type { FilterGroup, Widget, WidgetDataSelection } from '../../generated/graphql';
 
 const MINIMAL_COMPATIBLE_VERSION = '5.12.16';
 
@@ -64,6 +65,35 @@ export const readManifestWithValidWidgets = (encoded: string): Record<string, un
   } catch {
     return undefined;
   }
+};
+
+/**
+ * Checks the filter keys of the widgets of a manifest with the user who writes it: the filters of a widget are
+ * run by the server for a public dashboard. A manifest that cannot be read is left to the other validations.
+ */
+export const checkManifestFilters = (user: AuthUser, encoded: string | null | undefined) => {
+  if (!encoded) {
+    return;
+  }
+  let manifest: unknown;
+  try {
+    manifest = fromB64(encoded);
+  } catch {
+    return;
+  }
+  const widgets = isRecord(manifest) && isRecord(manifest.widgets) ? Object.values(manifest.widgets) : [];
+  widgets.forEach((widget) => {
+    const dataSelection = isRecord(widget) && Array.isArray(widget.dataSelection) ? widget.dataSelection : [];
+    dataSelection.filter(isRecord).forEach((selection) => {
+      [selection.filters, selection.dynamicFrom, selection.dynamicTo].forEach((filters) => {
+        if (typeof filters === 'string') {
+          checkApiFilterGroupString(user, filters);
+        } else if (isRecord(filters)) {
+          checkApiFilterGroup(user, filters as unknown as FilterGroup);
+        }
+      });
+    });
+  });
 };
 
 /**
@@ -184,6 +214,7 @@ export const importDashboardWidgetConfiguration = async (
     },
   };
   const updatedManifest = toB64(updatedObjects);
+  checkManifestFilters(user, updatedManifest);
   return {
     updatedManifest,
     importedWidgetId,

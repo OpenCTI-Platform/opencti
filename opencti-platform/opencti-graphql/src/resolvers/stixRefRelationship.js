@@ -17,6 +17,8 @@ import { BUS_TOPICS } from '../config/conf';
 import { ABSTRACT_STIX_REF_RELATIONSHIP } from '../schema/general';
 import { subscribeToInstanceEvents } from '../graphql/subscriptionWrapper';
 import { distributionRelations } from '../database/middleware';
+import { validateRelationshipTypes } from '../domain/stixRelationship';
+import { isStixRefRelationship } from '../schema/stixRefRelationship';
 import { schemaRelationsRefTypesMapping } from '../database/stix-ref';
 import { containersPaginated, notesPaginated, opinionsPaginated, reportsPaginated } from '../domain/stixCoreObject';
 import { loadCreators } from '../database/members';
@@ -28,7 +30,10 @@ const stixRefRelationshipResolvers = {
     stixNestedRefRelationships: (_, args, context) => findNestedPaginated(context, context.user, args),
     stixSchemaRefRelationships: (_, { id, toType }, context) => schemaRefRelationships(context, context.user, id, toType),
     stixSchemaRefRelationshipsPossibleTypes: (_, { type }, context) => schemaRefRelationshipsPossibleTypes(context, context.user, type),
-    stixRefRelationshipsDistribution: (_, args, context) => distributionRelations(context, context.user, args),
+    stixRefRelationshipsDistribution: (_, args, context) => {
+      const relationship_type = validateRelationshipTypes(args.relationship_type, isStixRefRelationship, ABSTRACT_STIX_REF_RELATIONSHIP);
+      return distributionRelations(context, context.user, { ...args, relationship_type });
+    },
     stixRefRelationshipsNumber: (_, args, context) => stixRefRelationshipsNumber(context, context.user, args),
     schemaRelationsRefTypesMapping: () => schemaRelationsRefTypesMapping(),
   },

@@ -982,6 +982,22 @@ describe('Workflow Domain', () => {
       expect(ee.checkEnterpriseEdition).not.toHaveBeenCalled();
     });
 
+    it('does NOT call checkEnterpriseEdition when the transition comment mode is disabled (what the editor always sends)', async () => {
+      const def = ceDefinition({
+        transitions: [{ from: 'open', to: 'closed', event: 'close', comment: 'disabled', closingReason: 'disabled' }],
+      });
+      await setWorkflowDefinition(mockContext, mockUser, 'Incident', def);
+      expect(ee.checkEnterpriseEdition).not.toHaveBeenCalled();
+    });
+
+    it.each(['allowed', 'required'])('calls checkEnterpriseEdition when the transition comment mode is %s', async (comment) => {
+      const def = ceDefinition({
+        transitions: [{ from: 'open', to: 'closed', event: 'close', comment }],
+      });
+      await setWorkflowDefinition(mockContext, mockUser, 'Incident', def);
+      expect(ee.checkEnterpriseEdition).toHaveBeenCalledWith(mockContext);
+    });
+
     it.each([
       ['updateAuthorizedMembers on transition syncActions', { transitions: [{ from: 'open', to: 'closed', event: 'close', syncActions: [{ type: 'updateAuthorizedMembers', mode: 'sync' }] }] }],
       ['shareWithOrganizations on transition asyncActions', { transitions: [{ from: 'open', to: 'closed', event: 'close', asyncActions: [{ type: 'shareWithOrganizations', mode: 'async' }] }] }],
@@ -8898,6 +8914,7 @@ describe('isWorkflowDefinitionEnterpriseOnly', () => {
     ['plain transitions', { transitions: [transition({})] }],
     ['conditions without any filter', { transitions: [transition({ conditions: { filters: { mode: 'and', filters: [], filterGroups: [{ mode: 'or', filters: [], filterGroups: [] }] } } })] }],
     ['the Community Edition validateDraft action', { transitions: [transition({ syncActions: [{ type: 'validateDraft' }] })] }],
+    ['a disabled comment, what the editor always sends', { transitions: [transition({ comment: 'disabled' })] }],
   ])('is false for %s', (_label, definition) => {
     expect(isWorkflowDefinitionEnterpriseOnly(definition)).toBe(false);
   });

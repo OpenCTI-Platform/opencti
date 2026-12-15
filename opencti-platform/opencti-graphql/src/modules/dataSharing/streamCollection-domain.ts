@@ -6,7 +6,7 @@ import { BUS_TOPICS } from '../../config/conf';
 import { FunctionalError } from '../../config/errors';
 import { isUserHasCapability, MEMBER_ACCESS_RIGHT_VIEW, SETTINGS_SET_ACCESSES, SYSTEM_USER, TAXIIAPI, TAXIIAPI_SETCOLLECTIONS } from '../../utils/access';
 import { publishUserAction } from '../../listener/UserActionListener';
-import { addFilter } from '../../utils/filtering/filtering-utils';
+import { addFilter, checkApiFilterGroupString } from '../../utils/filtering/filtering-utils';
 import { validateFilterGroupForStixMatch } from '../../utils/filtering/filtering-stix/stix-filtering';
 import { validateFilterGroupForStreamOriginMatch } from '../../utils/filtering/filtering-stream-origin/stream-origin-filtering';
 import { authorizedMembers } from '../../schema/attribute-definition';
@@ -20,6 +20,7 @@ import type { EditContext, EditInput, QueryStreamCollectionsArgs, StreamCollecti
 
 // Stream graphQL handlers
 export const createStreamCollection = async (context: AuthContext, user: AuthUser, input: StreamCollectionAddInput) => {
+  checkApiFilterGroupString(user, input.filters);
   // our stix matching is currently limited, we need to validate the input filters
   if (input.filters) {
     await validateFilterGroupForStixMatch(context, user, JSON.parse(input.filters));
@@ -72,10 +73,13 @@ export const findStreamCollectionPaginated = (context: AuthContext, user: AuthUs
   return pageEntitiesConnection<BasicStoreEntityStreamCollection>(context, SYSTEM_USER, [ENTITY_TYPE_STREAM_COLLECTION], publicArgs);
 };
 export const streamCollectionEditField = async (context: AuthContext, user: AuthUser, collectionId: string, input: EditInput[]) => {
-  const filtersItem = input.find((item) => item.key === 'filters');
-  if (filtersItem?.value) {
-    // our stix matching is currently limited, we need to validate the input filters
-    await validateFilterGroupForStixMatch(context, user, JSON.parse(filtersItem.value[0]));
+  // every input of the patch is checked: the last one for a key is the one stored
+  input.filter((item) => item.key === 'filters').forEach((item) => item.value?.forEach((value) => checkApiFilterGroupString(user, value)));
+  // our stix matching is currently limited, we need to validate the input filters (of every input, as above)
+  for (const filtersItem of input.filter((item) => item.key === 'filters')) {
+    for (const value of filtersItem.value ?? []) {
+      await validateFilterGroupForStixMatch(context, user, JSON.parse(value));
+    }
   }
   const originFiltersItem = input.find((item) => item.key === 'origin_filters');
   if (originFiltersItem?.value?.[0]) {

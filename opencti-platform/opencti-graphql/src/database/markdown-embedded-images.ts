@@ -230,6 +230,21 @@ export const resolveEmbeddedStoragePathWithContext = (
   return `${entityPrefix}${relativePath}`;
 };
 
+export const stripDraftFilePrefix = (storagePath: string): string => storagePath.replace(/^draft\/[^/]+\//, '');
+
+export const isEmbeddedStoragePathContained = (
+  resolvedPath: string,
+  options: { entityType?: string; entityId?: string },
+): boolean => {
+  if (resolvedPath.split(/[\\/]/).includes('..')) {
+    return false;
+  }
+  if (options.entityType && options.entityId) {
+    return resolvedPath.startsWith(`embedded/${options.entityType}/${options.entityId}/`);
+  }
+  return true;
+};
+
 export const extractMarkdownImageReferences = (markdown: string): EmbeddedMarkdownImageReference[] => {
   const references: EmbeddedMarkdownImageReference[] = [];
 
@@ -437,9 +452,6 @@ export const collectEmbeddedStoragePathsFromMarkdownFields = (
 ): Set<string> => {
   const seen = new Set<object>();
   const collected = new Set<string>();
-  const entityPrefix = options.entityType && options.entityId
-    ? `embedded/${options.entityType}/${options.entityId}/`
-    : undefined;
 
   const addIfEmbeddedPath = (markdown: string) => {
     const references = extractMarkdownImageReferences(markdown);
@@ -452,10 +464,7 @@ export const collectEmbeddedStoragePathsFromMarkdownFields = (
         entityType: options.entityType,
         entityId: options.entityId,
       });
-      if (resolvedPath.includes('..')) {
-        continue;
-      }
-      if (entityPrefix && !resolvedPath.startsWith(entityPrefix)) {
+      if (!isEmbeddedStoragePathContained(resolvedPath, options)) {
         continue;
       }
       collected.add(resolvedPath);
