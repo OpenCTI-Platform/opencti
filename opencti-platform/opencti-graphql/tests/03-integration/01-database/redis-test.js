@@ -6,14 +6,19 @@ import {
   delUserContext,
   fetchEditContext,
   getRedisVersion,
+  createRedisClient,
+  initializeRedisClients,
   lockResource,
+  pubSubSubscription,
   redisClearTelemetry,
   redisGetForgotPasswordOtp,
   redisGetTelemetry,
   redisSetForgotPasswordOtp,
   redisSetTelemetryAdd,
-  setEditContext
+  setEditContext,
+  shutdownRedisClients,
 } from '../../../src/database/redis';
+import conf, { REDIS_PREFIX, TOPIC_PREFIX } from '../../../src/config/conf';
 import { OPENCTI_ADMIN_UUID } from '../../../src/schema/general';
 
 describe('Redis basic and utils', () => {
@@ -107,5 +112,44 @@ describe('Redis context management', () => {
     expect(getContext).toEqual([]);
     getContext = await fetchEditContext(secondContextId);
     expect(getContext).toEqual([]);
+  });
+});
+
+describe('Redis pub/sub with a user restricted to the namespace', () => {
+  it('should subscribe with access to the channels of the namespace only', async () => {
+    const username = `pubsub-${uuid()}`;
+    const password = uuid();
+    const topic = `${TOPIC_PREFIX}TEST_SUBSCRIBE_TOPIC_${uuid()}`;
+    const adminClient = await createRedisClient('acl');
+    await adminClient.call('ACL', 'SETUSER', username, 'on', `>${password}`, 'resetkeys', `~${REDIS_PREFIX}*`, 'resetchannels', `&${REDIS_PREFIX}*`, '+@all');
+    const previousUsername = conf.get('redis:username');
+    const previousPassword = conf.get('redis:password');
+    conf.set('redis:username', username);
+    conf.set('redis:password', password);
+    try {
+      shutdownRedisClients();
+      await initializeRedisClients();
+      const receivedEvents = [];
+      const subscription = await pubSubSubscription(topic, (event) => {
+        receivedEvents.push(event);
+      });
+      try {
+        await adminClient.publish(topic, JSON.stringify({ marker: 'restricted-user' }));
+        // Wait up to 3 seconds for the event published on the topic
+        for (let attempt = 0; attempt < 300 && receivedEvents.length === 0; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        expect(receivedEvents.some((e) => e.marker === 'restricted-user'), 'No event received with the restricted user').toBe(true);
+      } finally {
+        subscription.unsubscribe();
+      }
+    } finally {
+      shutdownRedisClients();
+      conf.set('redis:username', previousUsername);
+      conf.set('redis:password', previousPassword);
+      await initializeRedisClients();
+      await adminClient.call('ACL', 'DELUSER', username);
+      adminClient.disconnect();
+    }
   });
 });
