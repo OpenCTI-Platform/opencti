@@ -7257,5 +7257,8 @@
   "Zoom out": "Verkleinern",
   "Export the overview layout": "Übersichtslayout exportieren",
   "Import an overview layout": "Ein Übersichtslayout importieren",
-  "overview layouts": "Übersichtslayouts"
+  "overview layouts": "Übersichtslayouts",
+  "Export the attribute settings": "Die Attributeinstellungen exportieren",
+  "Import attribute settings": "Attributeinstellungen importieren",
+  "attribute settings": "Attributeinstellungen"
 }

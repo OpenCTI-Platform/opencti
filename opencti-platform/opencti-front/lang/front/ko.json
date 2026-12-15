@@ -7257,5 +7257,8 @@
   "Zoom out": "축소",
   "Export the overview layout": "개요 레이아웃 내보내기",
   "Import an overview layout": "개요 레이아웃 가져오기",
-  "overview layouts": "개요 레이아웃"
+  "overview layouts": "개요 레이아웃",
+  "Export the attribute settings": "속성 설정 내보내기",
+  "Import attribute settings": "속성 설정 가져오기",
+  "attribute settings": "속성 설정"
 }

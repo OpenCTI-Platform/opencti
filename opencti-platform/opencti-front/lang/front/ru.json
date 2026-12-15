@@ -7257,5 +7257,8 @@
   "Zoom out": "Уменьшить масштаб",
   "Export the overview layout": "Экспортировать макет обзора",
   "Import an overview layout": "Импортировать макет обзора",
-  "overview layouts": "макеты обзора"
+  "overview layouts": "макеты обзора",
+  "Export the attribute settings": "Экспортировать настройки атрибутов",
+  "Import attribute settings": "Импортировать настройки атрибутов",
+  "attribute settings": "настройки атрибутов"
 }

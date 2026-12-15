@@ -7257,5 +7257,8 @@
   "Zoom out": "Zoom arrière",
   "Export the overview layout": "Exporter la mise en page de l'aperçu",
   "Import an overview layout": "Importer une mise en page de l'aperçu",
-  "overview layouts": "mises en page de l'aperçu"
+  "overview layouts": "mises en page de l'aperçu",
+  "Export the attribute settings": "Exporter les paramètres des attributs",
+  "Import attribute settings": "Importer des paramètres d'attributs",
+  "attribute settings": "paramètres des attributs"
 }

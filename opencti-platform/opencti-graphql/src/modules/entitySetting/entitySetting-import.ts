@@ -1,16 +1,25 @@
+import * as R from 'ramda';
 import type { AuthContext, AuthUser } from '../../types/user';
-import { fullEntitiesList } from '../../database/middleware-loader';
+import { fullEntitiesList, internalFindByIdsMapped } from '../../database/middleware-loader';
 import { ConfigImportMode, type ConfigImportOptions, type ConfigImportResult } from '../configImport/configImport-types';
 import { configImportValidationReason } from '../configImport/configImport-utils';
-import { entitySettingEditField, entitySettingsEditField, findByType, getOverviewLayoutCustomization } from './entitySetting-domain';
+import { SYSTEM_USER } from '../../utils/access';
+import { schemaAttributesDefinition } from '../../schema/schema-attributes';
+import { schemaRelationsRefDefinition } from '../../schema/schema-relationsRef';
+import type { BasicStoreObject } from '../../types/store';
+import { checkDefaultAuthorizedMembers, entitySettingEditField, entitySettingsEditField, findByType, getOverviewLayoutCustomization } from './entitySetting-domain';
+import { attributeReferenceIds, mapAttributeReferences } from './entitySetting-export';
+import { validateEntitySettingUpdate } from './entitySetting-validators';
 import {
+  type AttributesConfigurationImportConfiguration,
+  attributesConfigurationImportSchema,
   type HiddenEntityTypesImportConfiguration,
   hiddenEntityTypesImportSchema,
   type OverviewLayoutImportConfiguration,
   overviewLayoutImportSchema,
 } from './entitySetting-import-schema';
 import { ENTITY_TYPE_ENTITY_SETTING, type BasicStoreEntityEntitySetting } from './entitySetting-types';
-import { defaultOverviewLayout, getAvailableSettings, sameOverviewLayout } from './entitySetting-utils';
+import { defaultOverviewLayout, getAttributesConfiguration, getAvailableSettings, sameOverviewLayout } from './entitySetting-utils';
 
 export type HiddenEntityTypesImportCode = 'invalid' | 'not_overwrite' | 'cannot_be_hidden' | 'unchanged';
 
@@ -127,6 +136,113 @@ export const importOverviewLayout = async (
   if (!dryRun) {
     const value = sameOverviewLayout(layout, defaults) ? [null] : layout;
     await entitySettingEditField(context, user, entitySetting.id, [{ key: OVERVIEW_LAYOUT_CUSTOMIZATION, value }]);
+  }
+  return { status: 'overwritten', exists: true, configuration: parsed.data, ...(notes.length > 0 ? { reason: notes.join('. ') } : {}) };
+};
+
+export type AttributesConfigurationImportCode = 'invalid' | 'not_overwrite' | 'unknown_type' | 'invalid_settings' | 'unchanged';
+
+export type AttributesConfigurationImportResult = ConfigImportResult<AttributesConfigurationImportConfiguration, AttributesConfigurationImportCode>;
+
+export interface AttributesConfigurationImportOptions extends ConfigImportOptions {
+  // The standard ids the earlier items of a dry run create (a group, a kill chain phase): a default value pointing to one is kept
+  plannedIds?: Set<string>;
+  // The standard id a group of the bundle is written under (its copy), by bundle id: null when it is not written
+  targets?: Map<string, string | null>;
+}
+
+const ATTRIBUTES_CONFIGURATION = 'attributes_configuration';
+
+type ImportedAttribute = AttributesConfigurationImportConfiguration['attributes_configuration'][number];
+
+const hasAttributesConfiguration = (type: string) => {
+  try {
+    return getAvailableSettings(type).includes(ATTRIBUTES_CONFIGURATION);
+  } catch {
+    return false;
+  }
+};
+
+const isKnownAttribute = (type: string, name: string) => !!schemaAttributesDefinition.getAttribute(type, name) || !!schemaRelationsRefDefinition.getRelationRef(type, name);
+
+// What differs between two settings is what is written: the order of the attributes is not
+const sameAttributesConfiguration = (a: ImportedAttribute[], b: ImportedAttribute[]) => {
+  const normalize = (attributes: ImportedAttribute[]) => R.sortBy(R.prop('name'), attributes.map(({ name, mandatory, default_values, scale }) => ({
+    name,
+    mandatory: mandatory ?? false,
+    default_values: default_values ?? [],
+    scale: scale ?? null,
+  })));
+  return R.equals(normalize(a), normalize(b));
+};
+
+const errorReason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+// The attribute settings of the entity type (mandatory, default values, scales) become the ones of the configuration: an attribute it does
+// not list goes back to its default. An attribute this platform does not know for the type is left out, a default value pointing to what
+// the platform does not have is left out: both are reported. A setting the module refuses (an attribute that cannot be mandatory, a scale
+// out of bounds, no admin among the default authorized members) refuses the item. It always exists, so only an overwrite writes it.
+export const importAttributesConfiguration = async (
+  context: AuthContext,
+  user: AuthUser,
+  configuration: unknown,
+  { mode, dryRun = false, plannedIds, targets }: AttributesConfigurationImportOptions,
+): Promise<AttributesConfigurationImportResult> => {
+  const parsed = attributesConfigurationImportSchema.safeParse(configuration);
+  if (!parsed.success) {
+    return { status: 'failed', code: 'invalid', reason: configImportValidationReason(parsed.error), exists: false };
+  }
+  const { target_type: targetType, attributes_configuration: attributes, references = {} } = parsed.data;
+  const entitySetting = hasAttributesConfiguration(targetType) ? await findByType(context, user, targetType) : undefined;
+  if (!entitySetting) {
+    return { status: 'failed', code: 'unknown_type', reason: `Entity type without attribute settings: ${targetType}`, exists: false, configuration: parsed.data };
+  }
+  if (mode !== ConfigImportMode.Overwrite) {
+    return { status: 'skipped', code: 'not_overwrite', reason: 'Already exists', exists: true, configuration: parsed.data };
+  }
+  const known = attributes.filter(({ name }) => isKnownAttribute(targetType, name));
+  const unknown = attributes.filter(({ name }) => !isKnownAttribute(targetType, name)).map(({ name }) => name);
+  const targetOf = (id: string) => (targets?.has(id) ? targets.get(id) ?? null : id);
+  const lookupIds = [...new Set(known.flatMap((attribute) => attributeReferenceIds(targetType, attribute)).map(targetOf))].filter((id): id is string => !!id);
+  const found = lookupIds.length > 0 ? await internalFindByIdsMapped<BasicStoreObject>(context, SYSTEM_USER, lookupIds, { mapWithAllIds: true }) : {};
+  const missing = new Set<string>();
+  let planned = false;
+  const toInternalId = (id: string) => {
+    const target = targetOf(id);
+    if (target && found[target]) {
+      return found[target].internal_id;
+    }
+    if (dryRun && target && plannedIds?.has(target)) {
+      planned = true;
+      return id;
+    }
+    missing.add(references[id] ?? id);
+    return undefined;
+  };
+  const wanted = known.map((attribute) => mapAttributeReferences(targetType, attribute, toInternalId));
+  const current = (getAttributesConfiguration(entitySetting) ?? []) as ImportedAttribute[];
+  const wantedNames = new Set(wanted.map(({ name }) => name));
+  const reset = current.filter(({ name }) => !wantedNames.has(name)).map(({ name }) => name).sort();
+  const notes = [
+    unknown.length > 0 ? `Attributes unknown on this platform, left out: ${unknown.join(', ')}` : undefined,
+    missing.size > 0 ? `Default values not found on this platform, left out: ${[...missing].sort().join(', ')}` : undefined,
+    reset.length > 0 ? `Attributes reset to their default: ${reset.join(', ')}` : undefined,
+  ].filter(Boolean);
+  if (sameAttributesConfiguration(current, wanted)) {
+    return { status: 'skipped', code: 'unchanged', reason: ['Already up to date', ...notes].join('. '), exists: true, configuration: parsed.data };
+  }
+  const value = JSON.stringify(wanted);
+  try {
+    await validateEntitySettingUpdate(context, user, { [ATTRIBUTES_CONFIGURATION]: value }, entitySetting as unknown as Record<string, unknown>);
+    // A group the import creates is not there yet: whether it has an admin is known once it is written
+    if (!planned) {
+      await checkDefaultAuthorizedMembers(context, wanted);
+    }
+    if (!dryRun) {
+      await entitySettingEditField(context, user, entitySetting.id, [{ key: ATTRIBUTES_CONFIGURATION, value: [value] }]);
+    }
+  } catch (error) {
+    return { status: 'failed', code: 'invalid_settings', reason: errorReason(error), exists: true, configuration: parsed.data };
   }
   return { status: 'overwritten', exists: true, configuration: parsed.data, ...(notes.length > 0 ? { reason: notes.join('. ') } : {}) };
 };

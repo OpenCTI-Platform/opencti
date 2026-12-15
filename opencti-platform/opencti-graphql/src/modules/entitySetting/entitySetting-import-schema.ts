@@ -25,3 +25,40 @@ export const overviewLayoutImportSchema = z.strictObject({
 });
 
 export type OverviewLayoutImportConfiguration = z.infer<typeof overviewLayoutImportSchema>;
+
+const MAX_ATTRIBUTES = 500;
+const MAX_ATTRIBUTE_NAME_LENGTH = 255;
+const MAX_DEFAULT_VALUES = 1000;
+const MAX_DEFAULT_VALUE_LENGTH = 10000;
+const MAX_SCALE_TICKS = 100;
+const MAX_REFERENCES = 5000;
+
+const scaleTickSchema = z.strictObject({
+  value: z.number(),
+  color: z.string().regex(/^#[a-zA-Z0-9]{6}$/),
+  label: z.string().min(1).max(MAX_ATTRIBUTE_NAME_LENGTH),
+});
+
+// The default values that are references hold standard ids, `references` gives their names for the report of the ones the import cannot find
+export const attributesConfigurationImportSchema = z.strictObject({
+  target_type: z.string().trim().min(1).max(MAX_ENTITY_TYPE_LENGTH),
+  attributes_configuration: z.array(z.strictObject({
+    name: z.string().min(1).max(MAX_ATTRIBUTE_NAME_LENGTH),
+    mandatory: z.boolean(),
+    default_values: z.array(z.string().max(MAX_DEFAULT_VALUE_LENGTH)).max(MAX_DEFAULT_VALUES).optional(),
+    scale: z.strictObject({
+      local_config: z.strictObject({
+        better_side: z.string().max(MAX_ATTRIBUTE_NAME_LENGTH).optional(),
+        min: scaleTickSchema,
+        max: scaleTickSchema,
+        ticks: z.array(scaleTickSchema).max(MAX_SCALE_TICKS).optional(),
+      }),
+    }).optional(),
+  })).max(MAX_ATTRIBUTES)
+    .refine((attributes) => new Set(attributes.map(({ name }) => name)).size === attributes.length, { message: 'Duplicate attribute names' }),
+  references: z.record(z.string().max(MAX_DEFAULT_VALUE_LENGTH), z.string().max(MAX_DEFAULT_VALUE_LENGTH))
+    .refine((references) => Object.keys(references).length <= MAX_REFERENCES, { message: 'Too many references' })
+    .optional(),
+});
+
+export type AttributesConfigurationImportConfiguration = z.infer<typeof attributesConfigurationImportSchema>;

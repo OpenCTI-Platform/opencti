@@ -7257,5 +7257,8 @@
   "Zoom out": "缩小",
   "Export the overview layout": "导出概览布局",
   "Import an overview layout": "导入概览布局",
-  "overview layouts": "概览布局"
+  "overview layouts": "概览布局",
+  "Export the attribute settings": "导出属性设置",
+  "Import attribute settings": "导入属性设置",
+  "attribute settings": "属性设置"
 }

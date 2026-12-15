@@ -7257,5 +7257,8 @@
   "Zoom out": "Alejar",
   "Export the overview layout": "Exportar el diseño de la vista general",
   "Import an overview layout": "Importar un diseño de la vista general",
-  "overview layouts": "diseños de la vista general"
+  "overview layouts": "diseños de la vista general",
+  "Export the attribute settings": "Exportar la configuración de los atributos",
+  "Import attribute settings": "Importar la configuración de atributos",
+  "attribute settings": "configuración de atributos"
 }
