@@ -73,6 +73,8 @@ const useExternalReferencesShowMore = ({
   paginationRef.current = pagination;
 
   const refetchLoaded = () => {
+    // A refetch would cancel the "Show more" page being loaded: wait for the next tick
+    if (paginationRef.current.isLoadingNext) return;
     paginationRef.current.refetch(getExternalReferencesRefetchCount(loadedCountRef.current));
   };
 
