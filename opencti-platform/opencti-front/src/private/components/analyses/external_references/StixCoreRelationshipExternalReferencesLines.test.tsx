@@ -83,7 +83,7 @@ describe('StixCoreRelationshipExternalReferencesLines', () => {
     await user.click(await screen.findByRole('button', { name: 'Confirm' }));
 
     const operation = relayEnv.mock.getMostRecentOperation();
-    expect(operation.request.node.operation.name).toBe('AddExternalReferencesLinesRelationDeleteMutation');
+    expect(operation.request.node.operation.name).toBe('AddExternalReferencesRelationDeleteMutation');
     expect(operation.request.variables).toEqual({
       id: 'external-reference--0',
       fromId: RELATIONSHIP_ID,

@@ -166,7 +166,7 @@ describe('StixCoreObject externalReferences field', () => {
     }
   `;
   type ExternalReferencesPage = {
-    edges: { cursor: string; node: { id: string; created_at: string } }[];
+    edges: { cursor: string; node: { id: string; created_at: string | Date } }[];
     pageInfo: { endCursor: string; hasNextPage: boolean; globalCount: number };
   };
   const queryPage = async (variables: { first: number; after?: string }) => {
@@ -198,8 +198,8 @@ describe('StixCoreObject externalReferences field', () => {
 
   it('should list the newest external references first', async () => {
     const page = await queryPage({ first: 100 });
-    const creationDates = page.edges.map(({ node }) => node.created_at);
-    const newestFirst = [...creationDates].sort((a, b) => b.localeCompare(a));
+    const creationDates = page.edges.map(({ node }) => new Date(node.created_at).getTime());
+    const newestFirst = [...creationDates].sort((a, b) => b - a);
     expect(creationDates).toEqual(newestFirst);
   });
 });

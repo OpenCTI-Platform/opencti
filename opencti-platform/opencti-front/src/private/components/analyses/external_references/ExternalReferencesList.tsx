@@ -12,11 +12,11 @@ import useDeletion from '../../../../utils/hooks/useDeletion';
 import { KNOWLEDGE_KNUPDATE } from '../../../../utils/hooks/useGranted';
 import { deleteNodeFromId } from '../../../../utils/store';
 import AddExternalReferences from './AddExternalReferences';
-import { externalReferenceMutationRelationDelete } from './AddExternalReferencesLines';
+import { externalReferenceMutationRelationDelete } from './AddExternalReferences';
 import ExternalReferenceLine, { ExternalReferenceFileImport } from './ExternalReferenceLine';
 import useExternalReferencesShowMore, { ExternalReferencesPagination } from './useExternalReferencesShowMore';
 import { ExternalReferenceLine_externalReference$key } from './__generated__/ExternalReferenceLine_externalReference.graphql';
-import { AddExternalReferencesLinesRelationDeleteMutation } from './__generated__/AddExternalReferencesLinesRelationDeleteMutation.graphql';
+import { AddExternalReferencesRelationDeleteMutation } from './__generated__/AddExternalReferencesRelationDeleteMutation.graphql';
 
 interface ExternalReferencesListProps {
   // The entity, relationship or sighting whose references are listed
@@ -56,7 +56,7 @@ const ExternalReferencesList = ({
   const deletion = useDeletion({});
   const { handleOpenDelete, handleCloseDelete, setDeleting } = deletion;
   const [referenceToRemove, setReferenceToRemove] = useState<string | null>(null);
-  const [commitRemove] = useApiMutation<AddExternalReferencesLinesRelationDeleteMutation>(externalReferenceMutationRelationDelete);
+  const [commitRemove] = useApiMutation<AddExternalReferencesRelationDeleteMutation>(externalReferenceMutationRelationDelete);
   const handleOpenRemove = (referenceId: string) => {
     setReferenceToRemove(referenceId);
     handleOpenDelete();
