@@ -116,7 +116,7 @@ src/utils/edition.js            85 lines · imported by 12 files (3 in TypeScrip
   ⚠ imports store.js (still in JS) → its types will be less precise
   ⚠ MUI imports enforced by the design system: Tooltip → a lost rename (similarity < 50) fails the MUI gate
 
-Route: 1 issue → up to 5 commits (tests · typing · fixes · light modernisation) → 1 PR
+Route: 1 issue → tests · typing · 1 commit per fix · light modernisation → 1 PR
 
 Your choices:
   [x] Files kept: Time.js, edition.js
@@ -186,7 +186,7 @@ Exit `0` ok or warn; `1` a rename is `lost` or `mui[].violations` is non-empty (
 | `renames[].level` | Do |
 |---|---|
 | `ok` (≥ 70) | continue |
-| `warn` (50–69) | the developer chooses: continue, or lighten the diff (let inference work, no reformatting) |
+| `warn` (50–69) | not an interruption: the Step 3 validation form asks it, continue (recommended) or lighten the diff (let inference work, no reformatting) |
 | `lost` (< 50) | interruption 2. The `mui[]` entry of this file has violations → blocked until the diff is lightened. None → the developer may accept losing `git blame`; the PR says so |
 
 Never propose the `fds:keep-mui` escape hatch.
@@ -223,7 +223,11 @@ Only if allowed at the diagnostic. Eligible: simple ramda helpers → native JS,
 No eligible pattern in the file (read it: `ramda` imports, destructuring candidates): skip this step, no commit, no validation, and the diagnostic form did not offer it. Apply only the eligible list; any other cleanup (e.g. `a && a.length > 0` → `a?.length`) goes to the line under "Next", never into this commit.
 
 1. Start from a clean tree (`git status --short` empty, else stop and ask). Apply it, `git add` the edited files, run the step 3 checks and `diagnose.mjs --check --json`.
-2. Keep it only if exit `0`, every `renames[].level` is `ok` and `mui[]` has no entry for the modernised file.
+2. Keep it only if exit `0`, every `renames[].level` is `ok`, `mui[]` has no entry for the modernised file, and no MUI import line changed since `HEAD` (added, removed or moved to another path): this prints nothing.
+   ```bash
+   # cwd: repo root
+   git diff --cached -U0 HEAD -- <files> | grep -E "^[-+].*from ['\"](@mui/|@filigran/ui)"
+   ```
 3. Otherwise save the edit as a patch, so the revert can be undone, then return to `HEAD`. Say why in one line, with the patch path: "Light modernisation dropped: similarity fell to 64 % (patch: <tmp>/modernise.patch)."
    ```bash
    # cwd: repo root

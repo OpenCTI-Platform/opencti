@@ -301,7 +301,7 @@ test('formatDiagnostic renders the summary and ends with the route', () => {
   assert.match(text, /excluded: historical database migration/);
   assert.match(text, /missing\.js: file not found/);
   const last = text.trimEnd().split('\n').at(-1);
-  assert.equal(last, 'Route: 1 issue → up to 5 commits (tests · typing · fixes · light modernisation) → 1 PR');
+  assert.equal(last, 'Route: 1 issue → tests · typing · 1 commit per fix · light modernisation → 1 PR');
 });
 
 test('formatDiagnostic prints the mocking tests on their own line', () => {

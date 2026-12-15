@@ -280,7 +280,7 @@ export const formatDiagnostic = (report) => {
     out.push(`⚠ Large batch (${plural(report.batch.fileCount, 'file')}, ${report.batch.totalLines} lines): consider splitting the PR (more than ${THRESHOLDS.batchFiles} files or ${THRESHOLDS.batchLines} cumulative lines)`);
   }
   if (report.files.length > 0) {
-    out.push('', 'Route: 1 issue → up to 5 commits (tests · typing · fixes · light modernisation) → 1 PR');
+    out.push('', 'Route: 1 issue → tests · typing · 1 commit per fix · light modernisation → 1 PR');
   }
   return `${out.join('\n')}\n`;
 };
