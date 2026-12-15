@@ -7267,5 +7267,10 @@
   "overview layouts": "diseños de la vista general",
   "Export the attribute settings": "Exportar la configuración de los atributos",
   "Import attribute settings": "Importar la configuración de atributos",
-  "attribute settings": "configuración de atributos"
+  "attribute settings": "configuración de atributos",
+  "Import an attribute settings file": "Importar un archivo de configuración de atributos",
+  "The attribute settings of this entity type exported as a JSON file": "La configuración de atributos de este tipo de entidad exportada como archivo JSON",
+  "Select the attribute settings of this entity type from a full configuration bundle (zip)": "Seleccione la configuración de atributos de este tipo de entidad desde un paquete de configuración completo (zip)",
+  "Attribute settings imported": "Configuración de atributos importada",
+  "Attribute settings already up to date": "La configuración de atributos ya está actualizada"
 }

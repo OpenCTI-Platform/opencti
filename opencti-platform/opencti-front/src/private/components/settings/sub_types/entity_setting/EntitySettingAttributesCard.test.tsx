@@ -10,9 +10,13 @@ const mocks = vi.hoisted(() => ({
   presetV2: true,
   commit: vi.fn(),
   fetchQuery: vi.fn(),
-  refetch: { fails: false },
+  refetch: { fails: false, data: undefined as unknown },
   handleError: vi.fn(),
+  notifySuccess: vi.fn(),
+  download: vi.fn(),
 }));
+
+vi.mock('js-file-download', () => ({ default: (...args: unknown[]) => mocks.download(...args) }));
 
 vi.mock('../../../../../components/i18n', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../components/i18n')>()),
@@ -23,9 +27,10 @@ vi.mock('../../../../../relay/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../relay/environment')>()),
   fetchQuery: (...args: unknown[]) => {
     mocks.fetchQuery(...args);
-    return { toPromise: () => (mocks.refetch.fails ? Promise.reject(new Error('read failed')) : Promise.resolve()) };
+    return { toPromise: () => (mocks.refetch.fails ? Promise.reject(new Error('read failed')) : Promise.resolve(mocks.refetch.data)) };
   },
   handleError: (...args: unknown[]) => mocks.handleError(...args),
+  MESSAGING$: { notifySuccess: (...args: unknown[]) => mocks.notifySuccess(...args) },
 }));
 
 vi.mock('../SubTypeOutletContext', () => ({
@@ -69,6 +74,7 @@ describe('EntitySettingAttributesCard, the export and import of the attribute se
     mocks.canImport = false;
     mocks.presetV2 = true;
     mocks.refetch.fails = false;
+    mocks.refetch.data = undefined;
   });
 
   it('offers neither the export nor the import without the configuration preset', () => {
@@ -86,22 +92,45 @@ describe('EntitySettingAttributesCard, the export and import of the attribute se
     expect(screen.queryByRole('button', { name: 'Import attribute settings' })).not.toBeInTheDocument();
   });
 
-  it('exports the attribute settings of the entity type as a configuration bundle', async () => {
+  it('exports the attribute settings of the entity type as one JSON file', async () => {
     mocks.canExport = true;
+    mocks.refetch.data = { entitySettingByType: { attributesConfigurationExport: '{"id":"Report"}' } };
     const { user } = testRender(<EntitySettingAttributesCard />);
     await user.click(screen.getByRole('button', { name: 'Export the attribute settings' }));
-    expect(mocks.commit).toHaveBeenCalledWith(expect.objectContaining({
-      variables: { selections: [{ type: 'attributes', items: ['Report'] }] },
-    }));
+    expect(mocks.fetchQuery).toHaveBeenCalledWith(expect.anything(), { targetType: 'Report' }, { fetchPolicy: 'network-only' });
+    await vi.waitFor(() => expect(mocks.download).toHaveBeenCalledWith(expect.any(Blob), 'Report-attributes.json'));
   });
 
-  it('imports from a bundle only, scoped to the entity type, and reads the settings again after the import', async () => {
+  it('tells the user when the export fails', async () => {
+    mocks.canExport = true;
+    mocks.refetch.fails = true;
+    const { user } = testRender(<EntitySettingAttributesCard />);
+    await user.click(screen.getByRole('button', { name: 'Export the attribute settings' }));
+    await vi.waitFor(() => expect(mocks.handleError).toHaveBeenCalledWith(expect.any(Error)));
+    expect(mocks.download).not.toHaveBeenCalled();
+  });
+
+  it('imports one JSON file of the entity type and tells the outcome', async () => {
+    mocks.canImport = true;
+    const { user, container } = testRender(<EntitySettingAttributesCard />);
+    await user.click(screen.getByRole('button', { name: 'Import attribute settings' }));
+    expect(screen.getByRole('dialog', { name: 'import attributes' })).toHaveAttribute('data-file', 'yes');
+    const file = new File(['{}'], 'Report-attributes.json', { type: 'application/json' });
+    await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, file);
+    expect(mocks.commit).toHaveBeenCalledWith(expect.objectContaining({ variables: { targetType: 'Report', file } }));
+    const { onCompleted } = mocks.commit.mock.calls[0][0];
+    onCompleted({ entitySettingAttributesConfigurationImport: { status: 'overwritten', reason: 'Unknown attributes left out: foo' } });
+    expect(mocks.notifySuccess).toHaveBeenCalledWith('Attribute settings imported. Unknown attributes left out: foo');
+    onCompleted({ entitySettingAttributesConfigurationImport: { status: 'unchanged', reason: null } });
+    expect(mocks.notifySuccess).toHaveBeenLastCalledWith('Attribute settings already up to date');
+  });
+
+  it('imports from a bundle scoped to the entity type, and reads the settings again after the import', async () => {
     mocks.canImport = true;
     const { user } = testRender(<EntitySettingAttributesCard />);
     await user.click(screen.getByRole('button', { name: 'Import attribute settings' }));
     const dialog = screen.getByRole('dialog', { name: 'import attributes' });
     expect(dialog).toHaveAttribute('data-scope', 'Report');
-    expect(dialog).toHaveAttribute('data-file', 'no');
     await user.click(screen.getByRole('button', { name: 'Bundle imported' }));
     expect(mocks.fetchQuery).toHaveBeenCalledWith(expect.anything(), { targetType: 'Report' }, { fetchPolicy: 'network-only' });
   });

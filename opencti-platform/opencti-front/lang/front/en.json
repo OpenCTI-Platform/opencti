@@ -7267,5 +7267,10 @@
   "overview layouts": "overview layouts",
   "Export the attribute settings": "Export the attribute settings",
   "Import attribute settings": "Import attribute settings",
-  "attribute settings": "attribute settings"
+  "attribute settings": "attribute settings",
+  "Import an attribute settings file": "Import an attribute settings file",
+  "The attribute settings of this entity type exported as a JSON file": "The attribute settings of this entity type exported as a JSON file",
+  "Select the attribute settings of this entity type from a full configuration bundle (zip)": "Select the attribute settings of this entity type from a full configuration bundle (zip)",
+  "Attribute settings imported": "Attribute settings imported",
+  "Attribute settings already up to date": "Attribute settings already up to date"
 }

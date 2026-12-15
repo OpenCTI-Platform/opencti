@@ -4853,6 +4853,7 @@ enum EmailTemplateOrdering {
 }
 
 type EntitySetting implements BasicObject & InternalObject {
+  attributesConfigurationExport: String!
   attributesDefinitions: [TypeAttribute!]!
   attributes_configuration: String
   availableSettings: [String!]!
@@ -4879,6 +4880,12 @@ type EntitySetting implements BasicObject & InternalObject {
   workflow_configuration: Boolean
   workflow_id: String
   workflow_published_version_id: String
+}
+
+type EntitySettingAttributesConfigurationImport {
+  entitySetting: EntitySetting!
+  reason: String
+  status: String!
 }
 
 type EntitySettingConnection {
@@ -9560,6 +9567,7 @@ type Mutation {
   emailTemplateDelete(id: ID!): ID
   emailTemplateFieldPatch(id: ID!, input: [EditInput!]!): EmailTemplate
   emailTemplateTestSend(id: ID!): Boolean
+  entitySettingAttributesConfigurationImport(file: Upload!, targetType: String!): EntitySettingAttributesConfigurationImport!
   entitySettingsFieldPatch(commitMessage: String, ids: [ID!]!, input: [EditInput!]!, references: [String]): [EntitySetting]
   eventAdd(input: EventAddInput!): Event
   eventContextClean(id: ID!): Event
