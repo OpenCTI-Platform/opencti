@@ -22,37 +22,120 @@ const readUint32 = (bytes: Uint8Array, offset: number) => (
 
 const readChunkType = (bytes: Uint8Array, offset: number) => String.fromCharCode(...bytes.subarray(offset, offset + 4));
 
+type PngHeader = { width: number; height: number; bitDepth: number; colorType: number; interlace: number };
+
 /**
  * Walk the PNG chunks: IHDR first, chunk lengths within the file, an IEND chunk.
- * Returns the concatenated IDAT (compressed pixel) data, or null when the file is malformed.
+ * Returns the header and the concatenated IDAT (compressed pixel) data, or null when the file is malformed.
  */
-export const extractPngImageData = (bytes: Uint8Array): Uint8Array<ArrayBuffer> | null => {
+export const extractPngImageData = (bytes: Uint8Array): { header: PngHeader; data: Uint8Array<ArrayBuffer> } | null => {
   const parts: Uint8Array[] = [];
+  let header: PngHeader | null = null;
   let offset = 8;
   while (offset + 12 <= bytes.length) {
     const length = readUint32(bytes, offset);
     const type = readChunkType(bytes, offset + 4);
     const next = offset + 12 + length;
     if (next > bytes.length) return null;
-    if (offset === 8 && type !== 'IHDR') return null;
+    if (offset === 8) {
+      if (type !== 'IHDR' || length < 13) return null;
+      header = {
+        width: readUint32(bytes, offset + 8),
+        height: readUint32(bytes, offset + 12),
+        bitDepth: bytes[offset + 16],
+        colorType: bytes[offset + 17],
+        interlace: bytes[offset + 20],
+      };
+    }
     if (type === 'IDAT') parts.push(bytes.subarray(offset + 8, offset + 8 + length));
     if (type === 'IEND') {
-      if (parts.length === 0) return null;
+      if (!header || parts.length === 0) return null;
       const data = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
       parts.reduce((position, part) => {
         data.set(part, position);
         return position + part.length;
       }, 0);
-      return data;
+      return { header, data };
     }
     offset = next;
   }
   return null;
 };
 
-// pdfkit inflates the pixel data of PNGs with transparency or interlacing: check it inflates.
-const inflates = async (data: Uint8Array<ArrayBuffer>) => {
+// Channels per color type, with the bit depths the PNG specification allows for it.
+const PNG_COLOR_TYPES: Record<number, { channels: number; bitDepths: number[] }> = {
+  0: { channels: 1, bitDepths: [1, 2, 4, 8, 16] }, // gray
+  2: { channels: 3, bitDepths: [8, 16] }, // RGB
+  3: { channels: 1, bitDepths: [1, 2, 4, 8] }, // palette
+  4: { channels: 2, bitDepths: [8, 16] }, // gray + alpha
+  6: { channels: 4, bitDepths: [8, 16] }, // RGB + alpha
+};
+
+// Adam7 passes: x start, y start, x step, y step.
+const ADAM7_PASSES = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
+
+/**
+ * The scanlines of the inflated pixel data, as [row count, row length] pairs:
+ * one pair for the whole image, or one per Adam7 pass when interlaced.
+ * Each row is a filter byte followed by the row's pixels. Null when the header is invalid.
+ */
+export const pngScanlines = ({ width, height, bitDepth, colorType, interlace }: PngHeader): Array<[number, number]> | null => {
+  const color = PNG_COLOR_TYPES[colorType];
+  if (!color || !color.bitDepths.includes(bitDepth) || width === 0 || height === 0 || interlace > 1) return null;
+  const rowLength = (pixels: number) => 1 + Math.ceil((pixels * color.channels * bitDepth) / 8);
+  if (interlace === 0) return [[height, rowLength(width)]];
+  return ADAM7_PASSES.flatMap(([xStart, yStart, xStep, yStep]): Array<[number, number]> => {
+    const passWidth = width > xStart ? Math.ceil((width - xStart) / xStep) : 0;
+    const passHeight = height > yStart ? Math.ceil((height - yStart) / yStep) : 0;
+    return passWidth && passHeight ? [[passHeight, rowLength(passWidth)]] : [];
+  });
+};
+
+/**
+ * Follow the scanlines through the inflated data as it streams in: every row must
+ * start with a known filter type (0 to 4), and the data must hold every row.
+ */
+const createScanlineChecker = (scanlines: Array<[number, number]>) => {
+  let pass = 0;
+  let rowsLeft = scanlines[0][0];
+  let toRowEnd = 0;
+  const nextPass = () => {
+    while (rowsLeft === 0 && pass < scanlines.length - 1) {
+      pass += 1;
+      [rowsLeft] = scanlines[pass];
+    }
+  };
+  return {
+    push: (chunk: Uint8Array) => {
+      let position = 0;
+      while (position < chunk.length) {
+        if (toRowEnd === 0) {
+          nextPass();
+          if (rowsLeft === 0) return true; // every row is there: ignore what follows
+          if (chunk[position] > 4) return false;
+          rowsLeft -= 1;
+          [, toRowEnd] = scanlines[pass];
+        }
+        const taken = Math.min(toRowEnd, chunk.length - position);
+        position += taken;
+        toRowEnd -= taken;
+      }
+      return true;
+    },
+    isComplete: () => {
+      nextPass();
+      return rowsLeft === 0 && toRowEnd === 0;
+    },
+  };
+};
+
+// pdfkit decodes the pixel data of PNGs with transparency or interlacing: check it inflates
+// into complete scanlines with valid filter types.
+const hasReadablePixelData = async (header: PngHeader, data: Uint8Array<ArrayBuffer>) => {
+  const scanlines = pngScanlines(header);
+  if (!scanlines) return false;
   if (typeof DecompressionStream === 'undefined') return true;
+  const checker = createScanlineChecker(scanlines);
   try {
     const reader = new ReadableStream<BufferSource>({
       start(controller) {
@@ -60,11 +143,14 @@ const inflates = async (data: Uint8Array<ArrayBuffer>) => {
         controller.close();
       },
     }).pipeThrough(new DecompressionStream('deflate')).getReader();
-    let done = false;
-    while (!done) {
-      ({ done } = await reader.read());
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return checker.isComplete();
+      if (!checker.push(value)) {
+        await reader.cancel();
+        return false;
+      }
     }
-    return true;
   } catch {
     return false;
   }
@@ -104,14 +190,15 @@ const isReadableJpeg = (bytes: Uint8Array) => {
 
 /**
  * Check what pdfkit reads, so a truncated or corrupt PNG or JPEG is not handed to it:
- * a PNG needs well-formed chunks from IHDR to IEND and pixel data that inflates,
+ * a PNG needs well-formed chunks from IHDR to IEND and pixel data that inflates into
+ * complete scanlines with valid filter types,
  * a JPEG segments leading to a usable frame header, and its end-of-image marker.
  */
 export const isPdfKitDecodableImage = async (bytes: Uint8Array) => {
   if (!isPdfKitSupportedImage(bytes)) return false;
   if (bytes[0] === 0x89) {
-    const imageData = extractPngImageData(bytes);
-    return imageData !== null && inflates(imageData);
+    const png = extractPngImageData(bytes);
+    return png !== null && hasReadablePixelData(png.header, png.data);
   }
   return isReadableJpeg(bytes);
 };

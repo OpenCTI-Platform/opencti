@@ -1,3 +1,4 @@
+import { deflateSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ensurePdfKitSupportedImages, isPdfKitDecodableImage, isPdfKitSupportedImage, removeImageNodes, toPdfKitImage } from './pdfImages';
 
@@ -8,9 +9,13 @@ const pngChunk = (type: string, data: number[]) => [
 ];
 // zlib stream of one 1x1 RGBA red pixel (filter byte + 4 bytes).
 const VALID_IDAT = [0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0xF0, 0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF];
-const buildPng = (idat: number[]) => new Uint8Array([
+// IHDR of a 1x1, 8-bit RGBA, non-interlaced image unless told otherwise.
+const ihdr = ({ width = 1, height = 1, bitDepth = 8, colorType = 6, interlace = 0 } = {}) => [
+  0, 0, 0, width, 0, 0, 0, height, bitDepth, colorType, 0, 0, interlace,
+];
+const buildPng = (idat: number[], header = ihdr()) => new Uint8Array([
   0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-  ...pngChunk('IHDR', [0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]),
+  ...pngChunk('IHDR', header),
   ...pngChunk('IDAT', idat),
   ...pngChunk('IEND', []),
 ]);
@@ -73,6 +78,31 @@ describe('pdfImages', () => {
       expect(await isPdfKitDecodableImage(buildPng(VALID_IDAT.map(() => 0)))).toBe(false);
       // Truncated zlib stream.
       expect(await isPdfKitDecodableImage(buildPng(VALID_IDAT.slice(0, 6)))).toBe(false);
+    });
+
+    it('rejects a PNG whose scanlines use an unknown filter type or are missing', async () => {
+      expect(await isPdfKitDecodableImage(buildPng([...deflateSync(Buffer.from([4, 255, 0, 0, 255]))]))).toBe(true);
+      expect(await isPdfKitDecodableImage(buildPng([...deflateSync(Buffer.from([5, 255, 0, 0, 255]))]))).toBe(false);
+      expect(await isPdfKitDecodableImage(buildPng([...deflateSync(Buffer.from([0, 255, 0]))]))).toBe(false);
+    });
+
+    it('follows the Adam7 passes of an interlaced PNG', async () => {
+      const header = ihdr({ width: 2, height: 2, colorType: 2, interlace: 1 });
+      // 2x2 RGB interlaced: pass 1 (1 pixel), pass 6 (1 pixel), pass 7 (2 pixels), each row with its filter byte.
+      const interlaced = [0, 1, 2, 3, 0, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6];
+      expect(await isPdfKitDecodableImage(buildPng([...deflateSync(Buffer.from(interlaced))], header))).toBe(true);
+      // The same image laid out without interlacing is one byte short of the passes.
+      const progressive = [0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6];
+      expect(await isPdfKitDecodableImage(buildPng([...deflateSync(Buffer.from(progressive))], header))).toBe(false);
+      // A filter type out of range at the start of pass 7.
+      const badPass = [0, 1, 2, 3, 0, 4, 5, 6, 9, 1, 2, 3, 4, 5, 6];
+      expect(await isPdfKitDecodableImage(buildPng([...deflateSync(Buffer.from(badPass))], header))).toBe(false);
+    });
+
+    it('rejects a PNG header with an invalid color type or bit depth', async () => {
+      expect(await isPdfKitDecodableImage(buildPng(VALID_IDAT, ihdr({ colorType: 5 })))).toBe(false);
+      expect(await isPdfKitDecodableImage(buildPng(VALID_IDAT, ihdr({ bitDepth: 4 })))).toBe(false);
+      expect(await isPdfKitDecodableImage(buildPng(VALID_IDAT, ihdr({ width: 0 })))).toBe(false);
     });
 
     it('rejects a PNG without pixel data or with a chunk past the end of the file', async () => {
