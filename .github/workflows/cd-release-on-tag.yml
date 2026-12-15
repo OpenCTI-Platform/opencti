@@ -4,7 +4,7 @@ run-name: OpenCTI CD Release ${{ inputs.tag || github.ref_name }}${{ inputs.corr
 #
 # Publication (pycti to PyPI) requires the repository variable GH_RELEASE_PUBLISH_ENABLED set to 'true', and
 # is decided by the "validate" job:
-#   - on tag push: publishes. While the variable is unset, CircleCI publishes and tag pushes are dry runs.
+#   - on tag push: publishes. While the variable is unset, tag pushes are dry runs and nothing publishes pycti.
 #   - on workflow_dispatch: publishes only with the "dry_run" input explicitly unchecked, and fails instead of
 #     falling back to a dry run when the variable is unset. On tag push the input is empty, and in GitHub
 #     expressions null == false is TRUE: the event_name checks keep the two cases apart.
@@ -139,7 +139,7 @@ jobs:
           fi
           echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Check the tag is on a release branch
+      - name: Check the tag is on its release branch
         if: steps.mode.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -147,16 +147,20 @@ jobs:
           COMMIT_SHA: ${{ steps.versions.outputs.commit_sha }}
         run: |
           set -euo pipefail
-          # The pypi environment accepts any release tag: only a commit of master or lts/* may be published
-          for BRANCH in master $(gh api --paginate "repos/${GITHUB_REPOSITORY}/branches" --jq '.[].name | select(startswith("lts/"))'); do
-            STATUS="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${COMMIT_SHA}...${BRANCH}" --jq '.status')"
-            if [ "${STATUS}" == "identical" ] || [ "${STATUS}" == "ahead" ]; then
-              echo "${TAG} (${COMMIT_SHA}) is on ${BRANCH}"
-              exit 0
-            fi
-          done
-          echo "::error::${TAG} (${COMMIT_SHA}) is on neither master nor an lts/* branch: it is not published"
-          exit 1
+          # The pypi environment accepts any release tag: only a commit of the protected branch of the tag may be published
+          BRANCH=master
+          [[ "${TAG}" == *-lts.* ]] && BRANCH="lts/${TAG%-lts.*}"
+          PROTECTED="$(gh api "repos/${GITHUB_REPOSITORY}/branches/${BRANCH//\//%2F}" --jq '.protected')"
+          if [ "${PROTECTED}" != "true" ]; then
+            echo "::error::${BRANCH}, the branch of ${TAG}, is not protected: ${TAG} is not published"
+            exit 1
+          fi
+          STATUS="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${COMMIT_SHA}...${BRANCH//\//%2F}" --jq '.status')"
+          if [ "${STATUS}" != "identical" ] && [ "${STATUS}" != "ahead" ]; then
+            echo "::error::${TAG} (${COMMIT_SHA}) is not on ${BRANCH} (compare status: ${STATUS}): it is not published"
+            exit 1
+          fi
+          echo "${TAG} (${COMMIT_SHA}) is on ${BRANCH}"
 
       - name: Summary
         env:
@@ -422,7 +426,7 @@ jobs:
           - { variant: standard, suffix: "", arch: arm64, runner: ubuntu-26.04-arm }
           - { variant: ubi9, suffix: "_ubi9", arch: amd64, runner: ubuntu-26.04 }
           - { variant: ubi9, suffix: "_ubi9", arch: arm64, runner: ubuntu-26.04-arm }
-          # fips is amd64 only, as with CircleCI
+          # fips is amd64 only
           - { variant: fips, suffix: "_fips", arch: amd64, runner: ubuntu-26.04 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -453,7 +457,7 @@ jobs:
           - { variant: standard, suffix: "", arch: arm64, runner: ubuntu-26.04-arm }
           - { variant: ubi9, suffix: "_ubi9", arch: amd64, runner: ubuntu-26.04 }
           - { variant: ubi9, suffix: "_ubi9", arch: arm64, runner: ubuntu-26.04-arm }
-          # fips is amd64 only, as with CircleCI
+          # fips is amd64 only
           - { variant: fips, suffix: "_fips", arch: amd64, runner: ubuntu-26.04 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -948,7 +952,7 @@ jobs:
         run: |
           set -euo pipefail
           INTRO="🧪 Dry run: these are the files a publication would use."
-          [ "${PUBLISH}" == "true" ] && INTRO="🚀 pycti is published to PyPI by this run."
+          [ "${PUBLISH}" == "true" ] && INTRO="🚀 pycti is published to PyPI by this run, except the files already there (skip-existing)."
           {
             echo "## Artifacts for ${TAG}"
             echo ""
