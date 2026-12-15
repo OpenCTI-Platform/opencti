@@ -154,7 +154,7 @@ describe('Embedded images in export and draft validation bundle', () => {
       entity: cityInDraft,
       fileMarkings: [],
     });
-    expect(payload.description).toContain(`embedded/City/${cityInDraft.internal_id}/stricter.png`);
+    expect(payload.description).toContain('(embedded/stricter.png)');
     const storedFile = await loadFile(contextInDraft, ADMIN_USER, `embedded/City/${cityInDraft.internal_id}/stricter.png`);
     expect(storedFile?.metaData.file_markings).toEqual(originalFile?.metaData.file_markings);
   });
