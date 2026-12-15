@@ -40,7 +40,6 @@ repos:
       - id: end-of-file-fixer
         exclude: |
           (?x)^(
-                .circleci/(.*)|
                 .devcontainer/(.*)|
                 .github/(.*)|
                 yarn.lock|
@@ -58,7 +57,6 @@ repos:
       - id: trailing-whitespace
         exclude: |
           (?x)^(
-                .circleci/config.yml|
                 .devcontainer/(.*)|
                 .github/(.*)|
                 yarn.lock|
