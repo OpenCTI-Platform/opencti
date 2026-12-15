@@ -9,7 +9,7 @@ import { groupStandardId, importGroup } from '../../user/group-import';
 import type { BasicStoreEntityRole } from '../../user/role-export';
 import type { ConfigPresetFamilyDefinition, ConfigPresetItemDefinition } from '../configPreset-types';
 import type { ConfigPresetComputedItem, ConfigPresetImporter } from '../import/configPreset-import-types';
-import { configPresetPlanKey, configPresetTargets } from '../import/configPreset-import-types';
+import { configPresetPlanKey, configPresetTargets, recordConfigPresetTarget } from '../import/configPreset-import-types';
 import {
   buildConfigPresetConnection,
   namedItemIdentity,
@@ -47,6 +47,8 @@ const toGroupItems = async (context: AuthContext, user: AuthUser, groups: BasicS
 
 const groupsImporter: ConfigPresetImporter = {
   compute: async (context, user, item, plan, mode): Promise<ConfigPresetComputedItem> => {
+    // Until the group is known to be written, the workflows of the same import that refer to it fail, never get the local group of the same name
+    recordConfigPresetTarget(plan, GROUPS_FAMILY_ID, item.id, null);
     const { label, failed } = namedItemIdentity(item, groupStandardId, 'The standard id of the group does not match its name');
     if (failed) {
       return failed;
@@ -58,13 +60,21 @@ const groupsImporter: ConfigPresetImporter = {
     if (result.status === 'created' && !result.exists) {
       plan.created.add(configPresetPlanKey(GROUPS_FAMILY_ID, item.id));
     }
+    if (result.status !== 'failed' && result.targetId) {
+      recordConfigPresetTarget(plan, GROUPS_FAMILY_ID, item.id, result.targetId);
+    }
     if ((result.status === 'created' || result.status === 'overwritten') && result.configuration?.auto_integration_assignation?.includes('global')) {
       plan.ingestionGroupPlanned = true;
     }
     return toComputedItem(label, result);
   },
   apply: async (context, user, item, computed, mode, plan) => {
-    return toAppliedStatus(await importGroup(context, user, item.configuration, { mode, roleTargets: configPresetTargets(plan, ROLES_FAMILY_ID) }), computed);
+    const result = await importGroup(context, user, item.configuration, { mode, roleTargets: configPresetTargets(plan, ROLES_FAMILY_ID) });
+    // A copy takes the name that is free when it is written: the workflows of the same import get this group, never another one
+    if (result.status !== 'failed' && result.targetId) {
+      recordConfigPresetTarget(plan, GROUPS_FAMILY_ID, item.id, result.targetId);
+    }
+    return toAppliedStatus(result, computed);
   },
 };
 
