@@ -228,9 +228,12 @@ describe('GraphQL CSRF prevention header', () => {
 
   // The fetch options of the request that Relay sends for the given variables
   const sendRequest = async (variables: Record<string, unknown>) => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: { uploadImport: null } }), {
-      headers: { 'Content-Type': 'application/json' },
-    }));
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ data: { uploadImport: null } }), {
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
     vi.stubGlobal('fetch', fetchMock);
     await environment.getNetwork().execute(operation, variables, {}).toPromise();
     const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];

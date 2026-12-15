@@ -7,6 +7,7 @@ import importPlugin from 'eslint-plugin-import';
 // @ts-expect-error -- eslint-plugin-import-newlines ships no type declarations.
 import importNewlines from 'eslint-plugin-import-newlines';
 import stylistic from '@stylistic/eslint-plugin';
+import customRules from 'eslint-plugin-custom-rules';
 
 export default defineConfig([
   includeIgnoreFile(
@@ -19,6 +20,14 @@ export default defineConfig([
     ignores: [
       'src/generated/**',
       'src/stixpattern/**',
+    ],
+  },
+
+  // "migrated": folders moved to oxlint + oxfmt (#13355). ESLint skips them entirely, so devs never get two opinions.
+  // A folder goes here once it is re-included in both .oxlintrc.json and .oxfmtrc.json.
+  {
+    ignores: [
+      'src/telemetry/**',
     ],
   },
 
@@ -50,6 +59,7 @@ export default defineConfig([
   {
     plugins: {
       'import-newlines': importNewlines,
+      'custom-rules': customRules,
       '@stylistic': stylistic,
     },
   },
@@ -132,13 +142,8 @@ export default defineConfig([
         name: 'fetch',
         message: "Import fetch from 'undici' instead of using the global one, so requests and dispatchers share the same undici copy.",
       }],
-      'no-restricted-syntax': ['error', {
-        selector: "CallExpression[callee.object.name=/^(res|response)$/][callee.property.name=/^(set|header)$/][arguments.length=1][arguments.0.type='ObjectExpression']",
-        message: 'Use res.set(field, value) instead: the object form iterates with for...in and would also set headers from polluted prototype properties.',
-      }, {
-        selector: "BinaryExpression[operator='instanceof'][right.name=/^(ElkClient|Elk8Client|Elk9Client|OpenClient)$/]",
-        message: 'Use isElkEngine() instead: the Elasticsearch 8 and 9 clients are distinct classes, an instanceof check misses one of them.',
-      }],
+      'custom-rules/no-object-header-set': 'error',
+      'custom-rules/no-elk-client-instanceof': 'error',
     },
   },
 

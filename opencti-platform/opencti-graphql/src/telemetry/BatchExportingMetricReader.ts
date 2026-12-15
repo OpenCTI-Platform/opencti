@@ -62,10 +62,7 @@ export class BatchExportingMetricReader extends MetricReader {
   private async _doRunCollect(): Promise<void> {
     const { resourceMetrics, errors } = await this.collect({ timeoutMillis: this._exportTimeout });
     if (errors.length > 0) {
-      api.diag.error(
-        'PeriodicExportingMetricReader: metrics collection errors',
-        ...errors,
-      );
+      api.diag.error('PeriodicExportingMetricReader: metrics collection errors', ...errors);
     }
     const doCollect = async () => {
       if (this._resourceMetrics.resource !== EMPTY_RESOURCE) {
@@ -90,8 +87,7 @@ export class BatchExportingMetricReader extends MetricReader {
 
     // Avoid scheduling a promise to make the behavior more predictable and easier to test
     if (resourceMetrics.resource.asyncAttributesPending) {
-      resourceMetrics.resource.waitForAsyncAttributes?.()
-        .then(doCollect, (err: any) => api.diag.debug('Error while resolving async portion of resource: ', err));
+      resourceMetrics.resource.waitForAsyncAttributes?.().then(doCollect, (err: any) => api.diag.debug('Error while resolving async portion of resource: ', err));
     } else {
       await doCollect();
     }
@@ -102,10 +98,7 @@ export class BatchExportingMetricReader extends MetricReader {
       await callWithTimeout(this._doRunExport(), this._exportTimeout);
     } catch (err: any) {
       if (err instanceof TimeoutError) {
-        api.diag.error(
-          'Export took longer than %s milliseconds and timed out.',
-          this._exportTimeout,
-        );
+        api.diag.error('Export took longer than %s milliseconds and timed out.', this._exportTimeout);
         return;
       }
 

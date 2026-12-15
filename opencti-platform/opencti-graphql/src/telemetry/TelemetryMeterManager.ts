@@ -75,15 +75,11 @@ export const stripImageToRepositoryPath = (imageReference: string | null | undef
 // leaves the platform. Manually registered connectors have no catalog
 // reference, so their trimmed/lowercased registered name is the best
 // available identity, flagged managed=false.
-export const computeActiveConnectorsByIdentity = (
-  activeConnectors: ConnectorIdentitySource[],
-): DimensionalGaugeItem[] => {
+export const computeActiveConnectorsByIdentity = (activeConnectors: ConnectorIdentitySource[]): DimensionalGaugeItem[] => {
   const connectorsByIdentity = new Map<string, DimensionalGaugeItem>();
   activeConnectors.forEach((connector) => {
     const isManaged = (connector.catalog_id ?? '').length > 0;
-    const slug = isManaged
-      ? (connector.manager_contract?.slug ?? stripImageToRepositoryPath(connector.manager_contract_image))
-      : (connector.name ?? '').trim().toLowerCase();
+    const slug = isManaged ? (connector.manager_contract?.slug ?? stripImageToRepositoryPath(connector.manager_contract_image)) : (connector.name ?? '').trim().toLowerCase();
     if (slug.length === 0) {
       return;
     }
@@ -778,10 +774,15 @@ export class TelemetryMeterManager {
     this.redisStreamEventsCount = n;
   }
 
-  registerGauge(name: string, description: string, observer: string, opts: {
-    unit?: string;
-    valueType?: ValueType;
-  } = {}) {
+  registerGauge(
+    name: string,
+    description: string,
+    observer: string,
+    opts: {
+      unit?: string;
+      valueType?: ValueType;
+    } = {},
+  ) {
     const meter = this.meterProvider.getMeter(TELEMETRY_SERVICE_NAME);
     const gaugeOptions = { description, unit: opts.unit ?? 'count', valueType: opts.valueType ?? ValueType.INT };
     const activeUsersCountGauge = meter.createObservableGauge(`opencti_${name}`, gaugeOptions);
@@ -795,10 +796,15 @@ export class TelemetryMeterManager {
   // Multi-dimensional gauge: the observed property holds a list of
   // DimensionalGaugeItem, each exported as one datapoint with its own OTLP
   // attributes (labels).
-  registerDimensionalGauge(name: string, description: string, observer: string, opts: {
-    unit?: string;
-    valueType?: ValueType;
-  } = {}) {
+  registerDimensionalGauge(
+    name: string,
+    description: string,
+    observer: string,
+    opts: {
+      unit?: string;
+      valueType?: ValueType;
+    } = {},
+  ) {
     const meter = this.meterProvider.getMeter(TELEMETRY_SERVICE_NAME);
     const gaugeOptions = { description, unit: opts.unit ?? 'count', valueType: opts.valueType ?? ValueType.INT };
     const dimensionalGauge = meter.createObservableGauge(`opencti_${name}`, gaugeOptions);
@@ -872,9 +878,17 @@ export class TelemetryMeterManager {
     this.registerGauge('shared_saved_filters_count', 'Number of saved filters shared with at least one other member (non-creator)', 'sharedSavedFiltersCount');
     this.registerGauge('shared_saved_filters_permission_changes', 'Number of access restriction updates on shared saved filters', 'sharedSavedFiltersPermissionChangesCount');
     this.registerGauge('workflow_publish_count', 'Number of workflow definitions published', 'workflowPublishCount');
-    this.registerDimensionalGauge('workflow_enabled_by_entity_type', 'Entity types with a published workflow (Global scope) (1) or not (0), by entity type', 'workflowEnabledByEntityType');
+    this.registerDimensionalGauge(
+      'workflow_enabled_by_entity_type',
+      'Entity types with a published workflow (Global scope) (1) or not (0), by entity type',
+      'workflowEnabledByEntityType',
+    );
     this.registerGauge('workflows_enabled_count', 'Number of entity types with a published workflow (Global scope)', 'workflowsEnabledCount');
-    this.registerDimensionalGauge('workflow_publish_by_entity_type', 'Number of workflow definitions published, broken down by entity type and scope', 'workflowPublishByEntityType');
+    this.registerDimensionalGauge(
+      'workflow_publish_by_entity_type',
+      'Number of workflow definitions published, broken down by entity type and scope',
+      'workflowPublishByEntityType',
+    );
     this.registerGauge('workflow_request_access_publish_count', 'Number of request-access workflow definitions published', 'workflowRequestAccessPublishCount');
     this.registerGauge('workflow_request_access_migration_count', 'Number of request-access workflow migrations', 'workflowRequestAccessMigrationCount');
     this.registerGauge('request_access_approved_count', 'Number of access requests approved', 'requestAccessApprovedCount');
@@ -891,7 +905,11 @@ export class TelemetryMeterManager {
     this.registerGauge('custom_field_created_count', 'Number of custom field definitions created', 'customFieldCreatedCount');
     this.registerDimensionalGauge('custom_fields_by_entity_type', 'custom field definitions broken down by attached entity type', 'customFieldsByEntityType');
     this.registerDimensionalGauge('custom_fields_by_field_type', 'custom field definitions broken down by field type', 'customFieldsByFieldType');
-    this.registerGauge('dashboards_with_custom_field_filter_count', 'Number of dashboards with at least one widget filtering on a custom field', 'dashboardsWithCustomFieldFilterCount');
+    this.registerGauge(
+      'dashboards_with_custom_field_filter_count',
+      'Number of dashboards with at least one widget filtering on a custom field',
+      'dashboardsWithCustomFieldFilterCount',
+    );
     this.registerGauge('saved_filters_with_custom_field_count', 'Number of saved filters filtering on a custom field', 'savedFiltersWithCustomFieldCount');
     // endregion
     this.registerDimensionalGauge('is_ai_enabled', 'Built-in LLM configuration state with provider type dimension', 'isAiEnabledItems', { unit: 'boolean' });

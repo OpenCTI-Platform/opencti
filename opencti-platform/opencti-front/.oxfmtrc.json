@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 180,
+  "singleQuote": true,
+  "semi": true,
+  "trailingComma": "all",
+  "arrowParens": "always",
+  // Rollout (#13355): oxfmt only formats the folders re-included below, so format-on-save leaves the rest alone.
+  // To migrate a folder: add a "!/path/**" line here and in .oxlintrc.json, run `yarn fmt:ox`,
+  // then add the path to the "migrated" ignores of eslint.config.ts so ESLint stops checking it.
+  "ignorePatterns": ["/**/*.*", "!/src/relay/**"]
+}
