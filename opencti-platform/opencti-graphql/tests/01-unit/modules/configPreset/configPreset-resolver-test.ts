@@ -43,6 +43,7 @@ vi.mock('../../../../src/domain/rules', async (importOriginal) => ({
   getRules: vi.fn(),
 }));
 
+import { isFeatureEnabled } from '../../../../src/config/conf';
 import { getRules, RULES_DECLARATION } from '../../../../src/domain/rules';
 import { authDirectiveBuilder } from '../../../../src/graphql/authDirective';
 import { makeFeatureFlagDirectiveTransformer } from '../../../../src/graphql/featureFlagDirective';
@@ -63,6 +64,7 @@ import { disarmKillChainPhase, killChainPhase, otherKillChainPhase } from './con
 import { customStatusTemplate, defaultStatusTemplate } from './configPreset-statusTemplates-fixtures';
 import { fraudCaseTemplate, phishingCaseTemplate } from './configPreset-caseTemplates-fixtures';
 import { customEmailTemplate, otherEmailTemplate } from './configPreset-emailTemplates-fixtures';
+import { boardDisseminationList, socDisseminationList } from './configPreset-disseminationLists-fixtures';
 import { defaultFintelDesign, nightFintelDesign } from './configPreset-fintelDesigns-fixtures';
 import { groupingFintelTemplate, reportFintelTemplate } from './configPreset-fintelTemplates-fixtures';
 import { executiveDashboard, socDashboard } from './configPreset-dashboards-fixtures';
@@ -108,6 +110,9 @@ const themeItem = (theme: { standard_id: string; name: string }, isDefault: bool
 });
 const emailTemplateItem = (template: { standard_id: string; name: string }) => (
   { key: template.standard_id, label: template.name, translatable: false, dependsOn: [], isDefault: false }
+);
+const disseminationListItem = (list: { standard_id: string; name: string }) => (
+  { key: list.standard_id, label: list.name, translatable: false, dependsOn: [], isDefault: false }
 );
 const labelItem = (label: { standard_id: string; value: string }) => ({ key: label.standard_id, label: label.value, translatable: false, dependsOn: [], isDefault: false });
 const exclusionListItem = (list: { standard_id: string; name: string }) => ({ key: list.standard_id, label: list.name, translatable: false, dependsOn: [], isDefault: false });
@@ -249,6 +254,15 @@ describe('Config preset exportable types query', () => {
         itemsPageInfo: onePage(2),
       },
       {
+        key: 'disseminationLists',
+        label: 'Dissemination lists',
+        description: 'Dissemination lists and their emails',
+        group: { key: 'securityAccess', label: 'Security & Access' },
+        // The dissemination lists by name
+        items: [disseminationListItem(boardDisseminationList), disseminationListItem(socDisseminationList)],
+        itemsPageInfo: onePage(2),
+      },
+      {
         key: 'labels',
         label: 'Labels',
         description: 'Labels and their colors',
@@ -312,6 +326,15 @@ describe('Config preset exportable types query', () => {
         itemsPageInfo: onePage(2),
       },
       {
+        key: 'overviewLayouts',
+        label: 'Overview layouts',
+        description: 'Widgets, order and width of the overview of the entity types',
+        group: { key: 'customization', label: 'Customization' },
+        // No customized layout in the fixtures
+        items: [],
+        itemsPageInfo: onePage(0),
+      },
+      {
         key: 'customViews',
         label: 'Custom views',
         description: 'Custom views of the entity types and their widgets',
@@ -322,6 +345,14 @@ describe('Config preset exportable types query', () => {
           { key: malwareCustomView.standard_id, label: 'Malware triage (Malware)', translatable: false, dependsOn: [], isDefault: false },
         ],
         itemsPageInfo: onePage(2),
+      },
+      {
+        key: 'workflows',
+        label: 'Workflows',
+        description: 'Workflows of the entity types, published on import',
+        group: { key: 'customization', label: 'Customization' },
+        items: [],
+        itemsPageInfo: onePage(0),
       },
       {
         key: 'connectors',
@@ -466,11 +497,12 @@ describe('Config preset exportable types query', () => {
     const types = result.data?.configPresetExportableTypes as { key: string; lockedByEnterpriseEdition: boolean; items: unknown[]; itemsPageInfo: unknown }[];
     expect(types.map((type) => [type.key, type.lockedByEnterpriseEdition])).toEqual([
       ['platform', false], ['branding', false], ['messages', false], ['whitemark', true], ['hiddenEntityTypes', false],
-      ['markings', false], ['roles', false], ['groups', false], ['policies', false], ['emailTemplates', true], ['labels', false], ['exclusionLists', false], ['killChainPhases', false],
-      ['vocabularies', false], ['statusTemplates', false], ['caseTemplates', false], ['dashboards', false], ['customViews', false], ['connectors', true],
+      ['markings', false], ['roles', false], ['groups', false], ['policies', false], ['emailTemplates', true], ['disseminationLists', true], ['labels', false], ['exclusionLists', false], ['killChainPhases', false],
+      ['vocabularies', false], ['statusTemplates', false], ['caseTemplates', false], ['dashboards', false], ['overviewLayouts', false], ['customViews', false], ['workflows', false], ['connectors', true],
       ['rssFeeds', false], ['csvFeeds', false], ['jsonFeeds', false], ['taxiiFeeds', false], ['formIntakes', false], ['playbooks', true], ['ruleEngine', false], ['fintelDesigns', true], ['fintelTemplates', true],
     ]);
     expect(types.find((type) => type.key === 'emailTemplates')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
+    expect(types.find((type) => type.key === 'disseminationLists')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
     expect(types.find((type) => type.key === 'fintelDesigns')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
     expect(types.find((type) => type.key === 'fintelTemplates')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
     expect(types.find((type) => type.key === 'whitemark')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
@@ -514,6 +546,7 @@ describe('Config preset exportable types query', () => {
       ['groups', 'securityAccess'],
       ['policies', 'securityAccess'],
       ['emailTemplates', 'securityAccess'],
+      ['disseminationLists', 'securityAccess'],
       ['labels', 'taxonomy'],
       ['exclusionLists', 'customization'],
       ['killChainPhases', 'taxonomy'],
@@ -521,7 +554,9 @@ describe('Config preset exportable types query', () => {
       ['statusTemplates', 'taxonomy'],
       ['caseTemplates', 'taxonomy'],
       ['dashboards', 'dashboards'],
+      ['overviewLayouts', 'customization'],
       ['customViews', 'customization'],
+      ['workflows', 'customization'],
       ['connectors', 'integrations'],
       ['rssFeeds', 'integrations'],
       ['csvFeeds', 'integrations'],
@@ -608,6 +643,15 @@ describe('Config preset exportable items query', () => {
     flags.enabled = false;
     const result = await queryItems({ type: 'branding' });
     expect(result.errors?.[0].message).toMatch(/Feature is disabled/i);
+  });
+
+  // A family behind CONFIG_PRESET_V2 is reached through the endpoints of CONFIG_PRESET: both flags are required
+  it('rejects a family behind CONFIG_PRESET_V2 when only CONFIG_PRESET is disabled', async () => {
+    vi.mocked(isFeatureEnabled).mockImplementation((feature: string) => feature !== 'CONFIG_PRESET');
+    const result = await queryItems({ type: 'disseminationLists' });
+    expect(result.errors?.[0].message).toMatch(/Feature is disabled/i);
+    expect(result.data).toBeNull();
+    vi.mocked(isFeatureEnabled).mockImplementation(() => flags.enabled);
   });
 });
 

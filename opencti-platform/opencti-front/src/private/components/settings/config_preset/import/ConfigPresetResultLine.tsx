@@ -99,6 +99,10 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
     case 'Requires the right to manage the sensitive configuration': return t_i18n('Requires the right to manage the sensitive configuration');
     case 'The Administrators group keeps the Administrator role': return t_i18n('The Administrators group keeps the Administrator role');
     case 'Requires Enterprise Edition': return t_i18n('Requires Enterprise Edition');
+    case 'Several dissemination lists have this name': return t_i18n('Several dissemination lists have this name');
+    case 'Another dissemination list of the bundle has this name': return t_i18n('Another dissemination list of the bundle has this name');
+    case 'Dissemination list already exists': return t_i18n('Dissemination list already exists');
+    case 'Dissemination list name already exists': return t_i18n('Dissemination list name already exists');
     case 'Several form intakes have this name': return t_i18n('Several form intakes have this name');
     case 'Another form intake of the bundle has this name': return t_i18n('Another form intake of the bundle has this name');
     case 'Form intake already exists': return t_i18n('Form intake already exists');

@@ -246,6 +246,7 @@ const typesWithRftTypes = ['Case-Rft'];
 const typesWithDetection = ['Indicator'];
 const typesWithKillChains = ['Indicator'];
 const typesWithIndicatorTypes = ['Indicator'];
+const typesWithReportTypes = ['Report'];
 const typesWithPlatforms = ['Indicator'];
 const typesWithTemporalRange = ['stix-core-relationship'];
 
@@ -546,6 +547,7 @@ const DataTableToolBar = ({
     request_for_information_types_ov: [],
     request_for_takedown_types_ov: [],
     indicator_type_ov: [],
+    report_types_ov: [],
     platforms_ov: [],
   });
   const [assignees, setAssignees] = useState<ActionOption[]>([]);
@@ -736,6 +738,7 @@ const DataTableToolBar = ({
       request_for_information_types_ov: 'information_types',
       request_for_takedown_types_ov: 'takedown_types',
       indicator_type_ov: 'indicator_types',
+      report_types_ov: 'report_types',
       platforms_ov: 'x_mitre_platforms',
     };
 
@@ -1326,6 +1329,10 @@ const DataTableToolBar = ({
           label: t_i18n('Indicator types'),
           value: 'indicator_type_ov',
         },
+        checkTypes(typesWithReportTypes) && (actionsInputs[i]?.type === 'ADD' || actionsInputs[i]?.type === 'REPLACE' || actionsInputs[i]?.type === 'REMOVE') && {
+          label: t_i18n('Report types'),
+          value: 'report_types_ov',
+        },
         checkTypes(typesWithPlatforms) && (actionsInputs[i]?.type === 'ADD' || actionsInputs[i]?.type === 'REPLACE' || actionsInputs[i]?.type === 'REMOVE') && {
           label: t_i18n('Platforms'),
           value: 'platforms_ov',
@@ -1426,6 +1433,11 @@ const DataTableToolBar = ({
     }));
   };
 
+  // A switch is lower than the other inputs: centred on their height, it lines up with them.
+  const alignedWithInputs = (input: React.ReactNode) => (
+    <div style={{ display: 'flex', alignItems: 'center', minHeight: 36 }}>{input}</div>
+  );
+
   const renderValuesOptions = (i: number, selectedTypes: string[], userStatuses: readonly { status: string }[]) => {
     const selectedField = actionsInputs[i]?.field;
     const disabled = selectedField == null || selectedField === '';
@@ -1436,7 +1448,7 @@ const DataTableToolBar = ({
       if (!definition || (actionsInputs[i]?.type === 'REMOVE' && definition.field_type !== 'multi_select')) {
         return null;
       }
-      return (
+      const input = (
         <CustomFieldInput
           definition={definition}
           mandatory={false}
@@ -1447,6 +1459,7 @@ const DataTableToolBar = ({
           }}
         />
       );
+      return definition.field_type === 'boolean' ? alignedWithInputs(input) : input;
     }
 
     switch (selectedField) {
@@ -1854,6 +1867,7 @@ const DataTableToolBar = ({
           </Combobox>
         );
       case 'indicator_type_ov':
+      case 'report_types_ov':
       case 'platforms_ov':
         return (
           <Combobox
@@ -1974,12 +1988,12 @@ const DataTableToolBar = ({
           </Combobox>
         );
       case 'x_opencti_detection':
-        return (
+        return alignedWithInputs(
           <Switch
             onCheckedChange={(checked) => handleChangeSwitchInput(i, checked)}
             name={`actions-${i}-value`}
             label={t_i18n('Value')}
-          />
+          />,
         );
       case 'organizations':
         return (
@@ -2097,7 +2111,6 @@ const DataTableToolBar = ({
             onChange={(value) => handleChangeDate(i, value)}
             onAccept={(value) => handleAcceptDate(i, value)}
             views={['year', 'month', 'day', 'hours', 'minutes', 'seconds']}
-            format="yyyy-MM-dd hh:mm:ss a"
           />
         );
       case 'start_time':
@@ -2108,7 +2121,6 @@ const DataTableToolBar = ({
             onChange={(value) => handleChangeDate(i, value)}
             onAccept={(value) => handleAcceptDate(i, value)}
             views={['year', 'month', 'day', 'hours', 'minutes', 'seconds']}
-            format="yyyy-MM-dd hh:mm:ss a"
           />
         );
       case 'password_valid_until':
@@ -2118,7 +2130,6 @@ const DataTableToolBar = ({
               onChange={(value) => handleChangeDate(i, value)}
               onAccept={(value) => handleAcceptDate(i, value)}
               views={['year', 'month', 'day', 'hours', 'minutes', 'seconds']}
-              format="yyyy-MM-dd hh:mm:ss a"
             />
           </>
         );

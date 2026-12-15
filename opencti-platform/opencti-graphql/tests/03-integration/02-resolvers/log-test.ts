@@ -8,6 +8,21 @@ import { awaitUntilCondition, queryAsAdminWithSuccess } from '../../utils/testQu
 import { utcDate } from '../../../src/utils/format';
 import { ENTITY_TYPE_CONTAINER_REPORT } from '../../../src/schema/stixDomainObject';
 
+const READ_WITH_DATE_DISPLAY_QUERY = gql`
+  query LogsWithDateDisplay($first: Int, $filters: FilterGroup, $date_format: DateFormat, $time_format: TimeFormat) {
+    logs(first: $first, filters: $filters) {
+      edges {
+        node {
+          event_scope
+          context_data(tz: "UTC", locale: "en-us", date_format: $date_format, time_format: $time_format) {
+            message
+          }
+        }
+      }
+    }
+  }
+`;
+
 const READ_QUERY = gql`
   query Logs($first: Int, $filters: FilterGroup) {
     logs(first: $first, filters: $filters) {
@@ -95,6 +110,29 @@ describe('Log resolver standard behavior', async () => {
       changes_removed: [],
       changes_added: ['new description'],
     });
+  });
+
+  it('should write the dates of the history message with the date display given to context_data', async () => {
+    await stixDomainObjectEditField(testContext, ADMIN_USER, reportInternalId, [{ key: 'created', value: ['2026-01-28T12:27:18.000Z'] }]);
+    const reportFilters = {
+      mode: 'and',
+      filterGroups: [],
+      filters: [{ key: ['context_data.id'], values: [reportInternalId] }],
+    };
+    const createdMessage = async (date_format?: string, time_format?: string): Promise<string | undefined> => {
+      const queryResult = await queryAsAdminWithSuccess({
+        query: READ_WITH_DATE_DISPLAY_QUERY,
+        variables: { filters: reportFilters, date_format, time_format },
+      });
+      return queryResult?.data?.logs.edges
+        .map((item: any) => item.node.context_data.message as string)
+        .find((message: string) => /original creation date/i.test(message));
+    };
+    await awaitUntilCondition(async () => (await createdMessage()) !== undefined, 10000);
+
+    expect(await createdMessage('dmy_slash', 'minutes')).toContain('28/01/2026 12:27');
+    expect(await createdMessage('iso', 'seconds')).toContain('2026-01-28 12:27:18');
+    expect(await createdMessage()).toContain('January 28 2026, 12:27:18 PM');
   });
 });
 

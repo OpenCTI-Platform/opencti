@@ -13,7 +13,7 @@ import {
   PUBLIC_BREAKDOWN_MAX_POINTS,
   withPublicBreakdownRefusals,
 } from '../../../../src/modules/publicDashboard/publicDashboard-breakdown';
-import { DatabaseError, FunctionalError, UnsupportedError } from '../../../../src/config/errors';
+import { BadUserInputError, DatabaseError, FunctionalError, UnsupportedError } from '../../../../src/config/errors';
 import { countTimeSeriesIntervals } from '../../../../src/database/utils';
 
 const startDate = '2026-01-01T00:00:00.000Z';
@@ -410,6 +410,13 @@ describe('withPublicBreakdownRefusals', () => {
     expect(thrown.message).toEqual('Unsupported interval, please choose between year, quarter, month, week, day or hour');
     expect(thrown.extensions.data).not.toHaveProperty('interval');
     expect(thrown.extensions.data.reason).toBeUndefined();
+  });
+
+  it('should refuse the types of the stored filters without giving them', async () => {
+    const thrown = await refusedWith(BadUserInputError('Incorrect types', { types: ['Settings'] }));
+    expect(thrown.message).toEqual('Time series breakdown does not support these types');
+    expect(thrown.extensions.code).toEqual('FUNCTIONAL_ERROR');
+    expect(JSON.stringify(thrown.extensions)).not.toContain('Settings');
   });
 
   it('should leave the other errors as they are', async () => {

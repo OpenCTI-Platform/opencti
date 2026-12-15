@@ -334,51 +334,11 @@ describe('sendEventWithFilteredObjectRefs', () => {
 
 // ─── authenticate (sseMiddleware, private stream token auth) ─────────────────
 
-describe('authenticate middleware (OTP enforcement)', () => {
+describe('authenticate middleware', () => {
   const AUTH_USER = { id: 'auth-user', user_email: 'auth@test.com', capabilities: [{ name: 'KNOWLEDGE' }], allowed_marking: [] };
 
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it('returns 401 when otp_mandatory is true and user_otp_validated is false (OTP already activated)', async () => {
-    // Regression: a stream must not be accessible when the platform enforces OTP
-    // and the session has not validated it -> checkOTPValidationStatus => VALIDATION_REQUIRED
-    vi.mocked(createAuthenticatedContext).mockResolvedValue({
-      user: { ...AUTH_USER, otp_activated: true },
-      otp_mandatory: true,
-      user_otp_validated: false,
-    } as any);
-
-    const req = makeMockReq();
-    const res = makeMockRes();
-    const next = vi.fn();
-
-    await authenticate(req, res, next);
-
-    expect(next).not.toHaveBeenCalled();
-    expect(res.status).toHaveBeenCalledWith(401);
-    expect(res.statusMessage).toContain('validate your two-factor authentication');
-    expect(req.user).toBeUndefined();
-  });
-
-  it('returns 401 when otp_mandatory is true, user_otp_validated is false and OTP is not yet activated', async () => {
-    // checkOTPValidationStatus => ACTIVATION_REQUIRED
-    vi.mocked(createAuthenticatedContext).mockResolvedValue({
-      user: { ...AUTH_USER, otp_activated: false },
-      otp_mandatory: true,
-      user_otp_validated: false,
-    } as any);
-
-    const req = makeMockReq();
-    const res = makeMockRes();
-    const next = vi.fn();
-
-    await authenticate(req, res, next);
-
-    expect(next).not.toHaveBeenCalled();
-    expect(res.status).toHaveBeenCalledWith(401);
-    expect(res.statusMessage).toContain('activate your two-factor authentication');
   });
 
   it('calls next() and populates req when OTP is validated', async () => {

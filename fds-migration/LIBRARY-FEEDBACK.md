@@ -3715,3 +3715,27 @@ accessible name, which does not translate the status text itself.
 
 **Removal test.** At a pin with that prop: pass `t_i18n('Loading')` on the Create
 button and confirm the status text is localized.
+
+## 105. `ColorPicker` gives no way to know when its panel closes
+
+**Where.** `private/components/settings/sub_types/scale_configuration/ScaleConfigurationLine.tsx`,
+the colour of each limit and marker row of the scale configuration (#20961).
+
+**Needed.** A field that commits its colour once the user is done picking it, as the
+former MUI field did when its popover closed.
+
+**Today.** `ColorPicker` holds the open state of its panel itself and exposes neither
+`open` nor `onOpenChange`. `onValueChange` fires on every drag frame and every
+keystroke of the hex field. The rest props reach the hex input only, whose `onBlur`
+fires as soon as focus moves into the panel, before a colour is picked.
+
+**Consequence.** The row keeps the colour locally and sends it up to the scale
+300 ms after the last change, or when the hex field loses focus: a timer stands in
+for "the panel closed".
+
+**Ask.** `open` / `onOpenChange` (as the Radix popover underneath has), or an
+`onValueCommit` fired when the panel closes.
+
+**Removal test.** At a pin with that prop: commit the colour from it, delete
+`COLOR_COMMIT_DELAY_MS` and its timer, and check that dragging in the panel sends
+one update when the panel closes.

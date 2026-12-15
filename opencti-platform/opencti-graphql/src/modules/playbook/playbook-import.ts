@@ -11,7 +11,7 @@ import {
   joinConfigImportReasons,
 } from '../configImport/configImport-utils';
 import { sanitizeDefinitionRunAs } from './components/ai-agent-shared';
-import { assertPlaybookDefinitionStringIsValid, playbookAddFromImport, playbookEdit } from './playbook-domain';
+import { assertDefinitionCreatorActionsAllowed, assertPlaybookDefinitionStringIsValid, playbookAddFromImport, playbookEdit } from './playbook-domain';
 import { type PlaybookImportConfiguration, playbookImportSchema } from './playbook-import-schema';
 import { importPlaybookUserReferences, missingPlaybookReferences, parsePlaybookDefinition } from './playbook-references';
 import { type BasicStoreEntityPlaybook, type ComponentDefinition, ENTITY_TYPE_PLAYBOOK } from './playbook-types';
@@ -110,7 +110,8 @@ export const importConfigPresetPlaybook = async (
   const resolvedDefinition = JSON.stringify(definition);
   const playbookDefinition = (await sanitizeDefinitionRunAs(context, user, resolvedDefinition)) as string;
   try {
-    assertPlaybookDefinitionStringIsValid(playbookDefinition);
+    assertPlaybookDefinitionStringIsValid(playbookDefinition, user);
+    assertDefinitionCreatorActionsAllowed(user, playbookDefinition);
   } catch (error) {
     return refused('invalid', (error as Error).message, exists, bundlePlaybook);
   }

@@ -348,6 +348,7 @@ import {
   validateCustomFieldValuesEditInput,
 } from '../modules/customField/custom-field-validator';
 import { RELATION_FROM_TYPES_FILTER, RELATION_TO_TYPES_FILTER, RELATION_TYPE_FILTER } from '../utils/filtering/filtering-constants';
+import { checkApiDistributionField, isHistoryRawInputKey } from '../utils/filtering/filtering-utils';
 
 // region global variables
 const MAX_BATCH_SIZE = nconf.get('elasticsearch:batch_loader_max_size') ?? 300;
@@ -382,6 +383,20 @@ export const canRequestAccess = async (context: AuthContext, user: AuthUser, ele
     }
   }
   return elementsThatRequiresAccess;
+};
+
+// The user can't see the existing entities they would create: refused, with "request access" when it's enabled.
+export const throwRestrictedEntityExists = async (context: AuthContext, user: AuthUser, existingEntities: BasicStoreCommon[]): Promise<never> => {
+  const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
+  const rfiSetting = await getEntitySettingFromCache(context, ENTITY_TYPE_CONTAINER_CASE_RFI) as BasicStoreEntityEntitySetting;
+  const isRequestAccessConfigured = isRequestAccessEnabled(settings, rfiSetting);
+  if (isRequestAccessConfigured === true && !getDraftContext(context, user)) {
+    const entitiesThatRequiresAccess = await canRequestAccess(context, user, existingEntities);
+    if (entitiesThatRequiresAccess.length > 0) {
+      throw AccessRequiredError('Restricted entity already exists, you can request access', { entityIds: entitiesThatRequiresAccess.map((value) => value.internal_id) });
+    }
+  }
+  throw UnsupportedError('Restricted entity already exists', { doc_code: 'RESTRICTED_ELEMENT' });
 };
 // end region request access
 
@@ -725,6 +740,7 @@ export const stixLoadById = async (
 
 const convertStoreToStixWithResolvedFiles = async (
   context: AuthContext,
+  user: AuthUser,
   instance: StoreCommon,
   version = Version.Stix_2_1,
 ): Promise<S.StixObject | S2.StixObject> => {
@@ -741,6 +757,7 @@ const convertStoreToStixWithResolvedFiles = async (
   }
   const resolvedInstanceInStix = await resolveEmbeddedImagesInDescriptionFieldsForExport(
     context,
+    user,
     instanceInStix,
     {
       entityType: instance.entity_type,
@@ -777,7 +794,7 @@ export const stixLoadByIds = async (
   if (resolveStixFiles) {
     const fileResolvedInstancesPromise = ids.map((id) => loadedInstancesMap.get(id))
       .filter((i) => isNotEmptyField(i))
-      .map((e) => (convertStoreToStixWithResolvedFiles(context, e as BasicStoreCommon, version)));
+      .map((e) => (convertStoreToStixWithResolvedFiles(context, user, e as BasicStoreCommon, version)));
     return BluePromise.all(fileResolvedInstancesPromise);
   }
   return ids.map((id) => loadedInstancesMap.get(id))
@@ -1088,7 +1105,8 @@ const listBreakdownFields = (nonSchemaFields: NonSchemaBreakdownFields, types: s
   const otherFields = Array.from(nonSchemaFields.fields.keys()).filter((field) => isTypeListed || field !== nonSchemaFields.typeField);
   return [...getSchemaBreakdownFields(types), ...otherFields];
 };
-// The types the breakdown queries read, or the abstract type they default to without any
+// The types the breakdown queries read, or the abstract type they default to without any. Types of which none belongs to
+// the family of the query are refused by the query (restrictTypes), they do not default to it.
 const typesOrDefault = (types: string[], defaultType: string) => (types.length > 0 ? types : [defaultType]);
 // Types a single request of the fields can name: far more than the schema registers
 export const TIME_SERIES_BREAKDOWN_FIELDS_MAX_TYPES = 1000;
@@ -1117,7 +1135,12 @@ export const timeSeriesBreakdownFields = (perspective: WidgetPerspective, types?
     }
     return listBreakdownFields(RELATIONSHIPS_NON_SCHEMA_BREAKDOWN_FIELDS, typesOrDefault(requestedTypes, ABSTRACT_STIX_RELATIONSHIP));
   }
-  const entityTypes = typesOrDefault(requestedTypes.filter((type) => isStixCoreObject(type)), ABSTRACT_STIX_CORE_OBJECT);
+  const stixObjectTypes = requestedTypes.filter((type) => isStixCoreObject(type));
+  // The entities breakdown refuses a dataset where no type is an entity type: nothing to list
+  if (requestedTypes.length > 0 && stixObjectTypes.length === 0) {
+    return [];
+  }
+  const entityTypes = typesOrDefault(stixObjectTypes, ABSTRACT_STIX_CORE_OBJECT);
   return listBreakdownFields(ENTITIES_NON_SCHEMA_BREAKDOWN_FIELDS, entityTypes);
 };
 export const resolveHistoryBreakdownField = (field: string): BreakdownField => {
@@ -1395,6 +1418,10 @@ export const timeSeriesRelations = async (
 };
 export const distributionHistory = async (context: AuthContext, user: AuthUser, args: any) => {
   const { limit = 10, order = 'desc', field } = args;
+  // the raw inputs of the history events are not aggregated
+  if (isHistoryRawInputKey(field)) {
+    throw FunctionalError('Distribution entities does not support this aggregation field', { field });
+  }
   if (field.includes('.') && (!field.endsWith('internal_id') && !field.includes('context_data') && !field.includes('opinions_metrics'))) {
     throw FunctionalError('Distribution entities does not support relation aggregation field', { field });
   }
@@ -1436,6 +1463,9 @@ export const distributionEntities = async (
   args: EntityFilters<BasicStoreEntity> & { limit?: number | null; order?: string | null; field: string } & { onlyInferred?: boolean },
 ): Promise<{ label: string; value: number; entity: BasicStoreEntity | null }[]> => {
   const { limit = 10, order = 'desc', field } = args;
+  if (!field.startsWith(CUSTOM_FIELD_PREFIX)) {
+    checkApiDistributionField(user, field);
+  }
   const distributionArgs = buildEntityFilters(types, args);
   const targetIndices = args.onlyInferred ? READ_DATA_INDICES_INFERRED : READ_DATA_INDICES;
 
@@ -2194,9 +2224,9 @@ const mergeEntitiesRaw = async (
   sourceEntities: BasicStoreObject[],
   targetDependencies: MergeEntitiesDependency,
   sourcesDependencies: MergeEntitiesDependency,
-  opts: { chosenFields?: Record<string, any> } = {},
+  opts: { chosenFields?: Record<string, any>; allowCoreRelationships?: boolean } = {},
 ): Promise<void> => {
-  const { chosenFields = {} } = opts;
+  const { chosenFields = {}, allowCoreRelationships = false } = opts;
   // 01 Check if everything is fully resolved.
   const elements = [targetEntity, ...sourceEntities];
   logApp.info(`[OPENCTI] Merging ${sourceEntities.map((i) => i.internal_id).join(',')} in ${targetEntity.internal_id}`);
@@ -2224,7 +2254,8 @@ const mergeEntitiesRaw = async (
     throw FunctionalError('Cannot merge entities of different types', { dest: targetType, source: sourceTypes });
   }
   // Check supported entities
-  if (!isStixCoreObject(targetEntity.entity_type) && !MERGEABLE_META_OBJECT_TYPES.includes(targetEntity.entity_type)) {
+  const isMergeableRelationship = allowCoreRelationships && isStixCoreRelationship(targetEntity.entity_type);
+  if (!isStixCoreObject(targetEntity.entity_type) && !MERGEABLE_META_OBJECT_TYPES.includes(targetEntity.entity_type) && !isMergeableRelationship) {
     throw FunctionalError('Unsupported entity type for merging', { type: targetType });
   }
   // For vocabularies, extra elastic query is required
@@ -2507,6 +2538,19 @@ const mergeEntitiesRaw = async (
     await elUpdateElement(context, user, updateAsInstance);
     logApp.info(`[OPENCTI] Merging attributes success for ${targetEntity.internal_id}`, { update: updateAsInstance });
   }
+};
+// Combines identical relations into one, as the merge does for entities: the refs, ids and attributes of the duplicates
+// move to the survivor, then the duplicates are deleted. Silent: used by the change of type (opencti#3571).
+export const mergeRelationsRaw = async (context: AuthContext, user: AuthUser, survivorId: string, duplicateIds: string[]) => {
+  const survivor = await storeLoadByIdWithRefs<StoreObject>(context, SYSTEM_USER, survivorId);
+  if (!survivor) {
+    throw FunctionalError('Cannot find the relation to keep', { survivorId });
+  }
+  const duplicates = await storeLoadByIdsWithRefs(context, SYSTEM_USER, duplicateIds);
+  const duplicatesDependencies = await loadMergeEntitiesDependencies(context, SYSTEM_USER, duplicates.map((d) => d.internal_id));
+  const survivorDependencies = await loadMergeEntitiesDependencies(context, SYSTEM_USER, [survivorId]);
+  const opts = { allowCoreRelationships: true };
+  await mergeEntitiesRaw(context, user, survivor as unknown as BasicStoreEntity, duplicates, survivorDependencies, duplicatesDependencies, opts);
 };
 type MergeEntityDependency = {
   _index: string;
@@ -4603,18 +4647,7 @@ const internalCreateEntityRaw = async (
       const entityIds = R.map((i) => i.standard_id, filteredEntities);
       // If nothing accessible for this user, throw ForbiddenAccess
       if (filteredEntities.length === 0) {
-        const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
-        const rfiSetting = await getEntitySettingFromCache(context, ENTITY_TYPE_CONTAINER_CASE_RFI) as BasicStoreEntityEntitySetting;
-        const isRequestAccessConfigured = isRequestAccessEnabled(settings, rfiSetting);
-        if (isRequestAccessConfigured === true && !getDraftContext(context, user)) {
-          const entitiesThatRequiresAccess = await canRequestAccess(context, user, existingEntities);
-          if (entitiesThatRequiresAccess.length > 0) {
-            throw AccessRequiredError('Restricted entity already exists, you can request access', { entityIds: entitiesThatRequiresAccess.map((value) => value.internal_id) });
-          }
-          throw UnsupportedError('Restricted entity already exists', { doc_code: 'RESTRICTED_ELEMENT' });
-        } else {
-          throw UnsupportedError('Restricted entity already exists', { doc_code: 'RESTRICTED_ELEMENT' });
-        }
+        await throwRestrictedEntityExists(context, user, existingEntities);
       }
       // If inferred entity
       if (fromRule) {

@@ -56,7 +56,7 @@ const pirHistoryFragment = graphql`
             name
           }
           entity_type
-          context_data(tz: $tz, locale: $locale, unit_system: $unit_system) {
+          context_data(tz: $tz, locale: $locale, unit_system: $unit_system, date_format: $date_format, time_format: $time_format) {
             entity_id
             entity_type
             entity_name

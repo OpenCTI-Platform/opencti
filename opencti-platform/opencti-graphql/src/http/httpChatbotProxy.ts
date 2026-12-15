@@ -52,6 +52,23 @@ const AI_AGENTS_REFRESH_TIMEOUT_SECONDS = Math.floor(AI_AGENTS_REFRESH_TIMEOUT_M
 // up-front keeps arbitrary strings out of the upstream URL path.
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
+// The id a chat panel names itself with (`X-Chat-Client-Id` on its sends,
+// `client_id` on its event stream), so XTM One never relays the panel's own
+// turn back to it. Opaque to the proxy: held to a short token shape before it
+// reaches an upstream header or query string, and dropped otherwise.
+const CHAT_CLIENT_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const CHAT_CLIENT_ID_HEADER = 'X-Chat-Client-Id';
+
+const readChatClientId = (value: unknown): string | null => {
+  const id = Array.isArray(value) ? value[0] : value;
+  return typeof id === 'string' && CHAT_CLIENT_ID_RE.test(id) ? id : null;
+};
+
+const chatClientIdHeaders = (req: Express.Request): Record<string, string> => {
+  const id = readChatClientId(req.headers?.['x-chat-client-id']);
+  return id ? { [CHAT_CLIENT_ID_HEADER]: id } : {};
+};
+
 // XTM One reports a refusal as `{detail: {code, message}}` as often as a bare
 // string, and an object interpolated into the SSE error line reaches the chat
 // bubble as "[object Object]".
@@ -325,6 +342,7 @@ export const postChatbotMessageSteer = async (req: Express.Request, res: Express
     });
     const response = await httpClient.post('/api/v1/platform/chat/messages/steer', req.body, {
       timeout: DEFAULT_XTM_TIMEOUT,
+      headers: chatClientIdHeaders(req),
     });
     res.status(response.status).json(response.data);
   } catch (e: unknown) {
@@ -373,6 +391,7 @@ export const postChatbotMessageApprove = async (req: Express.Request, res: Expre
     });
     const response = await httpClient.post('/api/v1/platform/chat/messages/approve', req.body, {
       timeout: DEFAULT_XTM_TIMEOUT,
+      headers: chatClientIdHeaders(req),
     });
     res.status(response.status).json(response.data);
   } catch (e: unknown) {
@@ -433,6 +452,99 @@ export const getChatbotPendingApprovals = async (req: Express.Request, res: Expr
     const httpErr = getResponseError(e);
     const error = httpErr ? upstreamErrorText(httpErr.status, httpErr.data?.detail ?? httpErr.data?.message) : safeErrorMessage(e);
     res.status(httpErr ? httpErr.status : 503).send({ status: 'error', error, request_id: getRequestId(res) });
+  }
+};
+
+// The `detail` of an upstream refusal on a stream request: the body arrives as
+// a stream, not parsed JSON. Undefined when it cannot be read.
+const readStreamErrorDetail = async (data: unknown): Promise<unknown> => {
+  try {
+    if (typeof data === 'object' && data !== null) {
+      if ('detail' in data) return (data as { detail?: unknown }).detail;
+      if (typeof (data as { pipe?: unknown }).pipe === 'function') {
+        const chunks: Buffer[] = [];
+        for await (const chunk of data as AsyncIterable<Buffer | string>) {
+          chunks.push(Buffer.from(chunk));
+        }
+        return JSON.parse(Buffer.concat(chunks).toString('utf-8')).detail;
+      }
+    }
+  } catch {
+    // Unreadable body: the generic message is used.
+  }
+  return undefined;
+};
+
+// ── GET /chatbot/conversations/:conversationId/events ───────────────────
+// The conversation's event stream (SSE), proxied to XTM One
+// `GET /api/v1/platform/chat/conversations/{id}/events?client_id=<id>`
+// (XTM-One-Platform/xtm-one#5560). `@filigran/chatbot` 15.x opens it once the
+// history is read back and, when the panel's own send stream goes half-open
+// (a background tab, a dropped connection), picks its turn up from it: the
+// snapshot replays a turn still running, or the conversation is read back for
+// one that ended. Frames are piped unbuffered; the stream stays open until the
+// browser or XTM One ends it.
+//
+// Upstream refusals keep their status with no body stream: the chatbot stops
+// on a 404 or 405 (a backend without the route) and on a 401 or 403 until its
+// request headers change, so an SSE error frame here would be retried forever.
+// Same session gate as the pending approvals: the stream carries
+// `approval_required` frames with the tool arguments.
+export const getChatbotConversationEvents = async (req: Express.Request, res: Express.Response) => {
+  try {
+    const context = await authenticateAndVerify(req, res);
+    if (!context?.user) return;
+    if (!isBrowserSessionRequest(req, context)) {
+      res.status(403).json({ status: 'error', error: 'The conversation events require a user session' });
+      return;
+    }
+    const conversationId = String(req.params.conversationId ?? '');
+    if (!conversationId || !UUID_RE.test(conversationId)) {
+      res.status(400).json({ error: 'Invalid conversation id' });
+      return;
+    }
+    const rawClientId = req.query?.client_id;
+    const clientId = readChatClientId(rawClientId);
+    if (rawClientId !== undefined && !clientId) {
+      res.status(400).json({ error: 'Invalid client id' });
+      return;
+    }
+    const jwt = await issueXtmJwt(context.user, XTM_ONE_URL);
+    const httpClient = getXtmClient('stream', {
+      Authorization: `Bearer ${jwt}`,
+      Accept: 'text/event-stream',
+    });
+    const response = await httpClient.get(`/api/v1/platform/chat/conversations/${conversationId}/events`, {
+      timeout: 0,
+      params: clientId ? { client_id: clientId } : undefined,
+    });
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    response.data.pipe(res);
+
+    req.on('close', () => {
+      response.data.destroy();
+    });
+
+    response.data.on('error', (error: Error) => {
+      logApp.error('Stream error in chatbot conversation events', { cause: error, request_id: getRequestId(res) });
+      res.end();
+    });
+  } catch (e: unknown) {
+    logApp.error('Error in chatbot conversation events', { cause: e, request_id: getRequestId(res) });
+    const httpErr = getResponseError(e);
+    if (httpErr) {
+      const detail = await readStreamErrorDetail(httpErr.data);
+      const error = upstreamErrorText(httpErr.status, detail);
+      res.status(httpErr.status).send({ status: 'error', error, request_id: getRequestId(res) });
+    } else {
+      res.status(503).send(errorBody(res, e));
+    }
   }
 };
 
@@ -590,7 +702,7 @@ export const postChatbotMessage = async (req: Express.Request, res: Express.Resp
     addChatbotMessageCount();
 
     const headers = await generateBasicHeaders(req, context);
-    const httpClient = getXtmClient('stream', headers);
+    const httpClient = getXtmClient('stream', { ...headers, ...chatClientIdHeaders(req) });
     const response = await httpClient.post('/api/v1/platform/chat/messages', req.body, {
       timeout: 0,
     });
@@ -599,7 +711,6 @@ export const postChatbotMessage = async (req: Express.Request, res: Express.Resp
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
-    res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('X-Accel-Buffering', 'no');
     res.setHeader('Transfer-Encoding', 'chunked');
 
@@ -1439,7 +1550,6 @@ export const getLegacyChatbotProxy = async (req: Express.Request, res: Express.R
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
-    res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('X-Accel-Buffering', 'no');
     res.setHeader('Transfer-Encoding', 'chunked');
     const headersToForward = ['content-type', 'cache-control', 'connection'];
