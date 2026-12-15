@@ -298,7 +298,8 @@ const computeCombined = async (
     } else {
       // Until its group is converted, it is an existing relation of its current type
       add(relation.relationshipType, keyOf(relation), relation.id);
-      convertedOfSource.set(group, [...(convertedOfSource.get(group) ?? []), relation]);
+      if (!convertedOfSource.has(group)) convertedOfSource.set(group, []);
+      convertedOfSource.get(group)?.push(relation);
     }
   });
   const countCombined = (group: PreviewRelationGroup) => {
@@ -431,11 +432,13 @@ const computeContentPreview = async (context: AuthContext, user: AuthUser, entit
   const restrictions = await buildDataRestrictions(context, user);
   const visible = await countContent(context, entityId, restrictions);
   const all = await countContent(context, entityId);
-  if (indicators.visible > 0) visible.push({ entityType: ENTITY_TYPE_INDICATOR, count: indicators.visible });
   const total = (list: PreviewContent[]) => sum(list.map((c) => c.count));
+  // Compared before the visible indicators join the content, so that they count once
+  const hiddenContent = total(all) + indicators.all > total(visible) + indicators.visible;
+  if (indicators.visible > 0) visible.push({ entityType: ENTITY_TYPE_INDICATOR, count: indicators.visible });
   return {
     content: [...visible].sort((a, b) => a.entityType.localeCompare(b.entityType)),
-    hiddenContent: total(all) + indicators.all > total(visible) + indicators.visible,
+    hiddenContent,
   };
 };
 // endregion

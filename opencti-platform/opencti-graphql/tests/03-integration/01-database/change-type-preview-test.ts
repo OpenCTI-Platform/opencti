@@ -7,6 +7,8 @@ import { fullRelationsList, internalLoadById } from '../../../src/database/middl
 import { changeEntityType } from '../../../src/database/change-type';
 import { getEntitiesListFromCache } from '../../../src/database/cache';
 import { createStatus, createStatusTemplate, statusDelete, statusTemplateDelete } from '../../../src/domain/status';
+import { addIndicator } from '../../../src/modules/indicator/indicator-domain';
+import { ENTITY_TYPE_INDICATOR } from '../../../src/modules/indicator/indicator-types';
 import { PreviewFieldStatus, PreviewRelationAction, previewChangeType, previewMerge, type TypeChangePreview } from '../../../src/database/change-type-preview';
 import { MARKING_TLP_AMBER, MARKING_TLP_GREEN, MARKING_TLP_RED, X_WORKFLOW_ID } from '../../../src/schema/identifier';
 import { ENTITY_TYPE_STATUS } from '../../../src/schema/internalObject';
@@ -31,6 +33,7 @@ import {
   RELATION_DELIVERS,
   RELATION_EMPLOYED_BY,
   RELATION_EXPLOITS,
+  RELATION_INDICATES,
   RELATION_LOCATED_AT,
   RELATION_ORIGINATES_FROM,
   RELATION_PART_OF,
@@ -254,6 +257,22 @@ describe('Preview of a change of type or a merge', () => {
     expect(asEditor.hasHiddenContent).toBe(true);
     expect(asEditor.relationGroups.map((g) => g.relationshipType)).toEqual([RELATION_USES]);
     expect(asEditor.content).toEqual([]);
+  });
+
+  it('says that a hidden report moves too when the user sees an indicator of the entity', async () => {
+    const entity = track(await createEntity(testContext, ADMIN_USER, { name: `CTP hidden report ${suffix} malware` }, ENTITY_TYPE_MALWARE) as BasicStoreEntity);
+    const indicator = track(await addIndicator(testContext, ADMIN_USER, {
+      name: `CTP indicator ${suffix}`, pattern: `[domain-name:value = 'ctp-${suffix}.com']`, pattern_type: 'stix',
+    } as any) as BasicStoreEntity);
+    await createRelation(testContext, ADMIN_USER, { fromId: indicator.internal_id, toId: entity.internal_id, relationship_type: RELATION_INDICATES });
+    const red = await internalLoadById<BasicStoreEntity>(testContext, ADMIN_USER, MARKING_TLP_RED);
+    track(await createEntity(testContext, ADMIN_USER, {
+      name: `CTP hidden report of the indicated ${suffix}`, published: '2024-01-01T00:00:00.000Z', objects: [entity.internal_id], objectMarking: [red.internal_id],
+    }, ENTITY_TYPE_CONTAINER_REPORT) as BasicStoreEntity);
+
+    const asEditor = await previewChangeType(testContext, editor, entity.internal_id, ENTITY_TYPE_TOOL);
+    expect(asEditor.content).toEqual([{ entityType: ENTITY_TYPE_INDICATOR, count: 1 }]);
+    expect(asEditor.hasHiddenContent).toBe(true);
   });
 
   it('previews a merge into an entity of another type', async () => {
