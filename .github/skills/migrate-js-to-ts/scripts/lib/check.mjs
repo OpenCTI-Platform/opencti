@@ -1,14 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { PACKAGES } from './repo.mjs';
+import { isCodeFile, isJavaScript, isTypeScript, packageOf, pathWithoutExtension } from './repo.mjs';
 import { similarityLevel } from './rules.mjs';
 
 const POLICY_FILE = 'fds-migration/mui-regression-policy.generated.json';
-const JS_EXTENSIONS = new Set(['.js', '.jsx']);
-const TS_EXTENSIONS = new Set(['.ts', '.tsx']);
-const CODE_EXTENSIONS = new Set([...JS_EXTENSIONS, ...TS_EXTENSIONS]);
-const PACKAGE_DIRS = Object.values(PACKAGES);
 
 const git = (root, args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 
@@ -20,10 +16,7 @@ export const mergeBase = (root, base = 'origin/master') => {
   }
 };
 
-const inPackage = (file) => PACKAGE_DIRS.some((dir) => file.startsWith(`${dir}/`));
-const isJs = (file) => JS_EXTENSIONS.has(path.extname(file));
-const isTs = (file) => TS_EXTENSIONS.has(path.extname(file));
-const stemOf = (file) => file.slice(0, file.length - path.extname(file).length);
+const inPackage = (file) => packageOf(file) !== null;
 
 // `git diff <from>` compares the working tree (staged and unstaged changes to tracked files) with <from>,
 // which is the tree state the next commit will record.
@@ -46,13 +39,13 @@ const nameStatus = (root, from) => {
 
 export const renamedToTs = (root, from, entries = nameStatus(root, from)) => {
   const renames = entries
-    .filter((entry) => entry.status === 'R' && isJs(entry.from) && isTs(entry.to) && inPackage(entry.to))
+    .filter((entry) => entry.status === 'R' && isJavaScript(entry.from) && isTypeScript(entry.to) && inPackage(entry.to))
     .map((entry) => ({ from: entry.from, to: entry.to, similarity: entry.score, level: similarityLevel(entry.score) }));
   // Below git's 50 % threshold the rename is not detected: the file shows up as a deletion plus an addition.
-  const added = new Map(entries.filter((entry) => entry.status === 'A' && isTs(entry.to) && inPackage(entry.to)).map((entry) => [stemOf(entry.to), entry.to]));
+  const added = new Map(entries.filter((entry) => entry.status === 'A' && isTypeScript(entry.to) && inPackage(entry.to)).map((entry) => [pathWithoutExtension(entry.to), entry.to]));
   for (const entry of entries) {
-    if (entry.status !== 'D' || !isJs(entry.to) || !inPackage(entry.to)) continue;
-    const to = added.get(stemOf(entry.to));
+    if (entry.status !== 'D' || !isJavaScript(entry.to) || !inPackage(entry.to)) continue;
+    const to = added.get(pathWithoutExtension(entry.to));
     if (to) renames.push({ from: entry.to, to, similarity: 0, level: 'lost' });
   }
   return renames;
@@ -95,7 +88,7 @@ export const enforcedSymbols = (root) => {
 // Like the gate, every added, modified or renamed code file is read, not only the migrated ones: tests and
 // importers edited during a migration can add an enforced import too. A deleted file is skipped.
 const changedCodeFiles = (entries) => entries
-  .filter((entry) => entry.status !== 'D' && CODE_EXTENSIONS.has(path.extname(entry.to)))
+  .filter((entry) => entry.status !== 'D' && isCodeFile(entry.to))
   // A lost rename shows up as an addition, so its file has no base: every import counts as added, as in the gate.
   .map((entry) => ({ file: entry.to, basePath: entry.status === 'A' ? null : (entry.from ?? entry.to) }));
 

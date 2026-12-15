@@ -1,9 +1,10 @@
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { PACKAGES, packageOf } from './repo.mjs';
+import { JS_EXTENSIONS, PACKAGES, TS_EXTENSIONS, packageOf } from './repo.mjs';
 
 const TSCONFIG_FRONT = `${PACKAGES.frontend}/tsconfig.front.json`;
-const EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx'];
+// Resolution order: TypeScript first, like the bundlers.
+const EXTENSIONS = [...TS_EXTENSIONS, ...JS_EXTENSIONS];
 
 // `import x from 'a'`, `import 'a'`, `export * from 'a'`, `export { x } from 'a'`.
 // Plain `export const s = '…'` does not match: no `from` and no quote right after `export`.

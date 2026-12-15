@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { PACKAGES, listSourceFiles, packageOf, toRepoPath } from './repo.mjs';
+import { PACKAGES, fileStem, isJavaScript, isTypeScript, listSourceFiles, packageOf, toRepoPath } from './repo.mjs';
 import { THRESHOLDS, exclusionReason, loadExclusions, sizeLevel } from './rules.mjs';
 import { buildImportIndex, loadAliases, parseImportSpecifiers, resolveSpecifier } from './imports.mjs';
 import { enforcedSymbols, muiSymbols } from './check.mjs';
@@ -11,13 +11,12 @@ const TEST_DIR = /(?:^|\/)tests\//;
 export const isTestFile = (repoPath) => TEST_FILE.test(repoPath) || TEST_DIR.test(repoPath);
 
 const FRONT_UNIT_TEST = /\.test\.(?:js|jsx|ts|tsx)$/;
-const stemOf = (repoPath) => path.posix.basename(repoPath).replace(/\.[^.]+$/, '');
 
 // `refang-test.ts`, `settings-export-test.ts` or `Time.test.ts` are named after `refang.js`, `settings.js`
 // or `Time.js`; `Timeline.test.ts` and `configPreset-bootstrap-test.ts` are not.
 const isNamedAfter = (testPath, repoPath) => {
   const name = path.posix.basename(testPath);
-  const stem = stemOf(repoPath);
+  const stem = fileStem(repoPath);
   return name.startsWith(`${stem}-`) || name.startsWith(`${stem}.`);
 };
 
@@ -120,9 +119,6 @@ const countLines = (content) => {
   const count = content.split('\n').length;
   return content.endsWith('\n') ? count - 1 : count;
 };
-
-const isJavaScript = (repoPath) => /\.jsx?$/.test(repoPath);
-const isTypeScript = (repoPath) => /\.tsx?$/.test(repoPath);
 
 // Returns { repoPath } for a diagnosable file, or { message } explaining why it is not.
 const locate = (root, file, cwd) => {

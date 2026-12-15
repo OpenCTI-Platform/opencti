@@ -7,6 +7,21 @@ description: "Use when: migrating JavaScript files (.js/.jsx) of opencti-graphql
 
 Route: diagnostic → issue → tests → typing → fixes → light modernisation → PR. One step = one commit. Talk to the developer in their language.
 
+## Prerequisites
+
+Check them before Step 0 (repo root); one missing → stop and say which, nothing else runs:
+
+```bash
+# cwd: repo root
+gh repo view --json viewerPermission -q .viewerPermission   # WRITE, MAINTAIN or ADMIN: the skill pushes issue/<n> (no fork flow)
+git commit-tree -S "HEAD^{tree}" -p HEAD -m probe >/dev/null   # exit 0: signer unlocked (the object is discarded garbage)
+```
+
+- `gh` installed and authenticated (the first command fails otherwise).
+- Write access to the repository; without it, explain that this skill needs it (no fork flow).
+- A signing agent unlocked; otherwise ask the developer to unlock it, then probe again.
+- The dependencies of the package installed (`yarn install`), so `yarn check-ts`, `yarn lint` and the tests run.
+
 ## Principle — decide once, validate each commit
 
 - **Diagnostic form**: every foreseeable decision is taken there, in one form. Its answer is the go for the whole route.
@@ -62,7 +77,9 @@ Example, the diagnostic form:
 Reply "ok" to keep the ticks, the numbers to tick (e.g. "1 2 3 5 7"), an issue number to reuse, or "abandon".
 ```
 
-## Step 0 — Diagnostic (no commit)
+## Procedure
+
+### Step 0 — Diagnostic (no commit)
 
 ```bash
 # cwd: repo root. <files…> are repo-relative: opencti-platform/opencti-front/src/utils/edition.js
@@ -100,8 +117,6 @@ Guards:
 - `muiEnforced` non-empty → say it in the form: "a lost rename will fail the MUI gate on Tooltip: the typing must stay light". `null` → tell the developer the MUI policy file is missing: `--check` will stop at Step 3.
 - `ownUnitTests`, `exports` non-empty and `uncoveredExports` empty → Step 2 may be skipped, once you have read the tests (conditions in Step 2): say so in the diagnostic.
 
-Before showing the form, probe signing (repo root): `git commit-tree -S "HEAD^{tree}" -p HEAD -m probe >/dev/null`. Exit 0 = signer unlocked; the object it creates is discarded garbage. Otherwise ask the developer to unlock their signing agent first.
-
 Then show the diagnostic, the full route with the expected commits, and the single form: files kept, tests to write (with their limits), fix importers yes/no, issue title and body (or an existing issue number), light modernisation allowed yes/no (only if an eligible pattern exists).
 
 ```
@@ -132,18 +147,15 @@ When Step 2 is skipped, the diagnostic carries one line above the form: `Step 2 
 
 "Fix importers" unticked: type the file so its importers compile unchanged; if that needs `any`, it is interruption 3.
 
-## Step 1 — Issue (no commit)
+### Step 1 — Issue (no commit)
 
 Skip the creation if the developer gave an issue number. Otherwise create it as validated in the form, with no new question:
 
 ```bash
 # cwd: repo root
-gh repo view --json viewerPermission -q .viewerPermission   # WRITE, MAINTAIN or ADMIN, else stop
 gh issue create --title "refactor(<scope>): migrate <file> to TypeScript" \
   --body-file <tmp file: files + diagnostic summary> --type Task --assignee @me   # flag error: old gh, upgrade it or ask for an issue number
 ```
-
-Without write access: stop and explain that this skill needs write access to the repository (no fork flow).
 
 If `issue/<n>` already exists, stay on it (`git switch issue/<n>` if it is not checked out; working tree clean, else stop and ask), never recreate it. Otherwise branch from an up-to-date `master` (working tree clean, else stop and ask):
 
@@ -152,7 +164,7 @@ If `issue/<n>` already exists, stay on it (`git switch issue/<n>` if it is not c
 git fetch origin master && git switch -c issue/<n> --no-track origin/master
 ```
 
-## Step 2 — Tests (commit)
+### Step 2 — Tests (commit)
 
 Load the reference of the package: [backend.md](references/backend.md) or [frontend.md](references/frontend.md). It gives the test location, name and command (`yarn test:ci-unit <file>` back, `yarn test <file>` front).
 
@@ -164,7 +176,7 @@ Load the reference of the package: [backend.md](references/backend.md) or [front
 
 Validation: the test file, the run output, the limits. Commit `test(<scope>): cover <file> before the TypeScript migration (#n)`.
 
-## Step 3 — Typing (commit)
+### Step 3 — Typing (commit)
 
 1. Rename with git, so `--check` sees it (cwd: the package directory): `git mv src/utils/edition.js src/utils/edition.ts`.
 2. Type the migrated file first, with the generated types (see the reference), no logic change: same exports, same order, same behaviour. Signatures follow the callers' contract; runtime guards stay untouched. Run `yarn check-ts` before touching any importer.
@@ -193,7 +205,7 @@ Never propose the `fds:keep-mui` escape hatch.
 
 Validation: diff summary, checks, the escape hatches (`file:line` + why), the test-file type edits apart, and the noted bugs as checkboxes to tick for step 4. Commit `refactor(<scope>): migrate <file> to TypeScript (#n)`, observations (unreachable guards) in its body.
 
-## Step 4 — Fixes (one validation, one commit per accepted bug)
+### Step 4 — Fixes (one validation, one commit per accepted bug)
 
 Skip if no bug was ticked. Prepare each ticked bug from a clean tree, one after the other:
 
@@ -216,7 +228,7 @@ git commit -S -m "fix(<scope>): <what changes> (#n)"   # after the tests, yarn c
 
 Rejected and unticked bugs go to the PR, "Known issues".
 
-## Step 5 — Light modernisation (commit)
+### Step 5 — Light modernisation (commit)
 
 Only if allowed at the diagnostic. Eligible: simple ramda helpers → native JS, destructuring in utility functions. Out of scope here: class → function component, `withStyles`, `compose`.
 
@@ -237,7 +249,7 @@ No eligible pattern in the file (read it: `ramda` imports, destructuring candida
 
 Validation, then commit `refactor(<scope>): <what modernises> in <file> (#n)`.
 
-## Step 6 — PR (last validation)
+### Step 6 — PR (last validation)
 
 ```bash
 # cwd: repo root

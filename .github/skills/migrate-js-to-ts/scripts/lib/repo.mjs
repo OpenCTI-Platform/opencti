@@ -7,8 +7,18 @@ export const PACKAGES = {
   frontend: 'opencti-platform/opencti-front',
 };
 
-const SOURCE_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx']);
+export const JS_EXTENSIONS = ['.js', '.jsx'];
+export const TS_EXTENSIONS = ['.ts', '.tsx'];
+const CODE_EXTENSIONS = new Set([...JS_EXTENSIONS, ...TS_EXTENSIONS]);
 const SOURCE_DIRS = ['src', 'tests'];
+
+export const isJavaScript = (file) => JS_EXTENSIONS.includes(path.posix.extname(file));
+export const isTypeScript = (file) => TS_EXTENSIONS.includes(path.posix.extname(file));
+export const isCodeFile = (file) => CODE_EXTENSIONS.has(path.posix.extname(file));
+// `src/utils/refang.js` → `refang`: the name a test is named after.
+export const fileStem = (file) => path.posix.basename(file, path.posix.extname(file));
+// `src/utils/refang.js` → `src/utils/refang`: pairs a deleted `.js` with the `.ts` added in its place.
+export const pathWithoutExtension = (file) => file.slice(0, file.length - path.posix.extname(file).length);
 
 export const findRepoRoot = (start = process.cwd()) => (
   execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: start, encoding: 'utf8' }).trim()
@@ -41,7 +51,7 @@ const walk = (root, relDir, out) => {
     if (entry.name === 'node_modules') continue;
     const rel = `${relDir}/${entry.name}`;
     if (entry.isDirectory()) walk(root, rel, out);
-    else if (entry.isFile() && SOURCE_EXTENSIONS.has(path.extname(entry.name))) out.push(rel);
+    else if (entry.isFile() && isCodeFile(entry.name)) out.push(rel);
   }
 };
 
