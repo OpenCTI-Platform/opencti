@@ -367,7 +367,7 @@ class StixCoreRelationshipExternalReferencesLinesContainer extends Component {
             expanded={expanded}
             onToggle={() => this.handleToggleShowMore(expanded)}
             hiddenCount={hiddenCount}
-            sx={{ mt: 1, mb: 1 }}
+            sx={{ mt: 1, display: 'flex', mx: 'auto' }}
           />
         </Card>
         <Dialog

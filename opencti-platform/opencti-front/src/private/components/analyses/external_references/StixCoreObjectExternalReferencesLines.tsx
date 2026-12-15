@@ -516,7 +516,7 @@ const StixCoreObjectExternalReferencesLinesContainer: FunctionComponent<
           expanded={expanded}
           onToggle={handleToggleShowMore}
           hiddenCount={hiddenCount}
-          sx={{ mt: 1, mb: 1 }}
+          sx={{ mt: 1, display: 'flex', mx: 'auto' }}
         />
       </Card>
 
