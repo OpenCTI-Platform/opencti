@@ -22,12 +22,15 @@ import type { DataTableAttribute, DataTableAttributeValueSource } from './dataTa
 export const MAX_ROWS = 500;
 export const MAX_ATTRIBUTES = 100;
 
-// References too numerous to be shown in a cell (the content of a container), or that belong to access control, not to the data (the organizations an object is shared with).
-const NOT_DISPLAYABLE_REFS = ['objects', INPUT_GRANTED_REFS];
-// Attributes users can filter on that a cell cannot show: a whole document, a technical date.
-const NOT_DISPLAYABLE_ATTRIBUTES = ['content', 'refreshed_at', 'x_opencti_closing_reason'];
-// Attributes of the data model that the overview, the creation and the edition of an entity type do not show, so a column neither does.
-const NOT_DISPLAYABLE_ATTRIBUTES_OF_TYPE: Record<string, string[]> = { [ENTITY_TYPE_VULNERABILITY]: ['x_opencti_aliases'] };
+// The attributes and references a list never offers as columns, for every type ('*') or for one entity type. A column shows what the
+// overview, the creation and the edition of its type show: not a whole document, a technical date, access control, or a reference too
+// numerous for a cell (the content of a container, the organizations an object is shared with).
+const ALL_TYPES = '*';
+const HIDDEN_COLUMNS: Record<string, string[]> = {
+  [ALL_TYPES]: ['content', 'refreshed_at', 'x_opencti_closing_reason', 'objects', INPUT_GRANTED_REFS],
+  [ENTITY_TYPE_VULNERABILITY]: ['x_opencti_aliases'],
+};
+const isHiddenColumn = (entityType: string, name: string) => HIDDEN_COLUMNS[ALL_TYPES].includes(name) || !!HIDDEN_COLUMNS[entityType]?.includes(name);
 // The history of measures of an individual (nested objects): a cell shows the latest one. The other nested attributes are technical.
 const MEASURE_ATTRIBUTES = ['height', 'weight'];
 // Attributes users see that are filtered with a key of their own (the aliases filter), so not marked as filterable.
@@ -41,7 +44,6 @@ const CREATOR_SORT = 'creator';
 // The attributes users can filter on are the ones they can see: the others are internal (ids, JSON, technical data).
 // A column shows a value, so a value of its own (text, number, date, boolean, a list of them) or references.
 const isDisplayableAttribute = (attribute: AttributeDefinition) => {
-  if (NOT_DISPLAYABLE_ATTRIBUTES.includes(attribute.name)) return false;
   if (!attribute.isFilterable && !DISPLAYABLE_NOT_FILTERABLE_ATTRIBUTES.includes(attribute.name)) return false;
   switch (attribute.type) {
     case 'numeric':
@@ -78,7 +80,7 @@ export const getDataTableAttributes = (entityType: string): Map<string, DataTabl
   if (known) return known;
   const attributes = new Map<string, DataTableAttribute>();
   schemaAttributesDefinition.getAttributes(entityType).forEach((attribute) => {
-    if (NOT_DISPLAYABLE_ATTRIBUTES_OF_TYPE[entityType]?.includes(attribute.name)) return;
+    if (isHiddenColumn(entityType, attribute.name)) return;
     if (attribute.name === CREATOR_ATTRIBUTE) {
       attributes.set(attribute.name, { name: attribute.name, label: attribute.label, members: 'creators', sortBy: runtimeSort(CREATOR_SORT) });
     } else if (attribute.type === 'object' && attribute.format === 'nested' && MEASURE_ATTRIBUTES.includes(attribute.name)) {
@@ -89,7 +91,7 @@ export const getDataTableAttributes = (entityType: string): Map<string, DataTabl
     }
   });
   schemaRelationsRefDefinition.getRelationsRef(entityType).forEach((ref) => {
-    if (ref.isFilterable && !NOT_DISPLAYABLE_REFS.includes(ref.name) && isRefFetched(ref.databaseName)) {
+    if (ref.isFilterable && !isHiddenColumn(entityType, ref.name) && isRefFetched(ref.databaseName)) {
       attributes.set(ref.name, { name: ref.name, label: ref.label, ref, members: MEMBERS_REFS[ref.name], sortBy: runtimeSort(ref.name) });
     }
   });

@@ -8,7 +8,7 @@ import { isStixCoreObject } from '../../../../src/schema/stixCoreObject';
 // A new filterable attribute of the data model appears in the panel on its own: the test of its type fails to make that a decision.
 // - Users should see it as a column: check its label and its value in the panel, then add it to the list of its type here.
 // - Users should not: hide it in modules/dataTableView/dataTableView-attributes.ts
-//   (NOT_DISPLAYABLE_ATTRIBUTES for an attribute, NOT_DISPLAYABLE_REFS for a reference).
+//   (HIDDEN_COLUMNS, for every type or for this one).
 const OFFERED_ATTRIBUTES: [string, string[]][] = [
   ['Report', [
     'confidence', 'created', 'createdBy', 'created_at', 'creator_id', 'description', 'entity_type', 'name',
