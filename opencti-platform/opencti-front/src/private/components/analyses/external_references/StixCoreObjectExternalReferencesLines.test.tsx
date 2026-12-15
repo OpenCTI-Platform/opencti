@@ -1,11 +1,10 @@
 import React from 'react';
 import { describe, expect, it } from 'vitest';
 import { act, screen } from '@testing-library/react';
-import { QueryRenderer, useRelayEnvironment } from 'react-relay';
 import { MockPayloadGenerator } from 'relay-test-utils';
 import { OperationDescriptor } from 'relay-runtime';
 import testRender from '../../../../utils/tests/test-render';
-import StixCoreObjectExternalReferencesLines, { stixCoreObjectExternalReferencesLinesQuery } from './StixCoreObjectExternalReferencesLines';
+import StixCoreObjectExternalReferences from './StixCoreObjectExternalReferences';
 import { EXTERNAL_REFERENCES_FIRST_BATCH } from './externalReferencesShowMore';
 
 const ENTITY_ID = 'malware--test';
@@ -44,20 +43,7 @@ const resolvePage = (operation: OperationDescriptor, from: number, count: number
 });
 
 // The panel as the overview renders it, on the mock environment of the test
-const Panel = () => {
-  const environment = useRelayEnvironment();
-  return (
-    <QueryRenderer
-      environment={environment}
-      query={stixCoreObjectExternalReferencesLinesQuery}
-      variables={{ id: ENTITY_ID, count: EXTERNAL_REFERENCES_FIRST_BATCH }}
-      render={({ props }) => (props
-        ? <StixCoreObjectExternalReferencesLines stixCoreObjectId={ENTITY_ID} data={props as never} />
-        : <span>loading</span>
-      )}
-    />
-  );
-};
+const Panel = () => <StixCoreObjectExternalReferences stixCoreObjectId={ENTITY_ID} />;
 
 describe('StixCoreObjectExternalReferencesLines', () => {
   it('should display the first 7 references and the number of the others', async () => {
@@ -75,6 +61,7 @@ describe('StixCoreObjectExternalReferencesLines', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Show more (13)' }));
     const operation = relayEnv.mock.getMostRecentOperation();
+    expect(operation.request.node.operation.name).toBe('StixCoreObjectExternalReferencesLinesPaginationQuery');
     expect(operation.request.variables).toEqual({ count: 10, cursor: 'cursor-6', id: ENTITY_ID });
     act(() => relayEnv.mock.resolve(operation, resolvePage(operation, 7, 10)));
 

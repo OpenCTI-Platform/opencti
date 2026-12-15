@@ -167,8 +167,9 @@ const ExternalReferenceLine = ({
           />
         </ListItemButton>
       </ListItem>
+      {/* Attached files: indented under their reference, as nested rows */}
       {files.length > 0 && (
-        <List>
+        <List sx={{ pl: 3 }}>
           {files.map((file) => file?.node && (
             <FileLine
               key={file.node.id}
