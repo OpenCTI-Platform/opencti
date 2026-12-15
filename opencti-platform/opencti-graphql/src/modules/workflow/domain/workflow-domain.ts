@@ -1154,7 +1154,7 @@ const saveWorkflowDraftUnderLock = async (
     timestamp: new Date().toISOString(),
     createdBy: executionUser.id,
     content: definition,
-    validation_errors: errors,
+    validation_errors: errors.map(({ stateId: _stateId, ...error }) => error),
   };
 
   // 1. Check if we have an existing workflow linked
