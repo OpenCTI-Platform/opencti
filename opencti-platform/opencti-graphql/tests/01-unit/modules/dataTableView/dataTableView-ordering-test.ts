@@ -88,6 +88,34 @@ describe('addDataTableOrderingValues, feature flag', () => {
     return result.errors ? result.errors[0].message : (result.data?.intrusionSets as { order: string }).order;
   };
 
+  it('should ignore an added value on a nested list when the feature is disabled', async () => {
+    const nestedSchema = addDataTableOrderingValues(makeExecutableSchema({
+      typeDefs: `
+        enum IntrusionSetsOrdering { name }
+        type IntrusionSet { id: ID! name: String }
+        type IntrusionSetEdge { node: IntrusionSet! }
+        type IntrusionSetConnection { edges: [IntrusionSetEdge] order: String }
+        type Vulnerability { id: ID! softwares(orderBy: IntrusionSetsOrdering): IntrusionSetConnection }
+        type Query { vulnerability: Vulnerability intrusionSets(orderBy: IntrusionSetsOrdering): IntrusionSetConnection }
+      `,
+      resolvers: {
+        Query: {
+          vulnerability: () => ({ id: 'v1' }),
+          intrusionSets: () => ({ edges: [], order: 'x' }),
+        },
+        Vulnerability: { softwares: (_: unknown, { orderBy }: { orderBy?: string }) => ({ edges: [], order: orderBy ?? 'default order' }) },
+      },
+    }));
+    const nestedSortBy = async () => {
+      const result = await graphql({ schema: nestedSchema, source: '{ vulnerability { softwares(orderBy: first_seen) { order } } }' });
+      return (result.data?.vulnerability as { softwares: { order: string } }).softwares.order;
+    };
+    vi.mocked(isFeatureEnabled).mockReturnValue(true);
+    expect(await nestedSortBy()).toBe('first_seen');
+    vi.mocked(isFeatureEnabled).mockReturnValue(false);
+    expect(await nestedSortBy()).toBe('default order');
+  });
+
   it('should leave a list that returns no entity unchanged', () => {
     expect(enumValues(schema, 'IntrusionSetsOrdering')).toEqual(['name']);
   });

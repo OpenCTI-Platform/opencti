@@ -181,7 +181,8 @@ const DataTableHeader: FunctionComponent<DataTableHeaderProps> = ({
               if (hasColumnsCatalog) {
                 // The columns of the user are kept for the list, with their new width.
                 onApplyColumns(
-                  newColumns.filter(isDataColumn).map(({ id, visible, percentWidth }) => ({ id, visible: visible ?? true, percentWidth })),
+                  // A width above the table is kept at 100: the view of the list does not hold more
+                  newColumns.filter(isDataColumn).map(({ id, visible, percentWidth }) => ({ id, visible: visible ?? true, percentWidth: Math.min(percentWidth, 100) })),
                   { sortBy: viewSortBy, orderAsc: viewOrderAsc },
                   { delaySave: true },
                 );

@@ -54,6 +54,12 @@ describe('DataTableExtraColumns', () => {
   });
 
   describe('mergeExtraColumnsRows', () => {
+    it('clears the values of a row the response no longer returns', () => {
+      const previous = { r1: { values: { confidence: 50 }, fields: new Set(['confidence']) } };
+      const merged = mergeExtraColumnsRows(previous, ['r1'], ['created'], []);
+      expect(merged.r1.values).toEqual({});
+    });
+
     it('keeps what is known and completes the rows, including the ones not returned', () => {
       const previous = { r1: { values: { confidence: 50 }, fields: new Set(['confidence']) } };
       const merged = mergeExtraColumnsRows(previous, ['r1', 'r2'], ['created'], [{ id: 'r1', created: '2026-01-01' }]);

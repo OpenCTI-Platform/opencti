@@ -52,7 +52,8 @@ export const mergeExtraColumnsRows = (
   ids.forEach((id) => {
     const known = previous[id];
     next[id] = {
-      values: { ...known?.values, ...nodesById.get(id) },
+      // A row the response omits (deleted, no longer visible) loses what was loaded of it
+      values: nodesById.has(id) ? { ...known?.values, ...nodesById.get(id) } : {},
       fields: new Set([...(known?.fields ?? []), ...fields]),
     };
   });

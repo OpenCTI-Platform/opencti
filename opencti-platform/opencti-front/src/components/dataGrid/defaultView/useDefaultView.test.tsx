@@ -170,6 +170,17 @@ describe('useDefaultView', () => {
       expect(commits.Patch.mock.calls[0][0].variables.id).toBe('new-view');
     });
 
+    it('links the view again in the preferences at the next save when the first write failed', () => {
+      const { result } = render();
+      act(() => result.current.save(columns, sort));
+      act(() => commits.Add.mock.calls[0][0].onCompleted({ dataTableViewAdd: { ...savedView, id: 'new-view' } }));
+      expect(commits.Preferences).toHaveBeenCalledTimes(1);
+      act(() => commits.Preferences.mock.calls[0][0].onError());
+      act(() => result.current.save([columns[0]], sort));
+      expect(commits.Preferences).toHaveBeenCalledTimes(2);
+      expect(commits.Patch).toHaveBeenCalledTimes(1);
+    });
+
     it('can create the view again after a creation that failed', () => {
       const { result } = render();
       act(() => result.current.save(columns, sort));

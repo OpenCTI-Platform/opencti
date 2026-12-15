@@ -183,6 +183,8 @@ const useDefaultView = (listKey: string, { label = listKey, enabled = true }: { 
     if (isCreating.current) {
       pendingSave.current = content;
     } else if (view) {
+      // The preference is written again when a failed write left it without the view (nothing is sent when it points to it)
+      savePreferences(view.id);
       patch(view, content);
     } else {
       create(content);

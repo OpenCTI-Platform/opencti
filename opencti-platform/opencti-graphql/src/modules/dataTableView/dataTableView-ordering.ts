@@ -84,7 +84,7 @@ export const addDataTableOrderingValues = (schema: GraphQLSchema): GraphQLSchema
       });
       return new GraphQLEnumType({ ...config, values });
     },
-    [MapperKind.QUERY_ROOT_FIELD]: (fieldConfig: GraphQLFieldConfig<any, any>) => {
+    [MapperKind.OBJECT_FIELD]: (fieldConfig: GraphQLFieldConfig<any, any>) => {
       const orderBy = fieldConfig.args?.[ORDER_BY_ARGUMENT];
       const added = orderBy ? additions.get(getNamedType(orderBy.type).name) : undefined;
       if (!added) return fieldConfig;
