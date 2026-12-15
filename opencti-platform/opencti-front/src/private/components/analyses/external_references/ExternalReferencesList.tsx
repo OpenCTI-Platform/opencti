@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { RecordSourceSelectorProxy } from 'relay-runtime';
 import List from '@mui/material/List';
 import ShowMoreButton from '@common/button/ShowMoreButton';
 import Card, { CardProps } from '../../../../components/common/card/Card';
@@ -7,8 +6,8 @@ import DeleteDialog from '../../../../components/DeleteDialog';
 import ExternalLinkPopover from '../../../../components/ExternalLinkPopover';
 import { NO_DATA_WIDGET_MESSAGE } from '../../../../components/dashboard/WidgetNoData';
 import { useFormatter } from '../../../../components/i18n';
-import { commitMutation } from '../../../../relay/environment';
 import Security from '../../../../utils/Security';
+import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useDeletion from '../../../../utils/hooks/useDeletion';
 import { KNOWLEDGE_KNUPDATE } from '../../../../utils/hooks/useGranted';
 import { deleteNodeFromId } from '../../../../utils/store';
@@ -17,6 +16,7 @@ import { externalReferenceMutationRelationDelete } from './AddExternalReferences
 import ExternalReferenceLine, { ExternalReferenceFileImport } from './ExternalReferenceLine';
 import useExternalReferencesShowMore, { ExternalReferencesPagination } from './useExternalReferencesShowMore';
 import { ExternalReferenceLine_externalReference$key } from './__generated__/ExternalReferenceLine_externalReference.graphql';
+import { AddExternalReferencesLinesRelationDeleteMutation } from './__generated__/AddExternalReferencesLinesRelationDeleteMutation.graphql';
 
 interface ExternalReferencesListProps {
   // The entity, relationship or sighting whose references are listed
@@ -56,6 +56,7 @@ const ExternalReferencesList = ({
   const deletion = useDeletion({});
   const { handleOpenDelete, handleCloseDelete, setDeleting } = deletion;
   const [referenceToRemove, setReferenceToRemove] = useState<string | null>(null);
+  const [commitRemove] = useApiMutation<AddExternalReferencesLinesRelationDeleteMutation>(externalReferenceMutationRelationDelete);
   const handleOpenRemove = (referenceId: string) => {
     setReferenceToRemove(referenceId);
     handleOpenDelete();
@@ -67,24 +68,22 @@ const ExternalReferencesList = ({
   const handleRemove = () => {
     if (!referenceToRemove) return;
     setDeleting(true);
-    commitMutation({
-      mutation: externalReferenceMutationRelationDelete,
+    commitRemove({
       variables: {
         id: referenceToRemove,
         fromId: objectId,
         relationship_type: 'external-reference',
       },
-      updater: (store: RecordSourceSelectorProxy) => {
+      updater: (store) => {
         deleteNodeFromId(store, objectId, 'Pagination_externalReferences', undefined, referenceToRemove);
       },
       onCompleted: () => {
         setDeleting(false);
         handleCloseRemove();
       },
-      optimisticUpdater: undefined,
-      optimisticResponse: undefined,
-      onError: undefined,
-      setSubmitting: undefined,
+      onError: () => {
+        setDeleting(false);
+      },
     });
   };
 
