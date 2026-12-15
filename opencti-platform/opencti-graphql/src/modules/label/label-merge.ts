@@ -1,15 +1,23 @@
 // Merge of labels: checked here, then run in a background task by the task manager.
 // The backend picks the kept label, never the client: the most used one, the oldest on a tie.
 // Entry points are gated by LABEL_MERGE_FEATURE_FLAG.
+// The merge is run by executeLabelMerge, for the task and for a merge replayed from the stream of another platform.
 import type { AuthContext, AuthUser } from '../../types/user';
-import type { BasicStoreEntity } from '../../types/store';
+import type { BasicStoreEntity, StoreObject } from '../../types/store';
 import type { BasicStoreEntityLabel } from './label-types';
-import { LABEL_MERGE_FEATURE_FLAG } from '../../config/conf';
-import { FunctionalError } from '../../config/errors';
-import { enforceEnableFeatureFlag, SYSTEM_USER } from '../../utils/access';
+import type { MergeEvent } from '../../types/event';
+import { BUS_TOPICS, isFeatureEnabled, LABEL_MERGE_FEATURE_FLAG, logApp } from '../../config/conf';
+import { ForbiddenAccess, FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../../config/errors';
+import { enforceEnableFeatureFlag, isUserHasCapability, SETTINGS_SETLABELS, SYSTEM_USER } from '../../utils/access';
 import { getDraftContext } from '../../utils/draftContext';
 import { fullEntitiesList, internalFindByIds } from '../../database/middleware-loader';
-import { elRawCount, elRawSearch } from '../../database/engine';
+import { elDeleteElements, elRawCount, elRawSearch, elReplace } from '../../database/engine';
+import { storeLoadByIdsWithRefs, storeLoadByIdWithRefs } from '../../database/middleware';
+import { type BulkRefProgress, redirectRefsInBulk } from '../../database/meta-ref-bulk';
+import { notify, redisAddDeletions, redisDeleteLabelMergePendingEvent, redisGetLabelMergePendingEvent, redisSetLabelMergePendingEvent } from '../../database/redis';
+import { buildMergeEvent } from '../../database/stream/stream-utils';
+import { publishMergeEventToStream } from '../../database/stream/stream-handler';
+import { now } from '../../utils/format';
 import { READ_DATA_INDICES } from '../../database/utils';
 import { lockResources } from '../../lock/master-lock';
 import { buildRefRelationSearchKey } from '../../schema/general';
@@ -142,3 +150,94 @@ export const mergeLabels = async (context: AuthContext, user: AuthUser, ids: str
     await lock.unlock();
   }
 };
+
+// region execution
+const publishPendingLabelMergeEvent = async (context: AuthContext, user: AuthUser, targetId: string) => {
+  const event = await redisGetLabelMergePendingEvent(targetId);
+  if (event) {
+    await publishMergeEventToStream(context, user, event as MergeEvent);
+    await redisDeleteLabelMergePendingEvent(targetId);
+  }
+};
+
+// Merges the source labels into the target: their refs are moved in bulk, then they are deleted and the merge is published
+// as one event. Replayable: a run that stopped goes on from where it was, and a merge already done changes nothing.
+export const executeLabelMerge = async (
+  context: AuthContext,
+  user: AuthUser,
+  targetId: string,
+  sourceIds: string[],
+  onProgress: (progress: BulkRefProgress) => Promise<void> = async () => {},
+) => {
+  const startTime = Date.now();
+  let lock: { signal: AbortSignal; unlock: () => Promise<void> } | undefined;
+  try {
+    // Locks the labels themselves, not the entities that carry them: labelling an entity goes on during the merge
+    const currentLock = await lockResources([targetId, ...sourceIds]);
+    lock = currentLock;
+    const initialTarget = await storeLoadByIdWithRefs<StoreObject>(context, SYSTEM_USER, targetId, { type: ENTITY_TYPE_LABEL });
+    if (!initialTarget) {
+      throw FunctionalError('Cannot find the label to keep', { targetId });
+    }
+    const target = initialTarget as unknown as BasicStoreEntityLabel;
+    const bulkTarget = { id: target.internal_id, name: target.value };
+    // The sources a previous run didn't delete yet
+    const sources = await storeLoadByIdsWithRefs(context, SYSTEM_USER, sourceIds, { type: ENTITY_TYPE_LABEL });
+    await redirectRefsInBulk(context, RELATION_OBJECT_LABEL, sourceIds, bulkTarget, onProgress);
+    if (sources.length > 0) {
+      currentLock.signal.throwIfAborted();
+      // The ids of the sources stay known: an import that names one of them finds the kept label
+      const sourceStixIds = sources.flatMap((source) => [source.standard_id, ...(source.x_opencti_stix_ids ?? [])]);
+      const stixIds = [...new Set([...(target.x_opencti_stix_ids ?? []), ...sourceStixIds])].filter((id) => id !== target.standard_id);
+      const doc = { x_opencti_stix_ids: stixIds, updated_at: now() };
+      // Built once, before the first source is deleted: a resumed run keeps the event of the whole merge
+      if (!(await redisGetLabelMergePendingEvent(targetId))) {
+        const merged = Object.assign(structuredClone(initialTarget), doc);
+        await redisSetLabelMergePendingEvent(targetId, await buildMergeEvent(user, initialTarget, merged, sources));
+      }
+      await elReplace(context, target._index, target.internal_id, { doc });
+      await elDeleteElements(context, SYSTEM_USER, sources);
+      await redisAddDeletions(sources.map((source) => source.internal_id));
+    }
+    await publishPendingLabelMergeEvent(context, user, targetId);
+    // Refs added to a source while it was deleted
+    await redirectRefsInBulk(context, RELATION_OBJECT_LABEL, sourceIds, bulkTarget);
+    const mergedTarget = await storeLoadByIdWithRefs<StoreObject>(context, SYSTEM_USER, targetId, { type: ENTITY_TYPE_LABEL });
+    await notify(BUS_TOPICS[ENTITY_TYPE_LABEL].EDIT_TOPIC, mergedTarget, user);
+    logApp.info('[OPENCTI] Labels merged', { targetId, sourceIds, duration: Date.now() - startTime });
+    return mergedTarget;
+  } catch (err: any) {
+    if (err.name === TYPE_LOCK_ERROR) {
+      throw LockTimeoutError({ participantIds: [targetId, ...sourceIds] });
+    }
+    throw err;
+  } finally {
+    if (lock) await lock.unlock();
+  }
+};
+
+// A merge of labels asked through the generic merge: a merge replayed from the stream of another platform, or an API call.
+// Run as the same bulk merge, with the kept label it names. Returns undefined when the merge is not one of labels.
+export const mergeAsLabelMerge = async (context: AuthContext, user: AuthUser, targetId: string, sourceIds: string[]) => {
+  if (!isFeatureEnabled(LABEL_MERGE_FEATURE_FLAG)) {
+    return undefined;
+  }
+  const [target] = await internalFindByIds(context, user, [targetId], { type: ENTITY_TYPE_LABEL }) as unknown as BasicStoreEntityLabel[];
+  if (!target) {
+    return undefined;
+  }
+  const sources = await internalFindByIds(context, user, sourceIds) as unknown as BasicStoreEntityLabel[];
+  if (sources.some((source) => source.entity_type !== ENTITY_TYPE_LABEL)) {
+    return undefined;
+  }
+  if (getDraftContext(context, user)) {
+    throw FunctionalError('Labels cannot be merged in a draft');
+  }
+  if (!isUserHasCapability(user, SETTINGS_SETLABELS)) {
+    throw ForbiddenAccess('You are not allowed to merge labels.', { capability: SETTINGS_SETLABELS });
+  }
+  // A source already merged resolves to the target through its former id: the merge resumes with the others, if any
+  const sourceInternalIds = [...new Set(sources.map((source) => source.internal_id))].filter((id) => id !== target.internal_id);
+  return executeLabelMerge(context, user, target.internal_id, sourceInternalIds);
+};
+// endregion

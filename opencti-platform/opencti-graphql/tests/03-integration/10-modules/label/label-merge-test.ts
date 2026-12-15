@@ -8,8 +8,15 @@ import { deleteTask } from '../../../../src/domain/backgroundTask';
 import { wait } from '../../../../src/database/utils';
 import { lockResources } from '../../../../src/lock/master-lock';
 import conf, { ENABLED_FEATURE_FLAGS } from '../../../../src/config/conf';
-import { labelMergePreview, mergeLabels } from '../../../../src/modules/label/label-merge';
+import { executeLabelMerge, labelMergePreview, mergeLabels } from '../../../../src/modules/label/label-merge';
 import { ENTITY_TYPE_MALWARE } from '../../../../src/schema/stixDomainObject';
+import { internalLoadById, storeLoadById } from '../../../../src/database/middleware-loader';
+import { elRawGet } from '../../../../src/database/engine';
+import { redisGetLabelMergePendingEvent } from '../../../../src/database/redis';
+import { stixObjectMerge } from '../../../../src/domain/stix';
+import { buildRefRelationKey } from '../../../../src/schema/general';
+import { RELATION_OBJECT_LABEL } from '../../../../src/schema/stixRefRelationship';
+import { ENTITY_TYPE_BACKGROUND_TASK } from '../../../../src/schema/internalObject';
 import type { BasicStoreEntity } from '../../../../src/types/store';
 import type { BasicStoreEntityLabel } from '../../../../src/modules/label/label-types';
 
@@ -147,5 +154,110 @@ describe('Label merge: preview and request', () => {
     } finally {
       ENABLED_FEATURE_FLAGS.push(...enabledFlags);
     }
+  });
+});
+
+describe('Label merge: execution', () => {
+  const suffix = Date.now();
+  const labels: Record<string, BasicStoreEntityLabel> = {};
+  const malwares: Record<string, BasicStoreEntity> = {};
+  const taskIds: string[] = [];
+
+  const labelsOf = async (entity: BasicStoreEntity): Promise<string[]> => {
+    const raw = await elRawGet({ index: entity._index, id: entity.internal_id });
+    return raw._source[buildRefRelationKey(RELATION_OBJECT_LABEL)] ?? [];
+  };
+  const waitForTaskCompleted = async (taskId: string) => {
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      const task: any = await storeLoadById(testContext, ADMIN_USER, taskId, ENTITY_TYPE_BACKGROUND_TASK);
+      if (task?.completed) {
+        return task;
+      }
+      await wait(500);
+    }
+    throw new Error(`Task ${taskId} not completed in time`);
+  };
+
+  beforeAll(async () => {
+    for (const name of ['kept', 'mergedA', 'mergedB', 'genericKept', 'genericMerged']) {
+      labels[name] = await addLabel(testContext, ADMIN_USER, { value: `merge-run-${name}-${suffix}` });
+    }
+    const { kept, mergedA, mergedB, genericKept, genericMerged } = labels;
+    // kept: 3 entities, mergedA: 2, mergedB: 1, so the merge keeps "kept"
+    const labelSets: Record<string, string[]> = {
+      onKept: [kept.id],
+      onKeptAndA: [kept.id, mergedA.id],
+      onKeptAndB: [kept.id, mergedB.id],
+      onA: [mergedA.id],
+      onGenericMerged: [genericMerged.id],
+      onGenericKept: [genericKept.id],
+    };
+    for (const [key, objectLabel] of Object.entries(labelSets)) {
+      malwares[key] = await createEntity(testContext, ADMIN_USER, { name: `Label merge run ${key} ${suffix}`, objectLabel }, ENTITY_TYPE_MALWARE) as BasicStoreEntity;
+    }
+  });
+
+  afterAll(async () => {
+    for (const taskId of taskIds) {
+      await deleteTask(testContext, ADMIN_USER, taskId);
+    }
+    for (const malware of Object.values(malwares)) {
+      await deleteElementById(testContext, ADMIN_USER, malware.id, ENTITY_TYPE_MALWARE);
+    }
+    for (const label of Object.values(labels)) {
+      if (await internalLoadById(testContext, ADMIN_USER, label.internal_id)) {
+        await labelDelete(testContext, ADMIN_USER, label.id);
+      }
+    }
+  });
+
+  it('merges through its task: every entity carries the kept label, the merged ones are deleted and their ids lead to it', async () => {
+    const { kept, mergedA, mergedB } = labels;
+    const task: any = await mergeLabels(testContext, ADMIN_USER, [mergedB.id, kept.id, mergedA.id]);
+    taskIds.push(task.id);
+    expect(task.task_ids).toEqual([kept.internal_id]);
+    const completed = await waitForTaskCompleted(task.id);
+    expect(completed.task_processed_number).toBe(completed.task_expected_number);
+    for (const key of ['onKept', 'onKeptAndA', 'onKeptAndB', 'onA']) {
+      expect(await labelsOf(malwares[key])).toEqual([kept.internal_id]);
+    }
+    expect(await internalLoadById(testContext, ADMIN_USER, mergedA.internal_id)).toBeUndefined();
+    expect(await internalLoadById(testContext, ADMIN_USER, mergedB.internal_id)).toBeUndefined();
+    // An import that names a merged label by its id finds the kept one
+    const byFormerId: any = await internalLoadById(testContext, ADMIN_USER, mergedA.standard_id);
+    expect(byFormerId?.internal_id).toBe(kept.internal_id);
+    expect(byFormerId.x_opencti_stix_ids).toEqual(expect.arrayContaining([mergedA.standard_id, mergedB.standard_id]));
+    // The event was published
+    expect(await redisGetLabelMergePendingEvent(kept.internal_id)).toBeNull();
+    // A new merge can start
+    expect((await labelMergePreview(testContext, ADMIN_USER, [kept.id, labels.genericKept.id])).target.label.internal_id).toBe(kept.internal_id);
+  });
+
+  it('changes nothing when run again', async () => {
+    const { kept, mergedA, mergedB } = labels;
+    const merged: any = await executeLabelMerge(testContext, ADMIN_USER, kept.internal_id, [mergedA.internal_id, mergedB.internal_id]);
+    expect(merged.internal_id).toBe(kept.internal_id);
+    for (const key of ['onKept', 'onKeptAndA', 'onKeptAndB', 'onA']) {
+      expect(await labelsOf(malwares[key])).toEqual([kept.internal_id]);
+    }
+  });
+
+  it('runs a generic merge of labels, as a replayed stream does, as the same bulk merge, and again without change', async () => {
+    const { genericKept, genericMerged } = labels;
+    // The stream of another platform names the labels by their standard ids
+    const merged: any = await stixObjectMerge(testContext, ADMIN_USER, genericKept.standard_id, [genericMerged.standard_id]);
+    expect(merged.internal_id).toBe(genericKept.internal_id);
+    expect(await labelsOf(malwares.onGenericMerged)).toEqual([genericKept.internal_id]);
+    expect(await labelsOf(malwares.onGenericKept)).toEqual([genericKept.internal_id]);
+    expect(await internalLoadById(testContext, ADMIN_USER, genericMerged.internal_id)).toBeUndefined();
+    // The same event replayed: the merged label now resolves to the kept one
+    const replayed: any = await stixObjectMerge(testContext, ADMIN_USER, genericKept.standard_id, [genericMerged.standard_id]);
+    expect(replayed.internal_id).toBe(genericKept.internal_id);
+  });
+
+  it('refuses a generic merge of labels to a user who cannot manage labels', async () => {
+    const { kept, genericKept } = labels;
+    await expect(stixObjectMerge(testContext, buildStandardUser([]), kept.id, [genericKept.id])).rejects.toThrowError('You are not allowed to merge labels.');
+    expect(await internalLoadById(testContext, ADMIN_USER, genericKept.internal_id)).toBeDefined();
   });
 });
