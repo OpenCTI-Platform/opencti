@@ -97,20 +97,9 @@ const removeFromPanel = (store, stixCoreObjectId, id) => {
 };
 
 class AddExternalReferencesLinesContainer extends Component {
-  constructor(props) {
-    super(props);
-    // References attached (true) or detached (false) since the picker was opened
-    this.state = { toggled: {} };
-  }
-
+  // Whether the reference is attached: the picker keeps it, so that it survives a new search
   isAttached(externalReferenceId) {
-    const toggled = this.state.toggled[externalReferenceId];
-    if (toggled !== undefined) return toggled;
-    return (this.props.attachedExternalReferencesIds ?? []).includes(externalReferenceId);
-  }
-
-  setToggled(externalReferenceId, attached) {
-    this.setState(({ toggled }) => ({ toggled: { ...toggled, [externalReferenceId]: attached } }));
+    return this.props.isAttached(externalReferenceId);
   }
 
   toggleExternalReference(externalReference, onlyCreate = false) {
@@ -125,7 +114,7 @@ class AddExternalReferencesLinesContainer extends Component {
           relationship_type: 'external-reference',
         },
         updater: (store) => removeFromPanel(store, stixCoreObjectOrStixCoreRelationshipId, externalReference.id),
-        onCompleted: () => this.setToggled(externalReference.id, false),
+        onCompleted: () => this.props.onToggled(externalReference.id, false),
       });
     } else if (!alreadyAdded) {
       const input = {
@@ -146,7 +135,7 @@ class AddExternalReferencesLinesContainer extends Component {
           payload.setLinkedRecord(relation, 'relation');
           insertInPanel(store, stixCoreObjectOrStixCoreRelationshipId, payload);
         },
-        onCompleted: () => this.setToggled(externalReference.id, true),
+        onCompleted: () => this.props.onToggled(externalReference.id, true),
       });
     }
   }
@@ -243,7 +232,8 @@ class AddExternalReferencesLinesContainer extends Component {
 
 AddExternalReferencesLinesContainer.propTypes = {
   stixCoreObjectOrStixCoreRelationshipId: PropTypes.string,
-  attachedExternalReferencesIds: PropTypes.arrayOf(PropTypes.string),
+  isAttached: PropTypes.func,
+  onToggled: PropTypes.func,
   data: PropTypes.object,
   limit: PropTypes.number,
   t: PropTypes.func,

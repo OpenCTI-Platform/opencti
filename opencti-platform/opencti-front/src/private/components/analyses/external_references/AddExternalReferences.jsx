@@ -96,9 +96,18 @@ const AddExternalReferences = ({
   const [open, setOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [search, setSearch] = useState('');
+  // References attached (true) or detached (false) in the picker since it was opened.
+  // Kept here, not in the list, so that a new search does not lose them.
+  const [toggled, setToggled] = useState({});
 
   const handleOpen = () => {
+    // The attached references are read again from the server at each opening
+    setToggled({});
     setOpen(true);
+  };
+
+  const handleToggled = (externalReferenceId, attached) => {
+    setToggled((current) => ({ ...current, [externalReferenceId]: attached }));
   };
 
   const handleClose = () => {
@@ -151,12 +160,15 @@ const AddExternalReferences = ({
         <QueryRenderer
           query={addExternalReferencesAttachedQuery}
           variables={{ id: stixCoreObjectOrStixCoreRelationshipId }}
+          // Not from the cache: references may have been attached or removed elsewhere since the last opening
+          fetchPolicy="network-only"
           render={({ props: attachedProps }) => {
             if (!attachedProps) {
               return <AddExternalReferencesSkeleton />;
             }
             const attachedIds = (attachedProps.stixObjectOrStixRelationship?.externalReferences?.edges ?? [])
               .map(({ node }) => node.id);
+            const isAttached = (externalReferenceId) => toggled[externalReferenceId] ?? attachedIds.includes(externalReferenceId);
             return (
               <QueryRenderer
                 query={addExternalReferencesLinesQuery}
@@ -168,7 +180,8 @@ const AddExternalReferences = ({
                         stixCoreObjectOrStixCoreRelationshipId={
                           stixCoreObjectOrStixCoreRelationshipId
                         }
-                        attachedExternalReferencesIds={attachedIds}
+                        isAttached={isAttached}
+                        onToggled={handleToggled}
                         data={props}
                         paginationOptions={paginationOptions}
                         open={false}
