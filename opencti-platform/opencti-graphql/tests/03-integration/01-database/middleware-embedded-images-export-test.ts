@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Readable } from 'node:stream';
 import { ADMIN_USER, getAuthUser, TEST_ORGANIZATION, testContext, USER_PARTICIPATE } from '../../utils/testQuery';
 import { addCity } from '../../../src/domain/city';
+import { stixCoreObjectImportPush } from '../../../src/domain/stixCoreObject';
 import { storeLoadById } from '../../../src/database/middleware-loader';
 import { resolveDraftUpdateFiles } from '../../../src/database/draft-engine';
 import { EditOperation } from '../../../src/generated/graphql';
@@ -33,14 +34,10 @@ const uploadEmbeddedImage = async (context: AuthContext, entity: BasicStoreEntit
   });
 };
 
+// Attaches the file to the entity (x_opencti_files), as the import of a file does
 const uploadAttachedFile = async (context: AuthContext, entity: BasicStoreEntity, filename: string, fileMarkings: string[] = []) => {
-  const fileUpload = { createReadStream: () => Readable.from(PNG_BYTES), filename, mimeType: 'image/png' };
-  await uploadToStorage(context, ADMIN_USER, `import/${entity.entity_type}/${entity.internal_id}`, fileUpload, {
-    entity,
-    file_markings: fileMarkings,
-    noTriggerImport: true,
-    meta: { mimetype: 'image/png' },
-  });
+  const file = { createReadStream: () => Readable.from(PNG_BYTES), filename, mimetype: 'image/png', encoding: '7bit' };
+  await stixCoreObjectImportPush(context, ADMIN_USER, entity.internal_id, file, { noTriggerImport: true, fileMarkings });
 };
 
 const embeddedImagesDescription = (entity: BasicStoreEntity, filenames: string[]) => {
@@ -87,7 +84,7 @@ describe('Embedded images in export and draft validation bundle', () => {
     // The attached files are indexed asynchronously: wait until the bundle lists them before the tests run
     await vi.waitFor(async () => {
       expect(await findBundledAttachmentNames(ADMIN_USER)).toHaveLength(2);
-    }, { timeout: 15000, interval: 250 });
+    }, { timeout: 8000, interval: 250 });
   });
 
   afterAll(async () => {
