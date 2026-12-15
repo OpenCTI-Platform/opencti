@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Worker as ThreadWorker } from 'node:worker_threads';
 import htmlToPdfmake from 'html-to-pdfmake';
 import pdfMake from 'pdfmake/build/pdfmake';
+import type { Content } from 'pdfmake/interfaces';
 import fonts from 'pdfmake/build/vfs_fonts';
 // Deliberately not declared: this must stay the copy react-pdf resolves, since pdf.js throws
 // when the API and the worker differ in version. The legacy build is the one that runs on Node.
@@ -323,7 +324,7 @@ describe('PDF table layout', () => {
     pdfMake.setTableLayouts(defaultTableLayout);
     const bottomPositions: number[] = [];
     for (const content of [equalWidthContainer.innerHTML, prepared]) {
-      const pdf = pdfMake.createPdf({ content: htmlToPdfmake(content), pageMargins: [40, 40, 40, 40] });
+      const pdf = pdfMake.createPdf({ content: htmlToPdfmake(content) as Content, pageMargins: [40, 40, 40, 40] });
       const document = await getDocument({ data: new Uint8Array(await pdf.getBuffer()) }).promise;
       try {
         expect(document.numPages).toBe(1);
@@ -369,7 +370,7 @@ describe('PDF table layout', () => {
       ? `# Table\n\n${html}`
       : `| ${headers.join(' | ')} |\n| ${Array(columnCount).fill('---').join(' | ')} |\n${rows.map((row) => `| ${row.join(' | ')} |`).join('\n')}`;
     const pdf = exportType === 'table helper'
-      ? pdfMake.createPdf({ content: htmlToPdfmake(setTableFullWidth(html)), pageMargins: [40, 40, 40, 40] })
+      ? pdfMake.createPdf({ content: htmlToPdfmake(setTableFullWidth(html)) as Content, pageMargins: [40, 40, 40, 40] })
       : exportType === 'Fintel'
         ? await htmlToPdfReport('Report', html, 'Template', [], null, { includeCoverPage: false, includeBackPage: false })
         : htmlToPdf(exportType === 'Markdown' ? 'report.md' : 'report.html', exportType === 'Markdown' ? markdown : html);

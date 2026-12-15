@@ -972,6 +972,22 @@ describe('Workflow Domain', () => {
       expect(ee.checkEnterpriseEdition).not.toHaveBeenCalled();
     });
 
+    it('does NOT call checkEnterpriseEdition when the transition comment mode is disabled (what the editor always sends)', async () => {
+      const def = ceDefinition({
+        transitions: [{ from: 'open', to: 'closed', event: 'close', comment: 'disabled', closingReason: 'disabled' }],
+      });
+      await setWorkflowDefinition(mockContext, mockUser, 'Incident', def);
+      expect(ee.checkEnterpriseEdition).not.toHaveBeenCalled();
+    });
+
+    it.each(['allowed', 'required'])('calls checkEnterpriseEdition when the transition comment mode is %s', async (comment) => {
+      const def = ceDefinition({
+        transitions: [{ from: 'open', to: 'closed', event: 'close', comment }],
+      });
+      await setWorkflowDefinition(mockContext, mockUser, 'Incident', def);
+      expect(ee.checkEnterpriseEdition).toHaveBeenCalledWith(mockContext);
+    });
+
     it.each([
       ['updateAuthorizedMembers on transition syncActions', { transitions: [{ from: 'open', to: 'closed', event: 'close', syncActions: [{ type: 'updateAuthorizedMembers', mode: 'sync' }] }] }],
       ['shareWithOrganizations on transition asyncActions', { transitions: [{ from: 'open', to: 'closed', event: 'close', asyncActions: [{ type: 'shareWithOrganizations', mode: 'async' }] }] }],

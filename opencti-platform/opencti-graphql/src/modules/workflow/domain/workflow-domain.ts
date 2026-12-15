@@ -41,7 +41,7 @@ import {
 import { bypassDraftContext, getDraftContext } from '../../../utils/draftContext';
 import { now } from '../../../utils/format';
 import { controlUserConfidenceAgainstElement } from '../../../utils/confidence-level';
-import { addFilter } from '../../../utils/filtering/filtering-utils';
+import { addFilter, checkApiFilterGroupString } from '../../../utils/filtering/filtering-utils';
 import { DRAFT_OPERATION_CREATE, DRAFT_OPERATION_UPDATE_LINKED } from '../../draftWorkspace/draftOperations';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../../draftWorkspace/draftWorkspace-types';
 import { type BasicStoreEntityCaseRfi, ENTITY_TYPE_CONTAINER_CASE_RFI } from '../../case/case-rfi/case-rfi-types';
@@ -1103,7 +1103,7 @@ const saveWorkflowDraftUnderLock = async (
       hasEEActions(t.asyncActions)
       || hasEEActions(t.syncActions)
       || hasConditions(t.conditions)
-      || !!t.comment
+      || (!!t.comment && t.comment !== 'disabled')
     ))
     || (definitionObj.states ?? []).some((s: WorkflowSerializedState) => hasEEActions(s.onEnter) || hasEEActions(s.onExit))
   );
@@ -2359,6 +2359,7 @@ export const getMassWorkflowTransitions = async (
   scope: StatusScope = StatusScope.Global,
 ): Promise<AllowedTransition[]> => {
   assertScopeAllowed(entityType, scope);
+  checkApiFilterGroupString(user, target.filters);
   if (isEntityWorkflowLockedByDraft(context, user, entityType)) return [];
   const entitySetting = await getWorkflowConfig(context, user, entityType);
   const definitionData = await getDefinitionData(context, user, entitySetting, false, scope);
@@ -3455,6 +3456,14 @@ export const assertExternalRequestAccessCreateAllowed = async (
  * elDeleteElements' relation cascade, but the WorkflowInstance document itself is a
  * separate entity and would otherwise be left orphaned. No-op if no instance exists.
  */
+/**
+ * True when the workflow of the entity has a transition still running (actions not completed yet).
+ */
+export const hasPendingWorkflowTransition = async (context: AuthContext, user: AuthUser, entityId: string): Promise<boolean> => {
+  const instanceEntity = await findWorkflowInstanceEntity(bypassDraftContext(context), bypassDraftUser(user), entityId);
+  return !!instanceEntity?.pendingTransition;
+};
+
 export const cleanupEntityWorkflow = async (
   context: AuthContext,
   user: AuthUser,

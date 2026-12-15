@@ -61,6 +61,7 @@ import {
   getLegacyChatbotProxy,
   postChatbotMessageApprove,
   getChatbotPendingApprovals,
+  getChatbotConversationEvents,
   getChatbotPrompts,
   getChatbotQuota,
   postChatbotMessageFeedback,
@@ -75,6 +76,7 @@ import { buildDefaultHelmetParameters, buildPublicHelmetParameters } from './htt
 import { AuthenticationFailure, RESOURCE_NOT_FOUND_ERROR, ResourceNotFoundError } from '../config/errors';
 import { getMaxPayloadBodySize } from './httpConfig';
 import { CATALOG_LOGO_VIEW_PATH, handleCatalogLogoViewRequest } from '../modules/catalog/catalog-http';
+import { postXtmOneFlowCallback, XTM_ONE_FLOW_CALLBACK_PATH } from '../modules/playbook/components/xtm-one-flow-callback';
 
 const publicDir = DEV_MODE ? '../opencti-front/dist' : 'public';
 
@@ -692,6 +694,7 @@ const createApp = async (app, schema) => {
   // prompt (and the `tool_call_id`s a decision must name) back.
   app.post(`${basePath}/chatbot/messages/approve`, postChatbotMessageApprove);
   app.get(`${basePath}/chatbot/conversations/:conversationId/pending-approvals`, getChatbotPendingApprovals);
+  app.get(`${basePath}/chatbot/conversations/:conversationId/events`, getChatbotConversationEvents);
   // Composer extras (prompt picker, quota indicator) and persisted thumbs
   // feedback on an answer.
   app.get(`${basePath}/chatbot/prompts`, getChatbotPrompts);
@@ -706,6 +709,10 @@ const createApp = async (app, schema) => {
   app.post(`${basePath}/chatbot/agent/stream`, postAgentMessageStream);
   // Legacy Flowise proxy (used when xtm_one_token is NOT set)
   app.post(`${basePath}/chatbot`, getLegacyChatbotProxy);
+
+  // XTM One flow playbook step: the end of the flow run, authenticated by the
+  // one-time token the step minted (no session, no API token).
+  app.post(`${basePath}${XTM_ONE_FLOW_CALLBACK_PATH}`, postXtmOneFlowCallback);
 
   // Other routes - Render index.html
   app.get('*any', async (_, res) => {
