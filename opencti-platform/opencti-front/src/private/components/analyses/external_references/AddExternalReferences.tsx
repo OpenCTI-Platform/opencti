@@ -1,4 +1,4 @@
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useRef, useState } from 'react';
 import { graphql, useLazyLoadQuery } from 'react-relay';
 import { Checkbox } from '@filigran/design-system';
 import { Add } from '@mui/icons-material';
@@ -199,6 +199,9 @@ const AddExternalReferences = ({ stixCoreObjectOrStixCoreRelationshipId: objectI
   // References attached (true) or detached (false) since the picker was opened.
   // Kept here, not in the table, so that a new search does not lose them.
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  // References being attached or detached: a second click before the server answers is ignored,
+  // otherwise a double-click sends two detaches and the panel total is lowered twice
+  const inFlight = useRef(new Set<string>());
 
   const initialValues = {
     searchTerm: '',
@@ -229,6 +232,11 @@ const AddExternalReferences = ({ stixCoreObjectOrStixCoreRelationshipId: objectI
   };
 
   const handleToggle = (externalReferenceId: string, attach: boolean) => {
+    if (inFlight.current.has(externalReferenceId)) return;
+    inFlight.current.add(externalReferenceId);
+    const release = () => {
+      inFlight.current.delete(externalReferenceId);
+    };
     if (!attach) {
       commitDelete({
         variables: {
@@ -245,7 +253,11 @@ const AddExternalReferences = ({ stixCoreObjectOrStixCoreRelationshipId: objectI
           externalReferenceId,
           { decrementWhenNotLoaded: true },
         ),
-        onCompleted: () => markToggled(externalReferenceId, false),
+        onCompleted: () => {
+          release();
+          markToggled(externalReferenceId, false);
+        },
+        onError: release,
       });
       return;
     }
@@ -266,7 +278,11 @@ const AddExternalReferences = ({ stixCoreObjectOrStixCoreRelationshipId: objectI
         { input },
         'to',
       ),
-      onCompleted: () => markToggled(externalReferenceId, true),
+      onCompleted: () => {
+        release();
+        markToggled(externalReferenceId, true);
+      },
+      onError: release,
     });
   };
 
