@@ -43,6 +43,7 @@ vi.mock('../../../../src/domain/rules', async (importOriginal) => ({
   getRules: vi.fn(),
 }));
 
+import { isFeatureEnabled } from '../../../../src/config/conf';
 import { getRules, RULES_DECLARATION } from '../../../../src/domain/rules';
 import { authDirectiveBuilder } from '../../../../src/graphql/authDirective';
 import { makeFeatureFlagDirectiveTransformer } from '../../../../src/graphql/featureFlagDirective';
@@ -633,6 +634,15 @@ describe('Config preset exportable items query', () => {
     flags.enabled = false;
     const result = await queryItems({ type: 'branding' });
     expect(result.errors?.[0].message).toMatch(/Feature is disabled/i);
+  });
+
+  // A family behind CONFIG_PRESET_V2 is reached through the endpoints of CONFIG_PRESET: both flags are required
+  it('rejects a family behind CONFIG_PRESET_V2 when only CONFIG_PRESET is disabled', async () => {
+    vi.mocked(isFeatureEnabled).mockImplementation((feature: string) => feature !== 'CONFIG_PRESET');
+    const result = await queryItems({ type: 'disseminationLists' });
+    expect(result.errors?.[0].message).toMatch(/Feature is disabled/i);
+    expect(result.data).toBeNull();
+    vi.mocked(isFeatureEnabled).mockImplementation(() => flags.enabled);
   });
 });
 
