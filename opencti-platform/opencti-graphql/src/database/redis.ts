@@ -1576,22 +1576,14 @@ export const redisDeleteIngestionRecord = async (standardId: string, userId: str
 // endregion - ingestion deduplication
 
 // region - sequence
-// sequence:${name} => integer counter, the base of short IDs (one counter per name).
-// Every script works on this single key (cluster safe), passed as KEYS[1] so that ioredis applies the
-// platform key prefix. The counter is only read inside the scripts, on the primary: a client side GET
-// could hit a replica in cluster mode. A script never writes before its checks pass, as Redis does not
-// roll back the writes of a script that fails.
-// Values are unique but may have gaps: after a reconnection, ioredis sends again the commands left
-// without reply, so a script may run twice. The counter only goes up, so no value is ever given twice.
-// Uniqueness only holds while Redis keeps its writes. After a reload of an older RDB snapshot, or a
-// failover to a replica that lagged behind, the key still exists with a lower value, so values already
-// given can come back. This module does not handle it: callers must raise the counter with
-// redisSequenceRaiseTo to the highest stored short ID at startup (see #20810). Duplicates left by a
-// Redis data loss are expected to be repaired by a background task (lot 2, not implemented yet).
-// Redis must not evict these keys (maxmemory-policy noeviction, at least for sequence:*): an evicted
-// key makes next and reserve return null, and the caller then has to seed it again.
-// The scripts are private to this module: the TypeScript functions below validate every argument,
-// so the scripts do not check ARGV again. They still check the stored value and the overflow.
+// sequence:${name} => integer counter that only goes up, one per name.
+// Each function runs one Lua script on this single key: atomic and cluster safe. A script checks
+// before writing, as Redis does not roll back a failed script.
+// Values are unique but may have gaps: ioredis can send a script again after a reconnection.
+// Uniqueness only holds while Redis keeps its writes: an older snapshot or a lagging replica can give
+// values again. Callers must raise the counter to their highest stored value at startup and deal with
+// duplicates. Redis must not evict these keys (noeviction).
+// Arguments are validated in TypeScript: the scripts only check the stored value and the overflow.
 export const SEQUENCE_RESERVE_MAX = 100000;
 const sequenceKey = (name: string) => `sequence:${name}`;
 
