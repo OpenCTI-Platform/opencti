@@ -87,16 +87,31 @@ const taskQuery = graphql`
       completed
       task_processed_number
       task_expected_number
-      errors {
-        message
+      # The task manager lists the failure of a change of type on the task's work, not on the task
+      work {
+        errors {
+          message
+        }
       }
     }
   }
 `;
 
 const TASK_POLL_INTERVAL = 2000;
+// Reads of the task that can fail in a row (network) before the drawer stops following it
+const TASK_MAX_READ_FAILURES = 5;
 
 type Preview = NonNullable<StixDomainObjectChangeTypeDrawerPreviewQuery$data['stixDomainObjectChangeTypePreview']>;
+
+interface TaskProgress {
+  id: string;
+  processed: number;
+  expected: number;
+  // The failure the task manager listed on the task's work
+  error?: string;
+  // Set when the task can no longer be read (deleted, or the reads keep failing)
+  lost?: boolean;
+}
 
 interface ChangeTypeEntity {
   id: string;
@@ -171,9 +186,11 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
   const [block, setBlock] = useState<TypeChangeBlock | null>(null);
   const [loading, setLoading] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
-  const [task, setTask] = useState<{ id: string; processed: number; expected: number; error?: string } | null>(null);
+  const [task, setTask] = useState<TaskProgress | null>(null);
   const [commitChangeType, changing] = useApiMutation<StixDomainObjectChangeTypeDrawerMutation>(changeTypeMutation);
   const polling = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Set when the drawer closes: a read of the task still in flight then neither reads it again nor opens the entity
+  const closed = useRef(false);
 
   // The preview is computed again for each new type: it also says whether the change is refused
   useEffect(() => {
@@ -198,32 +215,52 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
     };
   }, [entity.id, newType]);
 
-  useEffect(() => () => clearTimeout(polling.current), []);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+      clearTimeout(polling.current);
+    };
+  }, []);
   useEffect(() => onDetailsChange(showDetails), [showDetails]);
 
   // The change runs in a background task: its progress is shown until it ends, then the entity opens under its new type
-  const followTask = (taskId: string) => {
+  const followTask = (taskId: string, failedReads = 0) => {
+    const stopFollowing = () => setTask((previous) => ({ ...(previous ?? { id: taskId, processed: 0, expected: 0 }), lost: true }));
     fetchQuery<StixDomainObjectChangeTypeDrawerTaskQuery>(taskQuery, { id: taskId }, { fetchPolicy: 'network-only' })
       .toPromise()
       .then((data) => {
+        if (closed.current) return;
         const current = data?.backgroundTask;
-        if (!current) return;
-        const processed = current.task_processed_number ?? 0;
-        const expected = current.task_expected_number ?? 0;
-        const error = current.errors?.[0]?.message ?? undefined;
-        setTask({ id: taskId, processed, expected, error });
-        if (current.completed && !error) {
-          MESSAGING$.notifySuccess(t_i18n('The type of {name} is now {type}', { values: { name: entity.name, type: t_i18n(`entity_${newType}`) } }));
-          onClose();
-          navigate(`${resolveLink(newType)}/${entity.id}`);
+        // The task was deleted: whether the change happened can't be read here any more
+        if (!current) {
+          stopFollowing();
           return;
         }
+        const processed = current.task_processed_number ?? 0;
+        const expected = current.task_expected_number ?? 0;
         if (!current.completed) {
+          setTask({ id: taskId, processed, expected });
           polling.current = setTimeout(() => followTask(taskId), TASK_POLL_INTERVAL);
+          return;
         }
+        // The work's errors are written before the task completes: a completed task without one changed the entity
+        const error = current.work?.errors?.find((e) => e?.message)?.message ?? undefined;
+        if (error) {
+          setTask({ id: taskId, processed, expected, error });
+          return;
+        }
+        MESSAGING$.notifySuccess(t_i18n('The type of {name} is now {type}', { values: { name: entity.name, type: t_i18n(`entity_${newType}`) } }));
+        onClose();
+        navigate(`${resolveLink(newType)}/${entity.id}`);
       })
       .catch(() => {
-        polling.current = setTimeout(() => followTask(taskId), TASK_POLL_INTERVAL);
+        if (closed.current) return;
+        if (failedReads + 1 >= TASK_MAX_READ_FAILURES) {
+          stopFollowing();
+          return;
+        }
+        polling.current = setTimeout(() => followTask(taskId, failedReads + 1), TASK_POLL_INTERVAL);
       });
   };
 
@@ -256,9 +293,15 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
         </Text>
         <ProgressBar value={percent} aria-label={t_i18n('Progress of the change of type')} tone={task.error ? 'error' : 'default'} />
         {task.expected > 0 && <Text variant="content-caption">{`${task.processed} / ${task.expected}`}</Text>}
-        {task.error ? (
-          <Alert severity="error" title={t_i18n('The change of type failed')} description={task.error} />
-        ) : (
+        {task.error && <Alert severity="error" title={t_i18n('The change of type failed')} description={task.error} />}
+        {!task.error && task.lost && (
+          <Alert
+            severity="warning"
+            title={t_i18n('The progress of the change of type can\'t be followed here')}
+            description={t_i18n('It may still run in the background: the background tasks list shows how it ends.')}
+          />
+        )}
+        {!task.error && !task.lost && (
           <Alert severity="info" title={t_i18n('The change runs in the background. You can close this panel: it goes on.')} />
         )}
         <FormButtonContainer>
