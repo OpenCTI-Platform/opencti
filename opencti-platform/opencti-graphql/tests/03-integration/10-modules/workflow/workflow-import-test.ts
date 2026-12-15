@@ -159,6 +159,23 @@ describe('Workflow import from a configuration bundle', () => {
     expect(hasPendingDraft(await storedDefinition())).toBe(false);
   });
 
+  it('skips the same Enterprise Edition workflow when the edition is no longer valid', async () => {
+    const changed = configuration({ definition: definitionOf(getStatusTemplateStandardId(OPEN), getStatusTemplateStandardId(CLOSED), 'finish') });
+    const conditions = { filters: { mode: 'and', filters: [{ key: 'entity_type', values: ['Grouping'], operator: 'eq', mode: 'or' }], filterGroups: [] } };
+    const { definition } = changed as { definition: ReturnType<typeof definitionOf> };
+    const enterprise = configuration({ definition: { ...definition, transitions: [{ ...definition.transitions[0], conditions }] } });
+    try {
+      vi.spyOn(enterpriseEdition, 'isEnterpriseEditionUpToDate').mockResolvedValue(true);
+      vi.spyOn(enterpriseEdition, 'checkEnterpriseEdition').mockResolvedValue(undefined);
+      expect(await importWorkflow(enterprise)).toMatchObject({ status: 'overwritten' });
+      vi.spyOn(enterpriseEdition, 'isEnterpriseEditionUpToDate').mockResolvedValue(false);
+      expect(await importWorkflow(enterprise)).toMatchObject({ status: 'skipped', code: 'unchanged' });
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(await importWorkflow(changed)).toMatchObject({ status: 'overwritten' });
+  });
+
   it('refuses a workflow of another entity type that takes the name of a published workflow, and leaves that workflow as it is', async () => {
     const before = await storedDefinition();
     const result = await importWorkflow(configuration({ target_type: 'Report', name: `${PREFIX} definition ${RUN}` }), true);

@@ -130,14 +130,14 @@ export const importConfigPresetWorkflow = async (
   if (missing.length > 0) {
     return refused('failed', 'missing_references', configImportReasonValue(`Missing references: ${missing.join(', ')}`), exists, data);
   }
-  if (isWorkflowDefinitionEnterpriseOnly(definition) && !(await isEnterpriseEditionUpToDate(liveContext))) {
-    return refused('failed', 'enterprise_edition', 'This workflow requires the Enterprise Edition', exists, data);
-  }
-  const status = exists ? 'overwritten' : 'created';
   const name = resolveDefinitionEntityName(targetType, scope, data.name);
   if (existing && existing.name === name && isSameDefinition(existing.published_version?.content, definition)) {
     return refused('skipped', 'unchanged', CONFIG_IMPORT_UNCHANGED_REASON, true, data);
   }
+  if (isWorkflowDefinitionEnterpriseOnly(definition) && !(await isEnterpriseEditionUpToDate(liveContext))) {
+    return refused('failed', 'enterprise_edition', 'This workflow requires the Enterprise Edition', exists, data);
+  }
+  const status = exists ? 'overwritten' : 'created';
   if (await findWorkflowNameConflict(liveContext, liveUser, name, existing?.id)) {
     return refused('failed', 'name_conflict', configImportReasonValue(`Another workflow is already named ${name}`), exists, data);
   }
