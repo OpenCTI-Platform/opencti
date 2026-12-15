@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Readable } from 'node:stream';
 import { ADMIN_USER, getAuthUser, TEST_ORGANIZATION, testContext, USER_PARTICIPATE } from '../../utils/testQuery';
 import { addCity } from '../../../src/domain/city';
@@ -83,6 +83,11 @@ describe('Embedded images in export and draft validation bundle', () => {
     await uploadEmbeddedImage(contextInDraft, liveEntity, MARKED_IMAGE, [MARKING_TLP_AMBER_STRICT]);
     await uploadEmbeddedImage(contextInDraft, liveEntity, UNMARKED_IMAGE);
     await setDescription(contextInDraft, liveEntity, embeddedImagesDescription(liveEntity, [MARKED_IMAGE, UNMARKED_IMAGE]));
+
+    // The attached files are indexed asynchronously: wait until the bundle lists them before the tests run
+    await vi.waitFor(async () => {
+      expect(await findBundledAttachmentNames(ADMIN_USER)).toHaveLength(2);
+    }, { timeout: 15000, interval: 250 });
   });
 
   afterAll(async () => {
