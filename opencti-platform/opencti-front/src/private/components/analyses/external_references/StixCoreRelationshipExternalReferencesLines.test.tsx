@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { act, screen, waitFor } from '@testing-library/react';
 import { MockPayloadGenerator } from 'relay-test-utils';
 import { OperationDescriptor } from 'relay-runtime';
+import { RelayMockEnvironment } from 'relay-test-utils/lib/RelayModernMockEnvironment';
 import testRender, { createMockUserContext } from '../../../../utils/tests/test-render';
 import StixCoreRelationshipExternalReferences from './StixCoreRelationshipExternalReferences';
 import { EXTERNAL_REFERENCES_FIRST_BATCH } from './externalReferencesShowMore';
@@ -45,13 +46,24 @@ const resolvePage = (operation: OperationDescriptor, from: number, count: number
   }),
 });
 
+// The first page is loaded with the variables the panel gives, not the ones Relay completes (cursor: null):
+// the mock environment only answers a request whose variables match exactly
+const resolveFirstPage = (
+  relayEnv: RelayMockEnvironment,
+  payload: (operation: OperationDescriptor) => ReturnType<typeof MockPayloadGenerator.generate> = (operation) => resolvePage(operation, 0, EXTERNAL_REFERENCES_FIRST_BATCH),
+) => {
+  const operation = relayEnv.mock.getMostRecentOperation();
+  const sent = { ...operation, request: { ...operation.request, variables: { id: RELATIONSHIP_ID, count: EXTERNAL_REFERENCES_FIRST_BATCH } } };
+  act(() => relayEnv.mock.resolve(sent, payload(operation)));
+};
+
 // The panel as the relationship overview renders it
 const Panel = () => <StixCoreRelationshipExternalReferences stixCoreRelationshipId={RELATIONSHIP_ID} />;
 
 describe('StixCoreRelationshipExternalReferencesLines', () => {
   it('should display the first 7 references and the number of the others', async () => {
     const { relayEnv } = testRender(<Panel />);
-    act(() => relayEnv.mock.resolveMostRecentOperation((operation) => resolvePage(operation, 0, EXTERNAL_REFERENCES_FIRST_BATCH)));
+    resolveFirstPage(relayEnv);
 
     expect(await screen.findByText('Source 0')).toBeInTheDocument();
     expect(screen.getByText('Source 6')).toBeInTheDocument();
@@ -61,7 +73,7 @@ describe('StixCoreRelationshipExternalReferencesLines', () => {
 
   it('should load the next 10 references after the last one loaded', async () => {
     const { relayEnv, user } = testRender(<Panel />);
-    act(() => relayEnv.mock.resolveMostRecentOperation((operation) => resolvePage(operation, 0, EXTERNAL_REFERENCES_FIRST_BATCH)));
+    resolveFirstPage(relayEnv);
 
     await user.click(await screen.findByRole('button', { name: 'Show more (13)' }));
     const operation = relayEnv.mock.getMostRecentOperation();
@@ -75,7 +87,7 @@ describe('StixCoreRelationshipExternalReferencesLines', () => {
 
   it('should remove a reference from the list once the removal is confirmed', async () => {
     const { relayEnv, user } = testRender(<Panel />, { userContext: admin });
-    act(() => relayEnv.mock.resolveMostRecentOperation((operation) => resolvePage(operation, 0, EXTERNAL_REFERENCES_FIRST_BATCH)));
+    resolveFirstPage(relayEnv);
     expect(await screen.findByText('Source 0')).toBeInTheDocument();
 
     await user.click(screen.getAllByRole('button', { name: 'Open menu' })[0]);

@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { act, screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { graphql, QueryRenderer, useRelayEnvironment } from 'react-relay';
 import { MockPayloadGenerator } from 'relay-test-utils';
 import testRender, { createMockUserContext } from '../../../../utils/tests/test-render';
@@ -109,7 +109,8 @@ describe('ExternalReferencesList', () => {
     expect(screen.getByText('Do you want to browse this external link?')).toBeInTheDocument();
     expect(screen.getAllByText('https://example.com').length).toBeGreaterThan(1);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByText('Do you want to browse this external link?')).not.toBeInTheDocument();
+    // The dialog leaves the page once its closing transition is over
+    await waitFor(() => expect(screen.queryByText('Do you want to browse this external link?')).not.toBeInTheDocument());
     expect(open).not.toHaveBeenCalled();
     open.mockRestore();
   });
