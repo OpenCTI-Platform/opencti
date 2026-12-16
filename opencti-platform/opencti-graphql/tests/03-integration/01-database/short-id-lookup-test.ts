@@ -35,7 +35,7 @@ const createCaseIncident = async (name: string, input: Record<string, unknown> =
   return await storeLoadById<BasicStoreEntity>(testContext, ADMIN_USER, created.id, ENTITY_TYPE_CONTAINER_CASE_INCIDENT) as BasicStoreEntity & Record<string, any>;
 };
 
-describe('Short ID parsing', () => {
+describe('RFC-OCTI-0011/TST-018 Short ID parsing', () => {
   it('should give the numbered type and the canonical short ID', () => {
     expect(parseShortId('IR-42')).toEqual({ type: ENTITY_TYPE_CONTAINER_CASE_INCIDENT, shortId: 'IR-42' });
     expect(parseShortId(' ir-042 ')).toEqual({ type: ENTITY_TYPE_CONTAINER_CASE_INCIDENT, shortId: 'IR-42' });
@@ -63,20 +63,20 @@ describe('Lookup by short ID', () => {
     }
   });
 
-  it('should find the entity of a short ID, whatever its case', async () => {
+  it('RFC-OCTI-0011/TST-018 should find the entity of a short ID, whatever its case', async () => {
     const created = await createCaseIncident(`Short ID lookup ${Date.now()}`);
     const found = await findEntitiesByShortId(testContext, ADMIN_USER, created[SHORT_ID].toLowerCase());
     expect(found.map((element) => element.id)).toEqual([created.id]);
   });
 
-  it('should find nothing for an unknown short ID or a short ID of another type', async () => {
+  it('RFC-OCTI-0011/TST-018 should find nothing for an unknown short ID or a short ID of another type', async () => {
     const created = await createCaseIncident(`Short ID lookup other type ${Date.now()}`);
     expect(await findEntitiesByShortId(testContext, ADMIN_USER, `IR-${created[SHORT_ID_SEQUENCE] + 1000000}`)).toEqual([]);
     expect(await findEntitiesByShortId(testContext, ADMIN_USER, `RFI-${created[SHORT_ID_SEQUENCE]}`)).not.toContainEqual(expect.objectContaining({ id: created.id }));
     expect(await findEntitiesByShortId(testContext, ADMIN_USER, created.id)).toEqual([]);
   });
 
-  it('should return every entity of a duplicated short ID, oldest first', async () => {
+  it('RFC-OCTI-0011/TST-019 should return every entity of a duplicated short ID, oldest first', async () => {
     const first = await createCaseIncident(`Short ID duplicate first ${Date.now()}`);
     // A counter behind the data, as after the restore of an old Redis backup: the next creation reuses the short ID
     await getClientBase().set('sequence:IR', first[SHORT_ID_SEQUENCE] - 1);
@@ -88,7 +88,7 @@ describe('Lookup by short ID', () => {
     expect(data?.stixDomainObjectsByShortId.map((element: { id: string }) => element.id)).toEqual([first.id, second.id]);
   });
 
-  it('should return only the entities the user can access', async () => {
+  it('RFC-OCTI-0011/TST-019 should return only the entities the user can access', async () => {
     const restricted = await createCaseIncident(`Short ID restricted ${Date.now()}`, {
       authorized_members: [{ id: ADMIN_USER.id, access_right: 'admin' }],
     });
