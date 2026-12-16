@@ -38,6 +38,8 @@ const renderWithTheme = (component: React.ReactElement) => {
 
 // Mock ReactFlow and its hooks
 const mockFitView = vi.fn();
+const mockZoomIn = vi.fn();
+const mockZoomOut = vi.fn();
 const mockGetNode = vi.fn();
 let mockSetNodes = vi.fn();
 let mockSetEdges = vi.fn();
@@ -52,6 +54,8 @@ vi.mock('reactflow', async () => {
     ...actual,
     useReactFlow: () => ({
       fitView: mockFitView,
+      zoomIn: mockZoomIn,
+      zoomOut: mockZoomOut,
       getNode: mockGetNode,
       getNodes: () => mockNodes,
       getEdges: () => mockEdges,
@@ -1392,6 +1396,18 @@ describe('Workflow Component', () => {
       requestFullscreen.mockClear();
       Object.defineProperty(document.documentElement, 'requestFullscreen', { value: requestFullscreen, configurable: true });
       Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true });
+    });
+
+    it('offers zoom and fit-view next to the full-screen button', async () => {
+      const user = userEvent.setup();
+      renderWorkflow();
+      mockFitView.mockClear();
+      await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+      await user.click(screen.getByRole('button', { name: 'Zoom out' }));
+      await user.click(screen.getByRole('button', { name: 'Fit view' }));
+      expect(mockZoomIn).toHaveBeenCalledTimes(1);
+      expect(mockZoomOut).toHaveBeenCalledTimes(1);
+      expect(mockFitView).toHaveBeenCalledTimes(1);
     });
 
     it('shows a full-screen button when the workflow has statuses', () => {

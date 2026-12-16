@@ -36,7 +36,7 @@ import WorkflowConfigPresetActions, { WorkflowConfigPresetImportDialog } from '.
 import { useSubTypeOutletContext } from '../SubTypeOutletContext';
 import useEnterpriseEdition from '../../../../../utils/hooks/useEnterpriseEdition';
 import { MESSAGING$ } from '../../../../../relay/environment';
-import { Icon, IconButton, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import WorkflowCanvasControls from './WorkflowCanvasControls';
 import useWorkflowFullscreen, { fitViewOptions } from './hooks/useWorkflowFullscreen';
 
 export interface WorkflowValidationError {
@@ -510,7 +510,6 @@ const Workflow = ({
   const onNodeMouseEnter: NodeMouseHandler = useCallback((_, node) => setHoveredId(node.id), []);
   const onNodeMouseLeave: NodeMouseHandler = useCallback(() => setHoveredId(null), []);
   const { isFullscreen, toggle: toggleFullscreen, popupZIndex } = useWorkflowFullscreen(rootRef, nodes.length > 0);
-  const fullscreenLabel = isFullscreen ? t_i18n('Leave full screen') : t_i18n('Set full screen');
   const highlight = useMemo(() => getHoverHighlight(hoveredId, nodes, edges), [hoveredId, nodes, edges]);
   return (
     <div ref={rootRef} style={{ width: '100%', height: '100%', margin: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
@@ -557,24 +556,9 @@ const Workflow = ({
                 </div>
               )}
             </Panel>
+            {nodes.length > 0 && <WorkflowCanvasControls isFullscreen={isFullscreen} onToggleFullscreen={toggleFullscreen} />}
             {nodes.length ? (
               <Panel position="top-right" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <IconButton
-                      size="sm"
-                      priority="secondary"
-                      aria-label={fullscreenLabel}
-                      aria-pressed={isFullscreen}
-                      icon={<Icon name={isFullscreen ? 'minimize' : 'maximize-2'} size={16} />}
-                      onClick={toggleFullscreen}
-                      style={{ alignSelf: 'flex-end' }}
-                    />
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    {fullscreenLabel}
-                  </TooltipContent>
-                </Tooltip>
                 <PublishButton
                   validationStatus={workflowDefinitionStatus}
                   onPublish={handlePublish}
