@@ -1,11 +1,11 @@
 import React from 'react';
 import { Link, Navigate } from 'react-router';
 import { graphql, useLazyLoadQuery } from 'react-relay';
+import { Text } from '@filigran/design-system';
 import Box from '@mui/material/Box';
 import List from '@mui/material/List';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
-import Typography from '@mui/material/Typography';
 import { StixDomainObjectByShortIdQuery } from './__generated__/StixDomainObjectByShortIdQuery.graphql';
 import { useFormatter } from '../../components/i18n';
 import { useComputeLink } from '../../utils/hooks/useAppData';
@@ -60,8 +60,10 @@ const StixDomainObjectByShortId = ({ shortId, notFound }: StixDomainObjectByShor
   }
   return (
     <Box sx={{ padding: 2 }} data-testid="short-id-picker">
-      <Typography variant="h2" gutterBottom={true}>{t_i18n('{shortId} is used by {count} entities', { values: { shortId: canonicalShortId(shortId), count: entities.length } })}</Typography>
-      <Typography variant="body2">{t_i18n('Choose the entity to open.')}</Typography>
+      <Text variant="title-md" as="h2" style={{ margin: 0, marginBottom: 8 }}>
+        {t_i18n('{shortId} is used by {count} entities', { values: { shortId: canonicalShortId(shortId), count: entities.length } })}
+      </Text>
+      <Text variant="content-compact" style={{ margin: 0 }}>{t_i18n('Choose the entity to open.')}</Text>
       <List>
         {entities.map((entity) => {
           const link = computeLink(entity);
