@@ -220,8 +220,14 @@ const Workflow = ({
   // 3. Sync layout and recenter graph
   useWorkflowLayout(layoutOptions);
 
+  // The layout moves the nodes after the change that triggered it, so the refit waits for the next
+  // frame: refitting in the same commit frames the positions from before the layout, and a status
+  // just added can end up outside the view. The layout writes its positions through the editor, which
+  // hands them back as a new `nodes`: that change cancels the pending refit and schedules the last one,
+  // so the refit that runs frames the laid out graph.
   useEffect(() => {
-    fitView(fitViewOptions);
+    const frame = requestAnimationFrame(() => fitView(fitViewOptions));
+    return () => cancelAnimationFrame(frame);
   }, [nodes, edges, fitView]);
 
   // Update workflow definition

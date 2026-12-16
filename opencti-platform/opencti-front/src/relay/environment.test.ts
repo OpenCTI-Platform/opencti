@@ -13,6 +13,11 @@ describe('getDataID', () => {
     expect(getDataID({ id }, 'UserLogin')).not.toBe(getDataID({ id }, 'Log'));
   });
 
+  it('does not collide a workflow save result with the EntitySetting it carries the id of', () => {
+    const id = '7c2e9d41-0000-4000-8000-000000000000';
+    expect(getDataID({ id }, 'WorkflowDefinitionMutationResult')).not.toBe(getDataID({ id }, 'EntitySetting'));
+  });
+
   it('keeps the raw id for other types', () => {
     expect(getDataID({ id: 'abc' }, 'Synchronizer')).toBe('abc');
   });
