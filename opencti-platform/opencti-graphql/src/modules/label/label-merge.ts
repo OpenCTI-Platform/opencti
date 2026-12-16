@@ -11,7 +11,7 @@ import { ForbiddenAccess, FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR } f
 import { enforceEnableFeatureFlag, isUserHasCapability, SETTINGS_SETLABELS, SYSTEM_USER } from '../../utils/access';
 import { getDraftContext } from '../../utils/draftContext';
 import { internalFindByIds } from '../../database/middleware-loader';
-import { elDeleteElements, elRawCount, elRawSearch, elReplace } from '../../database/engine';
+import { elDeleteInstances, elRawCount, elRawSearch, elReplace } from '../../database/engine';
 import { storeLoadByIdsWithRefs, storeLoadByIdWithRefs } from '../../database/middleware';
 import { type BulkRefProgress, redirectRefsInBulk } from '../../database/meta-ref-bulk';
 import { notify, redisAddDeletions, redisDeleteLabelMergePendingEvent, redisGetLabelMergePendingEvent, redisSetLabelMergePendingEvent } from '../../database/redis';
@@ -145,10 +145,16 @@ export const mergeLabels = async (context: AuthContext, user: AuthUser, ids: str
 };
 
 // region execution
+// The event of a merge, kept with its sources until it is published
+interface PendingLabelMerge {
+  sourceIds: string[];
+  event: MergeEvent;
+}
+
 const publishPendingLabelMergeEvent = async (context: AuthContext, user: AuthUser, targetId: string) => {
-  const event = await redisGetLabelMergePendingEvent(targetId);
-  if (event) {
-    await publishMergeEventToStream(context, user, event as MergeEvent);
+  const pending = await redisGetLabelMergePendingEvent(targetId) as PendingLabelMerge | null;
+  if (pending) {
+    await publishMergeEventToStream(context, user, pending.event);
     await redisDeleteLabelMergePendingEvent(targetId);
   }
 };
@@ -162,6 +168,8 @@ export const executeLabelMerge = async (
   sourceIds: string[],
   onProgress: (progress: BulkRefProgress) => Promise<void> = async () => {},
 ) => {
+  // Also checked here: a task created before the flag was turned off must not run
+  enforceEnableFeatureFlag(LABEL_MERGE_FEATURE_FLAG);
   const startTime = Date.now();
   let lock: { signal: AbortSignal; unlock: () => Promise<void> } | undefined;
   try {
@@ -183,17 +191,25 @@ export const executeLabelMerge = async (
       const sourceStixIds = sources.flatMap((source) => [source.standard_id, ...(source.x_opencti_stix_ids ?? [])]);
       const stixIds = [...new Set([...(target.x_opencti_stix_ids ?? []), ...sourceStixIds])].filter((id) => id !== target.standard_id);
       const doc = { x_opencti_stix_ids: stixIds, updated_at: now() };
-      // Built once, before the first source is deleted: a resumed run keeps the event of the whole merge
-      if (!(await redisGetLabelMergePendingEvent(targetId))) {
+      // Built once, before the first source is deleted: a resumed run keeps the event of the whole merge.
+      // An event left by another merge into this label, whose retries ran out, is published first.
+      const pending = await redisGetLabelMergePendingEvent(targetId) as PendingLabelMerge | null;
+      const isSameMerge = pending && sources.every((source) => pending.sourceIds.includes(source.internal_id));
+      if (pending && !isSameMerge) {
+        await publishPendingLabelMergeEvent(context, user, targetId);
+      }
+      if (!isSameMerge) {
         const merged = Object.assign(structuredClone(initialTarget), doc);
-        await redisSetLabelMergePendingEvent(targetId, await buildMergeEvent(user, initialTarget, merged, sources));
+        const event = await buildMergeEvent(user, initialTarget, merged, sources);
+        await redisSetLabelMergePendingEvent(targetId, { sourceIds: sources.map((source) => source.internal_id), event });
       }
       await elReplace(context, target._index, target.internal_id, { doc });
-      await elDeleteElements(context, SYSTEM_USER, sources);
+      // Only the labels: a relation added to a source since the first pass stays, and the next pass redirects it
+      await elDeleteInstances(context, sources);
       await redisAddDeletions(sources.map((source) => source.internal_id));
     }
     await publishPendingLabelMergeEvent(context, user, targetId);
-    // Refs added to a source while it was deleted
+    // Refs added to a source since the first pass
     await redirectRefsInBulk(context, RELATION_OBJECT_LABEL, sourceIds, bulkTarget);
     const mergedTarget = await storeLoadByIdWithRefs<StoreObject>(context, SYSTEM_USER, targetId, { type: ENTITY_TYPE_LABEL });
     await notify(BUS_TOPICS[ENTITY_TYPE_LABEL].EDIT_TOPIC, mergedTarget, user);

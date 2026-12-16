@@ -7,9 +7,10 @@ import conf, { logApp } from '../config/conf';
 import { DatabaseError } from '../config/errors';
 import { now } from '../utils/format';
 import { buildRefRelationKey, buildRefRelationSearchKey, ID_INFERRED, ID_INTERNAL } from '../schema/general';
-import { elGetTask, elRawCount, elRawDeleteByQuery, elRawSearch, elRawUpdateByQuery } from './engine';
+import { elDeleteInstances, elGetTask, elRawCount, elRawDeleteByQuery, elRawSearch, elRawUpdateByQuery } from './engine';
 import { READ_DATA_INDICES, READ_INDEX_INFERRED_RELATIONSHIPS, READ_INDEX_STIX_META_RELATIONSHIPS, waitInSec } from './utils';
 import type { AuthContext } from '../types/user';
+import type { BasicStoreBase } from '../types/store';
 import { SYSTEM_USER } from '../utils/access';
 
 // Documents written per second by each bulk request, so that the cluster stays usable while it runs
@@ -17,6 +18,7 @@ const REQUESTS_PER_SECOND = conf.get('app:meta_ref_bulk:requests_per_second') ??
 // A document changed while a bulk request runs is skipped (conflicts: proceed): the step runs again for it
 const MAX_PASSES = 5;
 const DUPLICATES_PAGE_SIZE = 1000;
+const TARGET_DUPLICATES_PAGE_SIZE = 1000;
 const TASK_POLL_SECONDS = 2;
 const RELATION_INDICES = [READ_INDEX_STIX_META_RELATIONSHIPS, READ_INDEX_INFERRED_RELATIONSHIPS];
 
@@ -98,6 +100,28 @@ const runEngineTask = async (
 // endregion
 
 // region steps
+// A relation skipped because it changed meanwhile is deleted by the next attempt: one left behind would become a
+// second relation to the target in step 2
+const deleteSourceRelations = async (relationType: string, sourceId: string, entityIds: string[]) => {
+  for (let attempt = 1; attempt <= MAX_PASSES; attempt += 1) {
+    const response = await elRawDeleteByQuery({
+      index: RELATION_INDICES,
+      conflicts: 'proceed',
+      refresh: true,
+      requests_per_second: REQUESTS_PER_SECOND,
+      body: { query: relationsToQuery(relationType, [sourceId], entityIds) },
+    });
+    const failures = response?.failures ?? [];
+    if (failures.length > 0) {
+      throw DatabaseError('Bulk ref operation failed', { failures: failures.slice(0, 10) });
+    }
+    if (!response?.version_conflicts) {
+      return;
+    }
+  }
+  throw DatabaseError('Bulk ref duplicates kept changing, run it again', { relationType, sourceId });
+};
+
 // 1. An entity may carry several of the merged objects: it must keep a single ref. The ref to the target is kept when the
 // entity has it, else the ref to the first source in the given order; the relations of the others are deleted.
 // The entities themselves are not changed here, so the pages stay the same when the step runs again.
@@ -128,12 +152,7 @@ const removeDuplicateRelations = async (context: AuthContext, relationType: stri
       });
     });
     for (const [sourceId, entityIds] of toDelete.entries()) {
-      await elRawDeleteByQuery({
-        index: RELATION_INDICES,
-        conflicts: 'proceed',
-        refresh: true,
-        body: { query: relationsToQuery(relationType, [sourceId], entityIds) },
-      });
+      await deleteSourceRelations(relationType, sourceId, entityIds);
     }
     hasMore = hits.length === DUPLICATES_PAGE_SIZE;
     searchAfter = hasMore ? hits[hits.length - 1].sort : undefined;
@@ -181,6 +200,94 @@ const rewriteEntities = async (relationType: string, sourceIds: string[], target
   };
   await runEngineTask(elRawUpdateByQuery, { index: READ_DATA_INDICES, body: { query: entitiesWithRefsQuery(relationType, sourceIds), script } }, onProgress);
 };
+
+// 4. An entity that gets the target while its relation to a source is redirected ends with two relations to the target,
+// and a single ref. Rare: the relations to the target are counted against the entities that carry it, and searched only
+// when there are more.
+const fromIdOf = (relationType: string, hit: any): string | undefined => {
+  return (hit._source.connections ?? []).find((c: any) => c.role === `${relationType}_from`)?.internal_id;
+};
+const deleteExtraRelationsFrom = async (context: AuthContext, index: string, relationType: string, target: BulkRefTarget, fromIds: string[]) => {
+  const seen = new Set<string>();
+  const extras: BasicStoreBase[] = [];
+  let searchAfter: string[] | undefined;
+  let hasMore = true;
+  while (hasMore) {
+    const data = await elRawSearch(context, SYSTEM_USER, null, {
+      index,
+      size: TARGET_DUPLICATES_PAGE_SIZE,
+      _source: ['internal_id', 'connections'],
+      sort: [{ 'internal_id.keyword': 'asc' }],
+      ...(searchAfter ? { search_after: searchAfter } : {}),
+      body: { query: relationsToQuery(relationType, [target.id], fromIds) },
+    });
+    const hits = data.hits?.hits ?? [];
+    hits.forEach((hit: any) => {
+      const fromId = fromIdOf(relationType, hit);
+      if (fromId && seen.has(fromId)) {
+        extras.push({ _index: hit._index, _id: hit._id, internal_id: hit._source.internal_id } as BasicStoreBase);
+      } else if (fromId) {
+        seen.add(fromId);
+      }
+    });
+    hasMore = hits.length === TARGET_DUPLICATES_PAGE_SIZE;
+    searchAfter = hasMore ? hits[hits.length - 1].sort : undefined;
+  }
+  await elDeleteInstances(context, extras);
+  return extras.length;
+};
+const removeDuplicateTargetRelations = async (context: AuthContext, relationType: string, target: BulkRefTarget) => {
+  const stores = [
+    { index: READ_INDEX_STIX_META_RELATIONSHIPS, field: buildRefRelationKey(relationType, ID_INTERNAL) },
+    { index: READ_INDEX_INFERRED_RELATIONSHIPS, field: buildRefRelationKey(relationType, ID_INFERRED) },
+  ];
+  for (const { index, field } of stores) {
+    const relationsCount = await elRawCount({ index, body: { query: relationsToQuery(relationType, [target.id]) } });
+    const entitiesCount = await elRawCount({ index: READ_DATA_INDICES, body: { query: { term: { [`${field}.keyword`]: target.id } } } });
+    if (relationsCount > entitiesCount) {
+      let deleted = 0;
+      let after: Record<string, string> | undefined;
+      let hasMore = true;
+      while (hasMore) {
+        const data = await elRawSearch(context, SYSTEM_USER, null, {
+          index,
+          size: 0,
+          body: {
+            query: relationsToQuery(relationType, [target.id]),
+            aggs: {
+              connections: {
+                nested: { path: 'connections' },
+                aggs: {
+                  from: {
+                    filter: { term: { 'connections.role.keyword': `${relationType}_from` } },
+                    aggs: {
+                      ids: {
+                        composite: {
+                          size: TARGET_DUPLICATES_PAGE_SIZE,
+                          sources: [{ id: { terms: { field: 'connections.internal_id.keyword' } } }],
+                          ...(after ? { after } : {}),
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        });
+        const ids = data.aggregations?.connections?.from?.ids;
+        const buckets = ids?.buckets ?? [];
+        const duplicated = buckets.filter((bucket: any) => bucket.doc_count > 1).map((bucket: any) => bucket.key.id);
+        if (duplicated.length > 0) {
+          deleted += await deleteExtraRelationsFrom(context, index, relationType, target, duplicated);
+        }
+        after = ids?.after_key;
+        hasMore = buckets.length === TARGET_DUPLICATES_PAGE_SIZE && !!after;
+      }
+      logApp.info('[OPENCTI] Bulk ref duplicates to the target removed', { relationType, targetId: target.id, index, relationsCount, entitiesCount, deleted });
+    }
+  }
+};
 // endregion
 
 export const countRelationsTo = (relationType: string, ids: string[]) => {
@@ -206,6 +313,9 @@ export const redirectRefsInBulk = async (
     const relationsCount = await countRelationsTo(relationType, sourceIds);
     const entitiesCount = await countEntitiesWithRefs(relationType, sourceIds);
     if (relationsCount === 0 && entitiesCount === 0) {
+      if (target) {
+        await removeDuplicateTargetRelations(context, relationType, target);
+      }
       return;
     }
     logApp.info('[OPENCTI] Bulk ref operation', { relationType, sourceIds, targetId: target?.id ?? null, pass, relationsCount, entitiesCount });
