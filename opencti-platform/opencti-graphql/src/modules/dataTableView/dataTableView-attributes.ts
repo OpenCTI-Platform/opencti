@@ -23,12 +23,15 @@ import type { DataTableAttribute, DataTableAttributeValueSource } from './dataTa
 export const MAX_ROWS = 500;
 export const MAX_ATTRIBUTES = 100;
 
+// The objects linked to an entity (its external references, notes, containers, relationships) are lists of objects of their own,
+// with their own tabs and pages: a cell does not show them (many items, loaded apart from the row, they would not follow its changes).
+export const LINKED_OBJECTS_NAMES = ['externalReferences', 'objectContains', 'notes', 'containers', 'reports', 'opinions', 'relationships', 'stixCoreRelationships'];
 // The attributes and references a list never offers as columns, for every type ('*') or for one entity type. A column shows what the
 // overview, the creation and the edition of its type show: not a whole document, a technical date, access control, or a reference too
 // numerous for a cell (the content of a container, the organizations an object is shared with).
 const ALL_TYPES = '*';
 const HIDDEN_COLUMNS: Record<string, string[]> = {
-  [ALL_TYPES]: ['content', 'refreshed_at', 'x_opencti_closing_reason', 'objects', INPUT_GRANTED_REFS, 'authorized_authorities'],
+  [ALL_TYPES]: ['content', 'refreshed_at', 'x_opencti_closing_reason', 'objects', INPUT_GRANTED_REFS, 'authorized_authorities', ...LINKED_OBJECTS_NAMES],
   [ENTITY_TYPE_VULNERABILITY]: ['x_opencti_aliases'],
   [ENTITY_TYPE_MALWARE]: ['samples'],
 };

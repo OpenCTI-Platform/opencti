@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import '../../../../src/modules/index';
 import { schemaAttributesDefinition } from '../../../../src/schema/schema-attributes';
-import { getDataTableAttributes } from '../../../../src/modules/dataTableView/dataTableView-attributes';
+import { getDataTableAttributes, LINKED_OBJECTS_NAMES } from '../../../../src/modules/dataTableView/dataTableView-attributes';
 import { isStixCoreObject } from '../../../../src/schema/stixCoreObject';
 
 // The attributes a user can add as a column of the list of the main entity types, as the "Columns" panel offers them.
@@ -123,6 +123,15 @@ describe('Attributes offered as columns of the lists', () => {
     const individual = getDataTableAttributes('Threat-Actor-Individual');
     expect(individual.get('bornIn')?.sortBy).toBeUndefined();
     expect(individual.get('ethnicity')?.sortBy).toBeUndefined();
+  });
+
+  it('should never offer the objects linked to an entity (external references, notes, containers, relationships), for any type', () => {
+    schemaAttributesDefinition.getRegisteredTypes().filter(isStixCoreObject).forEach((type) => {
+      const attributes = getDataTableAttributes(type);
+      LINKED_OBJECTS_NAMES.forEach((linked) => {
+        expect(attributes.has(linked), `${linked} of ${type}`).toBe(false);
+      });
+    });
   });
 
   it('should never offer the attributes of access control or the ones a cell cannot show, for any type', () => {
