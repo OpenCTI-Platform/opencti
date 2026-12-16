@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { computeShortIdState } from './shortIdUtils';
 
-describe('computeShortIdState', () => {
+describe('RFC-OCTI-0011/TST-015 computeShortIdState', () => {
   it('should hide the short ID when the feature is off', () => {
     expect(computeShortIdState({ entity_type: 'Case-Incident', x_opencti_short_id: 'IR-17' }, false)).toEqual({ kind: 'hidden' });
   });
