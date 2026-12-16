@@ -12,9 +12,10 @@ Design System, which is migrating into this product.
 > If the design system does not ship it yet, MUI is the fallback, and the gap
 > must be recorded.
 
-This paragraph is a copy. The single source is `AGENTS.md` §4 in
-[filigran-design-system](https://github.com/XTM-Foundation/filigran-design-system);
-if the two ever disagree, that one wins.
+This paragraph is a copy. The single source is RULE-GAPS-01 and RULE-GAPS-02
+in the installed package's
+`opencti-platform/opencti-front/node_modules/@filigran/design-system/skills/consumer/rules/Gaps.md`,
+the copy that matches the pinned version; if the two ever disagree, that one wins.
 
 Which components are already in service **here** is data, not memory:
 
@@ -23,8 +24,29 @@ node fds-migration/scripts/check-mui-regression.mjs --explain
 ```
 
 It prints what is enforced, what is held while the library settles its API, and
-what has no MUI counterpart at all. Record a gap in
-`fds-migration/LIBRARY-FEEDBACK.md`.
+what has no MUI counterpart at all.
+
+Report a gap by opening a *Component gap* issue on the design-system
+repository (label `consumer:gap`), one gap per issue.
+`fds-migration/LIBRARY-FEEDBACK.md` is not a reporting channel: it is the
+ledger of the workarounds the code carries (`FDS-WORKAROUND #N`). When your
+change adds one, add its ledger entry and link the gap issue from it.
+
+<!-- filigran-design-system:begin (managed by install-skills) -->
+## Filigran Design System — usage
+
+Before building or changing UI that uses `@filigran/design-system`, read and follow the
+consumer skill shipped in the package. Path from the repository root:
+
+- UI under `opencti-platform/opencti-front/`: `opencti-platform/opencti-front/node_modules/@filigran/design-system/skills/consumer/fds-code/SKILL.md`
+
+The file exists once the dependencies are installed.
+If it is missing, install them; do not work from memory. `node_modules` is
+ignored by git, so a search may skip it: open this exact path.
+
+Read it before adding a component, styling with tokens, migrating a MUI
+element, rendering an icon, or laying out the application shell.
+<!-- filigran-design-system:end -->
 
 ## Onboarding — first session in this repo
 
