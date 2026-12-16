@@ -63,7 +63,8 @@ a review should flag. The CI gates `check-mui-regression.mjs` and
   `fds-migration/LIBRARY-FEEDBACK.md`, or an entry with no link to its
   *Component gap* issue.
 - A hand edit to a file that carries a `GENERATED` header.
-- An import from `@filigran/design-system/meta`, `/src` or `/dist` in product code.
+- A `*Meta` import from `@filigran/design-system/meta` outside tooling, or a module
+  import from `/src` or `/dist` in product code (the `dist/index.css` stylesheet is fine).
 
 ## User References
 When a change stores a user id, check that it is declared in
