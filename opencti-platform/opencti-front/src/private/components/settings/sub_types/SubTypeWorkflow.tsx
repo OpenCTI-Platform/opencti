@@ -7,7 +7,7 @@ import useQueryLoading, { useQueryLoadingWithLoadQuery } from '../../../../utils
 import { SubTypeWorkflowQuery, SubTypeWorkflowQuery$data } from './__generated__/SubTypeWorkflowQuery.graphql';
 import { SubTypeWorkflowDependenciesQuery } from './__generated__/SubTypeWorkflowDependenciesQuery.graphql';
 import Loader from '../../../../components/Loader';
-import { Suspense, useCallback, useState } from 'react';
+import { RefObject, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
 export const workflowQuery = graphql`
   query SubTypeWorkflowQuery($entityType: String!, $allowDraft: Boolean, $scope: StatusScope) {
@@ -175,7 +175,33 @@ interface ScopedSubTypeWorkflowProps {
   heightOffset: number;
 }
 
+// Bottom margin kept under the canvas so its controls stay inside the visible window
+const CANVAS_BOTTOM_GAP = 16;
+const CANVAS_MIN_HEIGHT = 320;
+
+/**
+ * Height that brings the canvas down to the bottom of the window from where it really starts.
+ * A fixed offset misses banners and wrapping headers, which pushed the canvas bottom (and the
+ * controls pinned to it) below the fold. Null until measured: the caller falls back to its offset.
+ */
+const useCanvasHeight = (ref: RefObject<HTMLDivElement | null>, mounted: boolean) => {
+  const [height, setHeight] = useState<number | null>(null);
+  useEffect(() => {
+    const measure = () => {
+      if (!ref.current) return;
+      const { top } = ref.current.getBoundingClientRect();
+      setHeight(Math.max(CANVAS_MIN_HEIGHT, Math.round(window.innerHeight - top - CANVAS_BOTTOM_GAP)));
+    };
+    if (!mounted) return undefined;
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [ref, mounted]);
+  return height;
+};
+
 const ScopedSubTypeWorkflow = ({ entityType, scope, onScopeChange, heightOffset }: ScopedSubTypeWorkflowProps) => {
+  const canvasRef = useRef<HTMLDivElement>(null);
   const [workflowQueryRef, loadWorkflowQuery] = useQueryLoadingWithLoadQuery<SubTypeWorkflowQuery>(
     workflowQuery,
     { entityType, allowDraft: true, scope },
@@ -186,6 +212,8 @@ const ScopedSubTypeWorkflow = ({ entityType, scope, onScopeChange, heightOffset 
     loadWorkflowQuery({ entityType, allowDraft: true, scope }, { fetchPolicy: 'network-only' });
   }, [loadWorkflowQuery, entityType, scope]);
 
+  const canvasHeight = useCanvasHeight(canvasRef, !!workflowQueryRef);
+
   if (!workflowQueryRef) {
     return <Loader />;
   }
@@ -193,7 +221,10 @@ const ScopedSubTypeWorkflow = ({ entityType, scope, onScopeChange, heightOffset 
   return (
     <Suspense fallback={<Loader />}>
       <ErrorBoundary>
-        <div style={{ width: '100%', height: `calc(100vh - ${heightOffset}px)`, marginBottom: '-50px' }}>
+        <div
+          ref={canvasRef}
+          style={{ width: '100%', height: canvasHeight ?? `calc(100vh - ${heightOffset}px)`, marginBottom: canvasHeight ? 0 : '-50px' }}
+        >
           <ReactFlowProvider>
             <WorkflowWithDependencies
               queryRef={workflowQueryRef}
