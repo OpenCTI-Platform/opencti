@@ -7,6 +7,7 @@ import {
   WorkflowActionType,
   findTargetStatusExits,
   withShareRequestedEntitiesLast,
+  getUsedStatusTemplateIds,
 } from './utils';
 import type { Node, Edge } from 'reactflow';
 import { SubTypeWorkflowQuery$data } from '../__generated__/SubTypeWorkflowQuery.graphql';
@@ -259,5 +260,18 @@ describe('withShareRequestedEntitiesLast', () => {
   it('keeps a list without share unchanged', () => {
     expect(withShareRequestedEntitiesLast([members])).toEqual([members]);
     expect(withShareRequestedEntitiesLast(undefined)).toEqual([]);
+  });
+});
+
+describe('getUsedStatusTemplateIds', () => {
+  const statusNode = (id: string): Node => ({ id, type: WorkflowNodeType.status, position: { x: 0, y: 0 }, data: { statusTemplate: { id } } });
+  const placeholder: Node = { id: 'new', type: WorkflowNodeType.placeholder, position: { x: 0, y: 0 }, data: {} };
+
+  it('lists the status templates already in the workflow, ignoring placeholders', () => {
+    expect(getUsedStatusTemplateIds([statusNode('a'), statusNode('b'), placeholder])).toEqual(['a', 'b']);
+  });
+
+  it('leaves out the node being edited so its own template stays selectable', () => {
+    expect(getUsedStatusTemplateIds([statusNode('a'), statusNode('b')], 'a')).toEqual(['b']);
   });
 });

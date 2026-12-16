@@ -277,3 +277,13 @@ export {
   isNewElementStatus,
   findTargetStatusExits,
 };
+
+/**
+ * Status templates already placed in the workflow. A template can only appear once
+ * (the node id is the template id), so these must not be offered again.
+ * `ignoreNodeId` is the node being edited: its own template stays selectable.
+ */
+export const getUsedStatusTemplateIds = (nodes: Node[], ignoreNodeId?: string): string[] => nodes
+  .filter((node) => node.type === WorkflowNodeType.status && node.id !== ignoreNodeId)
+  .map((node) => node.data.statusTemplate?.id)
+  .filter((id): id is string => !!id);
