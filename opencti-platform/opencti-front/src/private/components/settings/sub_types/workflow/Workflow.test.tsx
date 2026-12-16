@@ -777,7 +777,30 @@ describe('Workflow Component', () => {
     it('should call fitView with correct options', async () => {
       renderWithTheme(<Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />);
 
+      await waitFor(() => expect(mockFitView).toHaveBeenCalledWith({ padding: 0.12 }));
+    });
+
+    it('should refit once, on the last graph, when the layout moves the nodes right after a change', async () => {
+      const node = (id: string, x: number) => ({ id, type: WorkflowNodeType.status, data: { statusTemplate: { id, name: id, color: '#ffffff' }, onEnter: [], onExit: [] }, position: { x, y: 0 } });
+      mockNodes = [node('A', 0)];
+      mockEdges = [];
+      const tree = () => (
+        <ThemeProvider theme={testTheme}>
+          <TooltipProvider>
+            <Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />
+          </TooltipProvider>
+        </ThemeProvider>
+      );
+      const { rerender } = render(tree());
+      // The layout rewrites the positions in the frame of the change: the refit of the first graph is dropped.
+      mockNodes = [node('A', 0), node('B', 200)];
+      rerender(tree());
+      mockNodes = [node('A', 0), node('B', 400)];
+      rerender(tree());
+
       await waitFor(() => expect(mockFitView).toHaveBeenCalled());
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(mockFitView).toHaveBeenCalledTimes(1);
     });
   });
 

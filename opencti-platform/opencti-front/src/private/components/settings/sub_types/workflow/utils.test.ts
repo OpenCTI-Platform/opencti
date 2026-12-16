@@ -63,6 +63,10 @@ describe('Workflow utils', () => {
       expect(transformToWorkflowDefinition([...nodes, status('ADDED')], edges, definition).initialState).toBe('NEW');
     });
 
+    it('keeps the saved initial state when several new statuses are added, not connected yet', () => {
+      expect(transformToWorkflowDefinition([...nodes, status('ADDED'), status('ADDED_TOO')], edges, definition).initialState).toBe('NEW');
+    });
+
     it('takes the only root when it leads to the saved initial state, as the backend requires (ROOT_STATE_MISMATCH)', () => {
       // DRAFT connected in front of NEW in a looped graph.
       expect(transformToWorkflowDefinition([...nodes, status('DRAFT'), transition('start')], [...edges, link('DRAFT', 'start'), link('start', 'NEW')], definition).initialState).toBe('DRAFT');
