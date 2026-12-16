@@ -1635,7 +1635,6 @@ const DataTableToolBar = ({
             options={identities}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchIdentities(i, newValue);
-              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -1671,7 +1670,6 @@ const DataTableToolBar = ({
             options={workflowPublished ? workflowStatusOptions : statuses}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type' && !workflowPublished) searchStatuses(i, selectedTypes, newValue);
-              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (option.status ? <ItemStatusWorkflow status={option.status} /> : (
@@ -1862,7 +1860,6 @@ const DataTableToolBar = ({
             options={vocabularies[selectedField] || []}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchVocabulary(i, selectedField, newValue);
-              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -1933,7 +1930,6 @@ const DataTableToolBar = ({
             options={users}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchUsers(i, newValue);
-              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -2106,7 +2102,6 @@ const DataTableToolBar = ({
             options={getUserStatusOptionList(userStatuses)}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchAccountStatus(i, newValue);
-              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
