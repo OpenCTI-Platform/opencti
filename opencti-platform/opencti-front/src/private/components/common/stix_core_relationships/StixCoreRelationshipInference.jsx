@@ -43,35 +43,36 @@ const StixCoreRelationshipInference = ({ stixRelationship, inference }) => {
     }
 
     // Complete the explanations if needed
-    const explanations = inference.explanation.map((ex) => {
-      const data = { ...ex };
-      if (isEmptyField(ex.from)) {
-        data.from = {
-          id: ex.fromId,
-          name: 'Restricted',
-          entity_type: ex.fromType,
-          parent_types: [],
-        };
-      }
-      if (isEmptyField(ex.to)) {
-        data.to = {
-          id: ex.toId,
-          name: 'Restricted',
-          entity_type: ex.toType,
-          parent_types: [],
-        };
-      }
-      return data;
-    });
+    const explanations = (inference.explanation ?? [])
+      .filter((ex) => ex !== null && ex !== undefined)
+      .map((ex) => {
+        const data = { ...ex };
+        if (isEmptyField(ex.from)) {
+          data.from = {
+            id: ex.fromId,
+            name: 'Restricted',
+            entity_type: ex.fromType,
+            parent_types: [],
+          };
+        }
+        if (isEmptyField(ex.to)) {
+          data.to = {
+            id: ex.toId,
+            name: 'Restricted',
+            entity_type: ex.toType,
+            parent_types: [],
+          };
+        }
+        return data;
+      });
 
     // Build the graph objects
     return buildGraphData([
       { ...relationship, inferred: true },
       relationship.from,
       relationship.to,
-      ...explanations.filter((n) => n !== null),
+      ...explanations,
       ...explanations
-        .filter((n) => n !== null)
         .map((n) => [n.from, n.to])
         .flat(),
     ], {});
