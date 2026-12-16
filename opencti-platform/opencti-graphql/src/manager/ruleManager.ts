@@ -259,9 +259,15 @@ export const cleanupInferencesOfDependencies = async (dependencyIds: Array<strin
   }
 };
 
-// Applies the rules on relations as if they were just created. Unlike rulesApplyHandler, a failure is thrown: the change
-// of type keeps what is left to apply and applies it when resumed.
-export const applyRulesOnRelations = async (relationIds: Array<string>, rules: Array<RuleRuntime>) => {
+// Applies the rules on relations as if they were just created. Unlike rulesApplyHandler, a failure is thrown by default:
+// the change of type keeps what is left to apply and applies it when resumed. onError can skip a failure instead.
+export const applyRulesOnRelations = async (
+  relationIds: Array<string>,
+  rules: Array<RuleRuntime>,
+  onError: (error: unknown, relationId: string, ruleId: string) => void = (error) => {
+    throw error;
+  },
+) => {
   if (rules.length === 0 || relationIds.length === 0) {
     return;
   }
@@ -272,7 +278,11 @@ export const applyRulesOnRelations = async (relationIds: Array<string>, rules: A
     for (const relation of relations) {
       for (const rule of rules) {
         if (isMatchRuleFilters(rule, relation)) {
-          await rule.insert(relation);
+          try {
+            await rule.insert(relation);
+          } catch (error) {
+            onError(error, relation.extensions[STIX_EXT_OCTI].id, rule.id);
+          }
         }
       }
     }

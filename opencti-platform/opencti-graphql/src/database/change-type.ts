@@ -8,7 +8,7 @@ import { isUserHasCapability, KNOWLEDGE_KNUPDATE_KNMERGE, RULE_MANAGER_USER, SYS
 import { controlUserConfidenceAgainstElement } from '../utils/confidence-level';
 import { getDraftContext } from '../utils/draftContext';
 import { CROSS_TYPE_MERGE_FEATURE_FLAG, isFeatureEnabled, logApp } from '../config/conf';
-import { ForbiddenAccess, FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../config/errors';
+import { ForbiddenAccess, FunctionalError, LOCK_ERROR, LockTimeoutError, TYPE_LOCK_ERROR } from '../config/errors';
 import { lockResources } from '../lock/master-lock';
 import { createEntity, mergeRelationsRaw, storeLoadByIdsWithRefs, storeLoadByIdWithRefs, throwRestrictedEntityExists } from './middleware';
 import { fullRelationsList, internalFindByIds, topRelationsList } from './middleware-loader';
@@ -44,6 +44,7 @@ import { StatusScope } from '../generated/graphql';
 import { FROM_START_STR, now, UNTIL_END_STR } from '../utils/format';
 import { ENTITY_TYPE_CONTAINER_NOTE } from '../schema/stixDomainObject';
 import { getActivatedRules } from '../domain/rules';
+import { isModuleActivated } from './cluster-module';
 import { applyRulesOnRelations, cleanupInferencesOfDependencies, rulesCleanHandler, rulesImpactedByEndTypeChange } from '../manager/ruleManager';
 import type { RuleRuntime } from '../types/rules';
 
@@ -610,46 +611,73 @@ export interface ChangeTypeResult {
 
 // Step 1 (entity still of its old type): every deletion goes through the middleware now, since a deletion builds the
 // STIX of the deleted element even when nothing is published, and that needs the entity and its connections to agree.
-const deleteDroppedContent = async (context: AuthContext, entity: StoreEntity, targetType: string, removedGroups: ChangeTypeRelationGroup[]) => {
-  const deletedIds: string[] = [];
+// The relations are deleted silently, so the rule manager won't clean what was inferred from them: it is cleaned first,
+// before each page is deleted, so that a run stopped in between cleans it again when resumed.
+const deleteDroppedContent = async (
+  context: AuthContext,
+  entity: StoreEntity,
+  targetType: string,
+  removedGroups: ChangeTypeRelationGroup[],
+  rules: RuleRuntime[],
+) => {
   let removed = 0;
   const droppedRefs = getDroppedRefs(entity.entity_type, targetType);
   for (const ref of droppedRefs) {
     const refRelations = await fullRelationsList<BasicStoreRelation>(context, SYSTEM_USER, ref.databaseName, { fromId: entity.internal_id, baseData: true });
+    await cleanupInferencesOfDependencies(refRelations.map((r) => r.internal_id), rules);
     for (const refRelation of refRelations) {
       await deleteElementById(context, SYSTEM_USER, refRelation.internal_id, refRelation.entity_type, CHANGE_TYPE_SILENT_WRITE);
-      deletedIds.push(refRelation.internal_id);
     }
   }
   for (const group of removedGroups) {
     await processGroup(context, entity.internal_id, group, async (relations) => {
+      await cleanupInferencesOfDependencies(relations.map((r) => r.internal_id), rules);
       for (const relation of relations) {
         await deleteElementById(context, SYSTEM_USER, relation.internal_id, relation.entity_type, CHANGE_TYPE_SILENT_WRITE);
-        deletedIds.push(relation.internal_id);
         removed += 1;
       }
     });
   }
   // The workflow instance follows the old type's workflow: the next read creates one for the new type
   await cleanupEntityWorkflow(context, SYSTEM_USER, entity);
-  return { removed, deletedIds };
+  return { removed };
+};
+
+// The rules a change of type follows: none when the rule engine runs nowhere in the cluster, as for a rule activation.
+const getChangeTypeRules = async (context: AuthContext) => {
+  return await isModuleActivated('RULE_ENGINE') ? getActivatedRules(context, SYSTEM_USER) : [];
+};
+
+// An error worth a retry: an unexpected one (no code), a lock timeout or a technical error. A functional error, from a
+// rule for instance, fails the same way every time.
+export const isChangeTypeTransientError = (error: any) => {
+  const code = error?.extensions?.code;
+  return !code || code === LOCK_ERROR || error?.extensions?.data?.genre === 'TECHNICAL';
 };
 
 // Rules to apply on relations once the entity is unlocked, since an inference created on the entity locks it. Queued in
-// Redis: a run that stops before they are all applied applies the rest when resumed (the relations are converted by then).
+// Redis before the relations are converted: a run that stops at any point applies them when resumed.
 const queueRulesApplication = async (entityId: string, ids: string[], rules: RuleRuntime[]) => {
   if (ids.length > 0 && rules.length > 0) {
     await redisPushChangeTypePendingRules(entityId, { ids, ruleIds: rules.map((rule) => rule.id) });
   }
 };
 
-// Applies the queued rules, oldest first. An application leaves the queue once it has run: a failure stops here and is
-// thrown, the next run applies the rest. A rule deactivated in the meantime is skipped.
+// Applies the queued rules, oldest first. An application leaves the queue once it has run: a transient failure stops here
+// and is thrown, the next run applies the rest. A functional failure would fail again on every run: it is logged, counted
+// and skipped, so that the applications after it still run. A rule deactivated in the meantime is skipped.
 // One drain at a time, under a lock of its own (not the entity's, which the inferences take): two runs draining together,
 // a task and a replay for instance, would both apply the head and both pop, and the second pop would drop an entry nobody applied.
+// Returns the number of rule applications that failed.
 export const applyQueuedRules = async (entityId: string, rules: RuleRuntime[], onApplied: (count: number) => Promise<void> = async () => {}) => {
-  if (!await redisPeekChangeTypePendingRules(entityId)) return;
+  let failed = 0;
+  if (!await redisPeekChangeTypePendingRules(entityId)) return failed;
   const rulesById = new Map(rules.map((rule) => [rule.id, rule]));
+  const onError = (error: unknown, relationId: string, ruleId: string) => {
+    if (isChangeTypeTransientError(error)) throw error;
+    failed += 1;
+    logApp.error('[OPENCTI] Change of type: a rule failed on a converted relation', { cause: error, id: entityId, relationId, ruleId });
+  };
   let lock: { signal: AbortSignal; unlock: () => Promise<void> } | undefined;
   try {
     const drainLock = await lockResources([`change_type_pending_rules_${entityId}`]);
@@ -658,30 +686,35 @@ export const applyQueuedRules = async (entityId: string, rules: RuleRuntime[], o
     while (application) {
       drainLock.signal.throwIfAborted();
       const toApply = application.ruleIds.map((id) => rulesById.get(id)).filter((rule): rule is RuleRuntime => !!rule);
-      await applyRulesOnRelations(application.ids, toApply);
+      await applyRulesOnRelations(application.ids, toApply, onError);
       await redisShiftChangeTypePendingRules(entityId);
       await onApplied(application.ids.length);
       application = await redisPeekChangeTypePendingRules(entityId);
     }
   } catch (err: any) {
     if (err.name === TYPE_LOCK_ERROR) {
+      // Waited while another run drained the queue: nothing to do if it applied everything
+      if (!lock && !await redisPeekChangeTypePendingRules(entityId)) return failed;
       throw LockTimeoutError({ participantIds: [entityId] });
     }
     throw err;
   } finally {
     if (lock) await lock.unlock();
   }
+  return failed;
 };
 
-// Inferences after the relations are converted (the converted ones are handled page by page):
+// Inferences cleaned while the entity still has its old type: once it is retyped, an inference the new type doesn't allow
+// can't be converted to STIX any more, and its deletion would publish no delete event.
+// - inferences built on the relations to convert: the rules apply again to their new type once they are converted;
 // - kept relations, direct or inferred, whose new end type changes what a rule does with them, for the rules that filter on
-//   the types of the ends;
+//   the types of the ends: cleaned now, applied once the entity is unlocked;
 // - inferred relations of the entity that the new type doesn't allow: a rule produced them for the old type.
 // Every list is processed page by page, so that a heavy entity never loads a whole group while it is locked.
-const reviewInferences = async (
+const cleanInferencesBeforeRetype = async (
   context: AuthContext,
   entityId: string,
-  kept: ChangeTypeRelationGroup[],
+  groups: ChangeTypeRelationGroup[],
   types: { fromType: string; toType: string },
   rules: RuleRuntime[],
 ) => {
@@ -702,8 +735,17 @@ const reviewInferences = async (
       ...endsOf(group), indices: [index], baseData: true, callback,
     });
   };
-  for (const group of kept) {
-    await recheckKept(group, READ_INDEX_STIX_CORE_RELATIONSHIPS);
+  for (const group of groups) {
+    if (group.action === RelationConversionAction.Kept) {
+      await recheckKept(group, READ_INDEX_STIX_CORE_RELATIONSHIPS);
+    } else if (group.action !== 'removed') {
+      const callback = async (relations: BasicStoreRelation[]) => {
+        await cleanupInferencesOfDependencies(relations.map((r) => r.internal_id), rules);
+      };
+      await fullRelationsList<BasicStoreRelation>(context, SYSTEM_USER, group.relationshipType, {
+        ...endsOf(group), indices: [READ_INDEX_STIX_CORE_RELATIONSHIPS], baseData: true, callback,
+      });
+    }
   }
   const inferredGroups = await computeRelationGroups(context, entityId, fromType, toType, READ_INDEX_INFERRED_RELATIONSHIPS);
   for (const group of inferredGroups) {
@@ -852,7 +894,7 @@ export const changeEntityType = async (
   let result: ChangeTypeResult;
   let rules: RuleRuntime[] = [];
   // The progress counts the relations removed and converted, the document, then the inference steps when rules are active:
-  // the rules applied on the converted relations, the review of the others and the end of the rules applied once unlocked.
+  // the cleanup before the retype, the rules applied on the converted relations and the end of the rules applied once unlocked.
   // It only reaches 100% once they are done.
   let processed = 0;
   let expected = 1;
@@ -878,7 +920,7 @@ export const changeEntityType = async (
       await checkChangeType(context, user, entity as unknown as BasicStoreEntity, toType);
     }
     endStep('load');
-    rules = opts.rules ?? await getActivatedRules(context, SYSTEM_USER);
+    rules = opts.rules ?? await getChangeTypeRules(context);
     const groups = await computeRelationGroups(context, entityId, fromType, toType);
     const toConvert = groups.filter((g) => g.action !== RelationConversionAction.Kept && g.action !== 'removed');
     const toRemove = groups.filter((g) => g.action === 'removed');
@@ -897,11 +939,10 @@ export const changeEntityType = async (
         const note = await createDroppedValuesNote(context, entity, toType, dropped);
         noteId = note.internal_id;
       }
-      const deletion = await deleteDroppedContent(context, entity, toType, toRemove);
+      await cleanInferencesBeforeRetype(context, entityId, groups, types, rules);
+      const deletion = await deleteDroppedContent(context, entity, toType, toRemove, rules);
       relationsRemoved = deletion.removed;
       processed += relationsRemoved;
-      // Deleted silently: the rule manager won't clean what was inferred from them
-      await cleanupInferencesOfDependencies(deletion.deletedIds, rules);
       await moveEntityFiles(context, entity, toType);
       currentLock.signal.throwIfAborted();
       const change = await computeDocumentChange(context, entity, toType, dropped);
@@ -909,6 +950,8 @@ export const changeEntityType = async (
       await elReplace(context, entity._index, entity.internal_id, { doc: change.doc });
       standardId = change.standardId;
     }
+    // The cleanup of the inferences, done by now (by the run resumed, when resuming)
+    if (rules.length > 0) processed += 1;
     await publishPendingChangeTypeEvent(context, user, entityId);
     processed += 1;
     await onProgress({ processed, expected });
@@ -922,23 +965,18 @@ export const changeEntityType = async (
     for (const group of toConvert) {
       await processGroup(context, entityId, group, async (relations) => {
         currentLock.signal.throwIfAborted();
+        // What was inferred from them under their old type is already cleaned. The rules apply to their new type once
+        // unlocked: queued before the conversion, so that a run stopped right after it still applies them when resumed.
+        // A relation combined into an identical one is gone by then and skipped.
+        await queueRulesApplication(entityId, relations.map((r) => r.internal_id), rules);
         const result = await convertRelationsPage(context, retyped, group, relations);
         relationsConverted += result.converted.length;
         relationsCombined += result.duplicates.length;
-        // What was inferred from the relations under their old type goes; the rules apply to their new type once unlocked
-        await cleanupInferencesOfDependencies([...result.converted, ...result.duplicates], rules);
-        await queueRulesApplication(entityId, result.converted, rules);
         processed += relations.length;
         await onProgress({ processed, expected });
       });
     }
     endStep('relations');
-    const kept = groups.filter((g) => g.action === RelationConversionAction.Kept);
-    await reviewInferences(context, entityId, kept, types, rules);
-    if (rules.length > 0) {
-      processed += 1;
-      await onProgress({ processed, expected });
-    }
     await elRefreshIndices([...READ_DATA_INDICES, ...READ_RELATIONSHIPS_INDICES]);
     endStep('end');
     result = {
@@ -960,7 +998,7 @@ export const changeEntityType = async (
   } finally {
     if (lock) await lock.unlock();
   }
-  await applyQueuedRules(entityId, rules, async (count) => {
+  const inferencesFailed = await applyQueuedRules(entityId, rules, async (count) => {
     // The kept relations rechecked, or what a previous run queued, aren't counted ahead: never at 100% before the end
     processed = Math.max(processed, Math.min(processed + count, expected - 1));
     await onProgress({ processed, expected });
@@ -971,7 +1009,7 @@ export const changeEntityType = async (
   }
   endStep('inferences');
   const logged = Object.fromEntries(Object.entries(result).filter(([key]) => !['previousStandardId', 'standardId', 'noteId'].includes(key)));
-  logApp.info('[OPENCTI] Entity type changed', { ...logged, id: entityId });
+  logApp.info('[OPENCTI] Entity type changed', { ...logged, inferencesFailed, id: entityId });
   return result;
 };
 

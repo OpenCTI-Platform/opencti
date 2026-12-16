@@ -9,6 +9,8 @@ import { addIndicator } from '../../../src/modules/indicator/indicator-domain';
 import { READ_INDEX_INFERRED_RELATIONSHIPS, wait } from '../../../src/database/utils';
 import { redisPeekChangeTypePendingRules, redisPushChangeTypePendingRules } from '../../../src/database/redis';
 import { createRuleContent } from '../../../src/rules/rules-utils';
+import { fetchStreamEventsRangeFromEventId, fetchStreamInfo } from '../../../src/database/stream/stream-handler';
+import { FunctionalError } from '../../../src/config/errors';
 import { ABSTRACT_STIX_CORE_OBJECT } from '../../../src/schema/general';
 import {
   ENTITY_TYPE_ATTACK_PATTERN,
@@ -42,6 +44,14 @@ const relate = async (fromId: string, toId: string, relationshipType: string) =>
 };
 const inferred = (relationshipType: string, fromId: string, toId: string) => {
   return fullRelationsList<BasicStoreRelation>(testContext, ADMIN_USER, relationshipType, { fromId, toId, indices: [READ_INDEX_INFERRED_RELATIONSHIPS] });
+};
+// Ids of the elements deleted on the stream since an event
+const deletedOnStreamSince = async (startEventId: string) => {
+  const deleted: string[] = [];
+  await fetchStreamEventsRangeFromEventId<any>(startEventId, (events) => {
+    deleted.push(...events.filter((e) => e.data.type === 'delete').map((e) => e.data.data.id));
+  }, { streamBatchSize: 5000 });
+  return deleted;
 };
 const loadRule = async (id: string) => await getRule(testContext, ADMIN_USER, id) as RuleRuntime;
 const changeType = async (id: string, fromType: string, toType: string, rule: RuleRuntime) => {
@@ -94,12 +104,17 @@ describe('Change of type: inferences', () => {
     const groupLocatedAt = await relate(group.internal_id, city.internal_id, RELATION_LOCATED_AT);
     const cityLocatedAt = await relate(city.internal_id, country.internal_id, RELATION_LOCATED_AT);
     await applyRulesOnRelations([groupLocatedAt.internal_id, cityLocatedAt.internal_id], [rule]);
-    expect(await inferred(RELATION_LOCATED_AT, group.internal_id, country.internal_id)).toHaveLength(1);
+    const [inference] = await inferred(RELATION_LOCATED_AT, group.internal_id, country.internal_id);
+    expect(inference).toBeDefined();
+    const { lastEventId } = await fetchStreamInfo();
 
     // Located at becomes originates from for an intrusion set: the location rule no longer applies
     await changeType(group.internal_id, ENTITY_TYPE_THREAT_ACTOR_GROUP, ENTITY_TYPE_INTRUSION_SET, rule);
 
     expect(await inferred(RELATION_LOCATED_AT, group.internal_id, country.internal_id)).toHaveLength(0);
+    // Cleaned before the retype: an intrusion set can't be located at a country, so its STIX could not be built after it,
+    // and the inference would go without a delete event
+    expect(await deletedOnStreamSince(lastEventId)).toContain(inference.standard_id);
   });
 
   const sightedArsenal = async (type: string, label: string = type) => {
@@ -197,6 +212,26 @@ describe('Change of type: inferences', () => {
     // Without a lock, both drains apply the first one and both pop: the second one is dropped without being applied
     expect(applied.sort()).toEqual([first, second].sort());
     expect(await redisPeekChangeTypePendingRules(arsenal.internal_id)).toBeNull();
+    expect(await inferred(RELATION_TARGETS, arsenal.internal_id, organization.internal_id)).toHaveLength(1);
+  });
+
+  it('skips a rule that fails with a functional error, and applies the rest of the queue', async () => {
+    const rule = await loadRule('indicate_sighted');
+    const { arsenal, organization, relationIds } = await sightedArsenal(ENTITY_TYPE_MALWARE, 'functional-malware');
+    const [indicates, sighting] = relationIds;
+    await redisPushChangeTypePendingRules(arsenal.internal_id, { ids: [indicates], ruleIds: [rule.id] });
+    await redisPushChangeTypePendingRules(arsenal.internal_id, { ids: [sighting], ruleIds: [rule.id] });
+    // Fails the same way on every run: retrying wouldn't help, and the head would block the entries after it
+    const failing = { ...rule, insert: async (element: StixRelation) => {
+      if (element.extensions[STIX_EXT_OCTI].id === indicates) throw FunctionalError('Rule refused');
+      await rule.insert(element);
+    } } as RuleRuntime;
+
+    const failed = await applyQueuedRules(arsenal.internal_id, [failing]);
+
+    expect(failed).toBe(1);
+    expect(await redisPeekChangeTypePendingRules(arsenal.internal_id)).toBeNull();
+    // Applied from the sighting, which comes after the failing entry
     expect(await inferred(RELATION_TARGETS, arsenal.internal_id, organization.internal_id)).toHaveLength(1);
   });
 
