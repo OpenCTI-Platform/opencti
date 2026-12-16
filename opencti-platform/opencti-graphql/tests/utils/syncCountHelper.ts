@@ -31,7 +31,7 @@ testCreatedCounter.campaign = 13; // 3 by the status distribution tests of stixC
 testCreatedCounter['case-incident'] = 223;
 // 38 case-rfi and 1 case-rft created by the request access workflow tests (requestAccess-test, requestAccess-domain-test, workflow-test)
 testCreatedCounter['case-rfi'] = 47;
-testCreatedCounter['case-rft'] = 3; // includes 1 by workflow-migration-test (case on a legacy status)
+testCreatedCounter['case-rft'] = 14; // includes 1 by workflow-migration-test (case on a legacy status), 11 by short-id-backfill-test
 // 2 created and deleted by stixCoreObject-test (regardingOf on publishes)
 testCreatedCounter.channel = 3;
 // +1 by change-type-test (opencti#3571)
@@ -282,7 +282,7 @@ testDeletedCounter.campaign = 9; // 2 by upsert-limit-dates-test, 3 by the statu
 testDeletedCounter['case-incident'] = 220;
 // 37 case-rfi and 1 case-rft deleted by the request access workflow tests (1 more case-rfi is merged)
 testDeletedCounter['case-rfi'] = 46;
-testDeletedCounter['case-rft'] = 3; // includes 1 by workflow-migration-test
+testDeletedCounter['case-rft'] = 14; // includes 1 by workflow-migration-test, 11 by short-id-backfill-test
 testDeletedCounter.channel = 3; // 2 created and deleted by stixCoreObject-test (regardingOf on publishes)
 // +1 by change-type-test (opencti#3571)
 testDeletedCounter['course-of-action'] = 3;
