@@ -27,6 +27,29 @@ export const hasPostFilteredKey = (filters?: FilterGroup | null): boolean => {
     || filters.filterGroups.some((group) => hasPostFilteredKey(group));
 };
 
+// The relationship types a Knowledge tab Entities view lists, from its "regardingOf" filter on the tab's entity
+export const knowledgeRelationshipTypes = (filters: FilterGroup | null | undefined, knowledgeEntityId?: string): string[] | null => {
+  if (!filters || !knowledgeEntityId) {
+    return null;
+  }
+  for (const filter of filters.filters) {
+    if (filter.key === 'regardingOf') {
+      const subFilters = filter.values as unknown as { key: string; values?: string[] }[];
+      const ids = subFilters.find(({ key }) => key === 'id')?.values ?? [];
+      if (ids.includes(knowledgeEntityId)) {
+        return subFilters.find(({ key }) => key === 'relationship_type')?.values ?? [];
+      }
+    }
+  }
+  for (const group of filters.filterGroups) {
+    const types = knowledgeRelationshipTypes(group, knowledgeEntityId);
+    if (types) {
+      return types;
+    }
+  }
+  return null;
+};
+
 export interface InvestigationSelectionElement {
   id: string;
   from?: { id?: string } | null;

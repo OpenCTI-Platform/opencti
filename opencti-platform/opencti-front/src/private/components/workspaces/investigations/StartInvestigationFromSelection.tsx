@@ -10,8 +10,9 @@ import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types
 import { addFilter, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
 import useDraftContext from '../../../../utils/hooks/useDraftContext';
 import useStartInvestigation from './useStartInvestigation';
-import { hasPostFilteredKey, investigationDefaultName, investigationEntityIds, InvestigationSelectionElement } from './investigationFromSelection';
+import { hasPostFilteredKey, investigationDefaultName, investigationEntityIds, InvestigationSelectionElement, knowledgeRelationshipTypes } from './investigationFromSelection';
 import type { StartInvestigationFromSelectionQuery } from './__generated__/StartInvestigationFromSelectionQuery.graphql';
+import type { StartInvestigationFromSelectionLinksQuery } from './__generated__/StartInvestigationFromSelectionLinksQuery.graphql';
 
 // The ids of every selected element, and the name of the first one only (the default name of the investigation)
 const startInvestigationFromSelectionQuery = graphql`
@@ -98,6 +99,25 @@ const startInvestigationFromSelectionQuery = graphql`
   }
 `;
 
+const startInvestigationFromSelectionLinksQuery = graphql`
+  query StartInvestigationFromSelectionLinksQuery($count: Int!, $after: ID, $filters: FilterGroup) {
+    stixCoreRelationships(first: $count, after: $after, filters: $filters) {
+      edges {
+        node {
+          id
+        }
+      }
+      pageInfo {
+        endCursor
+        hasNextPage
+      }
+    }
+  }
+`;
+
+// The platform's default page
+const LINKS_PAGE_SIZE = 500;
+
 interface StartInvestigationFromSelectionProps {
   selectedElements: Record<string, InvestigationSelectionElement>;
   deSelectedElements?: Record<string, unknown>;
@@ -127,7 +147,7 @@ const StartInvestigationFromSelection = ({
   const [fetching, setFetching] = useState(false);
   const request = useRef<Subscription | null>(null);
 
-  // Leaving the list during a select all creates no investigation
+  // Leaving the list while the selection or its links are fetched creates no investigation
   useEffect(() => () => request.current?.unsubscribe(), []);
   const tooManyElements = numberOfSelectedElements > maxNumberOfElements;
 
@@ -139,7 +159,7 @@ const StartInvestigationFromSelection = ({
   }
 
   // `firstElement` gives the name: the selected element itself, or the first one fetched on select all
-  const start = (elements: InvestigationSelectionElement[], firstElement: unknown) => {
+  const start = (elements: InvestigationSelectionElement[], firstElement: unknown, linkIds: string[] = []) => {
     if (!startInvestigation || elements.length === 0) {
       return;
     }
@@ -147,14 +167,67 @@ const StartInvestigationFromSelection = ({
     const firstName = getMainRepresentative(firstElement, fallbackName) || fallbackName;
     startInvestigation(
       investigationDefaultName(firstName, elements.length, smhd(new Date())),
-      investigationEntityIds(elements, knowledgeEntityId),
+      investigationEntityIds([...elements, ...linkIds.map((id) => ({ id }))], knowledgeEntityId),
     );
+  };
+
+  const finish = () => {
+    request.current = null;
+    setFetching(false);
+  };
+  const fail = (error: Error) => {
+    finish();
+    handleError(error);
+  };
+
+  // On a Knowledge tab Entities view, the relationships between the tab's entity and the selection, of the types the tab lists
+  const startWithLinks = (elements: InvestigationSelectionElement[], firstElement: unknown) => {
+    const relationshipTypes = knowledgeRelationshipTypes(filters, knowledgeEntityId);
+    if (!knowledgeEntityId || !relationshipTypes || elements.length === 0) {
+      finish();
+      start(elements, firstElement);
+      return;
+    }
+    const linkFilters: FilterGroup = {
+      mode: 'and',
+      filters: [
+        { key: 'fromOrToId', values: [knowledgeEntityId], operator: 'eq', mode: 'or' },
+        { key: 'fromOrToId', values: elements.map(({ id }) => id), operator: 'eq', mode: 'or' },
+        ...(relationshipTypes.length > 0 ? [{ key: 'relationship_type', values: relationshipTypes, operator: 'eq', mode: 'or' }] : []),
+      ],
+      filterGroups: [],
+    };
+    const linkIds: string[] = [];
+    const fetchLinks = (after?: string | null) => {
+      fetchQuery<StartInvestigationFromSelectionLinksQuery>(startInvestigationFromSelectionLinksQuery, {
+        count: LINKS_PAGE_SIZE,
+        after,
+        filters: normalizeFilterGroupForBackend(linkFilters),
+      }).subscribe({
+        start: (subscription) => {
+          request.current = subscription;
+        },
+        next: (data) => {
+          const links = data?.stixCoreRelationships;
+          linkIds.push(...(links?.edges ?? []).flatMap((edge) => (edge?.node?.id ? [edge.node.id] : [])));
+          if (links?.pageInfo.hasNextPage && links.pageInfo.endCursor) {
+            fetchLinks(links.pageInfo.endCursor);
+            return;
+          }
+          finish();
+          start(elements, firstElement, linkIds);
+        },
+        error: fail,
+      });
+    };
+    setFetching(true);
+    fetchLinks();
   };
 
   const handleClick = () => {
     if (!selectAll) {
       const elements = Object.values(selectedElements);
-      start(elements, elements[0]);
+      startWithLinks(elements, elements[0]);
       return;
     }
     // The list's filters and search, without the deselected elements (as the tasks of the toolbar exclude them)
@@ -179,17 +252,9 @@ const StartInvestigationFromSelection = ({
           .map((edge) => edge?.node)
           .filter((node): node is InvestigationSelectionElement => !!node?.id);
         const firstElement = entitiesOnly ? data?.firstEntity?.edges?.[0]?.node : data?.firstElement?.edges?.[0]?.node;
-        start(elements, firstElement);
+        startWithLinks(elements, firstElement);
       },
-      complete: () => {
-        request.current = null;
-        setFetching(false);
-      },
-      error: (error: Error) => {
-        request.current = null;
-        setFetching(false);
-        handleError(error);
-      },
+      error: fail,
     });
   };
 

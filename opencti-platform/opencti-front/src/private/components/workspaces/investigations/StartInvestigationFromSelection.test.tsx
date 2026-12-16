@@ -29,7 +29,7 @@ vi.mock('../../../../relay/environment', async (importOriginal) => ({
 interface Observer {
   start?: (subscription: { unsubscribe: () => void }) => void;
   next: (data: unknown) => void;
-  complete: () => void;
+  complete?: () => void;
   error: (error: Error) => void;
 }
 const platformAnswer = (data: unknown, failure?: Error) => ({
@@ -43,7 +43,7 @@ const platformAnswer = (data: unknown, failure?: Error) => ({
         return;
       }
       observer.next(data);
-      observer.complete();
+      observer.complete?.();
     });
     return subscription;
   },
@@ -124,10 +124,12 @@ describe('StartInvestigationFromSelection', () => {
   });
 
   it('fetches with the query of the list on a Knowledge tab, which makes up for the entities the platform drops', async () => {
-    mocks.fetchQuery.mockReturnValue(platformAnswer({
-      entities: { edges: [{ node: { id: 'malware-1' } }, { node: { id: 'tool-1' } }] },
-      firstEntity: { edges: [{ node: { representative: { main: 'Emotet' } } }] },
-    }));
+    mocks.fetchQuery
+      .mockReturnValueOnce(platformAnswer({
+        entities: { edges: [{ node: { id: 'malware-1' } }, { node: { id: 'tool-1' } }] },
+        firstEntity: { edges: [{ node: { representative: { main: 'Emotet' } } }] },
+      }))
+      .mockReturnValueOnce(platformAnswer({ stixCoreRelationships: { edges: [], pageInfo: { endCursor: null, hasNextPage: false } } }));
     const regardingOf = { key: 'regardingOf', values: [{ key: 'id', values: ['intrusion-set-1'] }] as never, operator: 'eq', mode: 'and' };
 
     fireEvent.click(button({
@@ -139,10 +141,64 @@ describe('StartInvestigationFromSelection', () => {
     }).startButton);
 
     await waitFor(() => expect(mocks.startInvestigation).toHaveBeenCalled());
-    expect(mocks.fetchQuery.mock.lastCall?.[1]).toMatchObject({ count: 2, entitiesOnly: true });
+    expect(mocks.fetchQuery.mock.calls[0][1]).toMatchObject({ count: 2, entitiesOnly: true });
     const [name, ids] = mocks.startInvestigation.mock.lastCall ?? [];
     expect(name).toMatch(/^Emotet \+1 \(.+\)$/);
     expect(ids).toEqual(['malware-1', 'tool-1', 'intrusion-set-1']);
+  });
+
+  describe('on a Knowledge tab Entities view', () => {
+    const knowledgeTabFilters = {
+      mode: 'and',
+      filters: [{ key: 'regardingOf', values: [{ key: 'id', values: ['intrusion-set-1'] }, { key: 'relationship_type', values: ['uses'] }] as never, operator: 'eq', mode: 'and' }],
+      filterGroups: [],
+    };
+    const links = (ids: string[], endCursor: string | null = null) => platformAnswer({
+      stixCoreRelationships: { edges: ids.map((id) => ({ node: { id } })), pageInfo: { endCursor, hasNextPage: !!endCursor } },
+    });
+    const knowledgeTabButton = () => button({
+      selectedElements: { 'tool-1': { id: 'tool-1', name: 'Cobalt Strike' } as never, 'malware-2': { id: 'malware-2' } },
+      knowledgeEntityId: 'intrusion-set-1',
+      filters: knowledgeTabFilters,
+    });
+
+    it('adds the relationships between the tab entity and the selection, of the types the tab lists, page after page', async () => {
+      mocks.fetchQuery.mockReturnValueOnce(links(['rel-1'], 'cursor-1')).mockReturnValueOnce(links(['rel-2']));
+
+      fireEvent.click(knowledgeTabButton().startButton);
+
+      await waitFor(() => expect(mocks.startInvestigation).toHaveBeenCalled());
+      expect(mocks.fetchQuery.mock.calls[0][1]).toEqual({
+        count: 500,
+        after: undefined,
+        filters: {
+          mode: 'and',
+          filters: [
+            { key: ['fromOrToId'], values: ['intrusion-set-1'], operator: 'eq', mode: 'or' },
+            { key: ['fromOrToId'], values: ['tool-1', 'malware-2'], operator: 'eq', mode: 'or' },
+            { key: ['relationship_type'], values: ['uses'], operator: 'eq', mode: 'or' },
+          ],
+          filterGroups: [],
+        },
+      });
+      expect(mocks.fetchQuery.mock.calls[1][1]).toMatchObject({ after: 'cursor-1' });
+      const [name, ids] = mocks.startInvestigation.mock.lastCall ?? [];
+      expect(name).toMatch(/^Cobalt Strike \+1 \(.+\)$/);
+      expect(ids).toEqual(['tool-1', 'malware-2', 'rel-1', 'rel-2', 'intrusion-set-1']);
+    });
+
+    it('reports a failed search of the relationships, starts nothing and can be clicked again', async () => {
+      const failure = new Error('Search failed');
+      mocks.fetchQuery.mockReturnValue(platformAnswer(null, failure));
+
+      const { startButton } = knowledgeTabButton();
+      fireEvent.click(startButton);
+
+      expect(startButton).toBeDisabled();
+      await waitFor(() => expect(mocks.handleError).toHaveBeenCalledWith(failure));
+      expect(mocks.startInvestigation).not.toHaveBeenCalled();
+      await waitFor(() => expect(startButton).toBeEnabled());
+    });
   });
 
   it('keeps the list filters as they are on select all when nothing was deselected', async () => {

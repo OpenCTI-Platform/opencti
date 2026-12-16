@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasPostFilteredKey, investigationDefaultName, investigationEntityIds, isInvestigableSelection } from './investigationFromSelection';
+import { hasPostFilteredKey, investigationDefaultName, investigationEntityIds, isInvestigableSelection, knowledgeRelationshipTypes } from './investigationFromSelection';
 
 describe('investigationEntityIds', () => {
   it('adds the source and target of relationships and sightings, so the graph can draw them', () => {
@@ -74,5 +74,35 @@ describe('hasPostFilteredKey', () => {
     expect(hasPostFilteredKey({ mode: 'and', filters: [entityType], filterGroups: [{ mode: 'and', filters: [], filterGroups: [] }] })).toBe(false);
     expect(hasPostFilteredKey(undefined)).toBe(false);
     expect(hasPostFilteredKey(null)).toBe(false);
+  });
+});
+
+describe('knowledgeRelationshipTypes', () => {
+  const regardingOf = (id: string, types?: string[]) => ({
+    key: 'regardingOf',
+    values: [{ key: 'id', values: [id] }, ...(types ? [{ key: 'relationship_type', values: types }] : [])] as never,
+    operator: 'eq',
+    mode: 'and',
+  });
+  const entityType = { key: 'entity_type', values: ['Malware'], operator: 'eq', mode: 'or' };
+
+  it('reads the relationship types of a Knowledge tab Entities view', () => {
+    expect(knowledgeRelationshipTypes({ mode: 'and', filters: [entityType, regardingOf('intrusion-set-1', ['uses', 'targets'])], filterGroups: [] }, 'intrusion-set-1'))
+      .toEqual(['uses', 'targets']);
+  });
+
+  it('reads them in a nested group, and finds every type when the filter names none', () => {
+    expect(knowledgeRelationshipTypes({
+      mode: 'and',
+      filters: [entityType],
+      filterGroups: [{ mode: 'and', filters: [regardingOf('intrusion-set-1')], filterGroups: [] }],
+    }, 'intrusion-set-1')).toEqual([]);
+  });
+
+  it('finds none outside a Knowledge tab, or for another entity', () => {
+    const filters = { mode: 'and', filters: [regardingOf('malware-1', ['uses'])], filterGroups: [{ mode: 'and', filters: [entityType], filterGroups: [] }] };
+    expect(knowledgeRelationshipTypes(filters, 'intrusion-set-1')).toBeNull();
+    expect(knowledgeRelationshipTypes(filters, undefined)).toBeNull();
+    expect(knowledgeRelationshipTypes(undefined, 'intrusion-set-1')).toBeNull();
   });
 });

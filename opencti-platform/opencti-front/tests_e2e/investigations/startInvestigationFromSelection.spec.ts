@@ -70,14 +70,16 @@ test.describe('Start an investigation from a selection', { tag: ['@ce', '@groupf
     }
   });
 
-  test('adds the entity of the Knowledge tab to the entities selected in it', async ({ page, playwright }) => {
+  test('adds the entity of the Knowledge tab and its relationships to the entities selected in it', async ({ page, playwright }) => {
+    const malwareUses = fixture.relationships.find((r) => r.fromId === fixture.malware.id && r.toId === fixture.attackPattern.id);
     await page.goto(`/dashboard/arsenal/malwares/${fixture.malware.id}/knowledge/all`);
     await page.getByLabel('entities', { exact: true }).click();
     await row(page, fixture.attackPattern.name).getByRole('checkbox').click();
 
-    const { investigationId, nodeIds } = await startInvestigation(page, 2);
+    const { investigationId, nodeIds, linkIds } = await startInvestigation(page, 2);
     try {
       expect(nodeIds).toEqual(expect.arrayContaining([fixture.attackPattern.id, fixture.malware.id]));
+      expect(linkIds).toContain(malwareUses?.id);
     } finally {
       await withApiRequest(playwright, (request) => deleteInvestigation(request, investigationId));
     }
