@@ -11,7 +11,7 @@ import conf, { ENABLED_FEATURE_FLAGS } from '../../../../src/config/conf';
 import { executeLabelMerge, labelMergePreview, mergeAsLabelMerge, mergeLabels } from '../../../../src/modules/label/label-merge';
 import { ENTITY_TYPE_MALWARE } from '../../../../src/schema/stixDomainObject';
 import { internalLoadById, storeLoadById } from '../../../../src/database/middleware-loader';
-import { elDeleteElements, elRawGet, elReplace } from '../../../../src/database/engine';
+import { elDeleteElements, elDeleteInstances, elRawGet, elReplace } from '../../../../src/database/engine';
 import { getClientBase, redisGetLabelMergePendingEvent, redisSetLabelMergePendingEvent } from '../../../../src/database/redis';
 import { buildMergeEvent, LIVE_STREAM_NAME } from '../../../../src/database/stream/stream-utils';
 import { redirectRefsInBulk } from '../../../../src/database/meta-ref-bulk';
@@ -341,16 +341,18 @@ describe('Label merge: resume, fallbacks and drafts', () => {
   };
 
   beforeAll(async () => {
-    for (const name of ['kept', 'stoppedA', 'stoppedB', 'flagOffKept', 'flagOffMerged', 'mixed']) {
+    for (const name of ['kept', 'stoppedA', 'stoppedB', 'flagOffKept', 'flagOffMerged', 'mixed', 'staleKept', 'staleGone', 'staleNext', 'orphanKept', 'orphanGone']) {
       labels[name] = await addLabel(testContext, ADMIN_USER, { value: `merge-resume-${name}-${suffix}` });
     }
-    const { kept, stoppedA, stoppedB, flagOffKept, flagOffMerged } = labels;
+    const { kept, stoppedA, stoppedB, flagOffKept, flagOffMerged, staleNext, orphanGone } = labels;
     const labelSets: Record<string, string[]> = {
       onA: [stoppedA.id],
       onB: [stoppedB.id],
       onKeptAndA: [kept.id, stoppedA.id],
       onFlagOffMerged: [flagOffMerged.id],
       onFlagOffKept: [flagOffKept.id],
+      onStaleNext: [staleNext.id],
+      onOrphanGone: [orphanGone.id],
       plainA: [],
       plainB: [],
     };
@@ -382,7 +384,8 @@ describe('Label merge: resume, fallbacks and drafts', () => {
     await redirectRefsInBulk(testContext, RELATION_OBJECT_LABEL, [stoppedA.internal_id, stoppedB.internal_id], { id: kept.internal_id, name: kept.value });
     const keptStore = await storeLoadByIdWithRefs<StoreObject>(testContext, ADMIN_USER, kept.internal_id) as StoreObject;
     const sources = await storeLoadByIdsWithRefs(testContext, ADMIN_USER, [stoppedA.internal_id, stoppedB.internal_id]);
-    await redisSetLabelMergePendingEvent(kept.internal_id, await buildMergeEvent(ADMIN_USER, keptStore, keptStore, sources));
+    const event = await buildMergeEvent(ADMIN_USER, keptStore, keptStore, sources);
+    await redisSetLabelMergePendingEvent(kept.internal_id, { sourceIds: sources.map((source) => source.internal_id), event });
     await elReplace(testContext, keptStore._index, kept.internal_id, { doc: { x_opencti_stix_ids: [stoppedA.standard_id, stoppedB.standard_id] } });
     await elDeleteElements(testContext, ADMIN_USER, sources.filter((source) => source.internal_id === stoppedA.internal_id));
 
@@ -398,6 +401,46 @@ describe('Label merge: resume, fallbacks and drafts', () => {
     const events = await mergeEventsOf(kept.standard_id);
     expect(events.length).toBe(1);
     expect(events[0].context.sources.map((source: any) => source.id).sort()).toEqual([stoppedA.standard_id, stoppedB.standard_id].sort());
+  });
+
+  it('publishes first the event that a merge whose retries ran out left on the kept label', async () => {
+    const { staleKept, staleGone, staleNext } = labels;
+    // What the failed merge left: its event, and its merged label deleted
+    const keptStore = await storeLoadByIdWithRefs<StoreObject>(testContext, ADMIN_USER, staleKept.internal_id) as StoreObject;
+    const goneSources = await storeLoadByIdsWithRefs(testContext, ADMIN_USER, [staleGone.internal_id]);
+    const staleEvent = await buildMergeEvent(ADMIN_USER, keptStore, keptStore, goneSources);
+    await redisSetLabelMergePendingEvent(staleKept.internal_id, { sourceIds: [staleGone.internal_id], event: staleEvent });
+    await elDeleteInstances(testContext, goneSources);
+
+    await executeLabelMerge(testContext, ADMIN_USER, staleKept.internal_id, [staleNext.internal_id]);
+    expect(await labelsOf(malwares.onStaleNext)).toEqual([staleKept.internal_id]);
+    expect(await redisGetLabelMergePendingEvent(staleKept.internal_id)).toBeNull();
+    // Both merges reach the stream, the latest first
+    const events = await mergeEventsOf(staleKept.standard_id);
+    expect(events.map((event) => event.context.sources.map((source: any) => source.id))).toEqual([[staleNext.standard_id], [staleGone.standard_id]]);
+  });
+
+  it('redirects the refs still pointing to a merged label once it is deleted', async () => {
+    const { orphanKept, orphanGone } = labels;
+    // A label is added to an entity after the refs were moved: the merged label is deleted without its relations
+    const [gone] = await storeLoadByIdsWithRefs(testContext, ADMIN_USER, [orphanGone.internal_id]);
+    await elDeleteInstances(testContext, [gone]);
+    expect(await labelsOf(malwares.onOrphanGone)).toEqual([orphanGone.internal_id]);
+
+    await executeLabelMerge(testContext, ADMIN_USER, orphanKept.internal_id, [orphanGone.internal_id]);
+    expect(await labelsOf(malwares.onOrphanGone)).toEqual([orphanKept.internal_id]);
+  });
+
+  it('refuses to run a merge when the feature is disabled, for a task created before', async () => {
+    const { flagOffKept, flagOffMerged } = labels;
+    const enabledFlags = ENABLED_FEATURE_FLAGS.splice(0, ENABLED_FEATURE_FLAGS.length);
+    try {
+      await expect(executeLabelMerge(testContext, ADMIN_USER, flagOffKept.internal_id, [flagOffMerged.internal_id])).rejects.toThrowError('Feature is disabled');
+    } finally {
+      ENABLED_FEATURE_FLAGS.push(...enabledFlags);
+    }
+    expect(await labelsOf(malwares.onFlagOffMerged)).toEqual([flagOffMerged.internal_id]);
+    expect(await internalLoadById(testContext, ADMIN_USER, flagOffMerged.internal_id)).toBeDefined();
   });
 
   it('leaves a generic merge that is not one of labels to the entity merge', async () => {

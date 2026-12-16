@@ -3,9 +3,10 @@ import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { addLabel, labelDelete } from '../../../src/domain/label';
 import { createEntity, deleteElementById } from '../../../src/database/middleware';
 import { fullRelationsList } from '../../../src/database/middleware-loader';
-import { elRawGet } from '../../../src/database/engine';
+import { elRawGet, elRawUpdateByQuery } from '../../../src/database/engine';
 import { countEntitiesWithRefs, countRelationsTo, redirectRefsInBulk, type BulkRefProgress } from '../../../src/database/meta-ref-bulk';
 import { buildRefRelationKey } from '../../../src/schema/general';
+import { READ_INDEX_STIX_META_RELATIONSHIPS } from '../../../src/database/utils';
 import { RELATION_OBJECT_LABEL } from '../../../src/schema/stixRefRelationship';
 import { ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import type { BasicStoreEntity, BasicStoreRelation } from '../../../src/types/store';
@@ -125,5 +126,56 @@ describe('Bulk redirection of meta refs', () => {
     const { target } = labels;
     await expect(redirectRefsInBulk(testContext, RELATION_OBJECT_LABEL, [target.internal_id], { id: target.internal_id, name: target.value }))
       .rejects.toThrowError('The target of a bulk ref operation cannot be one of its sources');
+  });
+});
+
+describe('Bulk redirection of meta refs: a ref to the target added meanwhile', () => {
+  const suffix = Date.now();
+  let target: BasicStoreEntityLabel;
+  let source: BasicStoreEntityLabel;
+  let malware: BasicStoreEntity;
+  const rawOf = async (entity: BasicStoreEntity) => (await elRawGet({ index: entity._index, id: entity.internal_id }))._source;
+  const labelRelationsOf = async (entity: BasicStoreEntity) => {
+    const relations = await fullRelationsList<BasicStoreRelation>(testContext, ADMIN_USER, RELATION_OBJECT_LABEL, { fromId: entity.internal_id });
+    return relations.map((relation) => relation.toId).sort();
+  };
+
+  beforeAll(async () => {
+    target = await addLabel(testContext, ADMIN_USER, { value: `bulk-ref-dup-target-${suffix}` });
+    source = await addLabel(testContext, ADMIN_USER, { value: `bulk-ref-dup-source-${suffix}` });
+    malware = await createEntity(testContext, ADMIN_USER, { name: `Bulk ref dup ${suffix}`, objectLabel: [source.id, target.id] }, ENTITY_TYPE_MALWARE) as BasicStoreEntity;
+  });
+
+  afterAll(async () => {
+    await deleteElementById(testContext, ADMIN_USER, malware.id, ENTITY_TYPE_MALWARE);
+    await labelDelete(testContext, ADMIN_USER, target.id);
+    await labelDelete(testContext, ADMIN_USER, source.id);
+  });
+
+  it('removes the second relation to the target of an entity that got the target while its relation to a source was redirected', async () => {
+    // The state such a race leaves: the relation to the source already points to the target, beside the one just added
+    await elRawUpdateByQuery({
+      index: READ_INDEX_STIX_META_RELATIONSHIPS,
+      refresh: true,
+      body: {
+        query: {
+          bool: {
+            filter: [
+              { term: { 'relationship_type.keyword': RELATION_OBJECT_LABEL } },
+              { nested: { path: 'connections', query: { term: { 'connections.internal_id.keyword': source.internal_id } } } },
+            ],
+          },
+        },
+        script: {
+          source: 'for (c in ctx._source.connections) { if (c.internal_id == params.from) { c.internal_id = params.to; c.name = params.name; } }',
+          params: { from: source.internal_id, to: target.internal_id, name: target.value },
+        },
+      },
+    });
+    expect(await labelRelationsOf(malware)).toEqual([target.internal_id, target.internal_id]);
+
+    await redirectRefsInBulk(testContext, RELATION_OBJECT_LABEL, [source.internal_id], { id: target.internal_id, name: target.value });
+    expect((await rawOf(malware))[LABEL_FIELD]).toEqual([target.internal_id]);
+    expect(await labelRelationsOf(malware)).toEqual([target.internal_id]);
   });
 });
