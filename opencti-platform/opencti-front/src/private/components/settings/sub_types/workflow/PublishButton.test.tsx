@@ -329,6 +329,17 @@ describe('PublishButton', () => {
       expect(getComputedStyle(popper).zIndex).toBe(String(OVERLAY_POPUP_Z_INDEX));
     });
 
+    it('closes the dropdown on Escape and marks the key handled, so full screen stays open', async () => {
+      const onKeyDown = vi.fn();
+      document.addEventListener('keydown', onKeyDown);
+      const user = userEvent.setup();
+      await openDropdown(OVERLAY_POPUP_Z_INDEX);
+      await user.keyboard('{Escape}');
+      document.removeEventListener('keydown', onKeyDown);
+      expect(screen.queryByRole('menuitem', { name: /Reset workflow/i })).not.toBeInTheDocument();
+      expect(onKeyDown.mock.calls[0][0].defaultPrevented).toBe(true);
+    });
+
     it('keeps the publish dropdown at its normal layer outside full screen', async () => {
       const popper = await openDropdown();
       expect(getComputedStyle(popper).zIndex).toBe('1');

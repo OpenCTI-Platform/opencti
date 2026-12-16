@@ -153,7 +153,17 @@ const PublishButton = ({
           >
             <Paper>
               <ClickAwayListener onClickAway={handleClose}>
-                <MenuList id="workflow-action-menu" autoFocusItem>
+                <MenuList
+                  id="workflow-action-menu"
+                  autoFocusItem
+                  // Escape closes the menu and is marked handled, so the full-screen overlay stays open behind it
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      event.preventDefault();
+                      setDropdownOpen(false);
+                    }
+                  }}
+                >
                   <MenuItem data-testid="workflow-restore-published-menu-item" onClick={handleRestoreClick} disabled={!hasUnpublishedChanges || !hasPublishedVersion}>
                     {t_i18n('Restore published version')}
                   </MenuItem>
