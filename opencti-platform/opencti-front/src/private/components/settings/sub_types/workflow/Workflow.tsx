@@ -544,7 +544,8 @@ const Workflow = ({
               style={{ display: 'grid', gridTemplateColumns: 'max-content max-content', alignItems: 'center', columnGap: 16, rowGap: 12 }}
               data-testid="workflow-top-left-panel"
             >
-              {isRequestAccessScopeAvailable && (
+              {/* Switching scope remounts the editor, which would drop it out of full screen */}
+              {isRequestAccessScopeAvailable && !isFullscreen && (
                 <WorkflowScopeSwitch scope={scope} onScopeChange={(nextScope) => onScopeChange?.(nextScope)} />
               )}
               {/* Opaque paper background so the graph edges passing behind never show through the label */}

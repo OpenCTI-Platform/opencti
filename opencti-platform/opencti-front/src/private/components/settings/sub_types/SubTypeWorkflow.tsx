@@ -1,4 +1,5 @@
 import Workflow from './workflow/Workflow';
+import useCanvasHeight from './workflow/hooks/useCanvasHeight';
 import { REQUEST_ACCESS_AUTHOR_KEY, REQUEST_ACCESS_ENTITY_TYPE } from './workflow/utils';
 import { ReactFlowProvider } from 'reactflow';
 import { ErrorBoundary } from '../../Error';
@@ -7,7 +8,7 @@ import useQueryLoading, { useQueryLoadingWithLoadQuery } from '../../../../utils
 import { SubTypeWorkflowQuery, SubTypeWorkflowQuery$data } from './__generated__/SubTypeWorkflowQuery.graphql';
 import { SubTypeWorkflowDependenciesQuery } from './__generated__/SubTypeWorkflowDependenciesQuery.graphql';
 import Loader from '../../../../components/Loader';
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useState } from 'react';
 
 export const workflowQuery = graphql`
   query SubTypeWorkflowQuery($entityType: String!, $allowDraft: Boolean, $scope: StatusScope) {
@@ -174,36 +175,6 @@ interface ScopedSubTypeWorkflowProps {
   /** Viewport height taken by the page around the canvas, in px */
   heightOffset: number;
 }
-
-// Bottom margin kept under the canvas so its controls stay inside the visible window
-const CANVAS_BOTTOM_GAP = 16;
-const CANVAS_MIN_HEIGHT = 320;
-
-/**
- * Height that brings the canvas down to the bottom of the window from where it really starts.
- * A fixed offset misses banners and wrapping headers, which pushed the canvas bottom (and the
- * controls pinned to it) below the fold. Null until measured: the caller falls back to its offset.
- */
-const useCanvasHeight = (element: HTMLDivElement | null) => {
-  const [height, setHeight] = useState<number | null>(null);
-  useEffect(() => {
-    if (!element) return undefined;
-    const measure = () => {
-      const { top } = element.getBoundingClientRect();
-      setHeight(Math.max(CANVAS_MIN_HEIGHT, Math.round(window.innerHeight - top - CANVAS_BOTTOM_GAP)));
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    // The canvas can be pushed down after mount (banner, late layout): re-measure when the page body changes size.
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(document.body);
-    return () => {
-      window.removeEventListener('resize', measure);
-      observer?.disconnect();
-    };
-  }, [element]);
-  return height;
-};
 
 const ScopedSubTypeWorkflow = ({ entityType, scope, onScopeChange, heightOffset }: ScopedSubTypeWorkflowProps) => {
   // State, not a ref object: the canvas mounts after Suspense resolves, and the effect must re-run then.
