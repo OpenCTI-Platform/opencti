@@ -274,4 +274,9 @@ describe('getUsedStatusTemplateIds', () => {
   it('leaves out the node being edited so its own template stays selectable', () => {
     expect(getUsedStatusTemplateIds([statusNode('a'), statusNode('b')], 'a')).toEqual(['b']);
   });
+
+  it('also reserves the node id of a status whose template was swapped, since a new node would reuse it', () => {
+    const swapped: Node = { id: 'a', type: WorkflowNodeType.status, position: { x: 0, y: 0 }, data: { statusTemplate: { id: 'c' } } };
+    expect(getUsedStatusTemplateIds([swapped, statusNode('b')])).toEqual(['a', 'c', 'b']);
+  });
 });
