@@ -180,7 +180,8 @@ const targetIdentityIds = (entity: BasicStoreEntity | StoreEntity, targetType: s
 };
 
 // Checks of every run, a resumed one included: the flag, the permission and the user's access may have changed
-const checkChangeTypeExecution = async (context: AuthContext, user: AuthUser, entity: BasicStoreEntity) => {
+// Who can change the type of an entity, or preview it: the merge permission, outside a draft
+export const checkChangeTypeAllowed = (context: AuthContext, user: AuthUser) => {
   if (!isFeatureEnabled(CROSS_TYPE_MERGE_FEATURE_FLAG)) {
     throw FunctionalError('Change of type is not enabled');
   }
@@ -190,6 +191,10 @@ const checkChangeTypeExecution = async (context: AuthContext, user: AuthUser, en
   if (!isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNMERGE)) {
     throw ForbiddenAccess('Changing the type of an entity needs the merge permission');
   }
+};
+
+const checkChangeTypeExecution = async (context: AuthContext, user: AuthUser, entity: BasicStoreEntity) => {
+  checkChangeTypeAllowed(context, user);
   const visible = await internalFindByIds<BasicStoreEntity>(context, user, [entity.internal_id]) as BasicStoreEntity[];
   if (visible.length === 0) {
     throw FunctionalError('Cannot access the entity to change', { id: entity.internal_id });

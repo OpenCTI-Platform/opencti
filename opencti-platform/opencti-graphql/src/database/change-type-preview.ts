@@ -1,22 +1,20 @@
 // Preview of a change of type or of a merge of two entities of different types (opencti#3571): what will happen, without
 // writing anything. It follows the change-type engine: same relation groups, same note values, same combined relations.
 // Only what the user can see is listed; hasHiddenContent says when something hidden will move too, with no count.
-import * as R from 'ramda';
 import type { AuthContext, AuthUser } from '../types/user';
 import type { BasicStoreEntity, BasicWorkflowStatus, StoreEntity } from '../types/store';
-import { isUserHasCapability, KNOWLEDGE_KNUPDATE_KNMERGE, SYSTEM_USER } from '../utils/access';
+import { SYSTEM_USER } from '../utils/access';
 import { controlUserConfidenceAgainstElement } from '../utils/confidence-level';
-import { getDraftContext } from '../utils/draftContext';
-import { CROSS_TYPE_MERGE_FEATURE_FLAG, isFeatureEnabled } from '../config/conf';
 import { FunctionalError } from '../config/errors';
 import { storeLoadByIdWithRefs } from './middleware';
-import { internalFindByIds, pageRelationsConnection } from './middleware-loader';
+import { pageRelationsConnection } from './middleware-loader';
 import { elRawSearch } from './engine';
 import { buildDataRestrictions } from './engine-query-builder';
 import { READ_INDEX_STIX_CORE_RELATIONSHIPS, READ_INDEX_STIX_DOMAIN_OBJECTS, READ_INDEX_STIX_SIGHTING_RELATIONSHIPS } from './utils';
 import {
   type ChangeTypeRelationGroup,
   checkChangeType,
+  checkChangeTypeAllowed,
   computeDroppedValues,
   computeRelationGroups,
   type DroppedValue,
@@ -264,7 +262,8 @@ const computeCombined = async (
   const survivorRelations: ScannedRelation[] = [];
   if (survivorId) {
     const otherIds = [...new Set(sourceRelations.map((r) => (r.fromId === sourceId ? r.toId : r.fromId)))].filter((id) => id !== survivorId);
-    for (const chunk of R.splitEvery(OTHER_IDS_CHUNK_SIZE, otherIds)) {
+    for (let index = 0; index < otherIds.length; index += OTHER_IDS_CHUNK_SIZE) {
+      const chunk = otherIds.slice(index, index + OTHER_IDS_CHUNK_SIZE);
       survivorRelations.push(...await scanRelations(context, survivorId, relationshipTypes, restrictions, chunk));
     }
   }
@@ -611,18 +610,6 @@ const computeMergeFields = async (context: AuthContext, survivor: StoreEntity, s
 // endregion
 
 // region entry points
-const checkPreviewAccess = (context: AuthContext, user: AuthUser) => {
-  if (!isFeatureEnabled(CROSS_TYPE_MERGE_FEATURE_FLAG)) {
-    throw FunctionalError('Change of type is not enabled');
-  }
-  if (getDraftContext(context, user)) {
-    throw FunctionalError('Cannot change the type of an entity in a draft');
-  }
-  if (!isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNMERGE)) {
-    throw FunctionalError('Changing the type of an entity needs the merge permission');
-  }
-};
-
 const loadVisibleEntity = async (context: AuthContext, user: AuthUser, id: string) => {
   const entity = await storeLoadByIdWithRefs<StoreEntity>(context, user, id);
   if (!entity) {
@@ -633,7 +620,7 @@ const loadVisibleEntity = async (context: AuthContext, user: AuthUser, id: strin
 
 // Refused for the same reasons as the change itself (an entity of the new type that already exists, for example)
 export const previewChangeType = async (context: AuthContext, user: AuthUser, id: string, targetType: string): Promise<TypeChangePreview> => {
-  checkPreviewAccess(context, user);
+  checkChangeTypeAllowed(context, user);
   const entity = await loadVisibleEntity(context, user, id);
   await checkChangeType(context, user, entity as unknown as BasicStoreEntity, targetType);
   const relations = await computeRelationPreview(context, user, entity as unknown as BasicStoreEntity, targetType, null);
@@ -655,7 +642,7 @@ export const previewChangeType = async (context: AuthContext, user: AuthUser, id
 // Merge of exactly two entities whose types differ, in the same group: the source takes the survivor's type, then is
 // merged into it.
 export const previewMerge = async (context: AuthContext, user: AuthUser, survivorId: string, sourceId: string): Promise<TypeChangePreview> => {
-  checkPreviewAccess(context, user);
+  checkChangeTypeAllowed(context, user);
   const survivor = await loadVisibleEntity(context, user, survivorId);
   const source = await loadVisibleEntity(context, user, sourceId);
   if (survivor.internal_id === source.internal_id) {
@@ -668,12 +655,9 @@ export const previewMerge = async (context: AuthContext, user: AuthUser, survivo
   if (!isTypeConversionAllowed(source.entity_type, survivor.entity_type)) {
     throw FunctionalError('Types from different groups can\'t be merged', { sourceType: source.entity_type, targetType: survivor.entity_type });
   }
+  // Both loaded with the user's access already
   controlUserConfidenceAgainstElement(user, survivor);
   controlUserConfidenceAgainstElement(user, source);
-  const visible = await internalFindByIds(context, user, [survivor.internal_id, source.internal_id]);
-  if (visible.length !== 2) {
-    throw FunctionalError('Cannot access all entities', { ids: [survivorId, sourceId] });
-  }
   const targetType = survivor.entity_type;
   const relations = await computeRelationPreview(context, user, source as unknown as BasicStoreEntity, targetType, survivor as unknown as BasicStoreEntity);
   const { content, hiddenContent } = await computeContentPreview(context, user, source.internal_id, relations.indicators);
