@@ -12,17 +12,24 @@ import { isAllMembers, type SavedFilterImportConfiguration } from './savedFilter
 
 export const SAVED_FILTER_MEMBER_TYPES = [ENTITY_TYPE_GROUP, ENTITY_TYPE_IDENTITY_ORGANIZATION];
 
-// The groups and organizations by standard id, the whole platform as is. The users (the creator first) are left out: they are not configuration
+// The groups and organizations by standard id, the whole platform as is, with the groups that restrict them. The users (the creator first) are
+// left out: they are not configuration. A member restricted to a group that cannot be found is left out too: without it, the rule would be wider
 export const exportSavedFilterMembers = async (context: AuthContext, savedFilter: BasicStoreEntitySavedFilter) => {
   const members = savedFilter.restricted_members ?? [];
-  const ids = members.map((member) => member.id).filter((id) => !isAllMembers(id));
+  const ids = members.flatMap((member) => [member.id, ...(member.groups_restriction_ids ?? [])]).filter((id) => !isAllMembers(id));
   const found = ids.length > 0 ? await internalFindByIdsMapped<BasicStoreObject>(context, SYSTEM_USER, ids, { baseData: true }) : {};
   return members.flatMap((member) => {
+    const restrictionIds = member.groups_restriction_ids ?? [];
+    const restrictions = restrictionIds.map((id) => found[id]).filter((group) => group?.entity_type === ENTITY_TYPE_GROUP);
+    if (restrictions.length !== restrictionIds.length) {
+      return [];
+    }
+    const groupsRestriction = restrictions.length > 0 ? { groups_restriction_ids: restrictions.map((group) => group.standard_id) } : {};
     if (isAllMembers(member.id)) {
-      return [{ id: member.id, access_right: member.access_right }];
+      return [{ id: member.id, access_right: member.access_right, ...groupsRestriction }];
     }
     const entity = found[member.id];
-    return entity && SAVED_FILTER_MEMBER_TYPES.includes(entity.entity_type) ? [{ id: entity.standard_id, access_right: member.access_right }] : [];
+    return entity && SAVED_FILTER_MEMBER_TYPES.includes(entity.entity_type) ? [{ id: entity.standard_id, access_right: member.access_right, ...groupsRestriction }] : [];
   });
 };
 

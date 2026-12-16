@@ -87,6 +87,27 @@ describe('importSavedFilter', () => {
     });
   });
 
+  describe('schema', () => {
+    it('refuses a filter group mode that is not and/or', async () => {
+      const result = await run(configuration({ filters: { ...filters, mode: 'xor' } }));
+      expect(result).toMatchObject({ status: 'failed', code: 'invalid', exists: false });
+      expect(addSavedFilter).not.toHaveBeenCalled();
+    });
+
+    it('refuses a filter operator or mode that is not a known one', async () => {
+      const withOperator = { ...filters, filters: [{ key: ['entity_type'], values: ['Report'], operator: 'foo' }] };
+      expect(await run(configuration({ filters: withOperator }))).toMatchObject({ status: 'failed', code: 'invalid' });
+      const withMode = { ...filters, filters: [{ key: ['entity_type'], values: ['Report'], mode: 'xor' }] };
+      expect(await run(configuration({ filters: withMode }))).toMatchObject({ status: 'failed', code: 'invalid' });
+      expect(addSavedFilter).not.toHaveBeenCalled();
+    });
+
+    it('accepts members with restriction groups', async () => {
+      const members = [{ id: GROUP_STANDARD, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: [GROUP_STANDARD] }];
+      expect(await run(configuration({ authorized_members: members }))).toMatchObject({ status: 'created' });
+    });
+  });
+
   describe('overwrite', () => {
     it('creates a saved filter that does not exist, with its filters and its members by internal id', async () => {
       const result = await run(configuration());
@@ -135,6 +156,43 @@ describe('importSavedFilter', () => {
       });
     });
 
+    it('keeps a user of the saved filter with its restriction groups unchanged', async () => {
+      const restricted = { id: USER_INTERNAL, access_right: 'admin', groups_restriction_ids: [GROUP_INTERNAL] };
+      vi.mocked(findSavedFiltersByNameAndScope).mockResolvedValue([existing({
+        restricted_members: [restricted, { id: GROUP_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW }],
+      })] as never);
+      const config = configuration({ authorized_members: [{ id: GROUP_STANDARD, access_right: MEMBER_ACCESS_RIGHT_EDIT }] });
+      expect(await run(config)).toMatchObject({ status: 'overwritten' });
+      expect(editAuthorizedMembers).toHaveBeenCalledWith(expect.anything(), user, expect.objectContaining({
+        input: [restricted, { id: GROUP_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_EDIT }],
+      }));
+    });
+
+    it('treats the same member with other restrictions as another rule, and deduplicates the same one', async () => {
+      vi.mocked(findSavedFiltersByNameAndScope).mockResolvedValue([existing({ restricted_members: [] })] as never);
+      const config = configuration({
+        authorized_members: [
+          { id: GROUP_STANDARD, access_right: MEMBER_ACCESS_RIGHT_VIEW },
+          { id: GROUP_STANDARD, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: [COPY_STANDARD] },
+          { id: GROUP_STANDARD, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: [COPY_STANDARD] },
+          { id: GROUP_STANDARD, access_right: MEMBER_ACCESS_RIGHT_VIEW },
+        ],
+      });
+      await run(config);
+      expect(editAuthorizedMembers).toHaveBeenCalledWith(expect.anything(), user, expect.objectContaining({
+        input: [
+          { id: GROUP_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW },
+          { id: GROUP_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: [COPY_INTERNAL] },
+        ],
+      }));
+    });
+
+    it('is changed when only the restrictions of a member differ', async () => {
+      vi.mocked(findSavedFiltersByNameAndScope).mockResolvedValue([existing()] as never);
+      const config = configuration({ authorized_members: [{ id: GROUP_STANDARD, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: [COPY_STANDARD] }] });
+      expect(await run(config)).toMatchObject({ status: 'overwritten' });
+    });
+
     it('writes nothing to an existing saved filter in a dry run', async () => {
       vi.mocked(findSavedFiltersByNameAndScope).mockResolvedValue([existing({ filters: '{}' })] as never);
       expect(await run(configuration(), { dryRun: true })).toMatchObject({ status: 'overwritten', exists: true });
@@ -152,6 +210,31 @@ describe('importSavedFilter', () => {
       const reservedNames = new Set(['reports/Phishing']);
       expect(await run(configuration(), { reservedNames })).toMatchObject({ status: 'failed', code: 'duplicate', exists: false });
       expect(addSavedFilter).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('bundle keys', () => {
+    it.each([ConfigImportMode.Overwrite, ConfigImportMode.Copy])('refuses a second item with the same scope and name in %s mode', async (mode) => {
+      const bundleKeys = new Set<string>();
+      expect(await run(configuration(), { mode, dryRun: true, bundleKeys })).toMatchObject({ status: 'created' });
+      expect(bundleKeys).toEqual(new Set(['reports/Phishing']));
+      expect(await run(configuration(), { mode, dryRun: true, bundleKeys })).toMatchObject({
+        status: 'failed',
+        code: 'duplicate',
+        reason: 'Another saved filter of the bundle has this name',
+        exists: false,
+      });
+    });
+
+    it('refuses an overwrite after a copy of the same name, with one shared set', async () => {
+      const bundleKeys = new Set<string>();
+      await run(configuration(), { mode: ConfigImportMode.Copy, dryRun: true, bundleKeys });
+      expect(await run(configuration(), { mode: ConfigImportMode.Overwrite, dryRun: true, bundleKeys })).toMatchObject({ status: 'failed', code: 'duplicate' });
+    });
+
+    it('accepts the same name in another scope', async () => {
+      const bundleKeys = new Set(['reports/Phishing']);
+      expect(await run(configuration({ scope: 'malwares' }), { bundleKeys })).toMatchObject({ status: 'created' });
     });
   });
 
@@ -229,6 +312,46 @@ describe('importSavedFilter', () => {
         user,
         expect.objectContaining({ authorized_members: [{ id: COPY_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW }] }),
       );
+    });
+
+    it('resolves the restriction groups, through the targets too', async () => {
+      const members = [{ id: GROUP_STANDARD, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: [GROUP_STANDARD, COPY_STANDARD] }];
+      await run(configuration({ authorized_members: members }), { targets: new Map([[GROUP_STANDARD, COPY_STANDARD]]) });
+      expect(addSavedFilter).toHaveBeenCalledWith(expect.anything(), user, expect.objectContaining({
+        authorized_members: [{ id: COPY_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: [COPY_INTERNAL, COPY_INTERNAL] }],
+      }));
+    });
+
+    it('leaves out a member whose restriction group is missing or is not a group, and reports it', async () => {
+      const config = configuration({
+        authorized_members: [
+          { id: GROUP_STANDARD, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: ['group--missing'] },
+          { id: MEMBER_ACCESS_ALL, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: [USER_INTERNAL] },
+          { id: GROUP_STANDARD, access_right: MEMBER_ACCESS_RIGHT_EDIT },
+        ],
+      });
+      const result = await run(config);
+      expect(result.reason).toBe(`Members not found, left out: ${GROUP_STANDARD}, ${MEMBER_ACCESS_ALL}`);
+      expect(addSavedFilter).toHaveBeenCalledWith(expect.anything(), user, expect.objectContaining({
+        authorized_members: [{ id: GROUP_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_EDIT }],
+      }));
+    });
+
+    it('does not report nor push a member restricted to a group planned by an earlier item of a dry run', async () => {
+      const members = [{ id: GROUP_STANDARD, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: ['group--planned'] }];
+      const result = await run(configuration({ authorized_members: members }), { dryRun: true, plannedIds: new Set(['group--planned']) });
+      expect(result.reason).toBeUndefined();
+    });
+
+    it('reports the missing references after the unchanged reason', async () => {
+      vi.mocked(findSavedFiltersByNameAndScope).mockResolvedValue([existing()] as never);
+      vi.mocked(convertFilterGroupIds).mockResolvedValue({ unresolvedIds: ['label--missing'] });
+      const config = configuration({ authorized_members: [{ id: GROUP_STANDARD, access_right: MEMBER_ACCESS_RIGHT_VIEW }, { id: 'group--missing', access_right: MEMBER_ACCESS_RIGHT_VIEW }] });
+      expect(await run(config)).toMatchObject({
+        status: 'skipped',
+        code: 'unchanged',
+        reason: 'Already up to date\nFilter values not found, kept as they are: label--missing\nMembers not found, left out: group--missing',
+      });
     });
 
     it('leaves out a member whose group is not imported', async () => {

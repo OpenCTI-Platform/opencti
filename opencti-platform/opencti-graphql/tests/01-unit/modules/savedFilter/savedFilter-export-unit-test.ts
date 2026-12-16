@@ -61,6 +61,33 @@ describe('exportSavedFilterMembers', () => {
     ]);
   });
 
+  it('exports the restriction groups by standard id', async () => {
+    const members = await exportSavedFilterMembers(context, savedFilter({
+      restricted_members: [
+        { id: 'org-internal', access_right: MEMBER_ACCESS_RIGHT_EDIT, groups_restriction_ids: ['group-internal'] },
+        { id: MEMBER_ACCESS_ALL, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: ['group-internal'] },
+        { id: 'group-internal', access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: [] },
+      ],
+    }));
+    expect(members).toEqual([
+      { id: 'identity--org', access_right: MEMBER_ACCESS_RIGHT_EDIT, groups_restriction_ids: ['group--std'] },
+      { id: MEMBER_ACCESS_ALL, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: ['group--std'] },
+      { id: 'group--std', access_right: MEMBER_ACCESS_RIGHT_VIEW },
+    ]);
+  });
+
+  it('leaves out a member restricted to a group that is not found or not a group', async () => {
+    const members = await exportSavedFilterMembers(context, savedFilter({
+      restricted_members: [
+        { id: 'org-internal', access_right: MEMBER_ACCESS_RIGHT_EDIT, groups_restriction_ids: ['group-internal', 'unknown'] },
+        { id: 'org-internal', access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: ['user-internal'] },
+        { id: MEMBER_ACCESS_ALL, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: ['unknown'] },
+        { id: 'group-internal', access_right: MEMBER_ACCESS_RIGHT_VIEW },
+      ],
+    }));
+    expect(members).toEqual([{ id: 'group--std', access_right: MEMBER_ACCESS_RIGHT_VIEW }]);
+  });
+
   it('does not look anything up for a saved filter without members', async () => {
     expect(await exportSavedFilterMembers(context, savedFilter({ restricted_members: undefined }))).toEqual([]);
     expect(internalFindByIdsMapped).not.toHaveBeenCalled();

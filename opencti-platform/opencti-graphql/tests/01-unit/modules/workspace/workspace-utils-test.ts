@@ -120,6 +120,37 @@ describe('convertFilterGroupIds', () => {
     expect(group.filters[0].values).toEqual([{ key: 'id', values: [SECTOR_STIX] }, { key: 'relationship_type', values: ['targets'] }]);
   });
 
+  it('should keep every subfilter of a regardingOf filter in place, and only change the ids', async () => {
+    const group = {
+      mode: 'and',
+      filters: [{
+        key: ['regardingOf'],
+        values: [
+          { key: 'relationship_type', values: ['targets'] },
+          { key: 'id', values: [SECTOR_ID] },
+          { key: 'direction_forced', values: [true] },
+          { key: 'is_inferred', values: [false] },
+        ],
+      }],
+      filterGroups: [],
+    };
+    expect(await convertFilterGroupIds(context, user, group as never, 'internal')).toEqual({ unresolvedIds: [] });
+    expect(group.filters[0].values).toEqual([
+      { key: 'relationship_type', values: ['targets'] },
+      { key: 'id', values: [SECTOR_STIX] },
+      { key: 'direction_forced', values: [true] },
+      { key: 'is_inferred', values: [false] },
+    ]);
+  });
+
+  it('should ignore the values that are not strings, and leave them untouched', async () => {
+    const nested = { mode: 'and', filters: [], filterGroups: [] };
+    const group = { mode: 'and', filters: [{ key: ['id'], values: [SECTOR_ID, 7, true, nested] }], filterGroups: [] };
+    expect(await convertFilterGroupIds(context, user, group as never, 'internal')).toEqual({ unresolvedIds: [] });
+    expect(vi.mocked(internalFindByIds).mock.calls[0][2]).toEqual([SECTOR_ID]);
+    expect(group.filters[0].values).toEqual([SECTOR_STIX, 7, true, nested]);
+  });
+
   it('should convert the nested groups, in the other direction too', async () => {
     const group = { mode: 'and', filters: [], filterGroups: [filterOn('objectMarking', [MARKING_STIX]), filterOn('id', [MERGED_STIX])] };
     expect(await convertFilterGroupIds(context, user, group as never, 'stix')).toEqual({ unresolvedIds: [] });

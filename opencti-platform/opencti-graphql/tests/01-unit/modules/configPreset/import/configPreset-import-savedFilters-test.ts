@@ -51,6 +51,7 @@ describe('Saved filters import (registry)', () => {
       mode: ConfigImportMode.Overwrite,
       dryRun: true,
       reservedNames,
+      bundleKeys: plannedNamesOf(plan, 'savedFilters.bundle'),
       plannedIds: new Set(['label--11111111-1111-4111-8111-111111111111', 'group--bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb']),
       targets: new Map([['group--aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'group--bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'], ['group--cccccccc-cccc-4ccc-8ccc-cccccccccccc', null]]),
     });
@@ -64,6 +65,16 @@ describe('Saved filters import (registry)', () => {
     expect(vi.mocked(importSavedFilter).mock.calls[1][3].reservedNames).toBe(vi.mocked(importSavedFilter).mock.calls[0][3].reservedNames);
     expect(vi.mocked(importSavedFilter).mock.calls[0][3].reservedNames).toBe(plannedNamesOf(plan, 'savedFilters'));
     expect(result).toMatchObject({ status: 'created', exists: true, conflict: true, reason: 'Added as "Phishing (1)"' });
+  });
+
+  it('shares the same set of bundle keys between the items of the plan, apart from the reserved names', async () => {
+    vi.mocked(importSavedFilter).mockResolvedValue({ status: 'created', exists: false });
+    await family.importer!.compute(context, user, item(), plan, ConfigImportMode.Overwrite);
+    await family.importer!.compute(context, user, item(), plan, ConfigImportMode.Overwrite);
+    const [first, second] = vi.mocked(importSavedFilter).mock.calls.map((call) => call[3]);
+    expect(second.bundleKeys).toBe(first.bundleKeys);
+    expect(first.bundleKeys).toBe(plannedNamesOf(plan, 'savedFilters.bundle'));
+    expect(first.bundleKeys).not.toBe(first.reservedNames);
   });
 
   it.each([

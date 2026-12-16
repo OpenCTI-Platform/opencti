@@ -4,7 +4,8 @@ import type { BasicStoreObject } from '../../types/store';
 import type { FilterGroup, MemberAccessInput } from '../../generated/graphql';
 import { internalFindByIdsMapped } from '../../database/middleware-loader';
 import { KNOWLEDGE_KNSHAREFILTERS, SYSTEM_USER } from '../../utils/access';
-import { editAuthorizedMembers } from '../../utils/authorizedMembers';
+import { editAuthorizedMembers, sanitizeAuthorizedMembers } from '../../utils/authorizedMembers';
+import { ENTITY_TYPE_GROUP } from '../../schema/internalObject';
 import { ConfigImportMode, type ConfigImportOptions, type ConfigImportResult } from '../configImport/configImport-types';
 import {
   CONFIG_IMPORT_UNCHANGED_REASON,
@@ -24,6 +25,8 @@ import { ENTITY_TYPE_SAVED_FILTER, type BasicStoreEntitySavedFilter } from './sa
 export interface SavedFilterImportOptions extends ConfigImportOptions {
   // The keys (scope and name) the earlier items of the same dry run take
   reservedNames?: Set<string>;
+  // The keys (scope and name) of the earlier items of the bundle, whatever the name they take: two items of a key are a duplicate in every mode
+  bundleKeys?: Set<string>;
   // The standard ids the earlier items of a dry run create: found by the real import
   plannedIds?: Set<string>;
   // A group imported as a copy: the standard id of its copy, by the standard id of the bundle
@@ -42,25 +45,33 @@ const listReason = (prefix: string, values: string[]) => (values.length > 0 ? `$
 const reservedKey = (scope: string, name: string) => `${scope}/${name}`;
 
 // The members of the bundle on this platform: a group or an organization found by its standard id (or the one of the copy of a group), the whole platform
-// as is. A member that is not here is left out: an unknown id would be an access rule that points to nothing
+// as is, with the groups that restrict it. A member that is not here, or restricted to a group that is not here, is left out: an unknown id would be
+// an access rule that points to nothing, and a rule without one of its restrictions would be wider than the exported one
 const resolveMembers = async (context: AuthContext, data: SavedFilterImportConfiguration, { plannedIds, targets }: SavedFilterImportOptions) => {
   const targetOf = (id: string) => (targets?.has(id) ? targets.get(id) ?? null : id);
-  const lookupIds = data.authorized_members.filter((member) => !isAllMembers(member.id)).map((member) => targetOf(member.id)).filter((id): id is string => !!id);
+  const lookupIds = data.authorized_members
+    .flatMap((member) => [...(isAllMembers(member.id) ? [] : [member.id]), ...(member.groups_restriction_ids ?? [])])
+    .map(targetOf)
+    .filter((id): id is string => !!id);
   const found = lookupIds.length > 0
     ? await internalFindByIdsMapped<BasicStoreObject>(context, SYSTEM_USER, lookupIds, { baseData: true, mapWithAllIds: true, type: SAVED_FILTER_MEMBER_TYPES })
     : {};
+  // The internal id of a reference, null when it is planned by an earlier item of a dry run, undefined when it is missing
+  const resolve = (id: string, types: string[]) => {
+    const target = targetOf(id);
+    if (target && found[target] && types.includes(found[target].entity_type)) return found[target].internal_id;
+    return target && plannedIds?.has(target) ? null : undefined;
+  };
   const members: MemberAccessInput[] = [];
   const missing: string[] = [];
   data.authorized_members.forEach((member) => {
-    if (isAllMembers(member.id)) {
-      members.push(member);
-      return;
-    }
-    const target = targetOf(member.id);
-    if (target && found[target]) {
-      members.push({ id: found[target].internal_id, access_right: member.access_right });
-    } else if (!(target && plannedIds?.has(target))) {
+    const memberId = isAllMembers(member.id) ? member.id : resolve(member.id, SAVED_FILTER_MEMBER_TYPES);
+    const restrictionIds = (member.groups_restriction_ids ?? []).map((id) => resolve(id, [ENTITY_TYPE_GROUP]));
+    if (memberId === undefined || restrictionIds.includes(undefined)) {
       missing.push(member.id);
+    } else if (memberId !== null && !restrictionIds.includes(null)) {
+      const groupsRestriction = restrictionIds.length > 0 ? { groups_restriction_ids: restrictionIds as string[] } : {};
+      members.push({ id: memberId, access_right: member.access_right, ...groupsRestriction });
     }
   });
   return { members, missing };
@@ -81,7 +92,7 @@ const sameFilters = (stored: string, filters: FilterGroup) => {
   }
 };
 
-const memberKey = (member: { id: string; access_right: string }) => `${member.id}:${member.access_right}`;
+const memberKey = (member: MemberAccessInput) => `${member.id}:${member.access_right}:${[...(member.groups_restriction_ids ?? [])].sort().join(',')}`;
 
 // The members an overwrite writes: the ones of the bundle, and the users of the saved filter (its creator first), which a bundle never carries
 const overwrittenMembers = async (context: AuthContext, existing: BasicStoreEntitySavedFilter, members: MemberAccessInput[]) => {
@@ -89,7 +100,12 @@ const overwrittenMembers = async (context: AuthContext, existing: BasicStoreEnti
   const ids = current.map((member) => member.id).filter((id) => !isAllMembers(id));
   const found = ids.length > 0 ? await internalFindByIdsMapped<BasicStoreObject>(context, SYSTEM_USER, ids, { baseData: true }) : {};
   const kept = current.filter((member) => !isAllMembers(member.id) && !SAVED_FILTER_MEMBER_TYPES.includes(found[member.id]?.entity_type));
-  const next = R.uniqBy((member) => member.id, [...kept, ...members].map(({ id, access_right }) => ({ id, access_right })));
+  const toInput = ({ id, access_right, groups_restriction_ids }: MemberAccessInput) => ({
+    id,
+    access_right,
+    ...(groups_restriction_ids && groups_restriction_ids.length > 0 ? { groups_restriction_ids: [...groups_restriction_ids] } : {}),
+  });
+  const next = sanitizeAuthorizedMembers([...kept, ...members].map(toInput));
   const changed = !R.equals(new Set(current.map(memberKey)), new Set(next.map(memberKey)));
   return { next, changed };
 };
@@ -104,7 +120,7 @@ export const importSavedFilter = async (
   configuration: unknown,
   options: SavedFilterImportOptions,
 ): Promise<SavedFilterImportResult> => {
-  const { mode, dryRun = false, reservedNames } = options;
+  const { mode, dryRun = false, reservedNames, bundleKeys } = options;
   // A saved filter is live, as its creation is
   const liveContext = { ...context, draft_context: '' };
   const parsed = savedFilterImportSchema.safeParse(configuration);
@@ -115,6 +131,11 @@ export const importSavedFilter = async (
   if (containsDashboardVariableToken(JSON.stringify(data.filters))) {
     return configImportRefusal('failed', 'invalid', 'Dashboard variables cannot be used in a saved filter', false, data);
   }
+  const key = reservedKey(data.scope, data.name);
+  if (bundleKeys?.has(key)) {
+    return configImportRefusal('failed', 'duplicate', 'Another saved filter of the bundle has this name', false, data);
+  }
+  bundleKeys?.add(key);
   const { filters, missing: missingValues } = await resolveFilters(liveContext, user, data, options);
   const { members, missing: missingMembers } = await resolveMembers(liveContext, data, options);
   const reasons = [listReason(SAVED_FILTER_VALUES_NOT_FOUND_REASON, missingValues), listReason(SAVED_FILTER_MEMBERS_NOT_FOUND_REASON, missingMembers)];
@@ -163,7 +184,7 @@ export const importSavedFilter = async (
   const filtersChanged = !sameFilters(existing.filters, filters);
   const { next, changed: membersChanged } = await overwrittenMembers(liveContext, existing, members);
   if (!filtersChanged && !membersChanged) {
-    return configImportRefusal('skipped', 'unchanged', CONFIG_IMPORT_UNCHANGED_REASON, true, data);
+    return configImportRefusal('skipped', 'unchanged', joinConfigImportReasons([CONFIG_IMPORT_UNCHANGED_REASON, ...reasons]) as string, true, data);
   }
   if (!dryRun) {
     if (filtersChanged) {

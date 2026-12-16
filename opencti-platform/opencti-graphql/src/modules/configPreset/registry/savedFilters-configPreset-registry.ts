@@ -1,3 +1,4 @@
+import * as R from 'ramda';
 import { CONFIG_PRESET_V2_FEATURE_FLAG } from '../../../config/conf';
 import { internalFindByIdsMapped } from '../../../database/middleware-loader';
 import { ENTITY_TYPE_GROUP } from '../../../schema/internalObject';
@@ -16,6 +17,8 @@ import { customizationGroup, matchesListArgs, pageConfigPresetItems, plannedName
 import { GROUPS_FAMILY_ID } from './groups-configPreset-registry';
 
 export const SAVED_FILTERS_FAMILY_ID = 'savedFilters';
+// The names and scopes of the items of the bundle, apart from the names they take
+const SAVED_FILTERS_BUNDLE_KEYS = `${SAVED_FILTERS_FAMILY_ID}.bundle`;
 
 const savedFilterLabel = (name: string, scope: string) => `${name} (${scope})`;
 
@@ -23,7 +26,8 @@ const savedFilterLabel = (name: string, scope: string) => `${name} (${scope})`;
 // Each one depends on the groups it is shared with
 const savedFilterItems = async (context: AuthContext, user: AuthUser): Promise<ConfigPresetItemDefinition[]> => {
   const savedFilters = await findAllSavedFilters(context, user);
-  const memberIds = [...new Set(savedFilters.flatMap((savedFilter) => (savedFilter.restricted_members ?? []).map((member) => member.id)))]
+  const memberIds = [...new Set(savedFilters.flatMap((savedFilter) => (savedFilter.restricted_members ?? [])
+    .flatMap((member) => [member.id, ...(member.groups_restriction_ids ?? [])])))]
     .filter((id) => !isAllMembers(id));
   const found = memberIds.length > 0
     ? await internalFindByIdsMapped<BasicStoreObject>(context, SYSTEM_USER, memberIds, { baseData: true, type: SAVED_FILTER_MEMBER_TYPES })
@@ -36,9 +40,10 @@ const savedFilterItems = async (context: AuthContext, user: AuthUser): Promise<C
       id: savedFilter.standard_id,
       label: savedFilterLabel(savedFilter.name, savedFilter.scope),
       translatable: false,
-      dependsOn: (savedFilter.restricted_members ?? [])
-        .filter((member) => found[member.id]?.entity_type === ENTITY_TYPE_GROUP)
-        .map((member) => ({ type: GROUPS_FAMILY_ID, id: found[member.id].standard_id })),
+      dependsOn: R.uniqBy((dependency) => dependency.id, (savedFilter.restricted_members ?? [])
+        .flatMap((member) => [member.id, ...(member.groups_restriction_ids ?? [])])
+        .filter((id) => found[id]?.entity_type === ENTITY_TYPE_GROUP)
+        .map((id) => ({ type: GROUPS_FAMILY_ID, id: found[id].standard_id }))),
       exporter: async (ctx, exportUser) => exportSavedFilter(ctx, exportUser, savedFilter),
     }));
 };
@@ -61,6 +66,7 @@ const savedFiltersImporter: ConfigPresetImporter = {
       mode,
       dryRun: true,
       reservedNames: plannedNamesOf(plan, SAVED_FILTERS_FAMILY_ID),
+      bundleKeys: plannedNamesOf(plan, SAVED_FILTERS_BUNDLE_KEYS),
       plannedIds: plannedIdsOf(plan),
       targets: configPresetTargets(plan, GROUPS_FAMILY_ID),
     };

@@ -1767,6 +1767,9 @@ export const buildStixBundle = (stixObjects: S.StixObject[]): S.StixBundle => {
 
 export const idsValuesRemap = (ids: string[], resolvedMap: { [k: string]: BasicStoreObject }, from: 'internal' | 'stix', removeNotFoundStixIds = false) => {
   return ids.map((id) => {
+    if (typeof id !== 'string') {
+      return id;
+    }
     if (from === 'internal' && isInternalId(id)) {
       return resolvedMap[id]?.standard_id ?? id;
     }

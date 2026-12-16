@@ -103,6 +103,11 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
     case 'Another dissemination list of the bundle has this name': return t_i18n('Another dissemination list of the bundle has this name');
     case 'Dissemination list already exists': return t_i18n('Dissemination list already exists');
     case 'Dissemination list name already exists': return t_i18n('Dissemination list name already exists');
+    case 'Several saved filters have this name': return t_i18n('Several saved filters have this name');
+    case 'Another saved filter of the bundle has this name': return t_i18n('Another saved filter of the bundle has this name');
+    case 'Saved filter already exists': return t_i18n('Saved filter already exists');
+    case 'Saved filter name already exists': return t_i18n('Saved filter name already exists');
+    case 'Dashboard variables cannot be used in a saved filter': return t_i18n('Dashboard variables cannot be used in a saved filter');
     case 'Several form intakes have this name': return t_i18n('Several form intakes have this name');
     case 'Another form intake of the bundle has this name': return t_i18n('Another form intake of the bundle has this name');
     case 'Form intake already exists': return t_i18n('Form intake already exists');

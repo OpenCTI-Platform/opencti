@@ -53,7 +53,9 @@ const extractFiltersIds = (filter: FilterGroup, from: 'internal' | 'stix') => {
         });
       }
     }
+    // A value that is not a string (a nested group, a composite value) holds no id at this level
     const ids = innerValues.filter((value) => {
+      if (typeof value !== 'string') return false;
       if (from === 'internal') return isInternalId(value);
       return isStixId(value);
     });
@@ -70,15 +72,10 @@ const replaceFiltersIds = (filter: FilterGroup, resolvedMap: { [k: string]: Basi
   filter.filters.forEach((f) => {
     // Explicit reassign working by references
     if (isRegardingOfKey(f.key)) {
-      const regardingOfValues = [];
+      // Only the ids are replaced: every subfilter (relationship_type, direction_forced, is_inferred...) is kept as it is
       const idInnerFilter = f.values.find((v) => toKeys(v.key).includes('id'));
       if (idInnerFilter) { // Id is not mandatory
         idInnerFilter.values = filterValuesRemap(idInnerFilter, resolvedMap, from);
-        regardingOfValues.push(idInnerFilter);
-      }
-      const typeInnerFilter = f.values.find((v) => toKeys(v.key).includes('relationship_type'));
-      if (typeInnerFilter) { // Type is not mandatory
-        regardingOfValues.push(typeInnerFilter);
       }
       // dynamicRegardingOf may contain a 'dynamic' subfilter with nested FilterGroups holding IDs
       const dynamicSubfilter = f.values.find((v) => toKeys(v.key).includes('dynamic'));
@@ -88,9 +85,7 @@ const replaceFiltersIds = (filter: FilterGroup, resolvedMap: { [k: string]: Basi
             replaceFiltersIds(dynamicFilterGroup as FilterGroup, resolvedMap, from);
           }
         });
-        regardingOfValues.push(dynamicSubfilter);
       }
-      f.values = regardingOfValues;
     } else {
       f.values = filterValuesRemap(f, resolvedMap, from);
     }
