@@ -186,6 +186,11 @@ export const isFunctionalError = (e: unknown): e is GraphQLError => {
   return e instanceof GraphQLError && e.extensions?.code === FUNCTIONAL_ERROR;
 };
 
+// An error about what the user asked (a functional, unsupported or validation error), not about the platform
+export const isBusinessError = (e: unknown): e is GraphQLError => {
+  return e instanceof GraphQLError && (e.extensions?.data as { genre?: string } | undefined)?.genre === CATEGORY_BUSINESS;
+};
+
 export const ALREADY_DELETED_ERROR = 'ALREADY_DELETED_ERROR';
 export const AlreadyDeletedError = (data?: any) => error(ALREADY_DELETED_ERROR, 'Already deleted elements', {
   http_status: 400,

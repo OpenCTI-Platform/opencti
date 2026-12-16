@@ -70,6 +70,7 @@ import { groupingFintelTemplate, reportFintelTemplate } from './configPreset-fin
 import { executiveDashboard, socDashboard } from './configPreset-dashboards-fixtures';
 import { incidentForm, reportForm } from './configPreset-formIntakes-fixtures';
 import { executiveCustomView, malwareCustomView } from './configPreset-customViews-fixtures';
+import { allowListDecayExclusionRule, ipDecayRule } from './configPreset-decayRules-fixtures';
 
 const buildSchema = () => {
   const schema = makeExecutableSchema({
@@ -363,6 +364,23 @@ describe('Config preset exportable types query', () => {
         itemsPageInfo: onePage(0),
       },
       {
+        key: 'decayRules',
+        label: 'Decay rules',
+        description: 'Custom decay rules, imported inactive',
+        group: { key: 'customization', label: 'Customization' },
+        // Never a built-in rule
+        items: [{ key: ipDecayRule.standard_id, label: 'IP short lifetime', translatable: false, dependsOn: [], isDefault: false }],
+        itemsPageInfo: onePage(1),
+      },
+      {
+        key: 'decayExclusionRules',
+        label: 'Decay exclusion rules',
+        description: 'Decay exclusion rules, imported inactive',
+        group: { key: 'customization', label: 'Customization' },
+        items: [{ key: allowListDecayExclusionRule.standard_id, label: 'Allow-listed indicators', translatable: false, dependsOn: [], isDefault: false }],
+        itemsPageInfo: onePage(1),
+      },
+      {
         key: 'connectors',
         label: 'Connectors',
         description: 'Managed connectors and their parameters, without their secrets',
@@ -506,7 +524,7 @@ describe('Config preset exportable types query', () => {
     expect(types.map((type) => [type.key, type.lockedByEnterpriseEdition])).toEqual([
       ['platform', false], ['branding', false], ['messages', false], ['whitemark', true], ['hiddenEntityTypes', false],
       ['markings', false], ['roles', false], ['groups', false], ['policies', false], ['emailTemplates', true], ['disseminationLists', true], ['labels', false], ['exclusionLists', false], ['killChainPhases', false],
-      ['vocabularies', false], ['statusTemplates', false], ['caseTemplates', false], ['dashboards', false], ['overviewLayouts', false], ['customViews', false], ['workflows', false], ['savedFilters', false], ['connectors', true],
+      ['vocabularies', false], ['statusTemplates', false], ['caseTemplates', false], ['dashboards', false], ['overviewLayouts', false], ['customViews', false], ['workflows', false], ['savedFilters', false], ['decayRules', false], ['decayExclusionRules', false], ['connectors', true],
       ['rssFeeds', false], ['csvFeeds', false], ['jsonFeeds', false], ['taxiiFeeds', false], ['formIntakes', false], ['playbooks', true], ['ruleEngine', false], ['fintelDesigns', true], ['fintelTemplates', true],
     ]);
     expect(types.find((type) => type.key === 'emailTemplates')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
@@ -566,6 +584,8 @@ describe('Config preset exportable types query', () => {
       ['customViews', 'customization'],
       ['workflows', 'customization'],
       ['savedFilters', 'customization'],
+      ['decayRules', 'customization'],
+      ['decayExclusionRules', 'customization'],
       ['connectors', 'integrations'],
       ['rssFeeds', 'integrations'],
       ['csvFeeds', 'integrations'],

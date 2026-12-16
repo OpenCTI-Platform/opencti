@@ -11,6 +11,7 @@ import { rolesFamily } from './registry/roles-configPreset-registry';
 import { groupsFamily } from './registry/groups-configPreset-registry';
 import { policiesFamily } from './registry/policies-configPreset-registry';
 import { emailTemplatesFamily } from './registry/emailTemplates-configPreset-registry';
+import { decayExclusionRulesFamily, decayRulesFamily } from './registry/decayRules-configPreset-registry';
 import { disseminationListsFamily } from './registry/disseminationLists-configPreset-registry';
 import { labelsFamily } from './registry/labels-configPreset-registry';
 import { connectorsFamily } from './registry/connectors-configPreset-registry';
@@ -60,6 +61,8 @@ export const CONFIG_PRESET_FAMILIES: ConfigPresetFamilyDefinition[] = [
   customViewsFamily,
   workflowsFamily,
   savedFiltersFamily,
+  decayRulesFamily,
+  decayExclusionRulesFamily,
   connectorsFamily,
   rssFeedsFamily,
   csvFeedsFamily,

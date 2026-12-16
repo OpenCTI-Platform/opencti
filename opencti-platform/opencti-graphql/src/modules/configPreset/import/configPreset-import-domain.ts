@@ -34,6 +34,7 @@ import {
   checkConfigPresetImportAccess,
   CONFIG_PRESET_RESULT_STATUSES,
   configPresetImportMode,
+  getConfigPresetFamilyDefaultMode,
   getConfigPresetFamilyModes,
   getConfigPresetPlatformId,
   detachConfigPresetImportContext,
@@ -284,7 +285,7 @@ const COMPUTE_PREPARE_SHARE = 0.65;
 const PROGRESS_EVERY = 500;
 
 // compute of every item, required dependencies first: reads only, the plan records what would be created
-// modes: the mode of each item, defaultMode for the items that have none (OVERWRITE when absent: the preview, the dependencies)
+// modes: the mode of each item, defaultMode for the items that have none (the one of their family when absent: the preview, the dependencies)
 // availability: the families the platform can use, when the caller has read it already
 export const computeConfigPresetItems = async (
   context: AuthContext,
@@ -413,6 +414,7 @@ export const buildConfigPresetImportTypes = (
       group: { key: family.group.id, label: family.group.label },
       lockedByEnterpriseEdition: !availability.get(family.id),
       modes: getConfigPresetFamilyModes(family),
+      default_mode: getConfigPresetFamilyDefaultMode(family),
       items,
       itemsPageInfo: pageInfoOf(items.length),
       conflictsCount: items.filter(({ conflict }) => conflict).length,

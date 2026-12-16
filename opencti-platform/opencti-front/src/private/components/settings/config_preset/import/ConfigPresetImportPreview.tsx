@@ -17,8 +17,9 @@ import { toConfigImportModes, toConfigPresetSelection } from './configPresetImpo
 import {
   ConfigImportMode,
   ConfigImportModes,
-  configImportModeKey,
+  configImportModeOf,
   DEFAULT_CONFIG_IMPORT_MODE,
+  isConfigImportMode,
   sharedConfigImportMode,
   withConfigImportMode,
   withConfigImportModeForItems,
@@ -99,6 +100,7 @@ const configPresetImportPreviewResultQuery = graphql`
         description
         lockedByEnterpriseEdition
         modes
+        default_mode
         group {
           key
           label
@@ -157,6 +159,11 @@ const configPresetImportPreviewSaveMutation = graphql`
 type Preview = NonNullable<ConfigPresetImportPreviewResultQuery$data['configPresetImportPreviewResult']>;
 type PreviewType = Preview['types'][number];
 type PreviewItem = PreviewType['items'][number];
+
+// The mode of an item of the type in conflict that the user did not choose one for: COPY for the types whose copies are the safer default
+const typeDefaultMode = (type: { readonly default_mode: string } | undefined): ConfigImportMode => {
+  return type && isConfigImportMode(type.default_mode) ? type.default_mode : DEFAULT_CONFIG_IMPORT_MODE;
+};
 
 type ImportSelections = ReturnType<typeof buildConfigPresetSelections>;
 
@@ -382,7 +389,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
   const givenCredentials = (typeKey: string, itemKey: string) => credentials[`${typeKey}/${itemKey}`] ?? {};
   // A secret stored on the platform is kept on overwrite, never on a copy
   const requiredCredentials = (typeKey: string, item: PreviewType['items'][number]) => {
-    const isCopy = importModes[configImportModeKey(typeKey, item.key)] === 'COPY';
+    const isCopy = configImportModeOf(importModes, typeKey, item.key, typeDefaultMode(types.find(({ key }) => key === typeKey))) === 'COPY';
     return item.credentials.map((credential) => ({ ...credential, required: credential.required && (isCopy || !credential.stored) }));
   };
   // An item whose required secrets are not entered cannot be imported: it stays unchecked, as a type the license locks
@@ -441,15 +448,15 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
     scheduleSave(next, importModes);
   };
 
-  const handleImportModeChange = (typeKey: string, itemKey: string, mode: ConfigImportMode) => {
-    const next = withConfigImportMode(importModes, typeKey, itemKey, mode);
+  const handleImportModeChange = (typeKey: string, itemKey: string, mode: ConfigImportMode, defaultMode: ConfigImportMode) => {
+    const next = withConfigImportMode(importModes, typeKey, itemKey, mode, defaultMode);
     setImportModes(next);
     scheduleSave(selection, next);
   };
 
   // The same mode for all the items of a type that conflict
-  const handleTypeImportModeChange = (typeKey: string, itemKeys: ReadonlyArray<string>, mode: ConfigImportMode) => {
-    const next = withConfigImportModeForItems(importModes, typeKey, itemKeys, mode);
+  const handleTypeImportModeChange = (typeKey: string, itemKeys: ReadonlyArray<string>, mode: ConfigImportMode, defaultMode: ConfigImportMode) => {
+    const next = withConfigImportModeForItems(importModes, typeKey, itemKeys, mode, defaultMode);
     setImportModes(next);
     scheduleSave(selection, next);
   };
@@ -592,10 +599,11 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
     // The choice is for an item that conflicts with the platform and is imported; the items that do not show nothing
     const hasChoice = item.conflict && isImportedItem(type.key, item.key) && type.modes.length > 1;
     // The dry run does not return the items of a type listed page by page: the row of a selected one has its own expected result
-    const modeKey = configImportModeKey(type.key, item.key);
-    const isResultOfOtherMode = (resultsModes[modeKey] ?? DEFAULT_CONFIG_IMPORT_MODE) !== (importModes[modeKey] ?? DEFAULT_CONFIG_IMPORT_MODE);
+    const defaultMode = typeDefaultMode(type);
+    const itemMode = configImportModeOf(importModes, type.key, item.key, defaultMode);
+    const isResultOfOtherMode = configImportModeOf(resultsModes, type.key, item.key, defaultMode) !== itemMode;
     // The preview computed item.expected with the default modes
-    const isDefaultMode = (importModes[modeKey] ?? DEFAULT_CONFIG_IMPORT_MODE) === DEFAULT_CONFIG_IMPORT_MODE;
+    const isDefaultMode = itemMode === defaultMode;
     const expectedResult = isResultOfOtherMode
       ? undefined
       : results?.[`${type.key}/${item.key}`] ?? (isDefaultMode && item.expected && isImportedItem(type.key, item.key) ? { type: type.key, key: item.key, ...item.expected } : undefined);
@@ -607,7 +615,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
     const defaultNote = defaultNoteOf(type.key, item, {
       imported: isImportedItem(type.key, item.key),
       hasChoice,
-      mode: importModes[configImportModeKey(type.key, item.key)],
+      mode: configImportModeOf(importModes, type.key, item.key, typeDefaultMode(type)),
     });
     // A default the import does not write is not said: the item is skipped or fails. Without expected results yet, the note says what the import would do
     const isWritten = !result || result.status === 'CREATED' || result.status === 'OVERWRITTEN';
@@ -639,9 +647,9 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
                 subject={itemLabel}
                 purpose="When it already exists"
                 modes={type.modes}
-                value={importModes[configImportModeKey(type.key, item.key)] ?? DEFAULT_CONFIG_IMPORT_MODE}
+                value={configImportModeOf(importModes, type.key, item.key, typeDefaultMode(type))}
                 disabled={isStarting}
-                onChange={(mode) => handleImportModeChange(type.key, item.key, mode)}
+                onChange={(mode) => handleImportModeChange(type.key, item.key, mode, typeDefaultMode(type))}
               />
             )}
             onOpen={() => setCredentialsItem({ typeKey: type.key, item })}
@@ -680,9 +688,9 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
                   subject={item.translatable ? t_i18n(item.label) : item.label}
                   purpose="When it already exists"
                   modes={type.modes}
-                  value={importModes[configImportModeKey(type.key, item.key)] ?? DEFAULT_CONFIG_IMPORT_MODE}
+                  value={configImportModeOf(importModes, type.key, item.key, typeDefaultMode(type))}
                   disabled={isStarting}
-                  onChange={(mode) => handleImportModeChange(type.key, item.key, mode)}
+                  onChange={(mode) => handleImportModeChange(type.key, item.key, mode, typeDefaultMode(type))}
                 />
               )}
             </div>
@@ -752,9 +760,9 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
               subject={t_i18n(type.label)}
               purpose="Apply to all"
               modes={type.modes}
-              value={sharedConfigImportMode(importModes, type.key, conflictKeys)}
+              value={sharedConfigImportMode(importModes, type.key, conflictKeys, typeDefaultMode(type))}
               disabled={isStarting}
-              onChange={(mode) => handleTypeImportModeChange(type.key, conflictKeys, mode)}
+              onChange={(mode) => handleTypeImportModeChange(type.key, conflictKeys, mode, typeDefaultMode(type))}
             />
           );
         }}

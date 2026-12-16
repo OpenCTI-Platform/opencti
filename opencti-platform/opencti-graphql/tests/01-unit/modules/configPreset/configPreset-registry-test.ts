@@ -78,6 +78,7 @@ import { groupingFintelTemplate, reportFintelTemplate } from './configPreset-fin
 import { FINTEL_DESIGN_LOGO_MAX_SIZE } from '../../../../src/modules/fintelDesign/fintelDesign-logo';
 import { incidentForm, reportForm } from './configPreset-formIntakes-fixtures';
 import { executiveCustomView, malwareCustomView } from './configPreset-customViews-fixtures';
+import { allowListDecayExclusionRule, IP_DECAY_FILTERS, ipDecayRule } from './configPreset-decayRules-fixtures';
 
 const context = { source: 'test' } as AuthContext;
 const user = { id: 'admin-id', capabilities: [{ name: 'BYPASS' }] } as AuthUser;
@@ -254,6 +255,15 @@ describe('Config preset registry', () => {
       { id: 'workflows', label: 'Workflows', description: 'Workflows of the entity types, published on import', group: 'customization', itemIds: [] },
       // The shared saved filters: the fixtures have none
       { id: 'savedFilters', label: 'Saved searches', description: 'Saved filters shared with groups, organizations or the whole platform', group: 'customization', itemIds: [] },
+      // The custom decay rules by name, never a built-in one, and the decay exclusion rules by name
+      { id: 'decayRules', label: 'Decay rules', description: 'Custom decay rules, imported inactive', group: 'customization', itemIds: [ipDecayRule.standard_id] },
+      {
+        id: 'decayExclusionRules',
+        label: 'Decay exclusion rules',
+        description: 'Decay exclusion rules, imported inactive',
+        group: 'customization',
+        itemIds: [allowListDecayExclusionRule.standard_id],
+      },
       { id: 'connectors', label: 'Connectors', description: 'Managed connectors and their parameters, without their secrets', group: 'integrations', itemIds: ['mitre'] },
       // The feeds by name; the next feeds of the same name by creation date
       { id: 'rssFeeds', label: 'RSS feeds', description: 'RSS feeds and their parameters, without their state', group: 'integrations', itemIds: ['Security news', 'Security news (1)'] },
@@ -350,6 +360,8 @@ describe('Config preset registry', () => {
       ['SOC overview', false],
       ['Executive overview (Report)', false],
       ['Malware triage (Malware)', false],
+      ['IP short lifetime', false],
+      ['Allow-listed indicators', false],
       ['MITRE', false],
       ['Security news', false],
       ['Security news', false],
@@ -413,6 +425,8 @@ describe('Config preset registry', () => {
       `dashboards/${socDashboard.standard_id}.json`,
       `customization/custom_views/${executiveCustomView.standard_id}.json`,
       `customization/custom_views/${malwareCustomView.standard_id}.json`,
+      `customization/decay_rules/decay_rules/${ipDecayRule.standard_id}.json`,
+      `customization/decay_rules/decay_exclusion_rules/${allowListDecayExclusionRule.standard_id}.json`,
       'integrations/connectors/mitre.json',
       'integrations/rss_feeds/Security news.json',
       'integrations/rss_feeds/Security news (1).json',
@@ -796,6 +810,76 @@ describe('Config preset registry', () => {
       expect(await ids([customEmailTemplate.standard_id], [])).toEqual([customEmailTemplate.standard_id]);
       vi.mocked(fullEntitiesList).mockClear();
       expect(await ids([], [])).toEqual([]);
+      expect(fullEntitiesList).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('decay rules and decay exclusion rules', () => {
+    const decayRules = findFamily('decayRules');
+    const decayExclusionRules = findFamily('decayExclusionRules');
+
+    it('are two families of the customization group, in one folder, behind CONFIG_PRESET_V2, that add a copy by default', () => {
+      [decayRules, decayExclusionRules].forEach((family) => {
+        expect(family.group.id).toBe('customization');
+        expect(family.importModes).toEqual(['OVERWRITE', 'COPY']);
+        expect(family.defaultImportMode).toBe('COPY');
+        expect(family.featureFlag).toBe('CONFIG_PRESET_V2');
+        expect(family.requiresEnterpriseEdition).toBeUndefined();
+      });
+      expect(decayRules.directory).toBe('customization/decay_rules/decay_rules');
+      expect(decayExclusionRules.directory).toBe('customization/decay_rules/decay_exclusion_rules');
+    });
+
+    it('exports a custom decay rule in the import format only, without its state', async () => {
+      const file = await exportConfigPresetItem(context, user, decayRules, await findItem('decayRules', ipDecayRule.standard_id));
+      expect(file).toEqual({
+        openCTI_version: PLATFORM_VERSION,
+        type: 'customization.decayRules',
+        id: ipDecayRule.standard_id,
+        configuration: {
+          name: 'IP short lifetime',
+          description: 'Fraud IPs live a few days',
+          order: 5,
+          decay_lifetime: 30,
+          decay_pound: 0.5,
+          decay_points: [60, 40],
+          decay_revoke_score: 20,
+          decay_filters: IP_DECAY_FILTERS,
+        },
+      });
+      expect(JSON.stringify(file)).not.toMatch(/creator-secret-id|created_at|ip-decay-rule-id|"active"|built_in/);
+    });
+
+    it('exports a decay exclusion rule in the import format only, without its state', async () => {
+      const file = await exportConfigPresetItem(context, user, decayExclusionRules, await findItem('decayExclusionRules', allowListDecayExclusionRule.standard_id));
+      expect(file).toEqual({
+        openCTI_version: PLATFORM_VERSION,
+        type: 'customization.decayExclusionRules',
+        id: allowListDecayExclusionRule.standard_id,
+        configuration: {
+          name: 'Allow-listed indicators',
+          description: 'Never decay the allow-listed indicators',
+          decay_exclusion_filters: IP_DECAY_FILTERS,
+        },
+      });
+      expect(JSON.stringify(file)).not.toMatch(/"active"/);
+    });
+
+    it('exports no filters for a rule without, and an empty description for a rule that has none', async () => {
+      vi.mocked(fullEntitiesList).mockResolvedValueOnce([{ ...ipDecayRule, description: null, decay_filters: null }] as never);
+      const file = await exportConfigPresetItem(context, user, decayRules, await findItem('decayRules', ipDecayRule.standard_id));
+      expect(file.configuration).toMatchObject({ description: '', decay_filters: null });
+    });
+
+    it('never lists nor resolves a built-in decay rule', async () => {
+      const page = await decayRules.listItems(context, user, { first: 10 });
+      expect(page.edges.map(({ node }) => node.id)).toEqual([ipDecayRule.standard_id]);
+      expect(vi.mocked(pageEntitiesConnection).mock.lastCall?.[3]).toMatchObject({
+        filters: { filters: [{ key: ['built_in'], values: ['true'], operator: 'not_eq' }] },
+      });
+      expect((await decayRules.resolveItems(context, user, null, [])).map(({ id }) => id)).toEqual([ipDecayRule.standard_id]);
+      vi.mocked(fullEntitiesList).mockClear();
+      expect(await decayRules.resolveItems(context, user, [], [])).toEqual([]);
       expect(fullEntitiesList).not.toHaveBeenCalled();
     });
   });

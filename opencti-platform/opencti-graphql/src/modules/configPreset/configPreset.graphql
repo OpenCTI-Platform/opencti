@@ -131,6 +131,8 @@ type ConfigPresetImportType {
     incompatibleCount: Int!
     # The modes the type supports for an item in conflict; the dialog shows a choice on such an item when there is more than one.
     modes: [ConfigImportMode!]!
+    # The mode of an item in conflict that the user did not choose one for: OVERWRITE, or COPY for a type whose copies are the safer default
+    default_mode: ConfigImportMode!
 }
 
 # A computation of the wizard that runs in the background: the preview of the uploaded zip, or the dry run of a selection.

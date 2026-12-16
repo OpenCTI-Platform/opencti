@@ -2517,6 +2517,7 @@ enum ConfigPresetImportSessionStatus {
 
 type ConfigPresetImportType {
   conflictsCount: Int!
+  default_mode: ConfigImportMode!
   description: String!
   group: ConfigPresetExportableGroup!
   incompatibleCount: Int!

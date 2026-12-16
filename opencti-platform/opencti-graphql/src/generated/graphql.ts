@@ -4878,6 +4878,7 @@ export enum ConfigPresetImportSessionStatus {
 export type ConfigPresetImportType = {
   __typename?: 'ConfigPresetImportType';
   conflictsCount: Scalars['Int']['output'];
+  default_mode: ConfigImportMode;
   description: Scalars['String']['output'];
   group: ConfigPresetExportableGroup;
   incompatibleCount: Scalars['Int']['output'];
@@ -46507,6 +46508,7 @@ export type ConfigPresetImportSessionSelectionResolvers<ContextType = any, Paren
 
 export type ConfigPresetImportTypeResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportType'] = ResolversParentTypes['ConfigPresetImportType']> = ResolversObject<{
   conflictsCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  default_mode?: Resolver<ResolversTypes['ConfigImportMode'], ParentType, ContextType>;
   description?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   group?: Resolver<ResolversTypes['ConfigPresetExportableGroup'], ParentType, ContextType>;
   incompatibleCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;

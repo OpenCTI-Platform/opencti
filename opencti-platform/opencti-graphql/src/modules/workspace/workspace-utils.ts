@@ -255,3 +255,14 @@ export const convertDashboardIds = async (
   replaceDashboardVariablesIds(variables, idsMap, from);
   replaceDashboardPresetsIds(variables, presets, idsMap, from);
 };
+
+/**
+ * Converts the entity ids of a filter group between internal and STIX formats, as the filters of a widget: on export (from='internal')
+ * the internal ids become standard ids, on import (from='stix') the standard ids become the internal ids of this platform.
+ * An id the platform does not have is kept as it is. The group is changed in place and returned.
+ */
+export const convertFilterGroupIds = async (context: AuthContext, user: AuthUser, filterGroup: FilterGroup, from: 'internal' | 'stix') => {
+  const idsMap = await resolveIdsMap(context, user, extractFiltersIds(filterGroup, from));
+  replaceFiltersIds(filterGroup, idsMap, from);
+  return filterGroup;
+};
