@@ -77,6 +77,11 @@ describe('Workflow utils', () => {
       expect(transformToWorkflowDefinition(front, frontEdges, definition).initialState).toBe('DRAFT');
     });
 
+    it('takes the root that leads to the saved initial state over an unconnected one added before it', () => {
+      const withAdded = [...nodes, status('ADDED'), status('DRAFT'), transition('start')];
+      expect(transformToWorkflowDefinition(withAdded, [...edges, link('DRAFT', 'start'), link('start', 'NEW')], definition).initialState).toBe('DRAFT');
+    });
+
     it('keeps the saved initial state when it is one of several roots', () => {
       const twoRoots = [status('DRAFT'), status('NEW'), transition('analyze'), status('ANALYZED')];
       expect(transformToWorkflowDefinition(twoRoots, [link('NEW', 'analyze'), link('analyze', 'ANALYZED')], definition).initialState).toBe('NEW');

@@ -170,7 +170,7 @@ const hasPathTo = (from: string, to: string, edges: Edge[]) => {
 // connected in front of the flow). The saved initial state stays when it is one of the roots, and
 // when no root leads to it: statuses just added and not connected yet do not take over, so validation
 // names them instead of every status of the flow. It also stays where the backend does not decide:
-// no root (every status is reached by a loop). Otherwise the first root takes over.
+// no root (every status is reached by a loop). Otherwise the first root leading to it takes over.
 const getInitialState = (nodes: Node[], edges: Edge[], savedInitialState: string | null | undefined) => {
   const statusNodes = nodes.filter((node) => node.type === WorkflowNodeType.status);
   if (statusNodes.length === 0) return '*';
@@ -179,8 +179,9 @@ const getInitialState = (nodes: Node[], edges: Edge[], savedInitialState: string
   if (roots.length === 0) return savedInitialState;
   const savedNode = savedInitialState ? statusNodes.find((n) => statusId(n) === savedInitialState) : undefined;
   if (!savedNode) return statusId(roots[0]);
-  const keepSaved = roots.includes(savedNode) || !roots.some((root) => hasPathTo(root.id, savedNode.id, edges));
-  return keepSaved ? statusId(savedNode) : statusId(roots[0]);
+  if (roots.includes(savedNode)) return statusId(savedNode);
+  const leadingRoot = roots.find((root) => hasPathTo(root.id, savedNode.id, edges));
+  return statusId(leadingRoot ?? savedNode);
 };
 
 const transformToWorkflowDefinition = (
