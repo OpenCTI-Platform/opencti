@@ -13,6 +13,7 @@ import { useSubTypeOutletContext } from '../SubTypeOutletContext';
 import type { PreloadedQuery } from 'react-relay';
 import { SubTypeWorkflowQuery } from '../__generated__/SubTypeWorkflowQuery.graphql';
 import { SubTypeWorkflowDependenciesQuery } from '../__generated__/SubTypeWorkflowDependenciesQuery.graphql';
+import { OVERLAY_POPUP_Z_INDEX } from '../../../../../components/graph/utils/useGraphFullscreen';
 
 // Mock ResizeObserver
 global.ResizeObserver = class ResizeObserver {
@@ -194,9 +195,9 @@ vi.mock('./hooks/useStatusConnection', () => ({
 
 // Mock child components
 vi.mock('./WorkflowEditionDrawer', () => ({
-  default: ({ open, onClose, workflowStatusIds, isFullscreen }: { open: boolean; onClose: () => void; workflowStatusIds?: Record<string, string>; isFullscreen?: boolean }) => (
+  default: ({ open, onClose, workflowStatusIds, popupZIndex }: { open: boolean; onClose: () => void; workflowStatusIds?: Record<string, string>; popupZIndex?: number }) => (
     open ? (
-      <div data-testid="workflow-edition-drawer" data-workflow-status-ids={JSON.stringify(workflowStatusIds)} data-fullscreen={String(!!isFullscreen)}>
+      <div data-testid="workflow-edition-drawer" data-workflow-status-ids={JSON.stringify(workflowStatusIds)} data-popup-z-index={String(popupZIndex)}>
         <button onClick={onClose}>Close Drawer</button>
       </div>
     ) : null
@@ -204,14 +205,14 @@ vi.mock('./WorkflowEditionDrawer', () => ({
 }));
 
 vi.mock('./PublishButton', () => ({
-  default: ({ validationStatus, onPublish, onReset, onRestore, isFullscreen }: {
-    isFullscreen?: boolean;
+  default: ({ validationStatus, onPublish, onReset, onRestore, popupZIndex }: {
+    popupZIndex?: number;
     validationStatus?: { hasUnpublishedChanges?: boolean; validationErrors?: unknown[] };
     onPublish?: () => void;
     onReset?: () => void;
     onRestore?: () => void;
   }) => (
-    <div data-testid="publish-wrapper" data-fullscreen={String(!!isFullscreen)}>
+    <div data-testid="publish-wrapper" data-popup-z-index={String(popupZIndex)}>
       <button
         data-testid="publish-button"
         onClick={onPublish}
@@ -1419,15 +1420,15 @@ describe('Workflow Component', () => {
       expect(rootOf(container).style.position).toBe(before);
     });
 
-    it('passes the full-screen state to the edit drawer and publish button', async () => {
+    it('gives the edit drawer and publish button the popup layer in full screen only', async () => {
       const user = userEvent.setup();
       renderWorkflow();
-      expect(screen.getByTestId('publish-wrapper')).toHaveAttribute('data-fullscreen', 'false');
+      expect(screen.getByTestId('publish-wrapper')).toHaveAttribute('data-popup-z-index', 'undefined');
       await user.click(screen.getByRole('button', { name: 'Set full screen' }));
-      expect(screen.getByTestId('publish-wrapper')).toHaveAttribute('data-fullscreen', 'true');
+      expect(screen.getByTestId('publish-wrapper')).toHaveAttribute('data-popup-z-index', String(OVERLAY_POPUP_Z_INDEX));
 
       await user.click(screen.getByText('Add Status'));
-      expect(screen.getByTestId('workflow-edition-drawer')).toHaveAttribute('data-fullscreen', 'true');
+      expect(screen.getByTestId('workflow-edition-drawer')).toHaveAttribute('data-popup-z-index', String(OVERLAY_POPUP_Z_INDEX));
     });
 
     it('refits the view after toggling full screen', async () => {
@@ -1435,6 +1436,15 @@ describe('Workflow Component', () => {
       renderWorkflow();
       mockFitView.mockClear();
       await user.click(screen.getByRole('button', { name: 'Set full screen' }));
+      await waitFor(() => expect(mockFitView).toHaveBeenCalled());
+    });
+
+    it('refits the view when the browser changes its own full-screen state', async () => {
+      renderWorkflow();
+      mockFitView.mockClear();
+      act(() => {
+        document.dispatchEvent(new Event('fullscreenchange'));
+      });
       await waitFor(() => expect(mockFitView).toHaveBeenCalled());
     });
 

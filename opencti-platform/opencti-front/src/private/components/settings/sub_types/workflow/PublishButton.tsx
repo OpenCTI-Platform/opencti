@@ -6,7 +6,6 @@ import CircleIcon from '@mui/icons-material/Circle';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import { useFormatter } from '../../../../../components/i18n';
 import RestoreConfirmDialog from './RestoreConfirmDialog';
-import { OVERLAY_POPUP_Z_INDEX } from '../../../../../components/graph/utils/useGraphFullscreen';
 
 interface ValidationError {
   type: string;
@@ -28,7 +27,8 @@ interface PublishButtonProps {
   onRestore: () => void;
   hasPublishedVersion: boolean;
   disabled?: boolean;
-  isFullscreen?: boolean;
+  /** Layer of the dropdown when the editor is laid over the page (full screen). */
+  popupZIndex?: number;
 }
 
 const PublishButton = ({
@@ -38,7 +38,7 @@ const PublishButton = ({
   onRestore,
   hasPublishedVersion,
   disabled,
-  isFullscreen,
+  popupZIndex,
 }: PublishButtonProps) => {
   const { t_i18n } = useFormatter();
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -139,7 +139,7 @@ const PublishButton = ({
         </ButtonGroup>
       </Tooltip>
       <Popper
-        sx={{ zIndex: isFullscreen ? OVERLAY_POPUP_Z_INDEX : 1 }}
+        sx={{ zIndex: popupZIndex ?? 1 }}
         open={dropdownOpen}
         anchorEl={anchorRef.current}
         role={undefined}

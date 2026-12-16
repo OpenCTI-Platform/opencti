@@ -2,8 +2,10 @@ import { MutableRefObject, useCallback, useEffect, useRef } from 'react';
 
 /**
  * Above the application bars and the navigation (MUI app bar 1100, drawer 1200) and below every
- * MUI modal, menu and snackbar (1300 and above): the dialogs the graph opens (relationship
- * creation, expansion, edition, removal) are portalled to the document body and must stay on top.
+ * MUI modal, menu and snackbar (1300 and above): the dialogs a full-screen view opens (for the graph:
+ * relationship creation, expansion, edition, removal) are portalled to the document body and must
+ * stay on top. The values are fixed numbers because the theme has no layer for them: keep them
+ * between MUI's drawer and modal layers.
  */
 export const OVERLAY_Z_INDEX = 1250;
 
@@ -11,10 +13,11 @@ export const OVERLAY_Z_INDEX = 1250;
 export const OVERLAY_POPUP_Z_INDEX = OVERLAY_Z_INDEX + 1;
 
 /**
- * Full screen for a graph: its container is laid over the whole window and the browser goes full
- * screen on the document, so the dialogs the graph opens, rendered outside the container, still
- * show. Leaving with Escape or the browser control restores the container as it was. The container
- * is the parent the graph sizes its canvases from: laid over the window, the canvases follow it.
+ * Full screen for a graph or an editor canvas (the workflow editor): its container is laid over the
+ * whole window and the browser goes full screen on the document, so the dialogs it opens, rendered
+ * outside the container, still show. Leaving with Escape or the browser control restores the
+ * container as it was. The container is the parent the canvases are sized from: laid over the
+ * window, the canvases follow it.
  */
 const useGraphFullscreen = (
   parentRef: MutableRefObject<HTMLElement | null>,

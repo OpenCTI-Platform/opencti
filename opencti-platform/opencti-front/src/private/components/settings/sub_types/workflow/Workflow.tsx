@@ -24,7 +24,7 @@ import { getHoverHighlight, HoverHighlightContext } from './hoverHighlight';
 import useDeleteConnection from './hooks/useDeleteConnection';
 import useDeleteKey from './hooks/useDeleteKey';
 import { WorkflowEdgeActionsContext, type EdgeRef } from './EdgeTypes/WorkflowEdgeActionsContext';
-import { useTheme, type Theme as MuiTheme } from '@mui/material/styles';
+import { useTheme } from '@mui/material/styles';
 import type { Theme } from '../../../../../components/Theme';
 import PublishButton from './PublishButton';
 import RestoreConfirmDialog from './RestoreConfirmDialog';
@@ -37,7 +37,7 @@ import { useSubTypeOutletContext } from '../SubTypeOutletContext';
 import useEnterpriseEdition from '../../../../../utils/hooks/useEnterpriseEdition';
 import { MESSAGING$ } from '../../../../../relay/environment';
 import { Icon, IconButton, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
-import useGraphFullscreen from '../../../../../components/graph/utils/useGraphFullscreen';
+import useWorkflowFullscreen, { fitViewOptions } from './hooks/useWorkflowFullscreen';
 
 export interface WorkflowValidationError {
   type: string;
@@ -142,8 +142,6 @@ const workflowDefinitionRestorePublishedMutation = graphql`
 
 const defaultViewport = { x: 0, y: 0, zoom: 1.5 };
 const proOptions = { account: 'paid-pro', hideAttribution: true };
-// fitView knows nothing of the top-left panel: room is left on every side so the initial node never ends up under it
-const fitViewOptions = { padding: 0.12 };
 
 const emptyElement = {
   id: NEW_STATUS_NAME,
@@ -176,31 +174,6 @@ const Workflow = ({
   const theme = useTheme<Theme>();
   const { fitView, getNode } = useReactFlow();
   const rootRef = useRef<HTMLDivElement>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  // The application theme sets every palette entry; its declared type keeps them optional.
-  const overlayBackground = (theme as unknown as MuiTheme).palette.background.default;
-  const { toggle: toggleFullscreen, exit: exitFullscreen } = useGraphFullscreen(rootRef, isFullscreen, setIsFullscreen, overlayBackground);
-  // Without the browser full screen (refused or unavailable), the overlay is left with Escape too.
-  // The drawers, dialogs and menus close first: they stop the key or mark it handled.
-  useEffect(() => {
-    if (!isFullscreen) return undefined;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !document.fullscreenElement) exitFullscreen();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [isFullscreen, exitFullscreen]);
-  // The canvas follows its container: refit once the new size is applied (not on the first render, ReactFlow fits itself)
-  const isFirstFullscreenRenderRef = useRef(true);
-  useEffect(() => {
-    if (isFirstFullscreenRenderRef.current) {
-      isFirstFullscreenRenderRef.current = false;
-      return undefined;
-    }
-    const frame = requestAnimationFrame(() => fitView(fitViewOptions));
-    return () => cancelAnimationFrame(frame);
-  }, [isFullscreen, fitView]);
-
   const { workflowDefinition, statusTemplates } = usePreloadedQuery<SubTypeWorkflowQuery>(
     workflowQuery,
     queryRef,
@@ -536,11 +509,8 @@ const Workflow = ({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const onNodeMouseEnter: NodeMouseHandler = useCallback((_, node) => setHoveredId(node.id), []);
   const onNodeMouseLeave: NodeMouseHandler = useCallback(() => setHoveredId(null), []);
-  // The full-screen control lives in the panel of a non-empty workflow: emptied (reset, last status
-  // removed), the editor leaves full screen rather than keep an overlay with no way out.
-  useEffect(() => {
-    if (isFullscreen && !nodes.length) exitFullscreen();
-  }, [isFullscreen, nodes.length, exitFullscreen]);
+  const { isFullscreen, toggle: toggleFullscreen, popupZIndex } = useWorkflowFullscreen(rootRef, nodes.length > 0);
+  const fullscreenLabel = isFullscreen ? t_i18n('Leave full screen') : t_i18n('Set full screen');
   const highlight = useMemo(() => getHoverHighlight(hoveredId, nodes, edges), [hoveredId, nodes, edges]);
   return (
     <div ref={rootRef} style={{ width: '100%', height: '100%', margin: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
@@ -594,7 +564,7 @@ const Workflow = ({
                     <IconButton
                       size="sm"
                       priority="secondary"
-                      aria-label={isFullscreen ? t_i18n('Leave full screen') : t_i18n('Set full screen')}
+                      aria-label={fullscreenLabel}
                       aria-pressed={isFullscreen}
                       icon={<Icon name={isFullscreen ? 'minimize' : 'maximize-2'} size={16} />}
                       onClick={toggleFullscreen}
@@ -602,7 +572,7 @@ const Workflow = ({
                     />
                   </TooltipTrigger>
                   <TooltipContent>
-                    {isFullscreen ? t_i18n('Leave full screen') : t_i18n('Set full screen')}
+                    {fullscreenLabel}
                   </TooltipContent>
                 </Tooltip>
                 <PublishButton
@@ -611,7 +581,7 @@ const Workflow = ({
                   onReset={handleReset}
                   onRestore={handleRestore}
                   hasPublishedVersion={workflowDefinitionStatus.hasPublishedVersion}
-                  isFullscreen={isFullscreen}
+                  popupZIndex={popupZIndex}
                 />
                 <Button
                   onClick={() => {
@@ -687,7 +657,7 @@ const Workflow = ({
         entityType={entityType}
         scope={scope}
         workflowStatusIds={workflowStatusIds}
-        isFullscreen={isFullscreen}
+        popupZIndex={popupZIndex}
         onClose={() => {
           setSelectedElement(emptyElement);
           setOpen(false);

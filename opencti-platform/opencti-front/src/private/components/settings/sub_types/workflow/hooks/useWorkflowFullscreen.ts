@@ -1,0 +1,66 @@
+import { MutableRefObject, useEffect, useRef, useState } from 'react';
+import { useTheme } from '@mui/material/styles';
+import { useReactFlow } from 'reactflow';
+import useGraphFullscreen, { OVERLAY_POPUP_Z_INDEX } from '../../../../../../components/graph/utils/useGraphFullscreen';
+
+// fitView knows nothing of the top-left panel: room is left on every side so the initial node never ends up under it
+export const fitViewOptions = { padding: 0.12 };
+
+/**
+ * Full screen of the workflow editor: the editor container is laid over the window (see
+ * useGraphFullscreen) and the canvas follows it. Must be called under the ReactFlow provider.
+ * `popupZIndex` is the layer the drawers and menus the editor opens must use to show over the overlay.
+ */
+const useWorkflowFullscreen = (rootRef: MutableRefObject<HTMLElement | null>, hasNodes: boolean) => {
+  const theme = useTheme();
+  const { fitView } = useReactFlow();
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const { toggle, exit } = useGraphFullscreen(rootRef, isFullscreen, setIsFullscreen, theme.palette.background.default);
+
+  // Without the browser full screen (refused or unavailable), the overlay is left with Escape too.
+  // The drawers, dialogs and menus close first: they stop the key or mark it handled.
+  useEffect(() => {
+    if (!isFullscreen) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.fullscreenElement) exit();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isFullscreen, exit]);
+
+  // The canvas follows its container: refit once the new size is applied (not on the first render,
+  // ReactFlow fits itself). The browser resizes the window after the state change when it goes full
+  // screen natively, so the refit also follows the browser's own full-screen events.
+  const isFirstRender = useRef(true);
+  useEffect(() => {
+    let frame = 0;
+    const refit = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => fitView(fitViewOptions));
+    };
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+    } else {
+      refit();
+    }
+    document.addEventListener('fullscreenchange', refit);
+    return () => {
+      document.removeEventListener('fullscreenchange', refit);
+      cancelAnimationFrame(frame);
+    };
+  }, [isFullscreen, fitView]);
+
+  // The full-screen control lives in the panel of a non-empty workflow: emptied (reset, last status
+  // removed), the editor leaves full screen rather than keep an overlay with no way out.
+  useEffect(() => {
+    if (isFullscreen && !hasNodes) exit();
+  }, [isFullscreen, hasNodes, exit]);
+
+  return {
+    isFullscreen,
+    toggle,
+    popupZIndex: isFullscreen ? OVERLAY_POPUP_Z_INDEX : undefined,
+  };
+};
+
+export default useWorkflowFullscreen;

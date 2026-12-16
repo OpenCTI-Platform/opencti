@@ -308,7 +308,7 @@ describe('PublishButton', () => {
   });
 
   describe('Layering', () => {
-    const openDropdown = async (isFullscreen?: boolean) => {
+    const openDropdown = async (popupZIndex?: number) => {
       const user = userEvent.setup();
       renderWithTheme(
         <PublishButton
@@ -317,7 +317,7 @@ describe('PublishButton', () => {
           onReset={mockOnReset}
           onRestore={mockOnRestore}
           hasPublishedVersion={true}
-          isFullscreen={isFullscreen}
+          popupZIndex={popupZIndex}
         />,
       );
       await user.click(screen.getByRole('button', { name: /More workflow options/i }));
@@ -325,12 +325,12 @@ describe('PublishButton', () => {
     };
 
     it('raises the publish dropdown above the full-screen overlay', async () => {
-      const popper = await openDropdown(true);
+      const popper = await openDropdown(OVERLAY_POPUP_Z_INDEX);
       expect(getComputedStyle(popper).zIndex).toBe(String(OVERLAY_POPUP_Z_INDEX));
     });
 
     it('keeps the publish dropdown at its normal layer outside full screen', async () => {
-      const popper = await openDropdown(false);
+      const popper = await openDropdown();
       expect(getComputedStyle(popper).zIndex).toBe('1');
     });
   });
