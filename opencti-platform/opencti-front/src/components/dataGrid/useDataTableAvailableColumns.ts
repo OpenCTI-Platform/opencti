@@ -131,15 +131,18 @@ const useDataTableAvailableColumns = (entityType: string | undefined, dataColumn
   const definitions = entityType ? schema?.filterKeysSchema.get(entityType) : undefined;
 
   return useMemo(() => {
-    // A list that is not of one entity type (all the entities, the relationships...) has the panel of the columns too, without attributes to add.
-    if (isFeatureEnabled && isColumnsList && !entityType) return { dataColumns, availableColumns: {}, isLoading: false };
+    // A list that is not of one entity type (all the entities, the relationships...), or whose attributes cannot be given, has the panel
+    // of the columns too, without attributes to add.
+    if (isFeatureEnabled && isColumnsList && (!entityType || (catalog?.entityType === entityType && catalog.attributes === null))) {
+      return { dataColumns, availableColumns: {}, isLoading: false };
+    }
     if (!isEnabled) return { dataColumns, availableColumns: undefined, isLoading: false };
     return {
       dataColumns,
       availableColumns: attributes ? buildAvailableColumns(attributes, dataColumns, definitions) : undefined,
       isLoading: attributes === undefined,
     };
-  }, [isFeatureEnabled, isColumnsList, entityType, isEnabled, attributes, dataColumns, definitions]);
+  }, [isFeatureEnabled, isColumnsList, entityType, catalog, isEnabled, attributes, dataColumns, definitions]);
 };
 
 export default useDataTableAvailableColumns;

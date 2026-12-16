@@ -140,6 +140,16 @@ describe('useDataTableAvailableColumns', () => {
     expect(result.current.availableColumns).toBeUndefined();
   });
 
+  it('gives the panel of the columns without attribute to add to a default list when the backend cannot give the attributes', async () => {
+    enableFeature(true);
+    const { result } = renderHook(() => useDataTableAvailableColumns('Malware', defaultColumns, true), { wrapper });
+    await act(async () => {
+      environment.mock.rejectMostRecentOperation(new Error('network'));
+    });
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.availableColumns).toEqual({});
+  });
+
   it('gives the panel of the columns, without attribute to add, to a list that is not of one entity type', () => {
     enableFeature(true);
     const list = renderHook(() => useDataTableAvailableColumns(undefined, defaultColumns, true), { wrapper });
