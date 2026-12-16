@@ -4,7 +4,6 @@
 > - [Backend Architecture (opencti-graphql)](instructions/backend.instructions.md)
 > - [Frontend Architecture (opencti-front)](instructions/frontend.instructions.md)
 > - [Python Client & Worker](instructions/python.instructions.md)
-> - [Documentation Authoring (docs)](instructions/docs.instructions.md)
 > - [Code Review Guidelines](instructions/code-review.instructions.md)
 
 > **Copilot Skills** (`.github/skills/`) — procedural playbooks, load the relevant one before starting the task:
@@ -22,7 +21,6 @@ OpenCTI is a cyber threat intelligence platform built with a **monorepo structur
 - **opencti-platform/opencti-front**: React/TypeScript frontend with Relay
 - **client-python**: Python library (pycti) for API access
 - **opencti-worker**: Python worker for background tasks
-- **docs**: MkDocs documentation
 
 ## Global Commands & Setup
 
