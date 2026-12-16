@@ -4,6 +4,7 @@ import {
   collectDataUriImagesFromMarkdown,
   extractMarkdownImageReferences,
   findRemovedEmbeddedStoragePathsFromMarkdownFields,
+  isEmbeddedStoragePathContained,
   parseDataUriImage,
   rewriteMarkdownImageUrls,
 } from '../../../src/database/markdown-embedded-images';
@@ -96,6 +97,32 @@ describe('markdown-embedded-images utility', () => {
     expect(parsed.dedupeKey).toHaveLength(64);
   });
 
+  it('should read the file markings carried by a data URI image', () => {
+    const payload = Buffer.from('img').toString('base64');
+    const parsed = parseDataUriImage(`data:image/png;marking=m-1;marking=m%2F2;base64,${payload}`);
+
+    expect(parsed.mimeType).toBe('image/png');
+    expect(parsed.fileMarkings).toEqual(['m-1', 'm/2']);
+    expect(parsed.bytes.toString()).toBe('img');
+  });
+
+  it('should return no file markings for a data URI image without marking parameter', () => {
+    const parsed = parseDataUriImage(`data:image/png;base64,${Buffer.from('img').toString('base64')}`);
+
+    expect(parsed.fileMarkings).toEqual([]);
+  });
+
+  it('should merge the file markings of the same image found several times', () => {
+    const payload = Buffer.from('img').toString('base64');
+    const markdown = `![a](data:image/png;marking=m-1;base64,${payload}) ![b](data:image/png;marking=m-2;base64,${payload})`;
+
+    const collected = collectDataUriImagesFromMarkdown(markdown);
+
+    expect(collected.images).toHaveLength(1);
+    expect(collected.images[0].fileMarkings.sort()).toEqual(['m-1', 'm-2']);
+    expect(collected.images[0].occurrences).toHaveLength(2);
+  });
+
   it('should reject invalid data URI image format', () => {
     expect(() => parseDataUriImage('not-a-data-uri')).toThrowError('Invalid data URI image format');
   });
@@ -186,5 +213,37 @@ describe('markdown-embedded-images utility', () => {
     });
 
     expect(removed).toEqual(['embedded/Report/r-1/remove.png']);
+  });
+});
+
+describe('isEmbeddedStoragePathContained', () => {
+  const options = { entityType: 'Report', entityId: 'r1' };
+
+  it('should accept a path under the entity prefix', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/a.png', options)).toBe(true);
+  });
+
+  it('should reject a path under another entity id', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r2/a.png', options)).toBe(false);
+  });
+
+  it('should reject a path under another entity type', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Malware/r1/a.png', options)).toBe(false);
+  });
+
+  it('should reject a path containing parent directory segments', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/../r2/a.png', options)).toBe(false);
+  });
+
+  it('should accept a file name containing consecutive dots', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/shot..v2.png', options)).toBe(true);
+  });
+
+  it('should reject a path with a parent segment using a backslash separator', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/..\\r2/a.png', options)).toBe(false);
+  });
+
+  it('should accept any embedded path when no entity context is given', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/a.png', {})).toBe(true);
   });
 });

@@ -2,20 +2,24 @@ import { Readable } from 'node:stream';
 import mime from 'mime-types';
 import { logApp } from '../config/conf';
 import { FunctionalError } from '../config/errors';
-import { uploadToStorage } from './file-storage';
-import { getFileContent } from './raw-file-storage';
-import { getDraftContext } from '../utils/draftContext';
+import { loadFile, uploadToStorage } from './file-storage';
 import { getDraftFilePrefix } from './draft-utils';
+import { getDraftContext } from '../utils/draftContext';
+import { getFileContent } from './raw-file-storage';
+import { isFileRefusal } from './middlewareStixFiles';
 import {
   ALLOWED_EMBEDDED_IMAGE_MIME_TYPES,
   type CollectedMarkdownDataUriImage,
+  buildDataUriImage,
   collectDataUriImagesFromMarkdown,
   DEFAULT_MAX_EMBEDDED_IMAGE_SIZE_BYTES,
   DEFAULT_MAX_TOTAL_EMBEDDED_IMAGE_SIZE_BYTES,
   encodeEmbeddedStoragePathForMarkdownUrl,
   extractMarkdownImageReferences,
+  isEmbeddedStoragePathContained,
   resolveEmbeddedStoragePathWithContext,
   rewriteMarkdownImageUrls,
+  stripDraftFilePrefix,
 } from './markdown-embedded-images';
 import { UPDATE_OPERATION_REMOVE, wait } from './utils';
 import type { AuthContext, AuthUser } from '../types/user';
@@ -277,7 +281,8 @@ export const rewriteEmbeddedDataUriImagesInDescriptions = async (
           fileUpload,
           {
             entity: options.entity,
-            file_markings: options.fileMarkings,
+            // The image keeps its own markings in addition to the ones of the entity
+            file_markings: Array.from(new Set([...options.fileMarkings, ...image.fileMarkings])),
             noTriggerImport: true,
             meta: { mimetype: image.mimeType },
           },
@@ -285,7 +290,9 @@ export const rewriteEmbeddedDataUriImagesInDescriptions = async (
         replacementUri = `embedded/${encodeEmbeddedStoragePathForMarkdownUrl(uploadedFile.name)}`;
         uploadedUriByDedupeKey.set(image.dedupeKey, replacementUri);
       }
-      replacementByDataUri.set(image.dataUri, replacementUri);
+      for (let j = 0; j < image.occurrences.length; j += 1) {
+        replacementByDataUri.set(image.occurrences[j].url, replacementUri);
+      }
     }
 
     totalDataUriSizeBytes += collected.totalSizeBytes;
@@ -360,77 +367,72 @@ export const rewriteEmbeddedDataUriImagesInUpdateInputs = async (
 
 const resolveEmbeddedImageDataUriForExport = async (
   context: AuthContext,
+  user: AuthUser,
   storagePath: string,
   mimeType: string,
   fetchAttempts: number,
 ): Promise<string | null> => {
-  const draftContext = getDraftContext(context);
-  const draftPrefix = draftContext ? getDraftFilePrefix(draftContext) : null;
-  const candidatePaths = [storagePath];
-  if (draftPrefix && !storagePath.startsWith(draftPrefix)) {
-    candidatePaths.push(`${draftPrefix}${storagePath}`);
-  }
+  let fileKey: string | undefined;
+  let fileMarkings: string[] = [];
 
-  for (let pathIndex = 0; pathIndex < candidatePaths.length; pathIndex += 1) {
-    const candidatePath = candidatePaths[pathIndex];
-    for (let attempt = 1; attempt <= fetchAttempts; attempt += 1) {
-      let fetchError: unknown;
-      try {
-        const base64Data = await getFileContent(candidatePath, 'base64');
-        if (base64Data) {
-          return `data:${mimeType};base64,${base64Data}`;
+  for (let attempt = 1; attempt <= fetchAttempts; attempt += 1) {
+    let fetchError: unknown;
+    try {
+      if (!fileKey) {
+        // loadFile resolves the draft-prefixed document itself: the content is read from the key of the document it returned.
+        // A refusal ends the lookup, any other error (database, cache...) is retried like a storage error.
+        const readableFile = await loadFile(context, user, storagePath);
+        if (!readableFile) {
+          return null;
         }
-      } catch (error) {
-        fetchError = error;
-        if (attempt < fetchAttempts) {
-          const exponentialBackoffMs = EMBEDDED_IMAGE_EXPORT_FETCH_BASE_BACKOFF_MS * (EMBEDDED_IMAGE_EXPORT_FETCH_BACKOFF_MULTIPLIER ** (attempt - 1));
-          const backoffMs = Math.min(
-            EMBEDDED_IMAGE_EXPORT_FETCH_MAX_BACKOFF_MS,
-            exponentialBackoffMs,
-          );
-          logApp.warn('[OPENCTI] Embedded markdown image fetch failed, retrying', {
-            storagePath,
-            candidatePath,
-            attempt,
-            attempts: fetchAttempts,
-            backoffMs,
-            draftContext,
-            candidatePaths,
-            cause: error,
-          });
-        }
-        if (attempt === fetchAttempts) {
-          logApp.error('[OPENCTI] Unable to fetch embedded markdown image during STIX export', {
-            storagePath,
-            candidatePath,
-            attempt,
-            attempts: fetchAttempts,
-            draftContext,
-            candidatePaths,
-            cause: error,
-          });
-        }
+        fileKey = readableFile.id;
+        fileMarkings = readableFile.metaData?.file_markings ?? [];
       }
+      const base64Data = await getFileContent(fileKey, 'base64');
+      if (base64Data) {
+        // The markings of the file travel with the image, so that they are kept when the image is stored again
+        return buildDataUriImage(mimeType, base64Data, fileMarkings);
+      }
+    } catch (error) {
+      if (!fileKey && isFileRefusal(error)) {
+        return null;
+      }
+      fetchError = error;
+    }
 
-      if (attempt < fetchAttempts) {
-        const exponentialBackoffMs = EMBEDDED_IMAGE_EXPORT_FETCH_BASE_BACKOFF_MS * (EMBEDDED_IMAGE_EXPORT_FETCH_BACKOFF_MULTIPLIER ** (attempt - 1));
-        const backoffMs = Math.min(
-          EMBEDDED_IMAGE_EXPORT_FETCH_MAX_BACKOFF_MS,
-          exponentialBackoffMs,
-        );
-        if (backoffMs > 0) {
-          await wait(backoffMs);
-        }
-      } else if (!fetchError) {
-        logApp.error('[OPENCTI] Embedded markdown image content is empty during STIX export after retries', {
+    const backoffMs = Math.min(
+      EMBEDDED_IMAGE_EXPORT_FETCH_MAX_BACKOFF_MS,
+      EMBEDDED_IMAGE_EXPORT_FETCH_BASE_BACKOFF_MS * (EMBEDDED_IMAGE_EXPORT_FETCH_BACKOFF_MULTIPLIER ** (attempt - 1)),
+    );
+    if (attempt < fetchAttempts) {
+      if (fetchError) {
+        logApp.warn('[OPENCTI] Embedded markdown image fetch failed, retrying', {
           storagePath,
-          candidatePath,
+          fileKey,
           attempt,
           attempts: fetchAttempts,
-          draftContext,
-          candidatePaths,
+          backoffMs,
+          cause: fetchError,
         });
       }
+      if (backoffMs > 0) {
+        await wait(backoffMs);
+      }
+    } else if (fetchError) {
+      logApp.error('[OPENCTI] Unable to fetch embedded markdown image during STIX export', {
+        storagePath,
+        fileKey,
+        attempt,
+        attempts: fetchAttempts,
+        cause: fetchError,
+      });
+    } else {
+      logApp.error('[OPENCTI] Embedded markdown image content is empty during STIX export after retries', {
+        storagePath,
+        fileKey,
+        attempt,
+        attempts: fetchAttempts,
+      });
     }
   }
 
@@ -439,6 +441,7 @@ const resolveEmbeddedImageDataUriForExport = async (
 
 const resolveEmbeddedImagesInMarkdownDescriptionForExport = async (
   context: AuthContext,
+  user: AuthUser,
   markdown: string,
   options: ResolveEmbeddedImagesForExportOptions,
 ): Promise<string> => {
@@ -459,6 +462,20 @@ const resolveEmbeddedImagesInMarkdownDescriptionForExport = async (
 
   for (let i = 0; i < uniqueStoragePaths.length; i += 1) {
     const storagePath = uniqueStoragePaths[i];
+    // A draft-prefixed URL is accepted only for the current draft: the prefix is dropped for the containment check
+    const draftId = getDraftContext(context, user);
+    const currentDraftPrefix = draftId ? getDraftFilePrefix(draftId) : null;
+    const isDraftPrefixed = stripDraftFilePrefix(storagePath) !== storagePath;
+    const isContained = isEmbeddedStoragePathContained(storagePath, {})
+      && (!isDraftPrefixed || (currentDraftPrefix !== null && storagePath.startsWith(currentDraftPrefix)))
+      && isEmbeddedStoragePathContained(stripDraftFilePrefix(storagePath), { entityType: options.entityType, entityId: options.entityId });
+    if (!isContained) {
+      logApp.warn('[OPENCTI] Embedded markdown image path outside the entity prefix, keeping original URI', {
+        storagePath,
+      });
+      uriByStoragePath.set(storagePath, null);
+      continue;
+    }
     const detectedMime = mime.lookup(storagePath);
     if (!detectedMime || !ALLOWED_EMBEDDED_IMAGE_MIME_TYPES_SET.has(detectedMime as typeof ALLOWED_EMBEDDED_IMAGE_MIME_TYPES[number])) {
       logApp.warn('[OPENCTI] Unsupported embedded markdown image mime type during STIX export, keeping original URI', {
@@ -471,6 +488,7 @@ const resolveEmbeddedImagesInMarkdownDescriptionForExport = async (
 
     const dataUri = await resolveEmbeddedImageDataUriForExport(
       context,
+      user,
       storagePath,
       detectedMime as string,
       EMBEDDED_IMAGE_EXPORT_FETCH_ATTEMPTS,
@@ -504,6 +522,7 @@ const resolveEmbeddedImagesInMarkdownDescriptionForExport = async (
 
 export const resolveEmbeddedImagesInDescriptionFieldsForExport = async <T extends object>(
   context: AuthContext,
+  user: AuthUser,
   payload: T,
   options: ResolveEmbeddedImagesForExportOptions,
 ): Promise<T> => {
@@ -516,7 +535,7 @@ export const resolveEmbeddedImagesInDescriptionFieldsForExport = async <T extend
     const key = MARKDOWN_FIELD_KEYS[i];
     const value = payloadByKey[key];
     if (typeof value === 'string' && hasEmbeddedStorageRef(value)) {
-      nextPayloadByKey[key] = await resolveEmbeddedImagesInMarkdownDescriptionForExport(context, value, options);
+      nextPayloadByKey[key] = await resolveEmbeddedImagesInMarkdownDescriptionForExport(context, user, value, options);
     }
   }
 
@@ -525,6 +544,7 @@ export const resolveEmbeddedImagesInDescriptionFieldsForExport = async <T extend
 
 export const rewriteMarkdownPatchUpdatesForExport = async (
   context: AuthContext,
+  user: AuthUser,
   updates: InternalEditInput[],
   options: ResolveEmbeddedImagesForExportOptions,
 ): Promise<InternalEditInput[]> => {
@@ -545,6 +565,7 @@ export const rewriteMarkdownPatchUpdatesForExport = async (
 
       const rewrittenPayload = await resolveEmbeddedImagesInDescriptionFieldsForExport(
         context,
+        user,
         { [patch.key]: currentValue },
         options,
       );

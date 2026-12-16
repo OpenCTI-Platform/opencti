@@ -30,7 +30,7 @@ import { buildReverseUpdateFieldPatch } from './draft-utils';
 import { storeLoadByIdWithRefs, updateAttributeFromLoadedWithRefs } from './middleware';
 import { buildRefRelationKey } from '../schema/general';
 import { getFileContent } from './raw-file-storage';
-import { loadFile } from './file-storage';
+import { loadReadableFile } from './middlewareStixFiles';
 import { rewriteMarkdownPatchUpdatesForExport } from './middlewareEmbeddedImages';
 import { EditOperation } from '../generated/graphql';
 import type { AuthContext, AuthUser } from '../types/user';
@@ -289,7 +289,7 @@ export const resolveDraftUpdateFiles = async (
   // File patches are rebuilt separately with full file payload objects.
   const nonFileDraftUpdates = draftUpdates.filter((update) => update.key !== files.name);
   const resolvedNonFilePatches = (options.entityType && options.entityId)
-    ? await rewriteMarkdownPatchUpdatesForExport(context, nonFileDraftUpdates, {
+    ? await rewriteMarkdownPatchUpdatesForExport(context, user, nonFileDraftUpdates, {
         entityType: options.entityType,
         entityId: options.entityId,
       })
@@ -302,9 +302,11 @@ export const resolveDraftUpdateFiles = async (
     const loadedFileValues = [];
     for (let i = 0; i < fileIds.length; i += 1) {
       const currentFileId = fileIds[i];
-      const currentFile = await loadFile(context, user, currentFileId as string);
-      const currentFileContent = await getFileContent(currentFileId as string, 'base64');
+      // A file the user cannot read is skipped, the other files are still resolved
+      const currentFile = await loadReadableFile(context, user, currentFileId as string);
       if (currentFile) {
+        // The content is read from the key of the document the access check returned
+        const currentFileContent = await getFileContent(currentFile.id, 'base64');
         const currentFileObject = {
           name: currentFile.name,
           data: currentFileContent,
