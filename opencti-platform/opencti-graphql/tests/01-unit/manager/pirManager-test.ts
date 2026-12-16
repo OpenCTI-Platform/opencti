@@ -15,6 +15,7 @@ import { checkSavedFilterGroupForStixMatch } from '../../../src/utils/filtering/
 import { getEntitiesListFromCache } from '../../../src/database/cache';
 import { fetchStreamEventsRangeFromEventId } from '../../../src/database/stream/stream-handler';
 import type { DataEvent, SseEvent } from '../../../src/types/event';
+import { evaluatePirBatch } from '../../../src/modules/pir/engine/pir-engine';
 
 // The custom field testers are read from the cache, not available in unit tests: no custom field is defined.
 vi.mock('../../../src/modules/customField/custom-field-stix-utils', async (importOriginal) => ({
@@ -37,6 +38,14 @@ vi.mock('../../../src/database/cache', async (importOriginal) => {
   return {
     ...original,
     getEntitiesListFromCache: vi.fn(original.getEntitiesListFromCache),
+  };
+});
+// The engine is spied on, to see what each batch is evaluated with.
+vi.mock('../../../src/modules/pir/engine/pir-engine', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../src/modules/pir/engine/pir-engine')>();
+  return {
+    ...original,
+    evaluatePirBatch: vi.fn(original.evaluatePirBatch),
   };
 });
 vi.mock('../../../src/database/stream/stream-handler', async (importOriginal) => {
@@ -400,6 +409,26 @@ describe('Pir manager', () => {
         reason: 'filters cannot be parsed',
       });
     });
+
+    it('should build the rule profiles of a Pir once per run, not on each batch', async () => {
+      const pir = toStoredPir(buildPir('pir-two-batches'));
+      vi.mocked(getEntitiesListFromCache).mockImplementation(async (_context, _user, type) => {
+        return (type === ENTITY_TYPE_PIR ? [pir] : []) as never;
+      });
+      vi.mocked(evaluatePirBatch).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      const event = { id: '1000-0', event: 'create', data: {} } as unknown as SseEvent<DataEvent>;
+      vi.mocked(fetchStreamEventsRangeFromEventId).mockImplementation(async (startEventId, callback) => {
+        await callback([event], event.id);
+        await callback([event], event.id);
+        return { lastEventId: startEventId };
+      });
+
+      await pirManagerHandler();
+
+      const [first, second] = vi.mocked(evaluatePirBatch).mock.calls;
+      expect(first[2]).toBeInstanceOf(Map);
+      expect(second[2]).toBe(first[2]);
+    });
   });
 
   describe('Function processStreamEventsForPir()', () => {
@@ -425,7 +454,7 @@ describe('Pir manager', () => {
     it('should do nothing for an empty batch', async () => {
       const pir = buildPir('pir-empty-batch');
 
-      await processStreamEventsForPir(testContext, toStoredPir(pir), pir)([]);
+      await processStreamEventsForPir(testContext, toStoredPir(pir), pir, new Map())([]);
 
       expect(batchLogs()).toEqual([]);
     });
@@ -449,7 +478,7 @@ describe('Pir manager', () => {
         },
       } as unknown as SseEvent<DataEvent>;
 
-      await processStreamEventsForPir(testContext, toStoredPir(pir), pir)([event]);
+      await processStreamEventsForPir(testContext, toStoredPir(pir), pir, new Map())([event]);
 
       expect(batchLogs()).toEqual([expect.objectContaining({
         pirId: 'pir-ignored-batch',

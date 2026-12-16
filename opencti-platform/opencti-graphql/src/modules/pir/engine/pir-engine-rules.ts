@@ -30,6 +30,9 @@ import {
 } from '../../../utils/filtering/filtering-constants';
 import { ABSTRACT_STIX_RELATIONSHIP } from '../../../schema/general';
 import { UnknownError } from '../../../config/errors';
+import type { AuthContext } from '../../../types/user';
+import { PIR_MANAGER_USER } from '../../../utils/access';
+import { getFullFilterKeyTestersMap } from '../../../utils/filtering/filtering-stix/stix-testers';
 
 // Keys never answered from a payload: they read other elements (other end, relationships of the entity).
 const NOT_PAYLOAD_KEYS = [
@@ -142,6 +145,17 @@ export const buildRuleProfile = (rule: ParsedPirRule, testerKeys: Set<string>): 
     otherEndReaches: readOtherEndReaches(rule),
     subjectTriggers: readSubjectTriggers(rule),
   };
+};
+
+/**
+ * Read the filter keys having an in-memory STIX tester, custom fields included: what the rule profiles are built
+ * from. They change with the custom field definitions, so they are read once per run, not kept.
+ *
+ * @param context To call internal stuff.
+ * @returns The filter keys having a STIX tester.
+ */
+export const loadPirTesterKeys = async (context: AuthContext): Promise<Set<string>> => {
+  return new Set(Object.keys(await getFullFilterKeyTestersMap(context, PIR_MANAGER_USER)));
 };
 
 /**

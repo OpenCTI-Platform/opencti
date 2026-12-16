@@ -19,7 +19,6 @@ import { type ManagerDefinition, registerManager } from './managerModule';
 import { executionContext, PIR_MANAGER_USER } from '../utils/access';
 import type { DataEvent, SseEvent } from '../types/event';
 import { checkSavedFilterGroupForStixMatch } from '../utils/filtering/filtering-stix/stix-filtering';
-import { getFullFilterKeyTestersMap } from '../utils/filtering/filtering-stix/stix-testers';
 import type { AuthContext } from '../types/user';
 import { error, UNSUPPORTED_ERROR } from '../config/errors';
 import { type BasicStoreEntityPir, ENTITY_TYPE_PIR, type ParsedPir, type StoreEntityPir } from '../modules/pir/pir-types';
@@ -34,7 +33,8 @@ import { STIX_EXT_OCTI } from '../types/stix-2-1-extensions';
 import type { PirFlagElementInput, PirUnflagElementInput } from '../generated/graphql';
 import { evaluatePirBatch, toPirFlagElementInput, toPirUnflagElementInput } from '../modules/pir/engine/pir-engine';
 import { newPirEngineMetrics, reportPirBatchMetrics } from '../modules/pir/engine/pir-engine-metrics';
-import { buildPirRuleProfiles, getRuleProfile } from '../modules/pir/engine/pir-engine-rules';
+import { buildPirRuleProfiles, getRuleProfile, loadPirTesterKeys } from '../modules/pir/engine/pir-engine-rules';
+import type { RuleProfile } from '../modules/pir/engine/pir-engine-types';
 import { isRelationshipPayloadAnswerable, payloadMatchedFilters } from '../modules/pir/engine/pir-engine-evaluate';
 import conf, { booleanConf, logApp } from '../config/conf';
 
@@ -128,8 +128,7 @@ const pirStreamMatchabilities = new Map<string, PirStreamMatchability>();
  * @returns Whether the PIR can be matched, with the cause and the location of the failing filters if not.
  */
 const checkPirStreamMatchability = async (context: AuthContext, pir: ParsedPir): Promise<PirStreamMatchability> => {
-  const testerKeys = new Set(Object.keys(await getFullFilterKeyTestersMap(context, PIR_MANAGER_USER)));
-  const profiles = buildPirRuleProfiles(pir, testerKeys);
+  const profiles = buildPirRuleProfiles(pir, await loadPirTesterKeys(context));
   const pirFilterGroups = [{
     filtersLocation: 'pir_filters',
     filterGroup: pir.pir_filters,
@@ -259,9 +258,15 @@ export const forgetDeletedPirsStreamMatchability = (existingPirIds: string[]) =>
  * @param context To call internal stuff.
  * @param pir The PIR, as stored.
  * @param parsedPir The PIR, with its filters parsed.
+ * @param profiles The profiles of the rules of the PIR, built once for the run.
  * @returns The handler of a batch of stream events.
  */
-export const processStreamEventsForPir = (context: AuthContext, pir: BasicStoreEntityPir, parsedPir: ParsedPir) => {
+export const processStreamEventsForPir = (
+  context: AuthContext,
+  pir: BasicStoreEntityPir,
+  parsedPir: ParsedPir,
+  profiles: Map<string, RuleProfile>,
+) => {
   return async (streamEvents: Array<SseEvent<DataEvent>>) => {
     if (streamEvents.length === 0) {
       return;
@@ -272,6 +277,7 @@ export const processStreamEventsForPir = (context: AuthContext, pir: BasicStoreE
       const decisions = await evaluatePirBatch(
         context,
         parsedPir,
+        profiles,
         streamEvents,
         metrics,
       );
@@ -306,15 +312,18 @@ export const pirManagerHandler = async () => {
   const context = executionContext(PIR_MANAGER_CONTEXT);
   const allPirs = await getEntitiesListFromCache<BasicStoreEntityPir>(context, PIR_MANAGER_USER, ENTITY_TYPE_PIR);
   forgetDeletedPirsStreamMatchability(allPirs.map((pir) => pir.id));
+  // The rule profiles do not depend on the events: built once per run, for all the batches of each PIR.
+  const testerKeys = await loadPirTesterKeys(context);
 
   // Loop through all Pirs by group
   await BluePromise.map(allPirs, async (pir) => {
     const parsedPir = parsePirForStream(pir);
     if (!parsedPir || !await isPirMatchableOnStream(context, parsedPir)) return;
+    const profiles = buildPirRuleProfiles(parsedPir, testerKeys);
     // Fetch stream events since last event id caught by the Pir.
     const { lastEventId } = await fetchStreamEventsRangeFromEventId(
       pir.lastEventId,
-      processStreamEventsForPir(context, pir, parsedPir),
+      processStreamEventsForPir(context, pir, parsedPir, profiles),
       { streamBatchSize: PIR_MANAGER_STREAM_BATCH_SIZE },
     );
     // Update pir last event id.

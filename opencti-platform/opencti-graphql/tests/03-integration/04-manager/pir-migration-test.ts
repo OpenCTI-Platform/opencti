@@ -13,6 +13,7 @@ import { deletePir, pirAdd, pirFlagElement } from '../../../src/modules/pir/pir-
 import { parsePir, updatePirInformationOnEntity } from '../../../src/modules/pir/pir-utils';
 import { migratePirCriteriaAsRules } from '../../../src/modules/pir/pir-migration';
 import { evaluatePirBatch, toPirFlagElementInput } from '../../../src/modules/pir/engine/pir-engine';
+import { buildPirRuleProfiles, loadPirTesterKeys } from '../../../src/modules/pir/engine/pir-engine-rules';
 import { newPirEngineMetrics } from '../../../src/modules/pir/engine/pir-engine-metrics';
 import { parsePirForStream } from '../../../src/manager/pirManager';
 import { PIR_MANAGER_USER, SYSTEM_USER } from '../../../src/utils/access';
@@ -578,9 +579,11 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
     const cursor = (await fetchStreamInfo()).lastEventId;
     const is5 = await addEntity('IS5', ENTITY_TYPE_INTRUSION_SET);
     const is5TargetsFrance = await addTargets(is5, france);
+    const parsedMigrated = parsePir(migrated);
     const decisions = await evaluatePirBatch(
       testContext,
-      parsePir(migrated),
+      parsedMigrated,
+      buildPirRuleProfiles(parsedMigrated, await loadPirTesterKeys(testContext)),
       await readEventsSince(cursor),
       newPirEngineMetrics(migrated.id),
     );

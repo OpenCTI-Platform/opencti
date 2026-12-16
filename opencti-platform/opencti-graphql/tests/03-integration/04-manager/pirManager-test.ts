@@ -17,6 +17,7 @@ import { pirManagerHandler, processStreamEventsForPir } from '../../../src/manag
 import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
 import * as evaluateModule from '../../../src/modules/pir/engine/pir-engine-evaluate';
 import { evaluatePirBatch, type PirDecision, toPirFlagElementInput, toPirUnflagElementInput } from '../../../src/modules/pir/engine/pir-engine';
+import { buildPirRuleProfiles, loadPirTesterKeys } from '../../../src/modules/pir/engine/pir-engine-rules';
 import { newPirEngineMetrics, type PirEngineMetrics } from '../../../src/modules/pir/engine/pir-engine-metrics';
 import { PIR_MANAGER_USER } from '../../../src/utils/access';
 import { logApp } from '../../../src/config/conf';
@@ -124,7 +125,8 @@ const currentCursor = async (): Promise<string> => (await fetchStreamInfo()).las
  */
 const evaluate = async (pir: ParsedPir, events: SseEvent<DataEvent>[]) => {
   const metrics: PirEngineMetrics = newPirEngineMetrics(pir.id);
-  const decisions = await evaluatePirBatch(testContext, pir, events, metrics);
+  const profiles = buildPirRuleProfiles(pir, await loadPirTesterKeys(testContext));
+  const decisions = await evaluatePirBatch(testContext, pir, profiles, events, metrics);
 
   return {
     decisions,
@@ -898,11 +900,12 @@ describe('Pir manager: evaluatePirBatch()', () => {
      * @param pir The parsed PIR.
      * @returns The batch handler.
      */
-    const managerBatchHandler = (pir: ParsedPir) => processStreamEventsForPir(
+    const managerBatchHandler = (pir: ParsedPir) => async (events: SseEvent<DataEvent>[]) => processStreamEventsForPir(
       testContext,
       storedPirs.find((storedPir) => storedPir.id === pir.id) as BasicStoreEntityPir,
       pir,
-    );
+      buildPirRuleProfiles(pir, await loadPirTesterKeys(testContext)),
+    )(events);
 
     /**
      * Spy on the queue: pushes are kept in the spy, the worker applies none of them (it is late).

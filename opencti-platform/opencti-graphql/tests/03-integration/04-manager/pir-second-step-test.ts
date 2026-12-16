@@ -20,6 +20,7 @@ import type { DataEvent, SseEvent } from '../../../src/types/event';
 import type { StixObject } from '../../../src/types/stix-2-1-common';
 import { newPirEngineMetrics, type PirEngineMetrics } from '../../../src/modules/pir/engine/pir-engine-metrics';
 import { evaluatePirBatch, type PirDecision, toPirFlagElementInput, toPirUnflagElementInput } from '../../../src/modules/pir/engine/pir-engine';
+import { buildPirRuleProfiles, loadPirTesterKeys } from '../../../src/modules/pir/engine/pir-engine-rules';
 
 const PREFIX = 'pir-second-step';
 
@@ -172,7 +173,8 @@ const toEvent = (
  */
 const evaluate = async (pir: ParsedPir, events: SseEvent<DataEvent>[]) => {
   const metrics: PirEngineMetrics = newPirEngineMetrics(pir.id);
-  const decisions = await evaluatePirBatch(testContext, pir, events, metrics);
+  const profiles = buildPirRuleProfiles(pir, await loadPirTesterKeys(testContext));
+  const decisions = await evaluatePirBatch(testContext, pir, profiles, events, metrics);
 
   return {
     decisions,

@@ -14,6 +14,7 @@ import { deletePir, pirAdd, pirFlagElement, pirUnflagElement } from '../../../sr
 import { parsePir } from '../../../src/modules/pir/pir-utils';
 import { processStreamEventsForPir } from '../../../src/manager/pirManager';
 import { evaluatePirBatch, type PirDecision, toPirFlagElementInput, toPirUnflagElementInput } from '../../../src/modules/pir/engine/pir-engine';
+import { buildPirRuleProfiles, loadPirTesterKeys } from '../../../src/modules/pir/engine/pir-engine-rules';
 import { newPirEngineMetrics } from '../../../src/modules/pir/engine/pir-engine-metrics';
 import { createRuleContent } from '../../../src/rules/rules-utils';
 import { PIR_MANAGER_USER } from '../../../src/utils/access';
@@ -226,7 +227,8 @@ const runManager = async (managed: ManagedPir): Promise<PushedOperation[]> => {
   const pushSpy = vi.spyOn(rabbitmq, 'pushBundleToWorker').mockResolvedValue(true as never);
   let operations: PushedOperation[];
   try {
-    await processStreamEventsForPir(testContext, managed.stored, managed.pir)(events);
+    const profiles = buildPirRuleProfiles(managed.pir, await loadPirTesterKeys(testContext));
+    await processStreamEventsForPir(testContext, managed.stored, managed.pir, profiles)(events);
     operations = pushedOperations(pushSpy);
   } finally {
     pushSpy.mockRestore();
@@ -1262,6 +1264,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
       const decisions = await evaluatePirBatch(
         testContext,
         managed.pir,
+        buildPirRuleProfiles(managed.pir, await loadPirTesterKeys(testContext)),
         events,
         metrics,
       );

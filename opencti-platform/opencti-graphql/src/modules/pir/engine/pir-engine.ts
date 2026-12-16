@@ -25,12 +25,11 @@ import { extractRestrictingRelationshipTypes } from '../pir-relationship-types';
 import type { BatchElement, Candidate, RuleProfile } from './pir-engine-types';
 import { countElastic, type PirEngineMetrics } from './pir-engine-metrics';
 import { collectCandidates, containerChangedObjectIds, containerMembershipChangedObjectIds, prepareBatch } from './pir-engine-batch';
-import { buildPirRuleProfiles, getRuleProfile, rulesToRecheck } from './pir-engine-rules';
+import { getRuleProfile, rulesToRecheck } from './pir-engine-rules';
 import { isTypeMatching } from './pir-engine-type-matching';
 import { changedOtherEndSources, isContainerTrigger, type OtherEndReach } from './pir-engine-second-step';
 import { type Evidence, evaluateRule, isRelationshipPayloadAnswerable, PIR_ENGINE_IDS_CHUNK, RELATIONSHIP_QUERY_TYPES, type RuleResult } from './pir-engine-evaluate';
 import { PIR_MANAGER_USER, SYSTEM_USER } from '../../../utils/access';
-import { getFullFilterKeyTestersMap } from '../../../utils/filtering/filtering-stix/stix-testers';
 import { STIX_RESOLUTION_MAP_PATHS } from '../../../utils/filtering/filtering-resolution';
 import { extractFilterGroupValues } from '../../../utils/filtering/filtering-utils';
 import { fullRelationsList, internalFindByIds } from '../../../database/middleware-loader';
@@ -825,6 +824,8 @@ const evaluateCriterionIsolatingErrors = async (
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
+ * @param profiles The profiles of the rules of the PIR (see buildPirRuleProfiles), built once per run of the manager,
+ * not on each batch.
  * @param events The stream events of the batch, in stream order.
  * @param metrics The metrics of the batch, completed in place.
  * @returns One decision per candidate having something to flag or unflag.
@@ -832,6 +833,7 @@ const evaluateCriterionIsolatingErrors = async (
 export const evaluatePirBatch = async (
   context: AuthContext,
   pir: ParsedPir,
+  profiles: Map<string, RuleProfile>,
   events: SseEvent<DataEvent>[],
   metrics: PirEngineMetrics,
 ): Promise<PirDecision[]> => {
@@ -840,9 +842,6 @@ export const evaluatePirBatch = async (
   if (elements.length === 0) {
     return [];
   }
-  const testerKeys = new Set(Object.keys(await getFullFilterKeyTestersMap(context, PIR_MANAGER_USER)));
-  const profiles = buildPirRuleProfiles(pir, testerKeys);
-
   // 1, 2 and 3: candidates and criteria to re-check.
   const {
     entries,
