@@ -28,7 +28,8 @@ testCreatedCounter['attack-pattern'] = 63;
 testCreatedCounter.campaign = 13; // 3 by the status distribution tests of stixCoreObject-test
 // 3 created by workflow-closing-reason-test merge and external status write cases
 // Plus 200 created and deleted by short-id-creation-test (parallel creations)
-testCreatedCounter['case-incident'] = 223;
+// Plus 5 created and deleted by short-id-lookup-test
+testCreatedCounter['case-incident'] = 228;
 // 38 case-rfi and 1 case-rft created by the request access workflow tests (requestAccess-test, requestAccess-domain-test, workflow-test)
 testCreatedCounter['case-rfi'] = 47;
 testCreatedCounter['case-rft'] = 3; // includes 1 by workflow-migration-test (case on a legacy status)
@@ -279,7 +280,8 @@ testDeletedCounter['attack-pattern'] = 58;
 testDeletedCounter.campaign = 9; // 2 by upsert-limit-dates-test, 3 by the status distribution tests of stixCoreObject-test
 // 2 by workflow-closing-reason-test merge and external status write cases, the merged source has no delete event
 // Plus 200 by short-id-creation-test (parallel creations)
-testDeletedCounter['case-incident'] = 220;
+// Plus 5 by short-id-lookup-test
+testDeletedCounter['case-incident'] = 225;
 // 37 case-rfi and 1 case-rft deleted by the request access workflow tests (1 more case-rfi is merged)
 testDeletedCounter['case-rfi'] = 46;
 testDeletedCounter['case-rft'] = 3; // includes 1 by workflow-migration-test
