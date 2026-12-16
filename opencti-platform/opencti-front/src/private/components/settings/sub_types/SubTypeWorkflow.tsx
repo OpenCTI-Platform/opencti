@@ -7,7 +7,7 @@ import useQueryLoading, { useQueryLoadingWithLoadQuery } from '../../../../utils
 import { SubTypeWorkflowQuery, SubTypeWorkflowQuery$data } from './__generated__/SubTypeWorkflowQuery.graphql';
 import { SubTypeWorkflowDependenciesQuery } from './__generated__/SubTypeWorkflowDependenciesQuery.graphql';
 import Loader from '../../../../components/Loader';
-import { RefObject, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 
 export const workflowQuery = graphql`
   query SubTypeWorkflowQuery($entityType: String!, $allowDraft: Boolean, $scope: StatusScope) {
@@ -184,24 +184,30 @@ const CANVAS_MIN_HEIGHT = 320;
  * A fixed offset misses banners and wrapping headers, which pushed the canvas bottom (and the
  * controls pinned to it) below the fold. Null until measured: the caller falls back to its offset.
  */
-const useCanvasHeight = (ref: RefObject<HTMLDivElement | null>, mounted: boolean) => {
+const useCanvasHeight = (element: HTMLDivElement | null) => {
   const [height, setHeight] = useState<number | null>(null);
   useEffect(() => {
+    if (!element) return undefined;
     const measure = () => {
-      if (!ref.current) return;
-      const { top } = ref.current.getBoundingClientRect();
+      const { top } = element.getBoundingClientRect();
       setHeight(Math.max(CANVAS_MIN_HEIGHT, Math.round(window.innerHeight - top - CANVAS_BOTTOM_GAP)));
     };
-    if (!mounted) return undefined;
     measure();
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [ref, mounted]);
+    // The canvas can be pushed down after mount (banner, late layout): re-measure when the page body changes size.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(document.body);
+    return () => {
+      window.removeEventListener('resize', measure);
+      observer?.disconnect();
+    };
+  }, [element]);
   return height;
 };
 
 const ScopedSubTypeWorkflow = ({ entityType, scope, onScopeChange, heightOffset }: ScopedSubTypeWorkflowProps) => {
-  const canvasRef = useRef<HTMLDivElement>(null);
+  // State, not a ref object: the canvas mounts after Suspense resolves, and the effect must re-run then.
+  const [canvasElement, setCanvasElement] = useState<HTMLDivElement | null>(null);
   const [workflowQueryRef, loadWorkflowQuery] = useQueryLoadingWithLoadQuery<SubTypeWorkflowQuery>(
     workflowQuery,
     { entityType, allowDraft: true, scope },
@@ -212,7 +218,7 @@ const ScopedSubTypeWorkflow = ({ entityType, scope, onScopeChange, heightOffset 
     loadWorkflowQuery({ entityType, allowDraft: true, scope }, { fetchPolicy: 'network-only' });
   }, [loadWorkflowQuery, entityType, scope]);
 
-  const canvasHeight = useCanvasHeight(canvasRef, !!workflowQueryRef);
+  const canvasHeight = useCanvasHeight(canvasElement);
 
   if (!workflowQueryRef) {
     return <Loader />;
@@ -222,7 +228,7 @@ const ScopedSubTypeWorkflow = ({ entityType, scope, onScopeChange, heightOffset 
     <Suspense fallback={<Loader />}>
       <ErrorBoundary>
         <div
-          ref={canvasRef}
+          ref={setCanvasElement}
           style={{ width: '100%', height: canvasHeight ?? `calc(100vh - ${heightOffset}px)`, marginBottom: canvasHeight ? 0 : '-50px' }}
         >
           <ReactFlowProvider>

@@ -52,12 +52,11 @@ const WorkflowCanvasControls = ({ isFullscreen, onToggleFullscreen }: WorkflowCa
         <TooltipTrigger asChild>
           <IconButton
             size="sm"
-            priority="secondary"
+            priority="tertiary"
             aria-label={fullscreenLabel}
             aria-pressed={isFullscreen}
             icon={<Icon name={isFullscreen ? 'minimize' : 'maximize-2'} size={16} />}
             onClick={onToggleFullscreen}
-            style={{ border: `1px solid ${theme.palette.primary.main}` }}
           />
         </TooltipTrigger>
         <TooltipContent>{fullscreenLabel}</TooltipContent>
