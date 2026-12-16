@@ -109,8 +109,8 @@ interface AuthContext {
     // task 0040: the elements the running apply upserted without any change, by internal id, each
     // the diff basis it was compared with (no-op memo)
     noopSink?: Map<string, object>;
-    // task 0050: the with-refs bases of the elements the running apply created, by internal id (chain on a creation head)
-    creationBasisSink?: Map<string, object>;
+    // task 0050: the with-refs bases of the elements the running apply created or upserted, by internal id (chain head)
+    basisSink?: Map<string, object>;
     // Stage C identity map, served through the context so engine.ts needs no sequencer import
     resolutions?: {
       serveBare: (context: AuthContext, user: AuthUser, ids: string[], opts: Record<string, unknown>)

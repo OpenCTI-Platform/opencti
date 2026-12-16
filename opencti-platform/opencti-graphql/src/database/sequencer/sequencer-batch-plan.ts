@@ -26,8 +26,8 @@ export interface CoalesceGroup {
   // loop uses them to SKIP a consumer whose producer failed mid-batch instead of letting
   // it apply and fail in cascade.
   dependsOn?: number[];
-  // task 0050 (chainCreations): the group heads a chain on a target absent before the batch, its creation hands the
-  // next step its with-refs basis
+  // task 0050 (chainCreations): the group heads a chain, its apply hands the next step its with-refs basis (a creation
+  // its own, an upsert its result)
   basisForNext?: boolean;
 }
 
@@ -503,8 +503,9 @@ export const buildBatchPlan = (
   const groups: ChainStep[] = [];
   const chainPrev: number[] = [];
   chainsByKey.forEach((chain) => {
-    // only a head with a next step pays for its creation basis
-    if (!chain.resolvedTarget && chain.steps.length > 1) chain.steps[0].basisForNext = true;
+    // only a head with a next step pays for its basis; on a target present before the batch too, as the map may hold it
+    // bare (found at apply time): its upsert result is the next step's basis, the guard would refuse the step otherwise
+    if (options.chainCreations && chain.steps.length > 1) chain.steps[0].basisForNext = true;
     chain.steps.forEach((step, stepIndex) => {
       groups.push(step);
       chainPrev.push(stepIndex === 0 ? -1 : groups.length - 2);

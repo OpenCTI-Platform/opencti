@@ -117,10 +117,11 @@ describe('sequencer batch plan (plan 0009 D1/D2/D3)', () => {
     expect(chaining.order.map((g) => [g.leader, g.absorbed, g.dependsOn, g.basisForNext])).toEqual([
       [created, [], [], true], [same, [], [0], undefined], [richer, [], [1], undefined],
     ]);
-    // a lone creation and a chain on an existing target pay for no creation basis
+    // a lone head pays for no basis; a chain on an existing target does (its upsert result, the map may hold it bare)
     expect(buildBatchPlan([sector('a')], noResolve, new Set(), { chainCreations: true }).order[0].basisForNext).toBeUndefined();
     const onExisting = buildBatchPlan([sector('a'), sector('b')], resolveSector, new Set(), { chainCreations: true });
-    expect(onExisting.order.map((g) => g.basisForNext)).toEqual([undefined, undefined]);
+    expect(onExisting.order.map((g) => g.basisForNext)).toEqual([true, undefined]);
+    expect(buildBatchPlan([sector('a'), sector('b')], resolveSector).order.map((g) => g.basisForNext)).toEqual([undefined, undefined]);
     // knob off: unchanged, the other input waits for a later batch
     expect(buildBatchPlan([created, richer], noResolve).deferred).toEqual([{ intent: richer, reason: 'unresolved_target' }]);
   });

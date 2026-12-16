@@ -623,10 +623,10 @@ describe('sequencer batch plan oracle (Kahn order, lazy norm)', () => {
   });
 
   // task 0050, checks independent of the reference (which carries the chainCreations rules): every intent lands in exactly
-  // one place, a creation basis is asked only with the knob and only on a target absent before the batch, and no write of
+  // one place, a basis is asked only with the knob and only by a head with another write of its key in the batch, and no write of
   // a key leads an apply while an earlier write of that key, in batch order, waits (lane, park or final). An absorbed
   // write is left out: absorption already lets an identical later write go ahead of a different one waiting between them.
-  it('places every intent once, asks a creation basis only for an absent target, never applies a key past a waiting write, on 3,000 random batches', () => {
+  it('places every intent once, asks a basis only for a chain head, never applies a key past a waiting write, on 3,000 random batches', () => {
     let withBasis = 0;
     let checkedKeys = 0;
     for (let seed = 1; seed <= 3000; seed += 1) {
@@ -642,7 +642,9 @@ describe('sequencer batch plan oracle (Kahn order, lazy norm)', () => {
       plan.order.filter((g) => g.basisForNext).forEach((g) => {
         withBasis += 1;
         expect(options.chainCreations, `seed ${seed}`).toBe(true);
-        expect(g.leader.candidateIds.some((id) => resolveId(id) !== null), `seed ${seed}`).toBe(false);
+        const key = canonicalKey(g.leader, resolveId);
+        const next = batch.some((other) => other !== g.leader && !g.absorbed.includes(other) && canonicalKey(other, resolveId) === key);
+        expect(next, `seed ${seed}`).toBe(true);
       });
       if (!options.chainCreations) continue;
       const leaders = new Set(plan.order.map((g) => g.leader.id));

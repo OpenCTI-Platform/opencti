@@ -75,8 +75,8 @@ describe('Sequencer creation basis: what a creation hands the loop reads like th
 
   // One batch creating the element: its basis taken from the sink, the buffer flushed, the element read back
   const createdInBatch = async (input: Record<string, unknown>, type: string) => {
-    const creationBasisSink = new Map<string, object>();
-    const context = { ...testContext, sequencer: { scope: 'applying', creationBasisSink } } as AuthContext;
+    const basisSink = new Map<string, object>();
+    const context = { ...testContext, sequencer: { scope: 'applying', basisSink } } as AuthContext;
     const writes = new SequencerWriteBuffer();
     setCurrentWriteBuffer(writes);
     let element;
@@ -89,7 +89,7 @@ describe('Sequencer creation basis: what a creation hands the loop reads like th
     await elFlushSequencerWrites(testContext, ADMIN_USER, writes);
     await elRefreshIndices([`${ES_INDEX_PREFIX}*`]);
     const stored = await storeLoadByIdWithRefs(testContext, ADMIN_USER, element.internal_id) as Record<string, any>;
-    return { basis: creationBasisSink.get(element.internal_id) as Record<string, any>, stored };
+    return { basis: basisSink.get(element.internal_id) as Record<string, any>, stored };
   };
 
   it('should hand a basis matching the committed element, for an entity with every kind of ref', async () => {
@@ -170,10 +170,10 @@ describe('Sequencer chain on a creation head: a twin applied on the creation bas
     setCurrentWriteBuffer(writes);
     try {
       for (let i = 0; i < inputs.length; i += 1) {
-        const creationBasisSink = new Map<string, object>();
-        const context = { ...testContext, sequencer: { scope: 'applying', resolutions: sequencerIdentityMap, creationBasisSink } } as AuthContext;
+        const basisSink = new Map<string, object>();
+        const context = { ...testContext, sequencer: { scope: 'applying', resolutions: sequencerIdentityMap, basisSink } } as AuthContext;
         const element = await createEntity(context, ADMIN_USER, inputs[i], ENTITY_TYPE_MALWARE);
-        sequencerIdentityMap.ingestWritten(element, i > 0, creationBasisSink.get(element.internal_id));
+        sequencerIdentityMap.ingestWritten(element, i > 0, basisSink.get(element.internal_id));
         results.push(element);
       }
     } finally {

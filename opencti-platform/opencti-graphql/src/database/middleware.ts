@@ -2698,8 +2698,8 @@ const refuseRefChangeInBatch = (context: AuthContext, initial: { internal_id: st
   }
 };
 // task 0050: the upsert basis of an element an earlier apply of the batch wrote, when the identity map holds no with-refs
-// copy of it (a chain head that found its target by hash; two keys meeting on one element, seen only once the first
-// apply has returned: concurrent applies are not covered), is built by the loader: its refs come from the search engine,
+// copy of it (that apply handed no basis: two keys meeting on one element, the first one with no next step, seen only
+// once the first apply has returned: concurrent applies are not covered), is built by the loader: its refs come from the search engine,
 // which does not see the buffered relations, and replace the map's copy for every ref type the element had before the
 // batch. The upsert would add again the refs that apply added. Refused before any write, the intent goes back to its
 // lane. Behind chain_creations for now: the default path keeps its behavior.
@@ -3538,6 +3538,15 @@ const buildRelationDeduplicationFilters = (input: Record<string, any>) => {
   return filters;
 };
 
+// task 0050: the head of a chain hands the next step its upsert result as a with-refs basis: read with its refs (map or
+// loader, the stale-basis guard passed) and merged with the upsert's inputs, as a chain step's result already is. Entities
+// only: a relationship upsert may run on an element loaded without its refs.
+const handUpsertBasis = (context: AuthContext, element: StoreObject) => {
+  if (context.sequencer?.basisSink && element?.internal_id && !isBasicRelationship(element.entity_type)) {
+    context.sequencer.basisSink.set(element.internal_id, element);
+  }
+};
+
 const upsertElement = async (
   context: AuthContext,
   user: AuthUser,
@@ -3596,10 +3605,13 @@ const upsertElement = async (
   if (inputs.length > 0) {
     // Update the attribute and return the result
     const updateOpts = { ...opts, upsert: context.synchronizedUpsert !== true };
-    return await updateAttributeMetaResolved(context, user, resolvedElement, inputs, updateOpts);
+    const updated = await updateAttributeMetaResolved(context, user, resolvedElement, inputs, updateOpts);
+    handUpsertBasis(context, updated.element);
+    return updated;
   }
   // -- No modification applied
   meterManager.upsert('noop', type);
+  handUpsertBasis(context, resolvedElement);
   return { element: resolvedElement, event: null, isCreation: false };
 };
 
@@ -4534,7 +4546,7 @@ const internalCreateEntityRaw = async (
     // Index the created element
     lock.signal.throwIfAborted();
     await indexCreatedElement(context, user, dataEntity);
-    context.sequencer?.creationBasisSink?.set(dataEntity.element.internal_id, creationBasisOf(dataEntity.element, dataEntity.relations));
+    context.sequencer?.basisSink?.set(dataEntity.element.internal_id, creationBasisOf(dataEntity.element, dataEntity.relations));
     // Push the input in the stream
     const createdElement = { ...resolvedInput, ...dataEntity.element };
     // In case we have created relation (like Marking for example) the input name is not the database name and the resolution might fail
@@ -4643,7 +4655,7 @@ export const createEntity = async (
       candidateIds,
       referencedIds: sequencerReferencedIds(type, input),
       memberRefIds,
-      apply: (stripSink, noopSink, creationBasisSink) => createEntityDirect(sequencerScopedContext(context, 'applying', stripSink, noopSink, creationBasisSink), user, input, type, opts),
+      apply: (stripSink, noopSink, basisSink) => createEntityDirect(sequencerScopedContext(context, 'applying', stripSink, noopSink, basisSink), user, input, type, opts),
     });
   }
   return createEntityDirect(context, user, input, type, opts);
