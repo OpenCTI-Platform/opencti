@@ -54,11 +54,16 @@ roles on the platform:
 
 !!! note "ElasticSearch / OpenSearch storage performance"
 
-    Use SSD-backed storage for ElasticSearch / OpenSearch in production.
-    For large or extra-large deployments, NVMe storage is recommended. OpenCTI
-    queries current and historical knowledge data (no hot/warm/cold tiering), so
-    storage performance affects both ingestion and analysis. Slower disks or slow
-    network-attached storage can limit indexing throughput before CPU or RAM are saturated.
+    Use SSD-class storage (e.g. NVMe) for production ElasticSearch / OpenSearch
+    deployments. For deployments of any size, aim for approximately **1,000
+    sustained IOPS per data node**. Indexing throughput depends on the storage
+    performance of each data node. In tests that simulated slower disks by
+    throttling I/O, disk performance limited indexing at 400 IOPS or less, and
+    indexing reached the test's target throughput at around 800 IOPS. Use the
+    1,000 IOPS guideline as a starting point and validate it under your workload.
+
+    OpenCTI does not use hot/warm/cold tiering, and queries can access data of
+    any age. Store all OpenCTI indices on storage that meets this baseline.
 
     For more information about indices that can grow rapidly, see the
     [indices and rollover policies](advanced/rollover.md).

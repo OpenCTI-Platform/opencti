@@ -55,8 +55,8 @@ The workers can have more or less verbose outputs:
     OpenCTI received an entity which is matching too many other entities in the platform. In this condition we cannot take a decision. We need to dig into the data bundle to identify why it matches too much entities and fix the data in the bundle / or the platform according to what you expect.
 
 
-!!! warning "Execution timeout, too many concurrent call on the same entities"
-    
+!!! warning "Execution timeout, too many concurrent calls on the same entities"
+
     The platform supports multiple workers and parallel creation, but different
     parameters can lead to locking timeouts during execution.
 
@@ -66,11 +66,22 @@ The workers can have more or less verbose outputs:
     * Dependencies between data
     * Merging capacity of OpenCTI
 
-    If this error appears while ingestion queues keep growing and adding workers
-    does not drain them, check ElasticSearch / OpenSearch sizing and storage
-    performance first. Slow disks or slow network-attached storage can make
-    indexing disk-bound. In that case, reducing the number of workers can lower
-    contention, but the long-term fix is to move the cluster to faster storage.
+    If ingestion queues keep growing even after adding workers, check
+    ElasticSearch / OpenSearch storage performance and cluster load. Slow
+    storage can limit indexing throughput even when the platform reports no
+    timeout.
+
+    * Check CPU usage on the ElasticSearch / OpenSearch data nodes during ingestion.
+    * Run `GET _cat/thread_pool/write?v` and look for increasing values in the
+      `rejected` column.
+    * Run `iostat -x 1` on the data nodes and check device utilisation
+      (`%util`), I/O wait times (`r_await` and `w_await`), and IOPS
+      (`r/s` plus `w/s`).
+    * Check the OpenCTI platform logs for lock contention messages.
+
+    If disk I/O limits indexing, compare the data nodes' sustained IOPS with
+    the [storage performance guideline](../overview.md#dependencies). If the
+    bottleneck is lock contention, reducing the number of workers can help.
 
 
 ### Ingestion functional errors
