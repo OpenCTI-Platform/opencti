@@ -69,12 +69,12 @@ describe('SavedFilterConfigPresetActions, the export and import of saved filters
     }));
   });
 
-  it('imports from a bundle scoped to the list, and reads the saved filters again once imported', () => {
+  it('imports from a bundle scoped to the list, and reads the saved filters again once imported', async () => {
     const onImported = vi.fn();
     testRender(<SavedFilterImportButton scope="view-indicators" onImported={onImported} />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Import saved filters' }));
-    expect(screen.getByRole('dialog', { name: 'import savedFilters' })).toHaveAttribute('data-scope', 'view-indicators');
+    expect(await screen.findByRole('dialog', { name: 'import savedFilters' })).toHaveAttribute('data-scope', 'view-indicators');
     fireEvent.click(screen.getByRole('button', { name: 'Bundle imported' }));
     expect(onImported).toHaveBeenCalledTimes(1);
   });

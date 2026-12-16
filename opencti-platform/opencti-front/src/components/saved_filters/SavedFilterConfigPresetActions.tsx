@@ -1,4 +1,4 @@
-import React, { SyntheticEvent, useState } from 'react';
+import React, { lazy, Suspense, SyntheticEvent, useState } from 'react';
 import { graphql } from 'react-relay';
 import IconButton from '@common/button/IconButton';
 import { FileDownloadOutlined, FileUploadOutlined } from '@mui/icons-material';
@@ -6,10 +6,11 @@ import { useFormatter } from '../i18n';
 import useApiMutation from '../../utils/hooks/useApiMutation';
 import useHelper from '../../utils/hooks/useHelper';
 import { APP_BASE_PATH } from '../../relay/environment';
-import ConfigPresetPartialImportDialog from '../../private/components/settings/config_preset/import/partial/ConfigPresetPartialImportDialog';
 import useConfigPresetPartialImportAccess from '../../private/components/settings/config_preset/import/partial/useConfigPresetPartialImportAccess';
 import useConfigPresetExportAccess from '../../private/components/settings/config_preset/export/useConfigPresetExportAccess';
 import { SavedFilterConfigPresetActionsExportMutation } from './__generated__/SavedFilterConfigPresetActionsExportMutation.graphql';
+
+const ConfigPresetPartialImportDialog = lazy(() => import('../../private/components/settings/config_preset/import/partial/ConfigPresetPartialImportDialog'));
 
 export const SAVED_FILTERS_CONFIG_PRESET_TYPE = 'savedFilters';
 
@@ -83,15 +84,17 @@ export const SavedFilterImportButton = ({ scope, onImported }: { scope: string; 
       >
         <FileUploadOutlined fontSize="small" />
       </IconButton>
-      <ConfigPresetPartialImportDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title={t_i18n('Import saved filters')}
-        type={SAVED_FILTERS_CONFIG_PRESET_TYPE}
-        scope={scope}
-        itemsLabel={t_i18n('saved filters')}
-        onBundleImported={onImported}
-      />
+      <Suspense fallback={null}>
+        <ConfigPresetPartialImportDialog
+          open={open}
+          onClose={() => setOpen(false)}
+          title={t_i18n('Import saved filters')}
+          type={SAVED_FILTERS_CONFIG_PRESET_TYPE}
+          scope={scope}
+          itemsLabel={t_i18n('saved filters')}
+          onBundleImported={onImported}
+        />
+      </Suspense>
     </>
   );
 };
