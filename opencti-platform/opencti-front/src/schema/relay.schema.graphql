@@ -6597,7 +6597,6 @@ input IPv6AddrAddInput {
 
 enum IdentitiesOrdering {
   _score
-  authorized_authorities
   confidence
   contact_information
   created
@@ -11337,7 +11336,6 @@ input OrganizationsMappingInput {
 
 enum OrganizationsOrdering {
   _score
-  authorized_authorities
   confidence
   contact_information
   created
@@ -14846,12 +14844,10 @@ enum StixCoreObjectsOrdering {
   attribute_date
   attribute_key
   authority_key_identifier
-  authorized_authorities
   authorized_members_activation_date
   basic_constraints
   bic
   body
-  bornIn
   can_escalate_privs
   capabilities
   card_number
@@ -14893,7 +14889,6 @@ enum StixCoreObjectsOrdering {
   end
   entity_type
   environment_variables
-  ethnicity
   event_types
   expiration_date
   explanation
@@ -15678,8 +15673,6 @@ enum StixDomainObjectsOrdering {
   architecture_execution_envs
   attribute_abstract
   attribute_count
-  authorized_authorities
-  bornIn
   capabilities
   channel_types
   collection_layers
@@ -15695,7 +15688,6 @@ enum StixDomainObjectsOrdering {
   due_date
   duration
   entity_type
-  ethnicity
   event_types
   explanation
   external_uri
@@ -17566,7 +17558,6 @@ type ThreatActorIndividualEdge {
 enum ThreatActorsIndividualOrdering {
   _score
   aliases
-  bornIn
   confidence
   created
   createdBy
@@ -17574,7 +17565,6 @@ enum ThreatActorsIndividualOrdering {
   creator
   date_of_birth
   entity_type
-  ethnicity
   eye_color
   first_seen
   gender
@@ -17601,7 +17591,6 @@ enum ThreatActorsIndividualOrdering {
 enum ThreatActorsOrdering {
   _score
   aliases
-  bornIn
   confidence
   created
   createdBy
@@ -17609,7 +17598,6 @@ enum ThreatActorsOrdering {
   creator
   date_of_birth
   entity_type
-  ethnicity
   eye_color
   first_seen
   gender
@@ -18722,7 +18710,6 @@ enum VulnerabilitiesOrdering {
   name
   objectMarking
   updated_at
-  x_opencti_aliases
   x_opencti_cisa_kev
   x_opencti_cvss_attack_complexity
   x_opencti_cvss_attack_vector
