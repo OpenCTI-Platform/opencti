@@ -205,6 +205,20 @@ const replaceDashboardPresetsIds = (variables: StoreDashboardVariable[], presets
   });
 };
 
+// Converts the entity ids of one filter group in place, as the widgets do. An id that the platform does not have stays as it is:
+// it is returned so that the caller can report it
+export const convertFilterGroupIds = async (
+  context: AuthContext,
+  user: AuthUser,
+  filterGroup: FilterGroup,
+  from: 'internal' | 'stix',
+) => {
+  const ids = extractFiltersIds(filterGroup, from);
+  const idsMap = await resolveIdsMap(context, user, ids);
+  replaceFiltersIds(filterGroup, idsMap, from);
+  return { unresolvedIds: ids.filter((id) => !idsMap[id]) };
+};
+
 /**
  * Converts entity IDs within widget filter definitions between internal and STIX formats.
  * On export (from='internal'): internal IDs are replaced with standard STIX IDs.

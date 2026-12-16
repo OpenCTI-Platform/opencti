@@ -209,6 +209,14 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
   if (missingDashboard) {
     return t_i18n('Default dashboard not found: {name}', { values: { name: missingDashboard } });
   }
+  const missingFilterValues = reason.match(/^Filter values not found, kept as they are: (.+)$/)?.[1];
+  if (missingFilterValues) {
+    return t_i18n('Filter values not found, kept as they are: {ids}', { values: { ids: missingFilterValues } });
+  }
+  const missingMembers = reason.match(/^Members not found, left out: (.+)$/)?.[1];
+  if (missingMembers) {
+    return t_i18n('Members not found, left out: {ids}', { values: { ids: missingMembers } });
+  }
   const unknownCapabilities = reason.match(/^Unknown capabilities: (.+)$/)?.[1];
   if (unknownCapabilities) {
     return t_i18n('Unknown capabilities: {capabilities}', { values: { capabilities: unknownCapabilities } });
