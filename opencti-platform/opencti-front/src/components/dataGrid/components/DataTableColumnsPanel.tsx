@@ -55,7 +55,7 @@ const ColumnRow = ({
         display: 'flex',
         alignItems: 'center',
         gap: 1,
-        height: 34,
+        height: theme.spacing(4.25),
         cursor: locked ? 'default' : 'pointer',
         '&:hover': locked ? undefined : { backgroundColor: alpha(theme.palette.primary.main ?? '#000000', checked ? 0.18 : 0.06) },
         paddingRight: 2,
@@ -163,14 +163,14 @@ const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps
       onClose={applyAndClose}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
       transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-      slotProps={{ paper: { sx: { width: 340, marginTop: 0.5, display: 'flex', flexDirection: 'column', maxHeight: '75vh' } } }}
+      slotProps={{ paper: { sx: { width: theme.spacing(42.5), marginTop: 0.5, display: 'flex', flexDirection: 'column', maxHeight: '75vh' } } }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, paddingX: 1, paddingTop: 1 }}>
         <IconButton size="small" aria-label={t_i18n('Back')} onClick={applyAndClose}>
           <ArrowBackOutlined fontSize="small" />
         </IconButton>
         <Text variant="title-xs" as="h2" style={{ flex: 1, margin: 0 }}>{t_i18n('Columns')}</Text>
-        <Text variant="content-caption" style={{ paddingRight: 8, color: theme.palette.text.secondary }}>
+        <Text variant="content-caption" style={{ paddingRight: theme.spacing(1), color: theme.palette.text.secondary }}>
           {[columnsScopeLabel, t_i18n('only for you')].filter(Boolean).join(' · ')}
         </Text>
       </Box>
@@ -246,7 +246,7 @@ const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps
           </>
         )}
         {isSearching && shownDisplayed.length === 0 && shownAvailable.length === 0 && (
-          <Text variant="content-compact" style={{ padding: '8px 16px', color: theme.palette.text.secondary }}>
+          <Text variant="content-compact" style={{ padding: theme.spacing(1, 2), color: theme.palette.text.secondary }}>
             {t_i18n('No attribute matches your search')}
           </Text>
         )}

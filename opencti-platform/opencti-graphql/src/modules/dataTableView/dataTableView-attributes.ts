@@ -5,6 +5,7 @@ import { isRuntimeSortEnable } from '../../database/engine';
 import { REL_DEFAULT_FETCH, RUNTIME_ATTRIBUTES } from '../../database/engine-query-builder';
 import type { AttributeDefinition } from '../../schema/attribute-definition';
 import { ENTITY_TYPE_MALWARE } from '../../schema/stixDomainObject';
+import { ENTITY_TYPE_KILL_CHAIN_PHASE } from '../../schema/stixMetaObject';
 import { ENTITY_TYPE_VULNERABILITY } from '../vulnerability/vulnerability-types';
 import { schemaAttributesDefinition } from '../../schema/schema-attributes';
 import { schemaRelationsRefDefinition } from '../../schema/schema-relationsRef';
@@ -230,6 +231,9 @@ export const loadDataTableAttributeRefs = async (context: AuthContext, user: Aut
   const refs = ((Array.isArray(loaded) ? loaded : [loaded]) as (BasicStoreBase | undefined)[]).filter((ref) => !!ref) as BasicStoreBase[];
   return refs.map((ref) => {
     const { color, x_opencti_color } = ref as unknown as { color?: string; x_opencti_color?: string };
-    return { ref_id: ref.id, entity_type: ref.entity_type, name: extractEntityRepresentativeName(ref), color: color ?? x_opencti_color ?? null };
+    // A kill chain phase is named with its chain, as the edition shows it: [kill chain] phase
+    const { kill_chain_name: chain } = ref as unknown as { kill_chain_name?: string };
+    const name = ref.entity_type === ENTITY_TYPE_KILL_CHAIN_PHASE && chain ? `[${chain}] ${extractEntityRepresentativeName(ref)}` : extractEntityRepresentativeName(ref);
+    return { ref_id: ref.id, entity_type: ref.entity_type, name, color: color ?? x_opencti_color ?? null };
   });
 };

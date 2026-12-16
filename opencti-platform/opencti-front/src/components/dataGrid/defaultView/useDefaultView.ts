@@ -7,6 +7,7 @@ import type { ColumnsSort } from '../dataTableTypes';
 import type { ListColumnConfig } from '../dataTableColumnsConfig';
 import { DefaultViewContent, fromViewNode, isSameViewContent, parseViewPreferences, serializeViewPreferences, toViewAttributes, withListView } from './defaultViewModel';
 import type { useDefaultViewQuery } from './__generated__/useDefaultViewQuery.graphql';
+import { RELEVANCE_SORT_FIELD } from '../../../utils/hooks/useLocalStorage';
 import type { useDefaultViewAddMutation } from './__generated__/useDefaultViewAddMutation.graphql';
 import type { useDefaultViewPatchMutation } from './__generated__/useDefaultViewPatchMutation.graphql';
 import type { useDefaultViewDeleteMutation } from './__generated__/useDefaultViewDeleteMutation.graphql';
@@ -59,9 +60,6 @@ const preferencesMutation = graphql`
     }
   }
 `;
-
-// The sort of the list while a search is typed.
-const RELEVANCE_SORT = '_score';
 
 type SavedView = { id: string; content: DefaultViewContent };
 
@@ -179,7 +177,7 @@ const useDefaultView = (listKey: string, { label = listKey, enabled = true }: { 
   const save = (columns: ListColumnConfig[], sort: ColumnsSort) => {
     // While a search is typed the list is sorted by relevance, which a view cannot hold (it would open a list without search sorted
     // by it): the view keeps the sort it had.
-    const content = { columns, sort: sort.sortBy === RELEVANCE_SORT ? (view?.content.sort ?? {}) : sort };
+    const content = { columns, sort: sort.sortBy === RELEVANCE_SORT_FIELD ? (view?.content.sort ?? {}) : sort };
     if (isCreating.current) {
       pendingSave.current = content;
     } else if (view) {

@@ -132,7 +132,7 @@ describe('DataTableView attributes of the rows', () => {
     const values = valuesOf(result.data?.dataTableAttributeValues, malwareId);
     expect([...(values.capabilities as string[])].sort()).toEqual(['exfiltrates-data', 'persists-after-system-reboot']);
     expect(values.first_seen).toBe('2026-01-15T00:00:00.000Z');
-    expect(values.killChainPhases).toEqual([{ ref_id: phaseId, entity_type: 'Kill-Chain-Phase', name: 'dtv-persistence', color: null }]);
+    expect(values.killChainPhases).toEqual([{ ref_id: phaseId, entity_type: 'Kill-Chain-Phase', name: '[dtv-chain] dtv-persistence', color: null }]);
     expect(values.createdBy).toEqual([{ ref_id: authorId, entity_type: 'Organization', name: 'dtv-attr-author', color: null }]);
     // The creators, as the API gives them.
     expect((values.creator_id as Ref[]).map((ref) => ref.entity_type)).toEqual(['User']);
