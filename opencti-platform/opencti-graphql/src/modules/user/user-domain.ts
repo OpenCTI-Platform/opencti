@@ -1988,7 +1988,7 @@ export const loginFromProvider = async (userInfo: ProviderUserInfo, opts: LoginF
   // A local user switching to SSO has no local password history to keep
   const clearsPasswordHistory = isNotEmptyField(user.password_history);
   const patch = { name, firstname, lastname, external: true, ...(clearsPasswordHistory ? { password_history: [] } : {}) };
-  await patchAttribute(context, SYSTEM_USER, user.id, ENTITY_TYPE_USER, patch);
+  const { element } = await patchAttribute<StoreEntityUser>(context, SYSTEM_USER, user.id, ENTITY_TYPE_USER, patch);
   // region Update the groups
   // If groups are specified here, that overwrite the default assignation
   if (providerGroups.length > 0) {
@@ -2041,7 +2041,8 @@ export const loginFromProvider = async (userInfo: ProviderUserInfo, opts: LoginF
     }
   }
   // endregion
-  return { ...user, provider_metadata: userInfo.provider_metadata };
+  await notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, element, SYSTEM_USER);
+  return { ...element, provider_metadata: userInfo.provider_metadata };
 };
 
 export const getUserByEmail = async (email: string) => {
