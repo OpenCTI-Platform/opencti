@@ -56,7 +56,7 @@ const loadShortId = async (id: string) => {
 
 const runBackfill = () => backfillShortIds(testContext, { batchSize: BATCH_SIZE });
 
-describe('Short ID backfill', () => {
+describe('RFC-OCTI-0011/TST-012 Short ID backfill', () => {
   beforeAll(async () => {
     // Every Case-Rft of earlier tests is numbered at creation: only the ones of this file are backfilled
     await runBackfill();
