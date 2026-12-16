@@ -2,7 +2,7 @@ import React, { FunctionComponent, useEffect, useRef, useState } from 'react';
 import TextField from '@mui/material/TextField';
 import { IconButton } from '@filigran/design-system';
 import DateTimePicker from '../common/input/picker/BaseDateTimePicker';
-import { CalendarIcon } from '@mui/x-date-pickers/icons';
+import { CalendarIcon, ClearIcon } from '@mui/x-date-pickers/icons';
 import { Link } from 'react-router';
 import { useFormatter } from '../i18n';
 import { isValidDate, RELATIVE_DATE_REGEX } from '../../utils/String';
@@ -19,6 +19,48 @@ interface RelativeDateInputProps {
   dateInput: string[];
   setDateInput: (value: string[]) => void;
 }
+
+interface DateFieldEndButtonsProps {
+  onClear?: () => void;
+  onOpenPicker: () => void;
+}
+
+/**
+ * The end of the field in both modes: a clear button (when there is something to clear) and the
+ * calendar button. The native date field gets this very adornment instead of MUI's own buttons,
+ * whose wrapper, size and edge margin put the icons elsewhere: the From and To icons then line up
+ * whichever mode each field is in. Small buttons, the size of their icon: in the free-text field
+ * the <input> takes the whole row (`width: 100%`) and squeezes any larger button down to its icon,
+ * while the native field does not.
+ */
+const DateFieldEndButtons: FunctionComponent<DateFieldEndButtonsProps> = ({ onClear, onOpenPicker }) => {
+  const { t_i18n } = useFormatter();
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+      {onClear && (
+        <IconButton
+          size="sm"
+          priority="tertiary"
+          tabIndex={-1}
+          title={t_i18n('Clear')}
+          aria-label={t_i18n('Clear')}
+          // Keeps the focus in the field: taking it would blur the field first, which saves the
+          // value typed in it, the very one being discarded.
+          onMouseDown={(event: React.MouseEvent) => event.preventDefault()}
+          onClick={onClear}
+          icon={<ClearIcon fontSize="small" />}
+        />
+      )}
+      <IconButton
+        size="sm"
+        priority="tertiary"
+        onClick={onOpenPicker}
+        aria-label={t_i18n('Open date picker')}
+        icon={<CalendarIcon fontSize="medium" />}
+      />
+    </span>
+  );
+};
 
 const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
   filter,
@@ -47,8 +89,14 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
   // Valid date typed in the native field but not accepted yet; saved when the field loses focus.
   const pendingDate = useRef<Date | null>(null);
 
+  // Value shown by the native date field: follows each keystroke, so that a typed date shows at
+  // once, while the filter itself is only saved when the field loses focus or a date is picked.
+  const toFieldValue = (value: string) => (isValidDate(value) ? new Date(value) : null);
+  const [fieldValue, setFieldValue] = useState<Date | null>(toFieldValue(dateInput[valueOrder]));
+
   useEffect(() => {
     setDraft(dateInput[valueOrder]);
+    setFieldValue(toFieldValue(dateInput[valueOrder]));
   }, [dateInput[valueOrder]]);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -125,8 +173,35 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
     setIsDatePickerOpen(false);
   };
 
+  // Saves the date typed in the native field, if it is complete and not saved yet.
+  const savePendingDate = () => {
+    if (pendingDate.current) {
+      handleChangeRangeDateFilter(pendingDate.current.toISOString());
+      pendingDate.current = null;
+    }
+  };
+
+  // Empties the field without committing, so that a relative date such as 'now' can be typed in
+  // its place. From an absolute date, the empty value switches to the free-text field, and the
+  // mode-switch effect puts the focus back on it.
+  const clearField = () => {
+    // An open calendar would otherwise open again over the free-text field and take its focus.
+    setIsDatePickerOpen(false);
+    pendingDate.current = null;
+    setDraft('');
+    handleChangeValue('');
+    inputRef.current?.focus();
+  };
+
+  // The same end of field in both modes; an absolute date always has something to clear.
+  const endButtons = (
+    <DateFieldEndButtons
+      onClear={draft ? clearField : undefined}
+      onOpenPicker={() => setIsDatePickerOpen(true)}
+    />
+  );
+
   const errorMessage = generateErrorMessage(dateInput);
-  const committedValue = dateInput[valueOrder];
 
   // Same alternating behavior everywhere (root popover and nested-group row alike): once the
   // committed value is a real absolute date, use the real native MUI field (locale-correct
@@ -140,8 +215,12 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
       <div style={{ display: 'flex', flex: 1, minWidth: 0, alignItems: 'center' }}>
         <DateTimePicker
           label={label}
-          value={new Date(committedValue)}
+          value={fieldValue}
+          open={isDatePickerOpen}
+          onOpen={() => setIsDatePickerOpen(true)}
+          onClose={() => setIsDatePickerOpen(false)}
           onChange={(value) => {
+            setFieldValue(value);
             pendingDate.current = value && !Number.isNaN(value.getTime()) ? value : null;
           }}
           onAccept={(value, context) => {
@@ -154,13 +233,35 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
             }
           }}
           slotProps={{
-            textField: {
-              onBlur: () => {
-                if (pendingDate.current) {
-                  handleChangeRangeDateFilter(pendingDate.current.toISOString());
-                  pendingDate.current = null;
+            field: {
+              // Every section erased (select all, then Delete or Backspace, or one section after
+              // the other): the date field only takes digits, so hand over to the empty free-text
+              // field. A single section erased stays in the date field, to type that section
+              // again. Checked once the key is released, whatever the value: the field reports a
+              // null value as soon as one section is empty, and nothing more when the others are
+              // erased after it. Its hidden input is empty only when every section is.
+              onKeyUp: (event: React.KeyboardEvent) => {
+                if ((event.key === 'Backspace' || event.key === 'Delete') && inputRef.current?.value === '') {
+                  clearField();
                 }
               },
+            },
+            textField: {
+              // Given here, the adornment replaces MUI's own open button: both modes then end
+              // with the same buttons.
+              slotProps: {
+                input: {
+                  endAdornment: endButtons,
+                },
+              },
+              // A typed date is saved when the field loses focus, or on Enter as in the
+              // free-text field.
+              onKeyDown: (event: React.KeyboardEvent) => {
+                if (event.key === 'Enter' && !isImeComposing(event)) {
+                  savePendingDate();
+                }
+              },
+              onBlur: savePendingDate,
               id: filter?.id ?? `${filterKey}-id`,
               inputRef,
               size: 'small',
@@ -205,15 +306,7 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
         helperText={errorMessage}
         slotProps={{
           input: {
-            endAdornment: (
-              <IconButton
-                size="md"
-                priority="tertiary"
-                onClick={() => setIsDatePickerOpen(true)}
-                aria-label="open date picker"
-                icon={<CalendarIcon fontSize="medium" />}
-              />
-            ),
+            endAdornment: endButtons,
           },
         }}
       />
