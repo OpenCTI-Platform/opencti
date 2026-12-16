@@ -40,6 +40,7 @@ import { getBestBackgroundConnectorId } from '../database/rabbitmq';
 import { addUserBackgroundTaskCount } from '../manager/telemetryManager';
 import { COMMENT_MAX_LENGTH } from '../modules/workflow/types/workflow-types';
 import { CROSS_TYPE_MERGE_FEATURE_FLAG, LABEL_MERGE_FEATURE_FLAG } from '../config/conf';
+import { ACTION_TYPE_LABEL_MERGE } from '../modules/label/label-merge-guard';
 
 export const TASK_TYPE_QUERY = 'QUERY';
 export const TASK_TYPE_RULE = 'RULE';
@@ -73,8 +74,6 @@ export const ACTION_TYPE_REMOVE_CUSTOM_FIELD_VALUES = 'REMOVE_CUSTOM_FIELD_VALUE
 export const ACTION_TYPE_ADD_RELATED_COVERED_ENTITIES = 'ADD_RELATED_COVERED_ENTITIES';
 // Change of type of one entity in place (opencti#3571), run by the task manager itself
 export const ACTION_TYPE_CHANGE_TYPE = 'CHANGE_TYPE';
-// Merge of labels, run by the task manager itself: the task's id is the kept label, its values the merged ones
-export const ACTION_TYPE_LABEL_MERGE = 'LABEL_MERGE';
 // Internal routing types, never sent by clients: derived from a REPLACE on the workflow status field
 export const ACTION_TYPE_WORKFLOW_BYPASS = 'WORKFLOW_BYPASS';
 export const ACTION_TYPE_WORKFLOW_TRANSITION = 'WORKFLOW_TRANSITION';
