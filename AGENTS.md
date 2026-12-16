@@ -12,9 +12,10 @@ Design System, which is migrating into this product.
 > If the design system does not ship it yet, MUI is the fallback, and the gap
 > must be recorded.
 
-This paragraph is a copy. The single source is `AGENTS.md` §4 in
-[filigran-design-system](https://github.com/XTM-Foundation/filigran-design-system);
-if the two ever disagree, that one wins.
+This paragraph is a copy. The single source is RULE-GAPS-01 and RULE-GAPS-02
+in the installed package's
+`opencti-platform/opencti-front/node_modules/@filigran/design-system/skills/consumer/rules/Gaps.md`,
+the copy that matches the pinned version; if the two ever disagree, that one wins.
 
 Which components are already in service **here** is data, not memory:
 
