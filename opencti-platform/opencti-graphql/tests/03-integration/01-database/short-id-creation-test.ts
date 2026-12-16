@@ -57,7 +57,7 @@ describe('Short ID at creation', () => {
     }
   });
 
-  it('should give distinct short IDs to parallel creations', async () => {
+  it('RFC-OCTI-0011/TST-001 RFC-OCTI-0011/TST-003 should give distinct short IDs to parallel creations', async () => {
     const now = Date.now();
     const created = await Promise.all(Array.from({ length: 20 }, (_, i) => addCaseIncident(testContext, ADMIN_USER, { name: `Short ID parallel ${i} ${now}` })));
     created.forEach((element) => track(element, ENTITY_TYPE_CONTAINER_CASE_INCIDENT));
@@ -69,7 +69,7 @@ describe('Short ID at creation', () => {
     expect(new Set(shortIds.map(({ sequence }) => sequence)).size).toBe(20);
   });
 
-  it('should give a short ID above every stored one, the trash included, once the counter is lost', async () => {
+  it('RFC-OCTI-0011/TST-004 should give a short ID above every stored one, the trash included, once the counter is lost', async () => {
     const report = await createReport(`Short ID lost counter ${Date.now()}`);
     const { sequence: highest } = await loadShortId(report.id, ENTITY_TYPE_CONTAINER_REPORT);
     // The highest report goes to the trash, then the counter is lost
@@ -81,7 +81,7 @@ describe('Short ID at creation', () => {
     expect(shortId).toBe(`RPT-${sequence}`);
   });
 
-  it('should raise a counter left below the stored short IDs at startup', async () => {
+  it('RFC-OCTI-0011/TST-004 should raise a counter left below the stored short IDs at startup', async () => {
     const grouping = await createGrouping(`Short ID startup ${Date.now()}`);
     const { sequence: highest } = await loadShortId(grouping.id, ENTITY_TYPE_CONTAINER_GROUPING);
     // A counter behind the data, as after the restore of an old Redis backup
@@ -91,7 +91,7 @@ describe('Short ID at creation', () => {
     expect((await loadShortId(next.id, ENTITY_TYPE_CONTAINER_GROUPING)).sequence).toBeGreaterThan(highest);
   });
 
-  it('should give no short ID in a draft', async () => {
+  it('RFC-OCTI-0011/TST-009 should give no short ID in a draft', async () => {
     const draft = await addDraftWorkspace(testContext, ADMIN_USER, { name: `Short ID draft ${Date.now()}` });
     const draftContext = { ...testContext, draft_context: draft.id };
     try {
@@ -102,7 +102,7 @@ describe('Short ID at creation', () => {
     }
   });
 
-  it('should keep the short ID on a restore from the trash', async () => {
+  it('RFC-OCTI-0011/TST-009 should keep the short ID on a restore from the trash', async () => {
     const report = await createReport(`Short ID restore ${Date.now()}`);
     const before = await loadShortId(report.id, ENTITY_TYPE_CONTAINER_REPORT);
     await stixDomainObjectDelete(testContext, ADMIN_USER, report.id, ENTITY_TYPE_CONTAINER_REPORT);
@@ -114,7 +114,7 @@ describe('Short ID at creation', () => {
     expect(await loadShortId(report.id, ENTITY_TYPE_CONTAINER_REPORT)).toEqual(before);
   });
 
-  it('should give no short ID to a note or an opinion', async () => {
+  it('RFC-OCTI-0011/TST-001 should give no short ID to a note or an opinion', async () => {
     const note = track(await addNote(testContext, ADMIN_USER, { content: `Short ID note ${Date.now()}` }), ENTITY_TYPE_CONTAINER_NOTE);
     expect(await loadShortId(note.id, ENTITY_TYPE_CONTAINER_NOTE)).toEqual({ shortId: undefined, sequence: undefined });
     const opinion = track(await addOpinion(testContext, ADMIN_USER, { opinion: 'agree', explanation: `Short ID opinion ${Date.now()}` }), ENTITY_TYPE_CONTAINER_OPINION);
