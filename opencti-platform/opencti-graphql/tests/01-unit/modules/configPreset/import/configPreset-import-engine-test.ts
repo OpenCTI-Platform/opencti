@@ -442,8 +442,30 @@ describe('Config preset real import: the items of a concurrent family are writte
   it('writes up to the concurrency at once, and keeps the results and the session in the order of the items', async () => {
     const items = Array.from({ length: 12 }, (_, i) => labelItem(i));
     withBundle(items);
-    // The first items are the slowest: the later ones end first
-    const state = trackApply(labels(), (item) => 12 - Number(item.id.split('--')[1]));
+    const state = trackApply(labels(), () => 0);
+    // No item ends before the pool is full, and item 0 ends only once item 3 has ended: the concurrency and the
+    // order asserted below then follow from the pool, never from timers a few ms apart racing on a loaded runner.
+    const poolSize = Math.min(CONFIG_PRESET_IMPORT_CONCURRENCY, items.length);
+    let fillPool: () => void = () => {};
+    const poolFilled = new Promise<void>((resolve) => {
+      fillPool = resolve;
+    });
+    let releaseFirst: () => void = () => {};
+    const thirdEnded = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    vi.mocked(labels().apply).mockImplementation(async (_context, _user, item) => {
+      state.running += 1;
+      state.maxRunning = Math.max(state.maxRunning, state.running);
+      state.events.push(`start ${item.path}`);
+      if (state.running === poolSize) fillPool();
+      await poolFilled;
+      if (item.id === 'label--0') await thirdEnded;
+      state.events.push(`end ${item.path}`);
+      if (item.id === 'label--3') releaseFirst();
+      state.running -= 1;
+      return 'created' as never;
+    });
     const { results } = await configPresetImport(context, user, FILE_ID, [{ type: 'labels' }], false);
     expect(state.maxRunning).toBe(CONFIG_PRESET_IMPORT_CONCURRENCY);
     expect(state.events.indexOf('end taxonomy/labels/label--3-3.json')).toBeLessThan(state.events.indexOf('end taxonomy/labels/label--0-0.json'));
