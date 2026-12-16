@@ -3,14 +3,14 @@
 // Entry points are gated by LABEL_MERGE_FEATURE_FLAG.
 // The merge is run by executeLabelMerge, for the task and for a merge replayed from the stream of another platform.
 import type { AuthContext, AuthUser } from '../../types/user';
-import type { BasicStoreEntity, StoreObject } from '../../types/store';
+import type { StoreObject } from '../../types/store';
 import type { BasicStoreEntityLabel } from './label-types';
 import type { MergeEvent } from '../../types/event';
 import { BUS_TOPICS, isFeatureEnabled, LABEL_MERGE_FEATURE_FLAG, logApp } from '../../config/conf';
 import { ForbiddenAccess, FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../../config/errors';
 import { enforceEnableFeatureFlag, isUserHasCapability, SETTINGS_SETLABELS, SYSTEM_USER } from '../../utils/access';
 import { getDraftContext } from '../../utils/draftContext';
-import { fullEntitiesList, internalFindByIds } from '../../database/middleware-loader';
+import { internalFindByIds } from '../../database/middleware-loader';
 import { elDeleteElements, elRawCount, elRawSearch, elReplace } from '../../database/engine';
 import { storeLoadByIdsWithRefs, storeLoadByIdWithRefs } from '../../database/middleware';
 import { type BulkRefProgress, redirectRefsInBulk } from '../../database/meta-ref-bulk';
@@ -22,10 +22,10 @@ import { READ_DATA_INDICES } from '../../database/utils';
 import { lockResources } from '../../lock/master-lock';
 import { buildRefRelationSearchKey } from '../../schema/general';
 import { ENTITY_TYPE_LABEL } from '../../schema/stixMetaObject';
-import { ENTITY_TYPE_BACKGROUND_TASK } from '../../schema/internalObject';
 import { RELATION_OBJECT_LABEL } from '../../schema/stixRefRelationship';
 import { BackgroundTaskScope } from '../../generated/graphql';
-import { ACTION_TYPE_LABEL_MERGE, createListTask } from '../../domain/backgroundTask-common';
+import { createListTask } from '../../domain/backgroundTask-common';
+import { ACTION_TYPE_LABEL_MERGE, checkLabelsNotMerging, findRunningLabelMerges } from './label-merge-guard';
 
 export const LABEL_MERGE_MIN_LABELS = 2;
 export const LABEL_MERGE_MAX_LABELS = 5;
@@ -109,15 +109,8 @@ const loadLabelsToMerge = async (context: AuthContext, user: AuthUser, ids: stri
   return uniqueLabels;
 };
 
-// The task of the running label merge, if any. A task that ends, failed included, is completed: the labels are free again.
-export const findRunningLabelMerge = async (context: AuthContext) => {
-  const filters = { mode: 'and', filters: [{ key: ['completed'], values: [false] }], filterGroups: [] };
-  const tasks = await fullEntitiesList<BasicStoreEntity>(context, SYSTEM_USER, [ENTITY_TYPE_BACKGROUND_TASK], { filters, noFiltersChecking: true } as any);
-  return tasks.find((task: any) => (task.actions ?? []).some((action: any) => action.type === ACTION_TYPE_LABEL_MERGE));
-};
-
 const checkNoRunningLabelMerge = async (context: AuthContext) => {
-  const running = await findRunningLabelMerge(context);
+  const [running] = await findRunningLabelMerges(context);
   if (running) {
     throw FunctionalError('A merge is in progress', { taskId: running.internal_id });
   }
@@ -236,6 +229,7 @@ export const mergeAsLabelMerge = async (context: AuthContext, user: AuthUser, ta
   if (!isUserHasCapability(user, SETTINGS_SETLABELS)) {
     throw ForbiddenAccess('You are not allowed to merge labels.', { capability: SETTINGS_SETLABELS });
   }
+  await checkLabelsNotMerging(context, [target.internal_id, ...sources.map((source) => source.internal_id)]);
   // A source already merged resolves to the target through its former id: the merge resumes with the others, if any
   const sourceInternalIds = [...new Set(sources.map((source) => source.internal_id))].filter((id) => id !== target.internal_id);
   return executeLabelMerge(context, user, target.internal_id, sourceInternalIds);

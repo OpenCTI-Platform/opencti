@@ -23,7 +23,6 @@ import {
   ACTION_TYPE_ADD_GROUPS,
   ACTION_TYPE_ADD_ORGANIZATIONS,
   ACTION_TYPE_CHANGE_TYPE,
-  ACTION_TYPE_LABEL_MERGE,
   ACTION_TYPE_COMPLETE_DELETE,
   ACTION_TYPE_DELETE,
   ACTION_TYPE_ENRICHMENT,
@@ -79,6 +78,7 @@ import { doYield } from '../utils/eventloop-utils';
 import { setWorkflowStatus, triggerWorkflowEvent } from '../modules/workflow/domain/workflow-domain';
 import { changeEntityType, isChangeTypeTransientError } from '../database/change-type';
 import { executeLabelMerge } from '../modules/label/label-merge';
+import { ACTION_TYPE_LABEL_MERGE } from '../modules/label/label-merge-guard';
 
 // Task manager responsible to execute long manual tasks
 // Each API will start is task manager.

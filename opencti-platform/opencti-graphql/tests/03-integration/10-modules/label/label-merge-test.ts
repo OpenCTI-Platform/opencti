@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
 import { ADMIN_USER, buildStandardUser, testContext, USER_EDITOR } from '../../../utils/testQuery';
 import { queryAsAdmin, queryAsUserIsExpectedForbidden } from '../../../utils/testQueryHelper';
-import { addLabel, labelDelete } from '../../../../src/domain/label';
-import { createEntity, deleteElementById } from '../../../../src/database/middleware';
+import { addLabel, labelDelete, labelEditField } from '../../../../src/domain/label';
+import { createEntity, createRelation, deleteElementById, mergeEntities } from '../../../../src/database/middleware';
 import { deleteTask } from '../../../../src/domain/backgroundTask';
 import { wait } from '../../../../src/database/utils';
 import { lockResources } from '../../../../src/lock/master-lock';
@@ -259,5 +259,52 @@ describe('Label merge: execution', () => {
     const { kept, genericKept } = labels;
     await expect(stixObjectMerge(testContext, buildStandardUser([]), kept.id, [genericKept.id])).rejects.toThrowError('You are not allowed to merge labels.');
     expect(await internalLoadById(testContext, ADMIN_USER, genericKept.internal_id)).toBeDefined();
+  });
+});
+
+describe('Label merge: labels locked while it runs', () => {
+  const suffix = Date.now();
+  const labels: Record<string, BasicStoreEntityLabel> = {};
+  let malware: BasicStoreEntity;
+
+  beforeAll(async () => {
+    for (const name of ['kept', 'merged', 'other', 'another']) {
+      labels[name] = await addLabel(testContext, ADMIN_USER, { value: `merge-lock-${name}-${suffix}` });
+    }
+    // kept is the most used, so the merge keeps it
+    malware = await createEntity(testContext, ADMIN_USER, { name: `Label merge lock ${suffix}`, objectLabel: [labels.kept.id] }, ENTITY_TYPE_MALWARE) as BasicStoreEntity;
+  });
+
+  afterAll(async () => {
+    await deleteElementById(testContext, ADMIN_USER, malware.id, ENTITY_TYPE_MALWARE);
+    for (const label of Object.values(labels)) {
+      if (await internalLoadById(testContext, ADMIN_USER, label.internal_id)) {
+        await labelDelete(testContext, ADMIN_USER, label.id);
+      }
+    }
+  });
+
+  it('refuses to edit, delete or merge the labels of a running merge, and frees them once it ends', async () => {
+    const { kept, merged, other, another } = labels;
+    await withTaskManagerPaused(async () => {
+      const task: any = await mergeLabels(testContext, ADMIN_USER, [merged.id, kept.id]);
+      try {
+        expect(task.task_ids).toEqual([kept.internal_id]);
+        const rename = [{ key: 'color', value: ['#000000'] }];
+        await expect(labelEditField(testContext, ADMIN_USER, kept.id, rename)).rejects.toThrowError('A merge is in progress');
+        await expect(labelEditField(testContext, ADMIN_USER, merged.id, rename)).rejects.toThrowError('A merge is in progress');
+        await expect(labelDelete(testContext, ADMIN_USER, merged.id)).rejects.toThrowError('A merge is in progress');
+        // Through the generic merge, by the bulk merge or by the entity merge
+        await expect(stixObjectMerge(testContext, ADMIN_USER, other.id, [merged.id])).rejects.toThrowError('A merge is in progress');
+        await expect(mergeEntities(testContext, ADMIN_USER, other.id, [kept.id])).rejects.toThrowError('A merge is in progress');
+        // Other labels are free, and entities can still be labelled with the merged ones
+        await labelEditField(testContext, ADMIN_USER, other.id, rename);
+        await stixObjectMerge(testContext, ADMIN_USER, other.id, [another.id]);
+        await createRelation(testContext, ADMIN_USER, { fromId: malware.id, toId: merged.id, relationship_type: RELATION_OBJECT_LABEL });
+      } finally {
+        await deleteTask(testContext, ADMIN_USER, task.id);
+      }
+      await labelEditField(testContext, ADMIN_USER, merged.id, [{ key: 'color', value: ['#ffffff'] }]);
+    });
   });
 });
