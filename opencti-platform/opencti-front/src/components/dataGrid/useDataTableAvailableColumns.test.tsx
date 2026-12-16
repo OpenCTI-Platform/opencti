@@ -140,6 +140,17 @@ describe('useDataTableAvailableColumns', () => {
     expect(result.current.availableColumns).toBeUndefined();
   });
 
+  it('gives the panel of the columns, without attribute to add, to a list that is not of one entity type', () => {
+    enableFeature(true);
+    const list = renderHook(() => useDataTableAvailableColumns(undefined, defaultColumns, true), { wrapper });
+    expect(list.result.current.availableColumns).toEqual({});
+    expect(list.result.current.isLoading).toBe(false);
+    expect(environment.mock.getAllOperations()).toHaveLength(0);
+    enableFeature(false);
+    const disabled = renderHook(() => useDataTableAvailableColumns(undefined, defaultColumns, true), { wrapper });
+    expect(disabled.result.current.availableColumns).toBeUndefined();
+  });
+
   it('asks nothing without the feature, or for a list that is not of one type of entity', () => {
     enableFeature(false);
     const disabled = renderHook(() => useDataTableAvailableColumns('Malware', defaultColumns), { wrapper });

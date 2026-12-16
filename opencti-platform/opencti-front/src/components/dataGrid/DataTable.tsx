@@ -312,11 +312,13 @@ const DataTable = (props: OCTIDataTableProps) => {
     && !!listEntityType
     && ((schema?.sdos ?? []).some(({ id }) => id === listEntityType) || (schema?.scos ?? []).some(({ id }) => id === listEntityType)),
   [props.variant, listEntityType, schema]);
-  const { availableColumns, isLoading } = useDataTableAvailableColumns(isEntityList ? listEntityType : undefined, props.dataColumns);
+  // Every default list has the panel of the columns, a list of one entity type also offers the attributes of the type.
+  const isColumnsList = (props.variant ?? DataTableVariant.default) === DataTableVariant.default;
+  const { availableColumns, isLoading } = useDataTableAvailableColumns(isEntityList ? listEntityType : undefined, props.dataColumns, isColumnsList);
   // The columns and the sort of the list are kept in a private view of the user.
   const columnsScopeLabel = isEntityList ? t_i18n(`entity_${listEntityType}`) : undefined;
   const isColumnsEnabled = useDataTableColumnsEnabled();
-  const defaultView = useDefaultView(props.storageKey, { label: columnsScopeLabel, enabled: isColumnsEnabled && isEntityList });
+  const defaultView = useDefaultView(props.storageKey, { label: columnsScopeLabel, enabled: isColumnsEnabled && isColumnsList });
   // The list only shows its columns once it knows them: before the attributes of its type are known, it would drop
   // the added ones it kept. The default columns need nothing: the list is displayed at once, as without the feature.
   const [keptColumns] = useDataTableLocalStorage<LocalStorageColumns>(`${props.storageKey}_columns`, {}, true);
@@ -337,7 +339,7 @@ const DataTable = (props: OCTIDataTableProps) => {
         {...props}
         availableColumns={availableColumns}
         columnsScopeLabel={columnsScopeLabel}
-        defaultView={isColumnsEnabled && isEntityList ? defaultView : undefined}
+        defaultView={isColumnsEnabled && isColumnsList ? defaultView : undefined}
         availableFilterKeys={availableFilterKeys}
         dataQueryArgs={{ ...dataQueryArgs }}
         useLineData={useLineData(lineFragment)}

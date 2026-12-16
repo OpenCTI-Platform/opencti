@@ -109,10 +109,11 @@ export const buildAvailableColumns = (
  * The attributes of the type are asked to the backend without making the list wait: until they are known
  * (or without the feature, or for a list of several types), there is no column to add.
  */
-const useDataTableAvailableColumns = (entityType: string | undefined, dataColumns: DataTableProps['dataColumns']) => {
+const useDataTableAvailableColumns = (entityType: string | undefined, dataColumns: DataTableProps['dataColumns'], isColumnsList = false) => {
   const environment = useRelayEnvironment();
   const { schema } = useContext(UserContext);
-  const isEnabled = useDataTableColumnsEnabled() && !!entityType;
+  const isFeatureEnabled = useDataTableColumnsEnabled();
+  const isEnabled = isFeatureEnabled && !!entityType;
   const [catalog, setCatalog] = useState<{ entityType: string; attributes: readonly DataTableAttribute[] | null }>();
 
   useEffect(() => {
@@ -130,13 +131,15 @@ const useDataTableAvailableColumns = (entityType: string | undefined, dataColumn
   const definitions = entityType ? schema?.filterKeysSchema.get(entityType) : undefined;
 
   return useMemo(() => {
+    // A list that is not of one entity type (all the entities, the relationships...) has the panel of the columns too, without attributes to add.
+    if (isFeatureEnabled && isColumnsList && !entityType) return { dataColumns, availableColumns: {}, isLoading: false };
     if (!isEnabled) return { dataColumns, availableColumns: undefined, isLoading: false };
     return {
       dataColumns,
       availableColumns: attributes ? buildAvailableColumns(attributes, dataColumns, definitions) : undefined,
       isLoading: attributes === undefined,
     };
-  }, [isEnabled, attributes, dataColumns, definitions]);
+  }, [isFeatureEnabled, isColumnsList, entityType, isEnabled, attributes, dataColumns, definitions]);
 };
 
 export default useDataTableAvailableColumns;
