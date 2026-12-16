@@ -1,23 +1,25 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
 import { ADMIN_USER, buildStandardUser, testContext, USER_EDITOR } from '../../../utils/testQuery';
-import { queryAsAdmin, queryAsUserIsExpectedForbidden } from '../../../utils/testQueryHelper';
+import { queryAsAdmin, queryAsAdminWithSuccess, queryAsUserIsExpectedForbidden } from '../../../utils/testQueryHelper';
 import { addLabel, labelDelete, labelEditField } from '../../../../src/domain/label';
-import { createEntity, createRelation, deleteElementById, mergeEntities } from '../../../../src/database/middleware';
+import { createEntity, createRelation, deleteElementById, mergeEntities, storeLoadByIdsWithRefs, storeLoadByIdWithRefs } from '../../../../src/database/middleware';
 import { deleteTask } from '../../../../src/domain/backgroundTask';
 import { wait } from '../../../../src/database/utils';
 import { lockResources } from '../../../../src/lock/master-lock';
 import conf, { ENABLED_FEATURE_FLAGS } from '../../../../src/config/conf';
-import { executeLabelMerge, labelMergePreview, mergeLabels } from '../../../../src/modules/label/label-merge';
+import { executeLabelMerge, labelMergePreview, mergeAsLabelMerge, mergeLabels } from '../../../../src/modules/label/label-merge';
 import { ENTITY_TYPE_MALWARE } from '../../../../src/schema/stixDomainObject';
 import { internalLoadById, storeLoadById } from '../../../../src/database/middleware-loader';
-import { elRawGet } from '../../../../src/database/engine';
-import { redisGetLabelMergePendingEvent } from '../../../../src/database/redis';
+import { elDeleteElements, elRawGet, elReplace } from '../../../../src/database/engine';
+import { getClientBase, redisGetLabelMergePendingEvent, redisSetLabelMergePendingEvent } from '../../../../src/database/redis';
+import { buildMergeEvent, LIVE_STREAM_NAME } from '../../../../src/database/stream/stream-utils';
+import { redirectRefsInBulk } from '../../../../src/database/meta-ref-bulk';
 import { stixObjectMerge } from '../../../../src/domain/stix';
 import { buildRefRelationKey } from '../../../../src/schema/general';
 import { RELATION_OBJECT_LABEL } from '../../../../src/schema/stixRefRelationship';
 import { ENTITY_TYPE_BACKGROUND_TASK } from '../../../../src/schema/internalObject';
-import type { BasicStoreEntity } from '../../../../src/types/store';
+import type { BasicStoreEntity, StoreObject } from '../../../../src/types/store';
 import type { BasicStoreEntityLabel } from '../../../../src/modules/label/label-types';
 
 const PREVIEW_QUERY = gql`
@@ -43,6 +45,21 @@ const withTaskManagerPaused = async (fn: () => Promise<void>) => {
   } finally {
     await lock.unlock();
   }
+};
+
+// The merge events published on the live stream for a kept label, the latest first
+const mergeEventsOf = async (keptStandardId: string) => {
+  const entries = await getClientBase().xrevrange(LIVE_STREAM_NAME, '+', '-', 'COUNT', 500);
+  return entries
+    // Each field of a stream entry is stored as JSON
+    .map(([, fields]) => {
+      const event: Record<string, any> = {};
+      for (let index = 0; index < fields.length; index += 2) {
+        event[fields[index]] = JSON.parse(fields[index + 1]);
+      }
+      return event;
+    })
+    .filter((event) => event.type === 'merge' && event.data?.id === keptStandardId);
 };
 
 describe('Label merge: preview and request', () => {
@@ -227,8 +244,11 @@ describe('Label merge: execution', () => {
     const byFormerId: any = await internalLoadById(testContext, ADMIN_USER, mergedA.standard_id);
     expect(byFormerId?.internal_id).toBe(kept.internal_id);
     expect(byFormerId.x_opencti_stix_ids).toEqual(expect.arrayContaining([mergedA.standard_id, mergedB.standard_id]));
-    // The event was published
+    // One merge event, of the whole merge: the kept label and every merged one
     expect(await redisGetLabelMergePendingEvent(kept.internal_id)).toBeNull();
+    const events = await mergeEventsOf(kept.standard_id);
+    expect(events.length).toBe(1);
+    expect(events[0].context.sources.map((source: any) => source.id).sort()).toEqual([mergedA.standard_id, mergedB.standard_id].sort());
     // A new merge can start
     expect((await labelMergePreview(testContext, ADMIN_USER, [kept.id, labels.genericKept.id])).target.label.internal_id).toBe(kept.internal_id);
   });
@@ -306,5 +326,120 @@ describe('Label merge: labels locked while it runs', () => {
       }
       await labelEditField(testContext, ADMIN_USER, merged.id, [{ key: 'color', value: ['#ffffff'] }]);
     });
+  });
+});
+
+describe('Label merge: resume, fallbacks and drafts', () => {
+  const suffix = Date.now();
+  const labels: Record<string, BasicStoreEntityLabel> = {};
+  const malwares: Record<string, BasicStoreEntity> = {};
+  const draftIds: string[] = [];
+
+  const labelsOf = async (entity: BasicStoreEntity): Promise<string[]> => {
+    const raw = await elRawGet({ index: entity._index, id: entity.internal_id });
+    return raw._source[buildRefRelationKey(RELATION_OBJECT_LABEL)] ?? [];
+  };
+
+  beforeAll(async () => {
+    for (const name of ['kept', 'stoppedA', 'stoppedB', 'flagOffKept', 'flagOffMerged', 'mixed']) {
+      labels[name] = await addLabel(testContext, ADMIN_USER, { value: `merge-resume-${name}-${suffix}` });
+    }
+    const { kept, stoppedA, stoppedB, flagOffKept, flagOffMerged } = labels;
+    const labelSets: Record<string, string[]> = {
+      onA: [stoppedA.id],
+      onB: [stoppedB.id],
+      onKeptAndA: [kept.id, stoppedA.id],
+      onFlagOffMerged: [flagOffMerged.id],
+      onFlagOffKept: [flagOffKept.id],
+      plainA: [],
+      plainB: [],
+    };
+    for (const [key, objectLabel] of Object.entries(labelSets)) {
+      malwares[key] = await createEntity(testContext, ADMIN_USER, { name: `Label merge resume ${key} ${suffix}`, objectLabel }, ENTITY_TYPE_MALWARE) as BasicStoreEntity;
+    }
+  });
+
+  afterAll(async () => {
+    for (const draftId of draftIds) {
+      await queryAsAdminWithSuccess({ query: gql`mutation($id: ID!) { draftWorkspaceDelete(id: $id) }`, variables: { id: draftId } });
+    }
+    for (const malware of Object.values(malwares)) {
+      if (await internalLoadById(testContext, ADMIN_USER, malware.internal_id)) {
+        await deleteElementById(testContext, ADMIN_USER, malware.id, ENTITY_TYPE_MALWARE);
+      }
+    }
+    for (const label of Object.values(labels)) {
+      if (await internalLoadById(testContext, ADMIN_USER, label.internal_id)) {
+        await labelDelete(testContext, ADMIN_USER, label.id);
+      }
+    }
+  });
+
+  it('resumes a merge that stopped while it deleted the merged labels, and publishes the event of the whole merge', async () => {
+    const { kept, stoppedA, stoppedB } = labels;
+    // What a run did before it stopped: moved the refs, built the event, gave the kept label the ids of the merged ones,
+    // deleted the first merged label
+    await redirectRefsInBulk(testContext, RELATION_OBJECT_LABEL, [stoppedA.internal_id, stoppedB.internal_id], { id: kept.internal_id, name: kept.value });
+    const keptStore = await storeLoadByIdWithRefs<StoreObject>(testContext, ADMIN_USER, kept.internal_id) as StoreObject;
+    const sources = await storeLoadByIdsWithRefs(testContext, ADMIN_USER, [stoppedA.internal_id, stoppedB.internal_id]);
+    await redisSetLabelMergePendingEvent(kept.internal_id, await buildMergeEvent(ADMIN_USER, keptStore, keptStore, sources));
+    await elReplace(testContext, keptStore._index, kept.internal_id, { doc: { x_opencti_stix_ids: [stoppedA.standard_id, stoppedB.standard_id] } });
+    await elDeleteElements(testContext, ADMIN_USER, sources.filter((source) => source.internal_id === stoppedA.internal_id));
+
+    await executeLabelMerge(testContext, ADMIN_USER, kept.internal_id, [stoppedA.internal_id, stoppedB.internal_id]);
+    for (const key of ['onA', 'onB', 'onKeptAndA']) {
+      expect(await labelsOf(malwares[key])).toEqual([kept.internal_id]);
+    }
+    expect(await internalLoadById(testContext, ADMIN_USER, stoppedB.internal_id)).toBeUndefined();
+    const keptAfter: any = await internalLoadById(testContext, ADMIN_USER, kept.internal_id);
+    expect(keptAfter.x_opencti_stix_ids).toEqual(expect.arrayContaining([stoppedA.standard_id, stoppedB.standard_id]));
+    // The event left pending is the one published, with the label deleted before the stop
+    expect(await redisGetLabelMergePendingEvent(kept.internal_id)).toBeNull();
+    const events = await mergeEventsOf(kept.standard_id);
+    expect(events.length).toBe(1);
+    expect(events[0].context.sources.map((source: any) => source.id).sort()).toEqual([stoppedA.standard_id, stoppedB.standard_id].sort());
+  });
+
+  it('leaves a generic merge that is not one of labels to the entity merge', async () => {
+    const { kept, mixed } = labels;
+    const { plainA, plainB } = malwares;
+    // Not labels, a target that is not a label, a source that is not a label
+    expect(await mergeAsLabelMerge(testContext, ADMIN_USER, plainA.internal_id, [plainB.internal_id])).toBeUndefined();
+    expect(await mergeAsLabelMerge(testContext, ADMIN_USER, plainA.internal_id, [mixed.internal_id])).toBeUndefined();
+    expect(await mergeAsLabelMerge(testContext, ADMIN_USER, kept.internal_id, [plainA.internal_id])).toBeUndefined();
+    expect(await internalLoadById(testContext, ADMIN_USER, mixed.internal_id)).toBeDefined();
+    // The entity merge still runs for other objects
+    const merged: any = await stixObjectMerge(testContext, ADMIN_USER, plainA.internal_id, [plainB.internal_id]);
+    expect(merged.internal_id).toBe(plainA.internal_id);
+    expect(await internalLoadById(testContext, ADMIN_USER, plainB.internal_id)).toBeUndefined();
+  });
+
+  it('refuses a generic merge of labels when the feature is disabled, as before', async () => {
+    const { flagOffKept, flagOffMerged } = labels;
+    const enabledFlags = ENABLED_FEATURE_FLAGS.splice(0, ENABLED_FEATURE_FLAGS.length);
+    try {
+      expect(await mergeAsLabelMerge(testContext, ADMIN_USER, flagOffKept.internal_id, [flagOffMerged.internal_id])).toBeUndefined();
+      // The entity merge doesn't take labels
+      await expect(stixObjectMerge(testContext, ADMIN_USER, flagOffKept.internal_id, [flagOffMerged.internal_id])).rejects.toThrowError('Unsupported entity type for merging');
+    } finally {
+      ENABLED_FEATURE_FLAGS.push(...enabledFlags);
+    }
+    expect(await labelsOf(malwares.onFlagOffMerged)).toEqual([flagOffMerged.internal_id]);
+    expect(await internalLoadById(testContext, ADMIN_USER, flagOffMerged.internal_id)).toBeDefined();
+  });
+
+  it('refuses to merge labels in a draft', async () => {
+    const { kept, mixed } = labels;
+    const result = await queryAsAdminWithSuccess({
+      query: gql`mutation($input: DraftWorkspaceAddInput!) { draftWorkspaceAdd(input: $input) { id } }`,
+      variables: { input: { name: `Label merge draft ${suffix}` } },
+    });
+    const draftId = result.data.draftWorkspaceAdd.id as string;
+    draftIds.push(draftId);
+    const draftContext = { ...testContext, draft_context: draftId };
+    await expect(labelMergePreview(draftContext, ADMIN_USER, [kept.id, mixed.id])).rejects.toThrowError('Labels cannot be merged in a draft');
+    await expect(mergeLabels(draftContext, ADMIN_USER, [kept.id, mixed.id])).rejects.toThrowError('Labels cannot be merged in a draft');
+    await expect(stixObjectMerge(draftContext, ADMIN_USER, kept.id, [mixed.id])).rejects.toThrowError('Labels cannot be merged in a draft');
+    expect(await internalLoadById(testContext, ADMIN_USER, mixed.internal_id)).toBeDefined();
   });
 });
