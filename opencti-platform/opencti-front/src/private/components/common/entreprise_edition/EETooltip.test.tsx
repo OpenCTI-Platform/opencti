@@ -2,7 +2,9 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import React, { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender from '../../../../utils/tests/test-render';
-import EETooltip from './EETooltip';
+import EETooltip, { renderFeedbackRequest } from './EETooltip';
+import EERequestContext from './EERequestContext';
+import TextFieldAskAI from '../form/TextFieldAskAI';
 
 // Gated paths (no Enterprise Edition, or AI not configured): EETooltip wraps
 // `children` in a focusable `role="button"` span that opens the
@@ -19,9 +21,12 @@ vi.mock('../../../../utils/hooks/useAuth', async (importOriginal) => ({
   default: () => ({ settings: { id: 'settings-id' } }),
 }));
 vi.mock('../../../../utils/hooks/useAI', () => ({ default: () => ({ enabled: false, configured: false }) }));
-// Both dialogs are Relay-bound and irrelevant to what this asserts.
-vi.mock('../../cases/feedbacks/FeedbackCreation', () => ({ default: () => null }));
+// Both dialogs are Relay-bound: stand-ins that only show whether they are open
+vi.mock('../../cases/feedbacks/FeedbackCreation', () => ({
+  default: ({ openDrawer }: { openDrawer: boolean }) => (openDrawer ? <div>Feedback form</div> : null),
+}));
 vi.mock('./EnterpriseEditionAgreement', () => ({ default: () => null }));
+vi.mock('../../chatbox/ChatbotContext', () => ({ useChatbot: () => ({ xtmOneConfigured: false }) }));
 
 // A control enabled after the gate mounted, as a form does once its data loads
 const EnabledLater = () => {
@@ -94,6 +99,18 @@ describe('EETooltip', () => {
     await user.tab();
     await user.keyboard('{Enter}');
     expect(childAction).not.toHaveBeenCalled();
+    expect(await screen.findByText('Feedback form')).toBeInTheDocument();
+  });
+
+  it('gives a non-admin the request form the app provides from the Ask AI button of a text field', async () => {
+    const { user } = testRender(
+      <EERequestContext.Provider value={renderFeedbackRequest}>
+        <TextFieldAskAI currentValue="Some long enough content" setFieldValue={vi.fn()} format="text" />
+      </EERequestContext.Provider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Ask AI' }));
+    expect(await screen.findByText('Feedback form')).toBeInTheDocument();
   });
 
   it('opens the "enable AI" dialog instead of running the wrapped control\'s own action', async () => {

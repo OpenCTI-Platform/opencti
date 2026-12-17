@@ -7,6 +7,7 @@ import {
   WorkflowActionType,
   findTargetStatusExits,
   withShareRequestedEntitiesLast,
+  getUsedStatusTemplateIds,
 } from './utils';
 import type { Node, Edge } from 'reactflow';
 import { SubTypeWorkflowQuery$data } from '../__generated__/SubTypeWorkflowQuery.graphql';
@@ -56,13 +57,29 @@ describe('Workflow utils', () => {
       expect(transformToWorkflowDefinition(nodes, edges, definition).initialState).toBe('NEW');
     });
 
-    it('takes the only root, as the backend requires (ROOT_STATE_MISMATCH)', () => {
-      // approve -> ANALYZED deleted: ANALYZED is the only status without an incoming edge.
-      expect(transformToWorkflowDefinition(nodes, edges.filter((e) => e.target !== 'ANALYZED'), definition).initialState).toBe('ANALYZED');
+    it('keeps the saved initial state when the only root does not lead to it', () => {
+      // approve -> ANALYZED deleted: ANALYZED is the only status without an incoming edge, but it reaches nothing.
+      expect(transformToWorkflowDefinition(nodes, edges.filter((e) => e.target !== 'ANALYZED'), definition).initialState).toBe('NEW');
+      // A new status added, not connected yet, to a workflow whose statuses all sit in a loop.
+      expect(transformToWorkflowDefinition([...nodes, status('ADDED')], edges, definition).initialState).toBe('NEW');
+    });
+
+    it('keeps the saved initial state when several new statuses are added, not connected yet', () => {
+      expect(transformToWorkflowDefinition([...nodes, status('ADDED'), status('ADDED_TOO')], edges, definition).initialState).toBe('NEW');
+    });
+
+    it('takes the only root when it leads to the saved initial state, as the backend requires (ROOT_STATE_MISMATCH)', () => {
+      // DRAFT connected in front of NEW in a looped graph.
+      expect(transformToWorkflowDefinition([...nodes, status('DRAFT'), transition('start')], [...edges, link('DRAFT', 'start'), link('start', 'NEW')], definition).initialState).toBe('DRAFT');
       // DRAFT connected in front of NEW in a graph where NEW was the root.
       const front = [status('DRAFT'), transition('start'), status('NEW'), transition('analyze'), status('ANALYZED')];
       const frontEdges = [link('DRAFT', 'start'), link('start', 'NEW'), link('NEW', 'analyze'), link('analyze', 'ANALYZED')];
       expect(transformToWorkflowDefinition(front, frontEdges, definition).initialState).toBe('DRAFT');
+    });
+
+    it('takes the root that leads to the saved initial state over an unconnected one added before it', () => {
+      const withAdded = [...nodes, status('ADDED'), status('DRAFT'), transition('start')];
+      expect(transformToWorkflowDefinition(withAdded, [...edges, link('DRAFT', 'start'), link('start', 'NEW')], definition).initialState).toBe('DRAFT');
     });
 
     it('keeps the saved initial state when it is one of several roots', () => {
@@ -248,5 +265,23 @@ describe('withShareRequestedEntitiesLast', () => {
   it('keeps a list without share unchanged', () => {
     expect(withShareRequestedEntitiesLast([members])).toEqual([members]);
     expect(withShareRequestedEntitiesLast(undefined)).toEqual([]);
+  });
+});
+
+describe('getUsedStatusTemplateIds', () => {
+  const statusNode = (id: string): Node => ({ id, type: WorkflowNodeType.status, position: { x: 0, y: 0 }, data: { statusTemplate: { id } } });
+  const placeholder: Node = { id: 'new', type: WorkflowNodeType.placeholder, position: { x: 0, y: 0 }, data: {} };
+
+  it('lists the status templates already in the workflow, ignoring placeholders', () => {
+    expect(getUsedStatusTemplateIds([statusNode('a'), statusNode('b'), placeholder])).toEqual(['a', 'b']);
+  });
+
+  it('leaves out the node being edited so its own template stays selectable', () => {
+    expect(getUsedStatusTemplateIds([statusNode('a'), statusNode('b')], 'a')).toEqual(['b']);
+  });
+
+  it('also reserves the node id of a status whose template was swapped, since a new node would reuse it', () => {
+    const swapped: Node = { id: 'a', type: WorkflowNodeType.status, position: { x: 0, y: 0 }, data: { statusTemplate: { id: 'c' } } };
+    expect(getUsedStatusTemplateIds([swapped, statusNode('b')])).toEqual(['a', 'c', 'b']);
   });
 });

@@ -90,7 +90,12 @@ const clusterOptions = async (provider: string): Promise<ClusterOptions> => {
   };
 };
 
+// After a Sentinel failover, a connection can still reach the old master for a few milliseconds after it became a replica.
+// Reconnecting asks the sentinels for the new master, and returning 2 makes ioredis resend the failed command there.
+export const reconnectOnReadOnly = (error: Error) => (error.message.startsWith('READONLY') ? 2 : false);
+
 const sentinelOptions = async (provider: string, clusterNodes: Partial<SentinelAddress>[]): Promise<SentinelConnectionOptions & CommonRedisOptions> => {
+  const role = conf.get('redis:sentinel_role');
   const baseAuth = {
     sentinelUsername: conf.get('redis:sentinel_username'),
     sentinelPassword: conf.get('redis:sentinel_password'),
@@ -104,7 +109,9 @@ const sentinelOptions = async (provider: string, clusterNodes: Partial<SentinelA
     keyPrefix: REDIS_PREFIX,
     protocol: 2,
     name: conf.get('redis:sentinel_master_name'),
-    role: conf.get('redis:sentinel_role'),
+    role,
+    // A replica answers READONLY to every write, so reconnecting would loop forever.
+    reconnectOnError: role === 'slave' ? null : reconnectOnReadOnly,
     preferredSlaves: conf.get('redis:sentinel_preferred_slaves'),
     sentinels: clusterNodes,
     enableTLSForSentinelMode: conf.get('redis:sentinel_tls') ?? false,
@@ -1050,6 +1057,13 @@ return 1
 export const redisReleaseLocalAuthAttempt = async (emailHash: string, attempt: { attemptToken: string; windowId: string }) => {
   const keys = localAuthLockoutKeys(emailHash);
   await getClientBase().eval(LOCAL_AUTH_LOCKOUT_RELEASE_SCRIPT, 2, keys.failures, keys.lock, attempt.attemptToken, attempt.windowId);
+};
+
+// Whether the lock is still the one this attempt set: an accepted login or an administrator deletes it,
+// and a later attempt can set another one once it is lifted
+export const redisHoldsLocalAuthLock = async (emailHash: string, attemptToken: string) => {
+  const lock = await getClientBase().get(localAuthLockoutKeys(emailHash).lock);
+  return !!lock && lock.endsWith(`:${attemptToken}`);
 };
 
 export const redisClearLocalAuthLockout = async (emailHash: string) => {

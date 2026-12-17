@@ -50,6 +50,7 @@ import {
   updateImportedPlaybookDefinitionScope,
 } from './playbook-utils';
 import { assertDefinitionRunAsAllowed, assertRunAsUserAllowed, type RunAsConfiguration, sanitizeDefinitionRunAs } from './components/ai-agent-shared';
+import { assertCreatorActionsAllowed, PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT } from './components/manipulate-knowledge-component';
 
 const MINIMAL_COMPATIBLE_VERSION = '6.7.14';
 
@@ -275,6 +276,9 @@ const prepareNodeConfiguration = async (context: AuthContext, user: AuthUser, in
   const config = parsePlaybookNodeInputConfiguration(input);
   const configuration = await checkPlaybookFiltersAndBuildConfigWithCorrectFilters(context, user, input.component_id, config, user.id);
   await assertRunAsUserAllowed(context, user, config.run_as as RunAsConfiguration | undefined);
+  if (input.component_id === PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT.id) {
+    assertCreatorActionsAllowed(user, config);
+  }
   return {
     config,
     configuration,
@@ -352,6 +356,23 @@ export const assertPlaybookDefinitionStringIsValid = (rawDefinition: string | nu
   const definition = parsePlaybookDefinition(rawDefinition);
   assertPlaybookDefinitionIsValid(definition);
   checkPlaybookDefinitionFilters(user, definition);
+};
+
+/**
+ * The creator check of the node mutations, on a whole stringified definition
+ * already checked by assertPlaybookDefinitionStringIsValid: the import, the
+ * duplication and the playbook_definition field patch never go through them.
+ *
+ * @param user User writing the definition.
+ * @param rawDefinition Stringified playbook definition. An empty one is skipped.
+ */
+export const assertDefinitionCreatorActionsAllowed = (user: AuthUser, rawDefinition: string | null | undefined) => {
+  if (!rawDefinition) {
+    return;
+  }
+  parsePlaybookDefinition(rawDefinition).nodes
+    .filter((node) => node.component_id === PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT.id)
+    .forEach((node) => assertCreatorActionsAllowed(user, JSON.parse(node.configuration)));
 };
 
 export const playbookAddNode = async (context: AuthContext, user: AuthUser, id: string, input: PlaybookAddNodeInput) => {
@@ -878,8 +899,9 @@ export const playbookEdit = async (context: AuthContext, user: AuthUser, id: str
   // every definition of the patch is checked for the user: the last one is the one stored
   input.filter((editInput) => editInput.key === 'playbook_definition')
     .forEach((editInput) => assertPlaybookDefinitionStringIsValid(editInput.value?.[0], user));
-  // the run_as guardrail as well: a benign definition first must not hide a disallowed one after it
+  // the creator and run_as guardrails as well: a benign definition first must not hide a disallowed one after it
   for (const editInput of input.filter((item) => item.key === 'playbook_definition')) {
+    assertDefinitionCreatorActionsAllowed(user, editInput.value?.[0]);
     await assertDefinitionRunAsAllowed(context, user, editInput.value?.[0]);
   }
   const { element: updatedElem } = await updateAttribute(context, user, id, ENTITY_TYPE_PLAYBOOK, input);
@@ -919,6 +941,7 @@ export const playbookImport = async (context: AuthContext, user: AuthUser, file:
   // reach the user as a raw SyntaxError. The migration and the run_as reset
   // below only rewrite node configurations, so the result stays valid.
   assertPlaybookDefinitionStringIsValid(config.playbook_definition, user);
+  assertDefinitionCreatorActionsAllowed(user, config.playbook_definition);
   const updatedPlaybookDefinition = updateImportedPlaybookDefinitionScope(config.playbook_definition, parsedData.openCTI_version);
   // Imported definitions carry user ids from another platform; reset any
   // disallowed AI-agent run_as to the importing user so the import cannot set
@@ -962,6 +985,7 @@ export const playbookDuplicate = async (context: AuthContext, user: AuthUser, id
   const playbook_definition = (await sanitizeDefinitionRunAs(context, user, playbook.playbook_definition)) ?? undefined;
   // the copy runs as the duplicating user: its filters are checked as for a definition written by this user
   assertPlaybookDefinitionStringIsValid(playbook_definition, user);
+  assertDefinitionCreatorActionsAllowed(user, playbook_definition);
   const newPlaybook = {
     name: `${playbook.name} - copy`,
     description: playbook.description,

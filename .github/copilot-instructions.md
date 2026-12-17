@@ -26,7 +26,6 @@ OpenCTI is a cyber threat intelligence platform built with a **monorepo structur
 - **opencti-platform/opencti-front**: React/TypeScript frontend with Relay
 - **client-python**: Python library (pycti) for API access
 - **opencti-worker**: Python worker for background tasks
-- **docs**: MkDocs documentation
 
 ## Global Commands & Setup
 

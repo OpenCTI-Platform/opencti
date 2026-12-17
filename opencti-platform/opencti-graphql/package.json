@@ -1,6 +1,6 @@
 {
   "name": "opencti-graphql",
-  "version": "7.261210.0",
+  "version": "7.261215.0",
   "type": "module",
   "private": true,
   "scripts": {
@@ -90,7 +90,7 @@
     "ae-cvss-calculator": "1.0.13",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
-    "amqplib": "2.4.3",
+    "amqplib": "2.4.4",
     "antlr4": "4.13.2",
     "archiver": "8.0.0",
     "archiver-zip-encrypted": "2.0.0",
@@ -147,8 +147,8 @@
     "node-calls-python": "1.13.0",
     "node-fetch": "3.3.2",
     "node-forge": "1.4.4",
-    "nodemailer": "10.6.6",
-    "openai": "7.72.0",
+    "nodemailer": "10.6.7",
+    "openai": "7.74.0",
     "openid-client": "6.9.1",
     "openid-clientv5": "npm:openid-client@5.7.1",
     "opentelemetry-node-metrics": "3.0.0",
