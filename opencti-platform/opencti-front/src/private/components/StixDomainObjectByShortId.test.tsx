@@ -44,7 +44,7 @@ const renderWith = async (
   });
 };
 
-describe('RFC-OCTI-0011/TST-018 StixDomainObjectByShortId', () => {
+describe('RFC-OCTI-0025/TST-018 StixDomainObjectByShortId', () => {
   it('opens the entity when only one has the short ID', async () => {
     await renderWith('IR-42', [incidentResponse('id-1', 'Phishing')]);
     expect(await screen.findByText('Incident response page')).toBeInTheDocument();
@@ -73,7 +73,7 @@ describe('RFC-OCTI-0011/TST-018 StixDomainObjectByShortId', () => {
   });
 });
 
-describe('RFC-OCTI-0011/TST-018 isShortIdShaped', () => {
+describe('RFC-OCTI-0025/TST-018 isShortIdShaped', () => {
   it('accepts short IDs only', () => {
     expect(isShortIdShaped('IR-42')).toBe(true);
     expect(isShortIdShaped('ir-042')).toBe(true);
