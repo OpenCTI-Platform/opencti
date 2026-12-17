@@ -74,7 +74,12 @@ export const parseStoredDecayFilters = (stored: string | null | undefined): Filt
 // The filters of a stored rule with standard ids, for the bundle. An id this platform no longer has is kept as it is
 export const exportDecayFilters = async (context: AuthContext, user: AuthUser, stored: string | null | undefined) => {
   const filterGroup = parseStoredDecayFilters(stored);
-  return filterGroup ? convertFilterGroupIds(context, user, structuredClone(filterGroup), 'internal') : null;
+  if (!filterGroup) {
+    return null;
+  }
+  const exported = structuredClone(filterGroup);
+  await convertFilterGroupIds(context, user, exported, 'internal');
+  return exported;
 };
 
 // The filters of the bundle with the ids of this platform, as the platform stores them. A standard id this platform does not have is kept as it is,
@@ -83,7 +88,9 @@ export const importDecayFilters = async (context: AuthContext, user: AuthUser, f
   if (!filterGroup) {
     return null;
   }
-  return JSON.stringify(await convertFilterGroupIds(context, user, structuredClone(filterGroup) as unknown as FilterGroup, 'stix'));
+  const imported = structuredClone(filterGroup) as unknown as FilterGroup;
+  await convertFilterGroupIds(context, user, imported, 'stix');
+  return JSON.stringify(imported);
 };
 
 export interface StoredDecayRuleLike {
