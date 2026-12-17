@@ -28,9 +28,9 @@ vi.mock('../../../../src/database/redis', () => ({ notify: vi.fn(async () => und
 vi.mock('../../../../src/listener/UserActionListener', () => ({ publishUserAction: vi.fn() }));
 vi.mock('../../../../src/manager/telemetryManager', () => ({ addDraftCreationCount: vi.fn(), addDraftValidationCount: vi.fn() }));
 
-import { deleteDraftWorkspace } from '../../../../src/modules/draftWorkspace/draftWorkspace-domain';
+import { addDraftWorkspace, deleteDraftWorkspace } from '../../../../src/modules/draftWorkspace/draftWorkspace-domain';
 import { publishUserAction } from '../../../../src/listener/UserActionListener';
-import { deleteElementById } from '../../../../src/database/middleware';
+import { createEntity, deleteElementById } from '../../../../src/database/middleware';
 import { storeLoadById, fullEntitiesList } from '../../../../src/database/middleware-loader';
 import { KNOWLEDGE_KNUPDATE_KNDELETE, MEMBER_ACCESS_RIGHT_EDIT } from '../../../../src/utils/access';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
@@ -51,6 +51,7 @@ describe('Draft workspace deletion audit', () => {
     vi.mocked(storeLoadById).mockResolvedValue({ ...draft, authorized_members: [{ id: user.id, access_right: MEMBER_ACCESS_RIGHT_EDIT }] } as never);
     vi.mocked(deleteElementById).mockResolvedValue(draft as never);
     vi.mocked(fullEntitiesList).mockResolvedValue([]);
+    vi.mocked(createEntity).mockResolvedValue(draft as never);
   });
 
   it('audits the draft deletion at administration access, so it is logged for every user', async () => {
@@ -60,6 +61,16 @@ describe('Draft workspace deletion audit', () => {
       event_scope: 'delete',
       event_access: 'administration',
       message: 'deletes draft workspace `My draft`',
+    }));
+  });
+
+  it('audits the draft creation at administration access, so it is logged for every user', async () => {
+    await addDraftWorkspace(context, user, { name: draft.name } as never);
+    expect(publishUserAction).toHaveBeenCalledTimes(1);
+    expect(publishUserAction).toHaveBeenCalledWith(expect.objectContaining({
+      event_scope: 'create',
+      event_access: 'administration',
+      message: 'creates draft workspace `My draft`',
     }));
   });
 });

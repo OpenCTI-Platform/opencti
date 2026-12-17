@@ -421,7 +421,7 @@ export const addDraftWorkspace = async (context: AuthContext, user: AuthUser, in
     user,
     event_type: 'mutation',
     event_scope: 'create',
-    event_access: 'extended',
+    event_access: 'administration',
     message: `creates draft workspace \`${createdDraftWorkspace.name}\``,
     context_data: {
       id: createdDraftWorkspace.id,
