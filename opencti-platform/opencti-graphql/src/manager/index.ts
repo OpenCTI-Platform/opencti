@@ -9,6 +9,7 @@ import './ingestionHealthManager';
 import './pirManager';
 import './platformUsageMetricsManager';
 import './retentionManager';
+import './shortIdBackfillManager';
 import './syncInflightCleanupManager';
 import './telemetryManager';
 import './workflowStatusCleanupManager';
