@@ -4,7 +4,7 @@ import { generateInternalType, getParentTypes } from '../../../schema/schemaUtil
 import { ABSTRACT_INTERNAL_RELATIONSHIP, STIX_TYPE_RELATION, STIX_TYPE_SIGHTING } from '../../../schema/general';
 import { stixRefsExtractor } from '../../../schema/stixEmbeddedRelationship';
 import type { TesterFunction, FilterEventContext } from '../boolean-logic-engine';
-import { testBooleanFilter, testNumericFilter, testStringFilter, toValidArray } from '../boolean-logic-engine';
+import { testBooleanFilter, testDateFilter, testNumericFilter, testStringFilter, toValidArray } from '../boolean-logic-engine';
 import {
   ASSIGNEE_FILTER,
   AUTHORIZED_FILTER,
@@ -54,6 +54,9 @@ import {
   SSVC_AUTOMATABLE_FILTER,
   CLOSING_REASON_FILTER,
   SSVC_TECHNICAL_IMPACT_FILTER,
+  COVERAGE_LAST_RESULT_FILTER,
+  COVERAGE_VALID_FROM_FILTER,
+  COVERAGE_VALID_TO_FILTER,
 } from '../filtering-constants';
 import type { Filter } from '../../../generated/graphql';
 import type { ReadonlyStix } from '../boolean-logic-engine';
@@ -521,6 +524,19 @@ export const testDescription = (stix: ReadonlyStix, filter: Filter, changeContex
   return testStringFilter(filter, value, changeContext);
 };
 
+// Dates of a Security Coverage Result, exported at the top level of its stix
+export const testCoverageLastResult = (stix: ReadonlyStix, filter: Filter, changeContext?: { filterKey: string; eventContext: FilterEventContext }) => {
+  return testDateFilter(filter, stix.coverage_last_result, changeContext);
+};
+
+export const testCoverageValidFrom = (stix: ReadonlyStix, filter: Filter, changeContext?: { filterKey: string; eventContext: FilterEventContext }) => {
+  return testDateFilter(filter, stix.coverage_valid_from, changeContext);
+};
+
+export const testCoverageValidTo = (stix: ReadonlyStix, filter: Filter, changeContext?: { filterKey: string; eventContext: FilterEventContext }) => {
+  return testDateFilter(filter, stix.coverage_valid_to, changeContext);
+};
+
 /**
  * TODO: This mapping could be given by the schema, like we do with stix converters
  */
@@ -564,6 +580,9 @@ const FILTER_KEY_TESTERS_MAP: Record<string, TesterFunction> = {
   [SSVC_EXPLOITATION_FILTER]: testSsvcExploitation,
   [SSVC_AUTOMATABLE_FILTER]: testSsvcAutomatable,
   [SSVC_TECHNICAL_IMPACT_FILTER]: testSsvcTechnicalImpact,
+  [COVERAGE_LAST_RESULT_FILTER]: testCoverageLastResult,
+  [COVERAGE_VALID_FROM_FILTER]: testCoverageValidFrom,
+  [COVERAGE_VALID_TO_FILTER]: testCoverageValidTo,
 
   // special keys (more complex behavior)
   [CONNECTED_TO_INSTANCE_FILTER]: testConnectedTo, // instance trigger, direct events
