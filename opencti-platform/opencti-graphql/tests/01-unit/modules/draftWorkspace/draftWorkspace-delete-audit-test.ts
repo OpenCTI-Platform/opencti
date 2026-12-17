@@ -64,12 +64,12 @@ describe('Draft workspace deletion audit', () => {
     }));
   });
 
-  it('keeps the per-draft deletion at extended access for internal callers, since the retention run has its own administration summary', async () => {
+  it('audits the deletion at administration access for internal callers too, so retention-rule deletions are logged per draft', async () => {
     const internalUser = { ...user, origin: { socket: 'internal', user_id: user.id } } as unknown as AuthUser;
     await deleteDraftWorkspace({ user: internalUser } as unknown as AuthContext, internalUser, draft.id);
     expect(publishUserAction).toHaveBeenCalledWith(expect.objectContaining({
       event_scope: 'delete',
-      event_access: 'extended',
+      event_access: 'administration',
     }));
   });
 
