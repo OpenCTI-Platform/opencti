@@ -1496,6 +1496,7 @@ input LocalAuthConfigInput {
   password_policy_min_words: Int
   password_policy_min_lowercase: Int
   password_policy_min_uppercase: Int
+  api_basic_auth_enabled: Boolean
 }
 
 input CertAuthConfigInput {
@@ -1572,6 +1573,8 @@ type Settings implements InternalObject & BasicObject & ThemeSettings & IntlSett
   password_policy_min_words: Int
   password_policy_min_lowercase: Int
   password_policy_min_uppercase: Int
+  # Enabled unless an administrator turned it off: the platforms never store it until then
+  api_basic_auth_enabled: Boolean!
   # Built-in authentication strategies
   local_auth: LocalAuthConfig
   cert_auth: CertAuthConfig

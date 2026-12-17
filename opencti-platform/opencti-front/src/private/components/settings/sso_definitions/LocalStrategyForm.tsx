@@ -29,6 +29,7 @@ const localStrategyFormQuery = graphql`
       password_policy_min_words
       password_policy_min_lowercase
       password_policy_min_uppercase
+      api_basic_auth_enabled
       platform_enterprise_edition {
         license_validated
       }
@@ -62,6 +63,7 @@ const localStrategyFormMutation = graphql`
         password_policy_min_words
         password_policy_min_lowercase
         password_policy_min_uppercase
+        api_basic_auth_enabled
       }
     }
   }
@@ -76,6 +78,7 @@ const validationSchema = Yup.object().shape({
   password_policy_min_words: Yup.number(),
   password_policy_min_lowercase: Yup.number(),
   password_policy_min_uppercase: Yup.number(),
+  api_basic_auth_enabled: Yup.boolean(),
 });
 
 interface LocalStrategyFormProps {
@@ -114,6 +117,8 @@ const LocalStrategyForm = ({ onCancel }: LocalStrategyFormProps) => {
     password_policy_min_words: settings.password_policy_min_words ?? 0,
     password_policy_min_lowercase: settings.password_policy_min_lowercase ?? 0,
     password_policy_min_uppercase: settings.password_policy_min_uppercase ?? 0,
+    // The back end reads a missing value as enabled, the behavior of the platforms created before the setting
+    api_basic_auth_enabled: settings.api_basic_auth_enabled ?? true,
   };
 
   const handleSubmit = (
@@ -133,6 +138,8 @@ const LocalStrategyForm = ({ onCancel }: LocalStrategyFormProps) => {
           password_policy_min_words: Number(values.password_policy_min_words) || 0,
           password_policy_min_lowercase: Number(values.password_policy_min_lowercase) || 0,
           password_policy_min_uppercase: Number(values.password_policy_min_uppercase) || 0,
+          // Sent only when the switch changed: a missing value means the admin never chose, which a later release relies on
+          ...(values.api_basic_auth_enabled !== initialValues.api_basic_auth_enabled && { api_basic_auth_enabled: values.api_basic_auth_enabled }),
         },
       },
       onCompleted: () => {
@@ -174,6 +181,14 @@ const LocalStrategyForm = ({ onCancel }: LocalStrategyFormProps) => {
               </Tooltip>
             )}
           </Box>
+          <Field
+            component={SwitchField}
+            type="checkbox"
+            name="api_basic_auth_enabled"
+            label={t_i18n('Allow API Basic authentication')}
+            helpertext={t_i18n('Basic authentication sends a password with every API request. Scripts and integrations should use API tokens instead.')}
+            containerstyle={{ marginTop: 20 }}
+          />
           <Typography variant="h4" gutterBottom style={{ marginBottom: 20, marginTop: 20 }}>
             {t_i18n('Local password policies')}
           </Typography>
