@@ -12,7 +12,7 @@ import { executeLabelMerge, labelMergePreview, mergeAsLabelMerge, mergeLabels } 
 import { ENTITY_TYPE_MALWARE } from '../../../../src/schema/stixDomainObject';
 import { internalLoadById, storeLoadById } from '../../../../src/database/middleware-loader';
 import { elDeleteElements, elDeleteInstances, elRawGet, elReplace } from '../../../../src/database/engine';
-import { getClientBase, redisGetLabelMergePendingEvent, redisSetLabelMergePendingEvent } from '../../../../src/database/redis';
+import { getClientBase, redisAddDeletions, redisGetLabelMergePendingEvent, redisSetLabelMergePendingEvent } from '../../../../src/database/redis';
 import { buildMergeEvent, LIVE_STREAM_NAME } from '../../../../src/database/stream/stream-utils';
 import { redirectRefsInBulk } from '../../../../src/database/meta-ref-bulk';
 import { stixObjectMerge } from '../../../../src/domain/stix';
@@ -341,10 +341,10 @@ describe('Label merge: resume, fallbacks and drafts', () => {
   };
 
   beforeAll(async () => {
-    for (const name of ['kept', 'stoppedA', 'stoppedB', 'flagOffKept', 'flagOffMerged', 'mixed', 'staleKept', 'staleGone', 'staleNext', 'orphanKept', 'orphanGone']) {
+    for (const name of ['kept', 'stoppedA', 'stoppedB', 'flagOffKept', 'flagOffMerged', 'mixed', 'staleKept', 'staleGone', 'staleNext', 'orphanKept', 'orphanGone', 'unfinishedKept', 'unfinishedSource', 'unfinishedOther', 'lastPassKept', 'lastPassGone']) {
       labels[name] = await addLabel(testContext, ADMIN_USER, { value: `merge-resume-${name}-${suffix}` });
     }
-    const { kept, stoppedA, stoppedB, flagOffKept, flagOffMerged, staleNext, orphanGone } = labels;
+    const { kept, stoppedA, stoppedB, flagOffKept, flagOffMerged, staleNext, orphanGone, lastPassGone } = labels;
     const labelSets: Record<string, string[]> = {
       onA: [stoppedA.id],
       onB: [stoppedB.id],
@@ -353,6 +353,7 @@ describe('Label merge: resume, fallbacks and drafts', () => {
       onFlagOffKept: [flagOffKept.id],
       onStaleNext: [staleNext.id],
       onOrphanGone: [orphanGone.id],
+      onLastPassGone: [lastPassGone.id],
       plainA: [],
       plainB: [],
     };
@@ -418,6 +419,46 @@ describe('Label merge: resume, fallbacks and drafts', () => {
     // Both merges reach the stream, the latest first
     const events = await mergeEventsOf(staleKept.standard_id);
     expect(events.map((event) => event.context.sources.map((source: any) => source.id))).toEqual([[staleNext.standard_id], [staleGone.standard_id]]);
+    // The history entry tells how many entities got the kept label
+    expect(events[0].message).toContain('(1 re-labelled entity)');
+  });
+
+  it('refuses a merge into a label whose previous merge stopped before deleting its labels, until that merge runs again', async () => {
+    const { unfinishedKept, unfinishedSource, unfinishedOther } = labels;
+    const keptStore = await storeLoadByIdWithRefs<StoreObject>(testContext, ADMIN_USER, unfinishedKept.internal_id) as StoreObject;
+    const unfinishedSources = await storeLoadByIdsWithRefs(testContext, ADMIN_USER, [unfinishedSource.internal_id]);
+    const event = await buildMergeEvent(ADMIN_USER, keptStore, keptStore, unfinishedSources);
+    await redisSetLabelMergePendingEvent(unfinishedKept.internal_id, { sourceIds: [unfinishedSource.internal_id], event });
+
+    await expect(executeLabelMerge(testContext, ADMIN_USER, unfinishedKept.internal_id, [unfinishedOther.internal_id]))
+      .rejects.toThrowError('A previous merge into this label is not finished');
+    expect(await internalLoadById(testContext, ADMIN_USER, unfinishedOther.internal_id)).toBeDefined();
+    expect(await mergeEventsOf(unfinishedKept.standard_id)).toEqual([]);
+    // The same merge again finishes it, then the other one runs
+    await executeLabelMerge(testContext, ADMIN_USER, unfinishedKept.internal_id, [unfinishedSource.internal_id]);
+    await executeLabelMerge(testContext, ADMIN_USER, unfinishedKept.internal_id, [unfinishedOther.internal_id]);
+    expect(await internalLoadById(testContext, ADMIN_USER, unfinishedSource.internal_id)).toBeUndefined();
+    expect(await internalLoadById(testContext, ADMIN_USER, unfinishedOther.internal_id)).toBeUndefined();
+    expect((await mergeEventsOf(unfinishedKept.standard_id)).length).toBe(2);
+  });
+
+  it('finishes, through a generic merge named by former ids, the last pass of a merge whose labels were just deleted', async () => {
+    const { lastPassKept, lastPassGone } = labels;
+    // What a run left when its last pass failed: its labels deleted a moment ago, their ids on the kept label,
+    // its event published, and a relation added meanwhile
+    const keptStore = await storeLoadByIdWithRefs<StoreObject>(testContext, ADMIN_USER, lastPassKept.internal_id) as StoreObject;
+    const goneSources = await storeLoadByIdsWithRefs(testContext, ADMIN_USER, [lastPassGone.internal_id]);
+    const event = await buildMergeEvent(ADMIN_USER, keptStore, keptStore, goneSources);
+    await redisSetLabelMergePendingEvent(lastPassKept.internal_id, { sourceIds: [lastPassGone.internal_id], event, published: true });
+    await elReplace(testContext, keptStore._index, lastPassKept.internal_id, { doc: { x_opencti_stix_ids: [lastPassGone.standard_id] } });
+    await elDeleteInstances(testContext, goneSources);
+    await redisAddDeletions([lastPassGone.internal_id]);
+
+    await mergeAsLabelMerge(testContext, ADMIN_USER, lastPassKept.internal_id, [lastPassGone.standard_id]);
+    expect(await labelsOf(malwares.onLastPassGone)).toEqual([lastPassKept.internal_id]);
+    expect(await redisGetLabelMergePendingEvent(lastPassKept.internal_id)).toBeNull();
+    // Its event was already published
+    expect(await mergeEventsOf(lastPassKept.standard_id)).toEqual([]);
   });
 
   it('redirects the refs still pointing to a merged label once it is deleted', async () => {

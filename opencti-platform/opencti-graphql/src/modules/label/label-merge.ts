@@ -145,18 +145,27 @@ export const mergeLabels = async (context: AuthContext, user: AuthUser, ids: str
 };
 
 // region execution
-// The event of a merge, kept with its sources until it is published
+// What a merge keeps until its last pass is done, so that a run that stopped can finish it: its sources, even once
+// deleted, and its event, built before anything changed so that it counts the re-labelled entities
 interface PendingLabelMerge {
   sourceIds: string[];
   event: MergeEvent;
+  published?: boolean;
 }
 
-const publishPendingLabelMergeEvent = async (context: AuthContext, user: AuthUser, targetId: string) => {
-  const pending = await redisGetLabelMergePendingEvent(targetId) as PendingLabelMerge | null;
-  if (pending) {
+const loadPendingLabelMerge = async (targetId: string) => {
+  return await redisGetLabelMergePendingEvent(targetId) as PendingLabelMerge | null;
+};
+
+const publishPendingLabelMerge = async (context: AuthContext, user: AuthUser, targetId: string, pending: PendingLabelMerge) => {
+  if (!pending.published) {
     await publishMergeEventToStream(context, user, pending.event);
-    await redisDeleteLabelMergePendingEvent(targetId);
+    await redisSetLabelMergePendingEvent(targetId, { ...pending, published: true });
   }
+};
+
+const loadExistingLabels = async (context: AuthContext, ids: string[]) => {
+  return ids.length > 0 ? storeLoadByIdsWithRefs(context, SYSTEM_USER, ids, { type: ENTITY_TYPE_LABEL }) : [];
 };
 
 // Merges the source labels into the target: their refs are moved in bulk, then they are deleted and the merge is published
@@ -173,8 +182,11 @@ export const executeLabelMerge = async (
   const startTime = Date.now();
   let lock: { signal: AbortSignal; unlock: () => Promise<void> } | undefined;
   try {
-    // Locks the labels themselves, not the entities that carry them: labelling an entity goes on during the merge
-    const currentLock = await lockResources([targetId, ...sourceIds]);
+    // Locks the labels themselves, not the entities that carry them: labelling an entity goes on during the merge.
+    // A deleted source can't be locked, and doesn't need to be.
+    const knownPending = await loadPendingLabelMerge(targetId);
+    const existingIds = (await loadExistingLabels(context, [...new Set([...sourceIds, ...(knownPending?.sourceIds ?? [])])])).map((label) => label.internal_id);
+    const currentLock = await lockResources([targetId, ...existingIds]);
     lock = currentLock;
     const initialTarget = await storeLoadByIdWithRefs<StoreObject>(context, SYSTEM_USER, targetId, { type: ENTITY_TYPE_LABEL });
     if (!initialTarget) {
@@ -182,38 +194,55 @@ export const executeLabelMerge = async (
     }
     const target = initialTarget as unknown as BasicStoreEntityLabel;
     const bulkTarget = { id: target.internal_id, name: target.value };
+    let pending = await loadPendingLabelMerge(targetId);
+    let previousSourceIds: string[] = [];
+    if (pending && !sourceIds.every((id) => pending?.sourceIds.includes(id))) {
+      // Another merge into this label stopped and ran out of retries. Done but for its last steps, it is finished
+      // with this one; stopped before it deleted its labels, it must be run again first.
+      const previousLeft = await loadExistingLabels(context, pending.sourceIds);
+      if (previousLeft.length > 0) {
+        throw FunctionalError('A previous merge into this label is not finished: merge its labels again first', {
+          targetId,
+          sourceIds: pending.sourceIds,
+        });
+      }
+      await publishPendingLabelMerge(context, user, targetId, pending);
+      previousSourceIds = pending.sourceIds;
+      pending = null;
+    }
+    const allSourceIds = [...new Set([...sourceIds, ...(pending?.sourceIds ?? []), ...previousSourceIds])].filter((id) => id !== targetId);
     // The sources a previous run didn't delete yet
-    const sources = await storeLoadByIdsWithRefs(context, SYSTEM_USER, sourceIds, { type: ENTITY_TYPE_LABEL });
-    await redirectRefsInBulk(context, RELATION_OBJECT_LABEL, sourceIds, bulkTarget, onProgress);
+    const sources = await loadExistingLabels(context, allSourceIds);
+    // The ids of the sources stay known: an import that names one of them finds the kept label
+    const sourceStixIds = sources.flatMap((source) => [source.standard_id, ...(source.x_opencti_stix_ids ?? [])]);
+    const stixIds = [...new Set([...(target.x_opencti_stix_ids ?? []), ...sourceStixIds])].filter((id) => id !== target.standard_id);
+    const doc = { x_opencti_stix_ids: stixIds, updated_at: now() };
+    if (sources.length > 0 && !pending) {
+      // Built once, before any ref moves: a resumed run keeps the event of the whole merge, and its count
+      const relabelledCount = await countRelabelledEntities(targetId, sources.map((source) => source.internal_id));
+      const merged = Object.assign(structuredClone(initialTarget), doc);
+      const event = await buildMergeEvent(user, initialTarget, merged, sources);
+      event.message = `${event.message} (${relabelledCount} re-labelled ${relabelledCount === 1 ? 'entity' : 'entities'})`;
+      pending = { sourceIds: allSourceIds, event };
+      await redisSetLabelMergePendingEvent(targetId, pending);
+    }
+    await redirectRefsInBulk(context, RELATION_OBJECT_LABEL, allSourceIds, bulkTarget, onProgress);
     if (sources.length > 0) {
       currentLock.signal.throwIfAborted();
-      // The ids of the sources stay known: an import that names one of them finds the kept label
-      const sourceStixIds = sources.flatMap((source) => [source.standard_id, ...(source.x_opencti_stix_ids ?? [])]);
-      const stixIds = [...new Set([...(target.x_opencti_stix_ids ?? []), ...sourceStixIds])].filter((id) => id !== target.standard_id);
-      const doc = { x_opencti_stix_ids: stixIds, updated_at: now() };
-      // Built once, before the first source is deleted: a resumed run keeps the event of the whole merge.
-      // An event left by another merge into this label, whose retries ran out, is published first.
-      const pending = await redisGetLabelMergePendingEvent(targetId) as PendingLabelMerge | null;
-      const isSameMerge = pending && sources.every((source) => pending.sourceIds.includes(source.internal_id));
-      if (pending && !isSameMerge) {
-        await publishPendingLabelMergeEvent(context, user, targetId);
-      }
-      if (!isSameMerge) {
-        const merged = Object.assign(structuredClone(initialTarget), doc);
-        const event = await buildMergeEvent(user, initialTarget, merged, sources);
-        await redisSetLabelMergePendingEvent(targetId, { sourceIds: sources.map((source) => source.internal_id), event });
-      }
       await elReplace(context, target._index, target.internal_id, { doc });
       // Only the labels: a relation added to a source since the first pass stays, and the next pass redirects it
       await elDeleteInstances(context, sources);
       await redisAddDeletions(sources.map((source) => source.internal_id));
     }
-    await publishPendingLabelMergeEvent(context, user, targetId);
-    // Refs added to a source since the first pass
-    await redirectRefsInBulk(context, RELATION_OBJECT_LABEL, sourceIds, bulkTarget);
+    if (pending) {
+      await publishPendingLabelMerge(context, user, targetId, pending);
+    }
+    // Refs added to a source since the first pass. The merge is forgotten only once this pass is done.
+    await redirectRefsInBulk(context, RELATION_OBJECT_LABEL, allSourceIds, bulkTarget);
+    await redisDeleteLabelMergePendingEvent(targetId);
     const mergedTarget = await storeLoadByIdWithRefs<StoreObject>(context, SYSTEM_USER, targetId, { type: ENTITY_TYPE_LABEL });
     await notify(BUS_TOPICS[ENTITY_TYPE_LABEL].EDIT_TOPIC, mergedTarget, user);
-    logApp.info('[OPENCTI] Labels merged', { targetId, sourceIds, duration: Date.now() - startTime });
+    logApp.info('[OPENCTI] Labels merged', { targetId, sourceIds: allSourceIds, duration: Date.now() - startTime });
     return mergedTarget;
   } catch (err: any) {
     if (err.name === TYPE_LOCK_ERROR) {
