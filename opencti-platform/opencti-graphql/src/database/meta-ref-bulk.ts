@@ -242,8 +242,8 @@ const removeDuplicateTargetRelations = async (context: AuthContext, relationType
     { index: READ_INDEX_INFERRED_RELATIONSHIPS, field: buildRefRelationKey(relationType, ID_INFERRED) },
   ];
   for (const { index, field } of stores) {
-    const relationsCount = await elRawCount({ index, body: { query: relationsToQuery(relationType, [target.id]) } });
-    const entitiesCount = await elRawCount({ index: READ_DATA_INDICES, body: { query: { term: { [`${field}.keyword`]: target.id } } } });
+    const relationsCount = await elRawCount({ index, body: { query: relationsToQuery(relationType, [target.id]) } }, { failOnShardFailures: true });
+    const entitiesCount = await elRawCount({ index: READ_DATA_INDICES, body: { query: { term: { [`${field}.keyword`]: target.id } } } }, { failOnShardFailures: true });
     if (relationsCount > entitiesCount) {
       let deleted = 0;
       let after: Record<string, string> | undefined;
@@ -290,11 +290,13 @@ const removeDuplicateTargetRelations = async (context: AuthContext, relationType
 };
 // endregion
 
+// A shard that fails must fail the count: a partial count could let a label be deleted while refs still point to it
+const STRICT_COUNT = { failOnShardFailures: true };
 export const countRelationsTo = (relationType: string, ids: string[]) => {
-  return elRawCount({ index: RELATION_INDICES, body: { query: relationsToQuery(relationType, ids) } });
+  return elRawCount({ index: RELATION_INDICES, body: { query: relationsToQuery(relationType, ids) } }, STRICT_COUNT);
 };
 export const countEntitiesWithRefs = (relationType: string, ids: string[]) => {
-  return elRawCount({ index: READ_DATA_INDICES, body: { query: entitiesWithRefsQuery(relationType, ids) } });
+  return elRawCount({ index: READ_DATA_INDICES, body: { query: entitiesWithRefsQuery(relationType, ids) } }, STRICT_COUNT);
 };
 
 // Redirects every ref of relationType that points to a source to the target, or removes them when target is null.
