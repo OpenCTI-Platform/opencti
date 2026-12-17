@@ -173,6 +173,7 @@ export const rssHttpClientOptions = (ingestion: BasicStoreEntityIngestionRss) =>
     rejectUnauthorized: ingestion.ssl_verify,
     maxContentLength: FEED_MAX_RESPONSE_SIZE,
     beforeRedirect: verifyIngestionRedirect,
+    feature: 'RSS feed',
   };
   return httpClientOptions;
 };
@@ -361,6 +362,7 @@ export const buildTaxiiHttpClientOptions = async (ingestion: BasicStoreEntityIng
     certificates,
     maxContentLength: FEED_MAX_RESPONSE_SIZE,
     beforeRedirect: verifyIngestionRedirect,
+    feature: 'TAXII feed',
   };
   return httpClientOptions;
 };
