@@ -1,6 +1,7 @@
 import { environment, getStoppingState, logApp, setStoppingState } from './config/conf';
 import platformInit, { checkFeatureFlags, checkTlsVerification } from './initialization';
 import cacheManager from './manager/cacheManager';
+import { checkOutboundRequests } from './utils/internal-destination';
 import { shutdownRedisClients } from './database/redis';
 import { shutdownModules, startModules } from './managers';
 import { initLockFork } from './lock/master-lock';
@@ -24,6 +25,12 @@ export const platformStart = async () => {
     }
     checkFeatureFlags();
     checkTlsVerification();
+    try {
+      checkOutboundRequests();
+    } catch (outboundRequestsError) {
+      logApp.error('[OPENCTI] Outbound requests configuration is invalid', { cause: outboundRequestsError });
+      throw outboundRequestsError;
+    }
     // Check all dependencies access
     try {
       await checkSystemDependencies();
