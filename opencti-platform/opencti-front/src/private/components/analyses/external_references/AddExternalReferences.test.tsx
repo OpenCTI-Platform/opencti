@@ -165,9 +165,15 @@ const respondAttach = (relayEnv: RelayMockEnvironment, position: number) => resp
 // The panel of the entity, with its first 7 references
 const renderPanel = () => {
   const { relayEnv, user } = testRender(<StixCoreObjectExternalReferences stixCoreObjectId={ENTITY_ID} />, { userContext: admin });
-  respond(relayEnv, 'StixCoreObjectExternalReferencesLinesQuery', {
-    StixCoreObject: () => ({ __typename: 'Malware', id: ENTITY_ID }),
-    ExternalReferenceConnection: () => connection(range(0, PANEL_LOADED), PANEL_TOTAL),
+  // Written by hand: the generator answers for one of the possible types, under a made-up id,
+  // and the picker updates the list of the entity under its real id
+  respondWith(relayEnv, 'StixCoreObjectExternalReferencesLinesQuery', {
+    stixCoreObject: {
+      __typename: 'Malware',
+      id: ENTITY_ID,
+      externalReferences: connection(range(0, PANEL_LOADED), PANEL_TOTAL),
+    },
+    connectorsForImport: [],
   });
   return { relayEnv, user };
 };
