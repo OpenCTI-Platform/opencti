@@ -180,8 +180,8 @@ describe('RFC-OCTI-0013/TST-006 Merge of entities of different types', () => {
     const before = countTypes((await relationsOf(survivor.internal_id)).filter((r) => r.fromId !== source.internal_id && r.toId !== source.internal_id));
     const absorbed = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, source.internal_id);
 
-    // Through the merge API, as the merge task and the synchronization do
-    await stixObjectMerge(testContext, ADMIN_USER, survivor.internal_id, [source.internal_id]);
+    // As the CHANGE_TYPE task with merge_into does
+    await mergeAcrossTypes(testContext, ADMIN_USER, survivor.internal_id, [source.internal_id]);
 
     expect(await internalLoadById(testContext, ADMIN_USER, source.internal_id)).toBeUndefined();
     const merged = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, survivor.internal_id);
@@ -289,6 +289,20 @@ describe('RFC-OCTI-0013/TST-006 Merge of entities of different types', () => {
     const merged = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, tool.internal_id);
     expect(merged.aliases ?? []).toContain(malware.name);
     await deleteTask(testContext, ADMIN_USER, task.id);
+  });
+
+  it('creates no note when the merge is replayed from another platform', async () => {
+    const tool = await create(ENTITY_TYPE_TOOL, { name: `CTM replayed without note tool ${suffix}` });
+    // A value the platform that made the merge may not have had: the synchronization fills in is_family
+    const malware = await create(ENTITY_TYPE_MALWARE, { name: `CTM replayed without note malware ${suffix}`, is_family: false });
+
+    // The merge mutation, which replays the merge event: the note, if any, came through the stream
+    await stixObjectMerge(testContext, ADMIN_USER, tool.standard_id, [malware.standard_id]);
+
+    expect(await internalLoadById(testContext, ADMIN_USER, malware.internal_id)).toBeUndefined();
+    const notes = (await notesAbout(tool.internal_id)).filter((n: any) => n.attribute_abstract === `Values from absorbed ${ENTITY_TYPE_MALWARE} ${malware.name}`);
+    notes.forEach((note) => track(note));
+    expect(notes).toEqual([]);
   });
 
   it('names the absorbed entity with its type in the merge message', () => {
