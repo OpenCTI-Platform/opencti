@@ -267,17 +267,14 @@ const runManager = async (managed: ManagedPir): Promise<PirDecisionInput[]> => {
   return decisionEntriesOf(operations);
 };
 
-/**
- * Give the date of a stream cursor: the id of a stream event starts with its time in milliseconds.
- *
- * @param cursor The cursor.
- * @returns The date of the cursor (ISO date).
- */
-const cursorDate = (cursor: string): string => new Date(Number(cursor.split('-')[0])).toISOString();
+// The start of the period the rescans of this file cover: all time. Every entity compared is created by its scenario,
+// so the period gates nothing here (pir-rescan-test covers it), and no date is read from a clock: a start taken from
+// the stream (Redis time) or from the test (Node time) could fall after the dates of the data if the clocks differ.
+const RESCAN_PERIOD_START = new Date(0).toISOString();
 
 /**
- * Run the rescan of a PIR over the period starting at its start cursor, and apply what it publishes as the worker
- * does. The stream is not read: the scan reads Elasticsearch only.
+ * Run the rescan of a PIR over all time, and apply what it publishes as the worker does. The stream is not read: the
+ * scan reads Elasticsearch only.
  *
  * @param managed The PIR.
  * @param beforeApply Called with the entries of each publish, before they are applied: to change the data while the
@@ -290,7 +287,7 @@ const runRescan = async (
 ): Promise<PirDecisionInput[]> => {
   const published: PirDecisionInput[] = [];
   const state = {
-    ...newPirRescanState(cursorDate(managed.input.startCursor)),
+    ...newPirRescanState(RESCAN_PERIOD_START),
     status: 'running' as const,
   };
   const { stopped } = await runPirScan(testContext, managed.pir, state, {
@@ -489,9 +486,8 @@ describe('Pir manager: criteria scenarios and scoring', () => {
   };
 
   /**
-   * Assert that the rescan agrees with the live manager: a new PIR created from the same input, rescanned over the
-   * period of the scenario, flags the entities as the live PIR does, with the same scores and criteria. The new PIR
-   * is deleted after.
+   * Assert that the rescan agrees with the live manager: a new PIR created from the same input, rescanned, flags the
+   * entities as the live PIR does, with the same scores and criteria. The new PIR is deleted after.
    *
    * @param managed The live PIR.
    * @param entities The entities to compare, flagged or not.
