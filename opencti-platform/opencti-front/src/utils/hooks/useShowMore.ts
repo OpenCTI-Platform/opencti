@@ -1,5 +1,68 @@
 import { startTransition, useEffect, useRef, useState } from 'react';
-import { getNextBatch, getRefetchCount, getShowMoreState, ShowMoreBatches, ShowMoreState } from '../showMore';
+
+// "Show more" of the panels that list a few items of a paginated connection (external references, notes…):
+// the first items come with the page, the next ones are loaded by batch with the cursor of the last one loaded.
+
+// Sizes of the batches of a panel: the first one, then the one loaded by each "Show more"
+export interface ShowMoreBatches {
+  first: number;
+  next: number;
+}
+
+// Sizes used by the panels of the overviews: 7 items come with the page, then 10 more per "Show more"
+export const SHOW_MORE_BATCHES: ShowMoreBatches = { first: 7, next: 10 };
+
+export interface ShowMoreState {
+  // How many items the panel displays
+  visibleCount: number;
+  // Everything is displayed: the button offers to fold back to the first batch
+  expanded: boolean;
+  // Count given to ShowMoreButton: the items left to display, or, once expanded, the ones it folds away
+  hiddenCount: number;
+}
+
+/**
+ * What the panel displays and what its button says.
+ * @param shownCount how many items the user asked to see
+ * @param loadedCount how many items are loaded in the connection
+ * @param globalCount total of the items, from the connection pageInfo
+ * @param firstBatch size of the first batch, the one "Show less" folds back to
+ */
+export const getShowMoreState = (
+  shownCount: number,
+  loadedCount: number,
+  globalCount: number | null | undefined,
+  firstBatch: number,
+): ShowMoreState => {
+  // An item added in this session is counted even if the total was not refreshed yet
+  const total = Math.max(globalCount ?? 0, loadedCount);
+  const visibleCount = Math.min(shownCount, loadedCount);
+  const remaining = total - visibleCount;
+  const expanded = remaining === 0 && total > firstBatch;
+  return {
+    visibleCount,
+    expanded,
+    hiddenCount: expanded ? total - firstBatch : remaining,
+  };
+};
+
+/**
+ * The next batch asked by "Show more": items already loaded are displayed again first,
+ * only the missing ones are fetched.
+ */
+export const getNextBatch = (shownCount: number, loadedCount: number, nextBatch: number) => {
+  const nextShownCount = shownCount + nextBatch;
+  return {
+    shownCount: nextShownCount,
+    countToLoad: Math.max(nextShownCount - loadedCount, 0),
+  };
+};
+
+/**
+ * How many items to refetch after a change (file upload or deletion, polling):
+ * the ones loaded, so that the panel keeps what the user already sees.
+ */
+export const getRefetchCount = (loadedCount: number, firstBatch: number) => Math.max(loadedCount, firstBatch);
 
 // What the panel needs from the pagination of its items
 export interface ShowMorePagination {
