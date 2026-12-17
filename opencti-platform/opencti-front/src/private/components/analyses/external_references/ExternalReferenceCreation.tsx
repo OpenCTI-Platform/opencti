@@ -180,7 +180,8 @@ const ExternalReferenceCreation: FunctionComponent<ExternalReferenceCreationProp
         input: finalValues,
       },
       updater: (store: RecordSourceSelectorProxy) => {
-        if (!creationCallback) {
+        // The reference created is added to the list the creation was opened from, when there is one
+        if (paginationOptions) {
           insertNode(
             store,
             'Pagination_externalReferences',

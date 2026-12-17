@@ -25,7 +25,7 @@ import Drawer from '../../common/drawer/Drawer';
 import { externalReferencesLineFragment, externalReferencesLinesFragment, externalReferencesLinesQuery } from '../ExternalReferences';
 import ExternalReferenceCreation from './ExternalReferenceCreation';
 import { AddExternalReferencesAttachedQuery } from './__generated__/AddExternalReferencesAttachedQuery.graphql';
-import { ExternalReferenceAddInput } from './__generated__/ExternalReferenceCreationMutation.graphql';
+import { ExternalReferenceCreationMutation$data } from './__generated__/ExternalReferenceCreationMutation.graphql';
 import { AddExternalReferencesRelationAddMutation } from './__generated__/AddExternalReferencesRelationAddMutation.graphql';
 import { AddExternalReferencesRelationDeleteMutation } from './__generated__/AddExternalReferencesRelationDeleteMutation.graphql';
 
@@ -318,10 +318,9 @@ const AddExternalReferences = ({ stixCoreObjectOrStixCoreRelationshipId: objectI
     });
   };
 
-  // A reference created from the picker is attached to the object.
-  // The creation gives the reference created, typed as its input: its id is only there once created.
-  const handleCreate = (externalReference: ExternalReferenceAddInput | null | undefined) => {
-    const createdId = (externalReference as { id?: string } | null | undefined)?.id;
+  // A reference created from the picker is attached to the object
+  const handleCreated = (data: ExternalReferenceCreationMutation$data) => {
+    const createdId = data.externalReferenceAdd?.id;
     if (createdId) {
       handleToggle(createdId, true);
     }
@@ -362,7 +361,7 @@ const AddExternalReferences = ({ stixCoreObjectOrStixCoreRelationshipId: objectI
             handleCloseContextual={() => setCreationOpen(false)}
             inputValue={viewStorage.searchTerm}
             paginationOptions={{ ...paginationOptions, count: 25 }}
-            onCreate={handleCreate}
+            creationCallback={handleCreated}
           />
         </>
       </Drawer>
