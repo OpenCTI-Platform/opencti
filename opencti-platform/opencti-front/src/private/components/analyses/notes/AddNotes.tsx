@@ -32,7 +32,9 @@ const AddNotes: FunctionComponent<AddNotesProps> = ({
   const [dialogOpen, setDialogOpen] = useState<boolean>(false);
   const [search, setSearch] = useState<string>('');
   const updater = (store: RecordSourceSelectorProxy, key: string) => {
-    return insertNode(store, 'Pagination_notes', { search }, key);
+    // In the list of the drawer, and in the notes of the entity, where the new note is attached
+    insertNode(store, 'Pagination_notes', { search }, key);
+    insertNode(store, 'Pagination_notes', paginationOptions, key);
   };
 
   const handleOpen = () => {
@@ -161,6 +163,7 @@ const AddNotes: FunctionComponent<AddNotesProps> = ({
           inputValue={search}
           updater={updater}
           onClose={handleDialogClose}
+          objects={[stixCoreObjectOrStixCoreRelationshipId]}
           marginTop
         />
       </Dialog>
