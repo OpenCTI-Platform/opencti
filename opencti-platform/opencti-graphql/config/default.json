@@ -100,6 +100,9 @@
     "account_statuses_default": "Active",
     "session_idle_timeout": 0,
     "session_manager": "shared",
+    "authentication": {
+      "secure_by_default": false
+    },
     "rate_protection": {
       "time_window": 1,
       "max_requests": 10000
