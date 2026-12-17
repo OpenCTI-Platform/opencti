@@ -58,6 +58,7 @@ const getXtmClient = (responseType: 'json' | 'stream', headers?: Record<string, 
     baseURL: XTM_ONE_URL,
     responseType,
     headers,
+    trusted: true,
   });
 };
 
