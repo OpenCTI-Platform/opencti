@@ -16,14 +16,14 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { FilterGroup } from '../../generated/graphql';
 import { logMigration } from '../../config/conf';
-import { BULK_TIMEOUT, elBulk, elDeleteElements, ES_RETRY_ON_CONFLICT } from '../../database/engine';
-import { deleteElementById, patchAttribute } from '../../database/middleware';
+import { BULK_TIMEOUT, elBulk, ES_RETRY_ON_CONFLICT } from '../../database/engine';
+import { patchAttribute } from '../../database/middleware';
 import { fullEntitiesList, fullRelationsList, internalFindByIds } from '../../database/middleware-loader';
 import { extractEntityRepresentativeName } from '../../database/entity-representative';
 import { RELATION_IN_PIR } from '../../schema/internalRelationship';
 import type { BasicStoreObject } from '../../types/store';
 import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, type ParsedPir, type PirCriterion } from './pir-types';
-import { computePirScore, parsePir, updatePirInformationOnEntity } from './pir-utils';
+import { parsePir } from './pir-utils';
 import { convertLegacyCriterion, convertLegacyExplanations, extractLegacyTargetIds, isLegacyCriterion, legacyCriterionName } from './pir-legacy';
 
 const message = '[MIGRATION] PIR criteria as rules';
@@ -44,8 +44,8 @@ const parseFilterGroup = (filters: string): FilterGroup | null => {
 };
 
 /**
- * Parse a PIR for the migration of its flags. A criterion whose rules cannot all be read keeps its weight, so the
- * scores stay the ones of the PIR, but loses its rules: no explanation is matched against it.
+ * Parse a PIR for the migration of its flags. A criterion whose rules cannot all be read loses its rules: no
+ * explanation is matched against it.
  *
  * @param pir The PIR, criteria already converted.
  * @returns The parsed PIR.
@@ -121,15 +121,18 @@ const convertPirCriteria = async (context: AuthContext, user: AuthUser, pir: Bas
 
 /**
  * Convert the explanations of the in-pir relationships of a PIR stored by the previous version, page by page.
- * A relationship whose explanations all hold a criterion id is left alone. The score is recomputed, and written
- * on the source when it changes. A relationship left without explanation loses its score on the source first, then
- * is deleted: a run interrupted in between finds the relationship again. A relationship whose source no longer exists
- * is deleted, nothing is written on the source.
+ * A relationship whose explanations all hold a criterion id is left alone. Only the explanations are rewritten: the
+ * scores stay as they are.
+ *
+ * The explanations written by the PIR manager are copies of the criteria of the PIR, which could not be edited, so
+ * each one finds its criterion. The others (written by a call to pirFlagElement with criteria the PIR does not have,
+ * altered by hand, or explaining a criterion whose filters cannot be read) are dropped with a warning; the score of
+ * their flag is the one the next evaluation of the PIR rewrites.
  *
  * @param context The context.
  * @param user The user writing the changes.
  * @param pir The PIR, criteria already converted.
- * @returns The number of relationships rewritten or deleted, and of explanations dropped.
+ * @returns The number of relationships rewritten, and of explanations dropped.
  */
 const migratePirFlags = async (
   context: AuthContext,
@@ -160,43 +163,18 @@ const migratePirFlags = async (
     if (conversions.length === 0) {
       return;
     }
-    const sources = await internalFindByIds<BasicStoreObject>(
-      context,
-      user,
-      [...new Set(conversions.map(({ relationship }) => relationship.fromId))],
-      {
-        baseData: true,
-        toMap: true,
-      },
-    ) as unknown as Record<string, BasicStoreObject>;
 
-    const bulkOperations: object[] = [];
-    for (const {
+    const bulkOperations = conversions.flatMap(({
       relationship,
       converted,
-    } of conversions) {
+    }) => {
       flags += 1;
       dropped += converted.dropped;
-
-      if (!sources[relationship.fromId]) {
-        // The platform deletes such an invalid relationship the same way when it loads it.
-        await elDeleteElements(context, user, [relationship]);
-        continue;
+      if (converted.dropped > 0) {
+        logMigration.warn(`${message} > ${pir.id}: ${converted.dropped} explanations of the flag of ${relationship.fromId} match no criterion, they are dropped`);
       }
 
-      // Not expected from flags written by the PIR manager: their explanations are copies of the criteria of the PIR,
-      // which could not be edited, so each one finds its criterion. Only explanations written another way (a call to
-      // pirFlagElement with criteria the PIR does not have, data altered by hand) or criteria whose filters cannot be
-      // read get here. Without this, the flag would be kept with a score of 0 and nothing explaining it.
-      if (converted.explanations.length === 0) {
-        logMigration.warn(`${message} > ${pir.id}: no criterion found for the ${converted.dropped} explanations of the flag of ${relationship.fromId}, the flag is deleted`);
-        await updatePirInformationOnEntity(context, user, relationship.fromId, pir.id, 0);
-        await deleteElementById(context, user, relationship.internal_id, RELATION_IN_PIR);
-        continue;
-      }
-
-      const pirScore = computePirScore(parsedPir, converted.explanations);
-      bulkOperations.push(
+      return [
         {
           update: {
             _index: relationship._index,
@@ -204,27 +182,16 @@ const migratePirFlags = async (
             retry_on_conflict: ES_RETRY_ON_CONFLICT,
           },
         },
-        {
-          doc: {
-            pir_explanation: converted.explanations,
-            pir_score: pirScore,
-          },
-        },
-      );
-      if (pirScore !== relationship.pir_score) {
-        await updatePirInformationOnEntity(context, user, relationship.fromId, pir.id, pirScore);
-      }
-    }
+        { doc: { pir_explanation: converted.explanations } },
+      ];
+    });
 
-    if (bulkOperations.length > 0) {
-      await elBulk(context, {
-        refresh: true,
-        timeout: BULK_TIMEOUT,
-        body: bulkOperations,
-      });
-    }
+    await elBulk(context, {
+      refresh: true,
+      timeout: BULK_TIMEOUT,
+      body: bulkOperations,
+    });
   };
-
   await fullRelationsList<BasicStoreRelationPir>(context, user, RELATION_IN_PIR, {
     toId: pir.id,
     callback: migratePage,
@@ -244,7 +211,7 @@ const migratePirFlags = async (
  *
  * @param context The context.
  * @param user The user writing the changes.
- * @returns The number of PIRs migrated and skipped, of in-pir relationships rewritten or deleted, and of
+ * @returns The number of PIRs migrated and skipped, of in-pir relationships rewritten, and of
  * explanations dropped because their criterion was not found.
  */
 export const migratePirCriteriaAsRules = async (

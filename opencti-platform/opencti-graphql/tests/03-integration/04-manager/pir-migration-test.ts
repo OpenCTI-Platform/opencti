@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
-import * as middleware from '../../../src/database/middleware';
 import { createEntity, createRelation, deleteElementById } from '../../../src/database/middleware';
 import * as middlewareLoader from '../../../src/database/middleware-loader';
 import { fullEntitiesList, fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
@@ -9,6 +8,7 @@ import { elReplace } from '../../../src/database/engine';
 import { resetCacheForEntity } from '../../../src/database/cache';
 import { fetchStreamEventsRangeFromEventId, fetchStreamInfo } from '../../../src/database/stream/stream-handler';
 import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
+import { logMigration } from '../../../src/config/conf';
 import { deletePir, pirAdd, pirFlagElement } from '../../../src/modules/pir/pir-domain';
 import { parsePir, updatePirInformationOnEntity } from '../../../src/modules/pir/pir-utils';
 import { migratePirCriteriaAsRules } from '../../../src/modules/pir/pir-migration';
@@ -52,26 +52,6 @@ const targetsFilters = (targetId: string): FilterGroup => ({
   ],
   filterGroups: [],
 });
-
-/**
- * Build the filters of a criterion no PIR of these tests has: no relationship type of their criteria matches it.
- *
- * @param targetId The id of the target of the relationship.
- * @returns A filter group.
- */
-const usesFilters = (targetId: string): FilterGroup => {
-  const filters = targetsFilters(targetId);
-
-  return {
-    ...filters,
-    filters: filters.filters.map((filter) => (filter.key[0] === 'entity_type'
-      ? {
-          ...filter,
-          values: ['uses'],
-        }
-      : filter)),
-  };
-};
 
 /**
  * Store the filters of a criterion as the previous version did, keys in another order than the copies held by the
@@ -198,6 +178,7 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
   let emptyPir: BasicStoreEntityPir;
   let pirCount: number;
   let firstRun: Awaited<ReturnType<typeof migratePirCriteriaAsRules>>;
+  let firstRunWarnings: string[];
 
   /**
    * Create an entity, deleted after the tests.
@@ -409,7 +390,13 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
     ], 75);
 
     pirCount = (await fullEntitiesList(testContext, ADMIN_USER, [ENTITY_TYPE_PIR])).length;
-    firstRun = await migratePirCriteriaAsRules(testContext, SYSTEM_USER);
+    const warnSpy = vi.spyOn(logMigration, 'warn');
+    try {
+      firstRun = await migratePirCriteriaAsRules(testContext, SYSTEM_USER);
+      firstRunWarnings = warnSpy.mock.calls.map(([warning]) => String(warning));
+    } finally {
+      warnSpy.mockRestore();
+    }
     resetCacheForEntity(ENTITY_TYPE_PIR);
   });
 
@@ -537,14 +524,15 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
     expect((await pirInformationOf(is2, landscapePir.id))?.pir_score).toBe(75);
   });
 
-  it('drops the explanations matching no criterion and recomputes the score', async () => {
+  it('drops the explanations matching no criterion, keeping the flags and their scores', async () => {
     const [, spainCriterion] = (await loadPir(landscapePir.id)).pir_criteria;
     const flags = await listFlags(landscapePir.id);
 
-    // IS3 has nothing left: its flag is deleted and its score is gone.
-    expect(flagOf(flags, is3)).toBeUndefined();
-    expect(await pirInformationOf(is3, landscapePir.id)).toBeUndefined();
-    // IS4 keeps Spain only: 2 of 4.
+    // IS3 has nothing left: its flag stays, its score is the one the next evaluation of the PIR rewrites.
+    expect(flagOf(flags, is3)?.pir_explanation).toEqual([]);
+    expect(flagOf(flags, is3)?.pir_score).toBe(25);
+    expect((await pirInformationOf(is3, landscapePir.id))?.pir_score).toBe(25);
+    // IS4 keeps Spain only, with its score.
     expect(flagOf(flags, is4)?.pir_explanation).toEqual([{
       criterion: { id: spainCriterion.id },
       dependencies: [{
@@ -552,8 +540,16 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
         author_id: null,
       }],
     }]);
-    expect(flagOf(flags, is4)?.pir_score).toBe(50);
-    expect((await pirInformationOf(is4, landscapePir.id))?.pir_score).toBe(50);
+    expect(flagOf(flags, is4)?.pir_score).toBe(75);
+    expect((await pirInformationOf(is4, landscapePir.id))?.pir_score).toBe(75);
+  });
+
+  it('warns about each flag losing explanations', () => {
+    const dropWarnings = firstRunWarnings.filter((warning) => warning.includes('match no criterion'));
+
+    expect(dropWarnings).toHaveLength(2);
+    expect(dropWarnings.some((warning) => warning.includes(landscapePir.id) && warning.includes(is3.id))).toBe(true);
+    expect(dropWarnings.some((warning) => warning.includes(landscapePir.id) && warning.includes(is4.id))).toBe(true);
   });
 
   it('changes nothing when run a second time', async () => {
@@ -623,7 +619,7 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
     const [criterion] = pir.pir_criteria;
     const is6 = await addEntity('IS6', ENTITY_TYPE_INTRUSION_SET);
     const is6TargetsFrance = await addTargets(is6, france);
-    await addLegacyFlag(pir, is6, [legacyExplanation(targetsFilters(france.id), 1, is6TargetsFrance)], 50);
+    await addLegacyFlag(pir, is6, [legacyExplanation(targetsFilters(france.id), 1, is6TargetsFrance)], 100);
     const currentPirCount = (await fullEntitiesList(testContext, ADMIN_USER, [ENTITY_TYPE_PIR])).length;
 
     const run = await migratePirCriteriaAsRules(testContext, SYSTEM_USER);
@@ -643,70 +639,6 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
       }],
     }]);
     expect(is6Flag?.pir_score).toBe(100);
-    expect((await pirInformationOf(is6, pir.id))?.pir_score).toBe(100);
-  });
-
-  it('resets the score of a flag left without explanation before deleting it, so that a run interrupted in between completes', async () => {
-    const pir = await addCurrentPir('interrupted deletion');
-    const is7 = await addEntity('IS7', ENTITY_TYPE_INTRUSION_SET);
-    const is7TargetsSpain = await addTargets(is7, spain);
-    await addLegacyFlag(pir, is7, [legacyExplanation(usesFilters(spain.id), 1, is7TargetsSpain)], 100);
-    const deleteSpy = vi.spyOn(middleware, 'deleteElementById').mockRejectedValueOnce(new Error('Interrupted for the test'));
-
-    try {
-      await expect(migratePirCriteriaAsRules(testContext, SYSTEM_USER)).rejects.toThrow('Interrupted for the test');
-    } finally {
-      deleteSpy.mockRestore();
-    }
-
-    // The score is gone, the flag is still there: the next run finds it.
-    expect(await pirInformationOf(is7, pir.id)).toBeUndefined();
-    expect(flagOf(await listFlags(pir.id), is7)).toBeDefined();
-
-    await migratePirCriteriaAsRules(testContext, SYSTEM_USER);
-
-    expect(flagOf(await listFlags(pir.id), is7)).toBeUndefined();
-    expect(await pirInformationOf(is7, pir.id)).toBeUndefined();
-  });
-
-  it('completes when the source of a flag of the previous version no longer exists, deleting the flag', async () => {
-    const pir = await addCurrentPir('orphan flags');
-    // Registered for the cleanup: they are deleted through the API, like they were created.
-    const orphanRescored = await addEntity('orphan rescored', ENTITY_TYPE_INTRUSION_SET);
-    const orphanEmptied = await addEntity('orphan emptied', ENTITY_TYPE_INTRUSION_SET);
-    const orphanRescoredTargetsFrance = await addTargets(orphanRescored, france);
-    const orphanEmptiedTargetsSpain = await addTargets(orphanEmptied, spain);
-    // The first flag gets a new score, the second one loses its only explanation.
-    await addLegacyFlag(pir, orphanRescored, [legacyExplanation(targetsFilters(france.id), 1, orphanRescoredTargetsFrance)], 50);
-    await addLegacyFlag(pir, orphanEmptied, [legacyExplanation(usesFilters(spain.id), 1, orphanEmptiedTargetsSpain)], 100);
-    // The sources are not found by the migration, as if they had disappeared without their relationships being
-    // cleaned up. They are hidden from its lookup instead of being deleted raw, so that the stream stays consistent.
-    const orphanIds = [orphanRescored.id, orphanEmptied.id];
-    const originalFindByIds = middlewareLoader.internalFindByIds;
-    const findSpy = vi.spyOn(middlewareLoader, 'internalFindByIds').mockImplementation(async (...args) => {
-      const found = await originalFindByIds(...args);
-      const sources = found as unknown as Record<string, unknown>;
-      for (const orphanId of orphanIds) {
-        delete sources[orphanId];
-      }
-
-      return found;
-    });
-    const currentPirCount = (await fullEntitiesList(testContext, ADMIN_USER, [ENTITY_TYPE_PIR])).length;
-    let run: Awaited<ReturnType<typeof migratePirCriteriaAsRules>>;
-    try {
-      run = await migratePirCriteriaAsRules(testContext, SYSTEM_USER);
-    } finally {
-      findSpy.mockRestore();
-    }
-
-    expect(run).toEqual({
-      pirs: 0,
-      skipped: currentPirCount,
-      flags: 2,
-      dropped: 1,
-    });
-    expect(await listFlags(pir.id)).toEqual([]);
   });
 
   it('migrates a PIR holding a criterion whose filters cannot be read, keeping them as they are', async () => {
@@ -755,7 +687,7 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
       }],
     });
     expect(franceCriterion.name).toBe(`targets ${france.name}`);
-    // The unreadable criterion keeps its weight in the score: one criterion out of two.
+    // No explanation is matched against the unreadable criterion: its copy is dropped.
     const is1Flag = flagOf(await listFlags(pir.id), is1);
     expect(is1Flag?.pir_explanation).toEqual([{
       criterion: { id: franceCriterion.id },
@@ -764,8 +696,7 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
         author_id: null,
       }],
     }]);
-    expect(is1Flag?.pir_score).toBe(50);
-    expect((await pirInformationOf(is1, pir.id))?.pir_score).toBe(50);
+    expect(is1Flag?.pir_score).toBe(100);
   });
 
   it('converts the flags of a PIR page by page, one bulk per page', async () => {

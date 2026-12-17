@@ -69,7 +69,7 @@ testCreatedCounter.infrastructure = 1;
 // - 4 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 // - 9 created and deleted by the investigation status tests of investigation-enrichment-test
 // +2 by change-type-test (opencti#3571)
-testCreatedCounter['intrusion-set'] = 95;
+testCreatedCounter['intrusion-set'] = 92;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 // 1 created and deleted by rule-component-test (observable an indicator is based on)
 testCreatedCounter['ipv4-addr'] = 3;
@@ -122,7 +122,7 @@ testCreatedCounter['ssh-key'] = 1;
 // +1 uses created by the investigation status tests of investigation-enrichment-test, removed with its intrusion set
 // +1 based-on created by rule-component-test, removed with its indicator
 // +47 by change-type-test (opencti#3571)
-testCreatedCounter.relationship = 311;
+testCreatedCounter.relationship = 308;
 // Includes 11 created and deleted by stixCoreObject-test and 5 by publicDashboard-test (time series breakdown), and 1 by audit-test (audits breakdown)
 // Plus 3 created and deleted by workflow-entity-write-test
 // Includes 5 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
@@ -311,7 +311,7 @@ testDeletedCounter.infrastructure = 1;
 // - 4 by the has-covered cleanup tests of securityCoverage-utils-test
 // - 9 by the investigation status tests of investigation-enrichment-test
 // +3 by change-type-test (opencti#3571)
-testDeletedCounter['intrusion-set'] = 94;
+testDeletedCounter['intrusion-set'] = 91;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 // 1 created and deleted by rule-component-test (observable an indicator is based on)
 testDeletedCounter['ipv4-addr'] = 3;
