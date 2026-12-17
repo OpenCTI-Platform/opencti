@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
-import { ADMIN_USER, getAuthUser, getUserIdByEmail, testContext, USER_EDITOR } from '../../utils/testQuery';
+import { ADMIN_USER, getAuthUser, getUserIdByEmail, TEST_ORGANIZATION, testContext, USER_EDITOR } from '../../utils/testQuery';
 import { queryAsAdmin, queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
 import { createEntity, createRelation, deleteElementById, storeLoadByIdWithRefs } from '../../../src/database/middleware';
 import { fullEntitiesList, fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
@@ -135,7 +135,7 @@ const track = <T extends { internal_id: string; entity_type: string }>(element: 
 
 const ends: Record<End, BasicStoreEntity> = {} as Record<End, BasicStoreEntity>;
 
-describe('Change of type in place', () => {
+describe('RFC-OCTI-0013/TST-002 Change of type in place', () => {
   beforeAll(async () => {
     const create = async (type: string, input: Record<string, unknown>) => track(await createEntity(testContext, ADMIN_USER, input, type) as BasicStoreEntity);
     ends.country = await create(ENTITY_TYPE_LOCATION_COUNTRY, { name: `CT country ${suffix}` });
@@ -294,13 +294,15 @@ describe('Change of type in place', () => {
     expect(objectIds).not.toContain(variantOf.internal_id);
   });
 
-  it('moves the files and keeps the markings of the values copied into the note, for a user without these markings', async () => {
+  it('moves the files and keeps the markings and organizations of the values copied into the note, for a user without these markings', async () => {
     const editor = await getAuthUser(await getUserIdByEmail(USER_EDITOR.email));
     const redMarking = await internalLoadById<any>(testContext, ADMIN_USER, MARKING_TLP_RED);
     const sample = track(await createEntity(testContext, ADMIN_USER, {
       name: `ct-sample-${suffix}.exe`, hashes: { MD5: `${suffix}`.padStart(32, '0') }, objectMarking: [redMarking.internal_id],
     }, ENTITY_HASHED_OBSERVABLE_STIX_FILE) as BasicStoreEntity);
-    const malware = track(await createEntity(testContext, ADMIN_USER, { name: `CT files ${suffix}`, is_family: true, samples: [sample.internal_id] }, ENTITY_TYPE_MALWARE) as BasicStoreEntity);
+    const malware = track(await createEntity(testContext, ADMIN_USER, {
+      name: `CT files ${suffix}`, is_family: true, samples: [sample.internal_id], objectOrganization: [TEST_ORGANIZATION.id],
+    }, ENTITY_TYPE_MALWARE) as BasicStoreEntity);
     const file = fileToReadStream('./tests/data/', 'file-storage-helper-test.txt', `ct-${suffix}.txt`, 'text/plain');
     await stixCoreObjectImportPush(testContext, ADMIN_USER, malware.internal_id, file, { noTriggerImport: true });
     // Exports aren't listed on the entity: they move too
@@ -321,6 +323,8 @@ describe('Change of type in place', () => {
     track(note);
     expect(note.content).toContain(`${suffix}`.padStart(32, '0'));
     expect(note.objectMarking.map((m: any) => m.internal_id)).toContain(redMarking.internal_id);
+    // And the entity's organizations, so that its users keep seeing the values
+    expect(note.objectOrganization.map((o: any) => o.standard_id)).toEqual([TEST_ORGANIZATION.id]);
   });
 
   it('refuses when an entity of the new type already exists', async () => {

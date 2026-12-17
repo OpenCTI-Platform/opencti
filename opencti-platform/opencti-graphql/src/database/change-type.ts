@@ -31,7 +31,7 @@ import type { MergeEvent } from '../types/event';
 import { getEntitiesListFromCache } from './cache';
 import { moveAllFilesFromEntityToAnother } from './file-storage';
 import { extractEntityRepresentativeName } from './entity-representative';
-import { buildRefRelationKey, INPUT_CREATED_BY, INPUT_MARKINGS, isAbstract } from '../schema/general';
+import { buildRefRelationKey, INPUT_CREATED_BY, INPUT_GRANTED_REFS, INPUT_MARKINGS, isAbstract } from '../schema/general';
 import { getParentTypes } from '../schema/schemaUtils';
 import { schemaAttributesDefinition } from '../schema/schema-attributes';
 import { generateAliasesIdsForInstance, generateStandardId } from '../schema/identifier';
@@ -209,7 +209,7 @@ export const checkChangeType = async (context: AuthContext, user: AuthUser, enti
     throw FunctionalError('Cannot change the type of this entity into this type', { sourceType: entity.entity_type, targetType });
   }
   if (await hasPendingWorkflowTransition(context, user, entity.internal_id)) {
-    throw FunctionalError('Cannot change the type of an entity while a workflow transition is running', { id: entity.internal_id });
+    throw FunctionalError('Cannot change the type of an entity while a workflow transition is running', { id: entity.internal_id, doc_code: 'CHANGE_TYPE_WORKFLOW_PENDING' });
   }
   const targetIds = targetIdentityIds(entity, targetType);
   const found = await internalFindByIds<BasicStoreEntity>(context, SYSTEM_USER, targetIds, { type: targetType }) as BasicStoreEntity[];
@@ -288,6 +288,8 @@ const createDroppedValuesNote = async (context: AuthContext, entity: StoreEntity
     objects: [entity.internal_id],
     objectMarking: unique([...(entity[INPUT_MARKINGS] ?? []).map((m) => m.internal_id), ...dropped.refsMarkingIds]),
     createdBy: entity[INPUT_CREATED_BY]?.internal_id,
+    // The entity's organizations: on a platform that segregates by organization, its users still see the values
+    objectOrganization: (entity[INPUT_GRANTED_REFS] ?? []).map((o) => o.internal_id),
     created: now(),
   };
   return createEntity(context, SYSTEM_USER, input, ENTITY_TYPE_CONTAINER_NOTE) as Promise<BasicStoreEntity>;

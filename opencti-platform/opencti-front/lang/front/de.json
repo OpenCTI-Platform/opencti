@@ -12,6 +12,7 @@
   "Export the published workflow": "Veröffentlichten Workflow exportieren",
   "Import a workflow": "Workflow importieren",
   "workflows": "Workflows",
+  "A workflow transition of this entity is still running.": "Ein Workflow-Übergang dieser Entität läuft noch.",
   "A restricted entity of this type already exists": "Eine eingeschränkte Entität dieses Typs existiert bereits",
   "A {type} named {name} already exists": "Ein(e) {type} namens {name} existiert bereits",
   "Between the merged entities": "Zwischen den zusammengeführten Entitäten",

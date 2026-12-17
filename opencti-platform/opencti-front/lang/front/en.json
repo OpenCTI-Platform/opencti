@@ -12,6 +12,7 @@
   "Export the published workflow": "Export the published workflow",
   "Import a workflow": "Import a workflow",
   "workflows": "workflows",
+  "A workflow transition of this entity is still running.": "A workflow transition of this entity is still running.",
   "A restricted entity of this type already exists": "A restricted entity of this type already exists",
   "A {type} named {name} already exists": "A {type} named {name} already exists",
   "Between the merged entities": "Between the merged entities",

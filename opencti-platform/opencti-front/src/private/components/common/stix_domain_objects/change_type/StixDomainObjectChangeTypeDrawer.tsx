@@ -100,6 +100,8 @@ const taskQuery = graphql`
 const TASK_POLL_INTERVAL = 2000;
 // Reads of the task that can fail in a row (network) before the drawer stops following it
 const TASK_MAX_READ_FAILURES = 5;
+// A preview that takes longer is given up: the user can try again
+export const PREVIEW_TIMEOUT = 30000;
 
 type Preview = NonNullable<StixDomainObjectChangeTypeDrawerPreviewQuery$data['stixDomainObjectChangeTypePreview']>;
 
@@ -119,7 +121,14 @@ interface ChangeTypeEntity {
   name: string;
 }
 
-const BlockAlert = ({ block, targetType, onOpen }: { block: TypeChangeBlock; targetType: string; onOpen: (id: string) => void }) => {
+interface BlockAlertProps {
+  block: TypeChangeBlock;
+  targetType: string;
+  onOpen: (id: string) => void;
+  onRetry: () => void;
+}
+
+const BlockAlert = ({ block, targetType, onOpen, onRetry }: BlockAlertProps) => {
   const { t_i18n } = useFormatter();
   const typeLabel = t_i18n(`entity_${targetType}`);
   switch (block.kind) {
@@ -155,6 +164,34 @@ const BlockAlert = ({ block, targetType, onOpen }: { block: TypeChangeBlock; tar
             : t_i18n('You can\'t change the type of this entity.')}
         />
       );
+    case 'confidence':
+      return (
+        <Alert
+          severity="error"
+          title={t_i18n('The type of this entity can\'t be changed')}
+          description={t_i18n('Your confidence level is too low to update it. Contact someone with a higher confidence level.')}
+        />
+      );
+    case 'workflow_pending':
+      return (
+        <Alert
+          severity="error"
+          title={t_i18n('You can\'t change the type of this entity.')}
+          description={t_i18n('A workflow transition of this entity is still running.')}
+        />
+      );
+    case 'unavailable':
+      return (
+        <Alert
+          severity="error"
+          title={t_i18n('The relations could not be loaded')}
+          action={(
+            <Button variant="secondary" size="small" onClick={onRetry}>
+              {t_i18n('Retry')}
+            </Button>
+          )}
+        />
+      );
     default:
       return <Alert severity="error" title={t_i18n('The type of this entity can\'t be changed')} description={block.message} />;
   }
@@ -187,6 +224,8 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
   const [loading, setLoading] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [task, setTask] = useState<TaskProgress | null>(null);
+  // Increased by a retry: the preview is computed again
+  const [previewAttempt, setPreviewAttempt] = useState(0);
   const [commitChangeType, changing] = useApiMutation<StixDomainObjectChangeTypeDrawerMutation>(changeTypeMutation);
   const polling = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Set when the drawer closes: a read of the task still in flight then neither reads it again nor opens the entity
@@ -199,21 +238,23 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
     setLoading(true);
     setPreview(null);
     setBlock(null);
+    const settle = (onSettled: () => void) => {
+      if (cancelled) return;
+      cancelled = true;
+      clearTimeout(timeout);
+      onSettled();
+      setLoading(false);
+    };
+    const timeout = setTimeout(() => settle(() => setBlock({ kind: 'unavailable' })), PREVIEW_TIMEOUT);
     fetchQuery<StixDomainObjectChangeTypeDrawerPreviewQuery>(previewQuery, { id: entity.id, newType }, { fetchPolicy: 'network-only' })
       .toPromise()
-      .then((data) => {
-        if (!cancelled) setPreview(data?.stixDomainObjectChangeTypePreview ?? null);
-      })
-      .catch((error) => {
-        if (!cancelled) setBlock(readTypeChangeBlock(error));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+      .then((data) => settle(() => setPreview(data?.stixDomainObjectChangeTypePreview ?? null)))
+      .catch((error) => settle(() => setBlock(readTypeChangeBlock(error))));
     return () => {
       cancelled = true;
+      clearTimeout(timeout);
     };
-  }, [entity.id, newType]);
+  }, [entity.id, newType, previewAttempt]);
 
   useEffect(() => {
     closed.current = false;
@@ -340,6 +381,7 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
             onClose();
             navigate(`${resolveLink(newType)}/${id}`);
           }}
+          onRetry={() => setPreviewAttempt((attempt) => attempt + 1)}
         />
       )}
       {preview && (

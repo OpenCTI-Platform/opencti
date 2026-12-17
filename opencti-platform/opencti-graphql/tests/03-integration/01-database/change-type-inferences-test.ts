@@ -63,7 +63,7 @@ const changeType = async (id: string, fromType: string, toType: string, rule: Ru
 };
 
 // Rules are passed to the engine and applied directly, without activating them platform-wide
-describe('Change of type: inferences', () => {
+describe('RFC-OCTI-0013/TST-003 Change of type: inferences', () => {
   afterAll(async () => {
     // Entities changed type during the tests: deleted by their abstract type
     for (const { id } of createdIds.reverse()) {

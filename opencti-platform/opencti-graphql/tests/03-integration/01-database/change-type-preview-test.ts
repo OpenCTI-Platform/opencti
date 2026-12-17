@@ -149,7 +149,7 @@ const countTypes = (relations: BasicStoreRelation[]) => {
   return counts;
 };
 
-describe('Preview of a change of type or a merge', () => {
+describe('RFC-OCTI-0013/TST-004 Preview of a change of type or a merge', () => {
   let editor: AuthUser;
 
   beforeAll(async () => {

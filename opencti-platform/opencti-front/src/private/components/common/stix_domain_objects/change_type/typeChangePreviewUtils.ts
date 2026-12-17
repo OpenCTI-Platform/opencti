@@ -92,6 +92,10 @@ export type TypeChangeBlock =
   | { kind: 'target_confidence'; existingId: string; existingName: string }
   | { kind: 'access_required'; entityIds: string[] }
   | { kind: 'restricted' }
+  | { kind: 'confidence' }
+  | { kind: 'workflow_pending' }
+  // No answer from the platform (network, or the preview took too long): the user can try again
+  | { kind: 'unavailable' }
   | { kind: 'other'; message: string };
 
 interface RelayLikeError {
@@ -117,5 +121,14 @@ export const readTypeChangeBlock = (error: unknown): TypeChangeBlock => {
   if (docCode === 'RESTRICTED_ELEMENT') {
     return { kind: 'restricted' };
   }
-  return { kind: 'other', message: first?.message ?? relayError?.message ?? '' };
+  if (docCode === 'INSUFFICIENT_CONFIDENCE_LEVEL') {
+    return { kind: 'confidence' };
+  }
+  if (docCode === 'CHANGE_TYPE_WORKFLOW_PENDING') {
+    return { kind: 'workflow_pending' };
+  }
+  if (!first) {
+    return { kind: 'unavailable' };
+  }
+  return { kind: 'other', message: first.message ?? relayError?.message ?? '' };
 };

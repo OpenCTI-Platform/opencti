@@ -3,7 +3,7 @@ import { screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender from '../../../../../utils/tests/test-render';
 import { MESSAGING$ } from '../../../../../relay/environment';
-import StixDomainObjectChangeTypeDrawer from './StixDomainObjectChangeTypeDrawer';
+import StixDomainObjectChangeTypeDrawer, { PREVIEW_TIMEOUT } from './StixDomainObjectChangeTypeDrawer';
 
 type Variables = Record<string, unknown>;
 
@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   commit: vi.fn(),
   // Answers a read of the background task
   readTask: vi.fn(),
+  // Answers the preview
+  readPreview: vi.fn(),
 }));
 
 vi.mock('react-relay', async (importOriginal) => ({
@@ -43,9 +45,7 @@ const preview = {
 vi.mock('../../../../../relay/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../relay/environment')>()),
   fetchQuery: (_query: unknown, variables: Variables) => ({
-    toPromise: () => ('newType' in variables
-      ? Promise.resolve({ stixDomainObjectChangeTypePreview: preview })
-      : mocks.readTask(variables)),
+    toPromise: () => ('newType' in variables ? mocks.readPreview(variables) : mocks.readTask(variables)),
   }),
 }));
 
@@ -65,9 +65,81 @@ const confirmChange = async (onClose = vi.fn()) => {
   return rendered;
 };
 
-describe('StixDomainObjectChangeTypeDrawer', () => {
+// A refusal of the platform, as Relay gives it
+const refusal = (data: Record<string, unknown>, code = 'FUNCTIONAL_ERROR') => ({ res: { errors: [{ message: 'Refused', extensions: { code, data } }] } });
+
+const openDrawer = async () => {
+  const rendered = testRender(<StixDomainObjectChangeTypeDrawer open onClose={vi.fn()} entity={entity} />);
+  await waitFor(() => expect(mocks.readPreview).toHaveBeenCalled());
+  return rendered;
+};
+
+describe('RFC-OCTI-0013/TST-005 StixDomainObjectChangeTypeDrawer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.useRealTimers();
+    mocks.readPreview.mockResolvedValue({ stixDomainObjectChangeTypePreview: preview });
+  });
+
+  it('offers to open the existing entity of the new type, and keeps the change disabled (AC-013)', async () => {
+    mocks.readPreview.mockRejectedValue(refusal({ doc_code: 'CHANGE_TYPE_TARGET_EXISTS', existing_id: 'tool-1', existing_name: 'Emotet' }));
+    const { user } = await openDrawer();
+
+    expect(await screen.findByText('A Tool named Emotet already exists')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change type' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Open it' }));
+    expect(mocks.navigate).toHaveBeenCalledWith('/dashboard/arsenal/tools/tool-1');
+  });
+
+  it('refuses without naming a hidden entity of the new type (AC-014)', async () => {
+    mocks.readPreview.mockRejectedValue(refusal({ doc_code: 'RESTRICTED_ELEMENT' }));
+    await openDrawer();
+
+    expect(await screen.findByText('A restricted entity of this type already exists')).toBeInTheDocument();
+    expect(screen.queryByText(/Emotet already exists/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change type' })).toBeDisabled();
+  });
+
+  it('says why when the user\'s confidence is too low or a workflow transition is running (AC-027, AC-012)', async () => {
+    mocks.readPreview.mockRejectedValue(refusal({ doc_code: 'INSUFFICIENT_CONFIDENCE_LEVEL' }));
+    const { unmount } = await openDrawer();
+    expect(await screen.findByText('Your confidence level is too low to update it. Contact someone with a higher confidence level.')).toBeInTheDocument();
+    unmount();
+
+    mocks.readPreview.mockRejectedValue(refusal({ doc_code: 'CHANGE_TYPE_WORKFLOW_PENDING' }));
+    await openDrawer();
+    expect(await screen.findByText('You can\'t change the type of this entity.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change type' })).toBeDisabled();
+  });
+
+  it('offers a retry when the preview fails, and keeps the change disabled until it answers', async () => {
+    mocks.readPreview.mockRejectedValueOnce(new Error('Network error'));
+    const { user } = await openDrawer();
+
+    expect(await screen.findByText('The relations could not be loaded')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change type' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Change type' })).toBeEnabled());
+    expect(mocks.readPreview).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up a preview that takes longer than 30 seconds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mocks.readPreview.mockReturnValue(new Promise(() => {}));
+    await openDrawer();
+
+    vi.advanceTimersByTime(PREVIEW_TIMEOUT);
+
+    expect(await screen.findByText('The relations could not be loaded')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change type' })).toBeDisabled();
+  });
+
+  it('shows the relations processed out of those expected while the task runs (AC-035)', async () => {
+    mocks.readTask.mockResolvedValue(task({ completed: false, task_processed_number: 1, task_expected_number: 4 }));
+    await confirmChange();
+
+    expect(await screen.findByText('1 / 4')).toBeInTheDocument();
+    expect(mocks.navigate).not.toHaveBeenCalled();
   });
 
   it('opens the entity under its new type once the task completes without error', async () => {

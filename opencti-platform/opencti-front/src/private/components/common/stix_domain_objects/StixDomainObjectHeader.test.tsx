@@ -179,7 +179,7 @@ describe('StixDomainObjectHeader aliases dialog', () => {
   });
 });
 
-describe('StixDomainObjectHeader change type', () => {
+describe('RFC-OCTI-0013/TST-005 StixDomainObjectHeader change type', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.granted = true;

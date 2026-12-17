@@ -12,6 +12,7 @@
   "Export the published workflow": "Exportar el flujo de trabajo publicado",
   "Import a workflow": "Importar un flujo de trabajo",
   "workflows": "flujos de trabajo",
+  "A workflow transition of this entity is still running.": "Todavía hay una transición de flujo de trabajo de esta entidad en curso.",
   "A restricted entity of this type already exists": "Ya existe una entidad restringida de este tipo",
   "A {type} named {name} already exists": "Ya existe un/una {type} llamado/a {name}",
   "Between the merged entities": "Entre las entidades fusionadas",

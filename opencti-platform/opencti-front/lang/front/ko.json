@@ -12,6 +12,7 @@
   "Export the published workflow": "게시된 워크플로 내보내기",
   "Import a workflow": "워크플로 가져오기",
   "workflows": "워크플로",
+  "A workflow transition of this entity is still running.": "이 엔터티의 워크플로 전환이 아직 진행 중입니다.",
   "A restricted entity of this type already exists": "이 유형의 제한된 엔터티가 이미 존재합니다",
   "A {type} named {name} already exists": "{name}(이)라는 {type}이(가) 이미 존재합니다",
   "Between the merged entities": "병합된 엔터티 사이",

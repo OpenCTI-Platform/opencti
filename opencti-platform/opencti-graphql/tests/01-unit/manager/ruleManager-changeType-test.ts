@@ -19,7 +19,7 @@ const mergeEvent = (target: ReturnType<typeof stix>, sources: Array<ReturnType<t
   context: { patch: [], reverse_patch: [], sources },
 }) as unknown as MergeEvent;
 
-describe('Rule manager: merge events', () => {
+describe('RFC-OCTI-0013/TST-003 Rule manager: merge events', () => {
   it('deletes the merged sources', async () => {
     const events = await ruleMergeHandler(mergeEvent(stix('target', ENTITY_TYPE_MALWARE), [stix('source', ENTITY_TYPE_MALWARE)]));
     expect(events.map((e) => e.type)).toEqual([EVENT_TYPE_DELETE, EVENT_TYPE_UPDATE]);
@@ -31,7 +31,7 @@ describe('Rule manager: merge events', () => {
   });
 });
 
-describe('Rule manager: rules impacted when an end of a relation changes type', () => {
+describe('RFC-OCTI-0013/TST-003 Rule manager: rules impacted when an end of a relation changes type', () => {
   // Same shape as indicate_sighted: "indicates" relations towards some threat types only
   const rule = {
     id: 'test_rule',
