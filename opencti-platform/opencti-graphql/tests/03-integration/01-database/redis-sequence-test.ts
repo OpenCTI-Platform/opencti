@@ -35,7 +35,7 @@ const duplicateWithPrefix = (keyPrefix: string): Cluster | Redis => {
   return client instanceof Cluster ? client.duplicate(undefined, { keyPrefix }) : client.duplicate({ keyPrefix });
 };
 
-describe('RFC-OCTI-0011/TST-003 Redis sequence', () => {
+describe('RFC-OCTI-0025/TST-003 Redis sequence', () => {
   describe('next', () => {
     it('should return null and not create a missing counter', () => withSequence(async (name) => {
       expect(await redisSequenceNext(name)).toBeNull();
