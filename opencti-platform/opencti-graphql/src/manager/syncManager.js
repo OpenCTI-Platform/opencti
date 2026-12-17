@@ -38,7 +38,7 @@ const syncManagerInstance = (syncId) => {
     const { token } = syncElement;
     const headers = !isEmptyField(token) ? { authorization: `Bearer ${token}` } : undefined;
     abortController = new AbortController();
-    const streamClient = getHttpClient({ headers, rejectUnauthorized: syncElement.ssl_verify, responseType: 'stream' });
+    const streamClient = getHttpClient({ headers, rejectUnauthorized: syncElement.ssl_verify, responseType: 'stream', feature: 'Synchronizer' });
     const response = await streamClient.get(sseUri, { signal: abortController.signal });
     const queue = [];
     const parser = createParser({
@@ -101,7 +101,7 @@ const syncManagerInstance = (syncId) => {
       const synchronized = sync.synchronized ?? false;
       const { token } = sync;
       const headers = !isEmptyField(token) ? { authorization: `Bearer ${token}` } : undefined;
-      const httpClientOptions = { headers, rejectUnauthorized: sync.ssl_verify, responseType: 'arraybuffer' };
+      const httpClientOptions = { headers, rejectUnauthorized: sync.ssl_verify, responseType: 'arraybuffer', feature: 'Synchronizer' };
       const httpClient = getHttpClient(httpClientOptions);
       lastState = sync.current_state_date;
       lastEventDate = sync.current_state_date;

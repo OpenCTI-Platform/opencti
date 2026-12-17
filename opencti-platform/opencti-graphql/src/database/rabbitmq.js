@@ -343,6 +343,7 @@ const amqpHttpClient = async () => {
     baseURL,
     responseType: 'json',
     rejectUnauthorized: RABBITMQ_MGMT_REJECT_UNAUTHORIZED,
+    trusted: true,
     auth: {
       username: USERNAME,
       password: PASSWORD,

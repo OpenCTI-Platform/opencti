@@ -226,7 +226,7 @@ export async function handleWebhookNotification(configurationString: string | un
   const headersObject = Object.fromEntries((headers ?? []).map((header) => [header.attribute, header.value]));
   const paramsObject = Object.fromEntries((params ?? []).map((param) => [param.attribute, param.value]));
 
-  const httpClientOptions: GetHttpClient = { responseType: 'json', headers: headersObject };
+  const httpClientOptions: GetHttpClient = { responseType: 'json', headers: headersObject, feature: 'Webhook' };
   const httpClient = getHttpClient(httpClientOptions);
 
   await httpClient.call({ url, method: verb, params: paramsObject, data: webhookPayload });
