@@ -37,6 +37,18 @@ class MeterManager {
 
   private migrationDurationHistogram: Histogram | null = null;
 
+  private pirManagerBatches: Counter | null = null;
+
+  private pirManagerEvents: Counter | null = null;
+
+  private pirManagerElasticQueries: Counter | null = null;
+
+  private pirManagerFlags: Counter | null = null;
+
+  private pirManagerUnflags: Counter | null = null;
+
+  private pirManagerBatchDurationHistogram: Histogram | null = null;
+
   private directBulkGauge: Gauge | null = null;
 
   private sideBulkGauge: Gauge | null = null;
@@ -99,6 +111,33 @@ class MeterManager {
       'opencti.migration.title': attributes.migrationTitle,
       'opencti.migration.status': attributes.status,
     });
+  }
+
+  /**
+   * Record the metrics of one batch of the PIR manager for one PIR.
+   *
+   * @param attributes The PIR id, whether the batch failed, and its counts and duration.
+   */
+  pirManagerBatch(attributes: {
+    pirId: string;
+    failed: boolean;
+    events: number;
+    elasticQueries: number;
+    flags: number;
+    unflags: number;
+    durationMs: number;
+  }) {
+    const pirAttributes = { 'opencti.pir.id': attributes.pirId };
+    const batchAttributes = {
+      ...pirAttributes,
+      'opencti.pir.batch.status': attributes.failed ? 'failed' : 'success',
+    };
+    this.pirManagerBatches?.add(1, batchAttributes);
+    this.pirManagerEvents?.add(attributes.events, pirAttributes);
+    this.pirManagerElasticQueries?.add(attributes.elasticQueries, pirAttributes);
+    this.pirManagerFlags?.add(attributes.flags, pirAttributes);
+    this.pirManagerUnflags?.add(attributes.unflags, pirAttributes);
+    this.pirManagerBatchDurationHistogram?.record(attributes.durationMs, batchAttributes);
   }
 
   directBulk(val: number, attributes: any) {
@@ -175,6 +214,26 @@ class MeterManager {
       valueType: ValueType.INT,
       description: 'Counts the checks of the abandoned sessions, by result: alive (a tab came back, or its grace period is not over), logout, released (already expired, or logout off)',
     });
+    this.pirManagerBatches = meter.createCounter('opencti_pir_manager_batches', {
+      valueType: ValueType.INT,
+      description: 'Counts the batches of stream events studied by the PIR manager, by PIR and status',
+    });
+    this.pirManagerEvents = meter.createCounter('opencti_pir_manager_events', {
+      valueType: ValueType.INT,
+      description: 'Counts the stream events read by the PIR manager, by PIR',
+    });
+    this.pirManagerElasticQueries = meter.createCounter('opencti_pir_manager_elastic_queries', {
+      valueType: ValueType.INT,
+      description: 'Counts the Elasticsearch list calls made by the PIR manager, by PIR',
+    });
+    this.pirManagerFlags = meter.createCounter('opencti_pir_manager_flags', {
+      valueType: ValueType.INT,
+      description: 'Counts the flag decisions sent by the PIR manager, unchanged ones included (see unchanged in the batch metrics log), by PIR',
+    });
+    this.pirManagerUnflags = meter.createCounter('opencti_pir_manager_unflags', {
+      valueType: ValueType.INT,
+      description: 'Counts the unflag decisions of the PIR manager, by PIR',
+    });
     // - Histograms
     this.latencyHistogram = meter.createHistogram('opencti_api_latency', {
       valueType: ValueType.INT,
@@ -201,6 +260,12 @@ class MeterManager {
       valueType: ValueType.INT,
       description: 'Highest number of subscribe messages of a GraphQL WebSocket building their context at the same time, recorded when it closes',
       advice: { explicitBucketBoundaries: [0, 1, 5, 10, 25, 50, 100, 250, 500, 1000] },
+    });
+    this.pirManagerBatchDurationHistogram = meter.createHistogram('opencti_pir_manager_batch_duration', {
+      valueType: ValueType.INT,
+      description: 'Duration of each batch studied by the PIR manager, by PIR and status',
+      unit: 'ms',
+      advice: { explicitBucketBoundaries: [10, 50, 100, 500, 1000, 2500, 5000, 10000, 20000, 60000] },
     });
     // - Gauges
     this.directBulkGauge = meter.createGauge('opencti_api_direct_bulk', {

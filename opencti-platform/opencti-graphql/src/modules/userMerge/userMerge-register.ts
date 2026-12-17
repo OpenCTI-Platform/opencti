@@ -80,7 +80,7 @@ export const USER_MERGE_REGISTER: UserMergeRegisterRow[] = [
   row('object-participant.connections', TRANSFER, 'object-participant', 'rel_object-participant.internal_id / connections[].internal_id'),
   row('authorized-members.restricted-members', TRANSFER, 'Objects supporting Authorized Members', 'restricted_members[].id'),
   row('pir.pir-filters', TRANSFER, 'Pir', 'pir_filters'),
-  row('pir.criteria-filters', TRANSFER, 'Pir', 'pir_criteria[].filters'),
+  row('pir.criteria-filters', TRANSFER, 'Pir', 'pir_criteria[].rules[].filters'),
   row('pir-history.user-id', TRANSFER, 'PirHistory', 'user_id'),
   row('playbook.definition-nodes-configuration', TRANSFER, 'Playbook', 'playbook_definition.nodes[].configuration'),
   row('public-dashboard.user-id', TRANSFER, 'PublicDashboard', 'user_id'),

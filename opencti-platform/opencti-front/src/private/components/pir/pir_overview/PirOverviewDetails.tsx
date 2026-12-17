@@ -29,7 +29,7 @@ import { minutesBetweenDates, streamEventIdToDate, stringFormatMinutes } from '.
 import PirCriteriaDisplay from '../PirCriteriaDisplay';
 import type { Theme } from '../../../../components/Theme';
 import CardAccordion from '../../../../components/common/card/CardAccordion';
-import { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
+import { pirCriteriaToFilterGroups } from '../pir-criteria-utils';
 import Tag from '@common/tag/Tag';
 import Label from '../../../../components/common/label/Label';
 
@@ -45,7 +45,9 @@ const detailsFragment = graphql`
     }
     pir_filters
     pir_criteria {
-      filters
+      rules {
+        filters
+      }
     }
     queue_messages
   }
@@ -74,7 +76,7 @@ const PirOverviewDetails = ({ data, dataStream }: PirOverviewDetailsProps) => {
   const lastStreamEventDate = streamEventIdToDate(redisStreamInfo?.lastEventId);
   const diffInMinutes = minutesBetweenDates(lastEventDate, lastStreamEventDate);
 
-  const criteria: FilterGroup[] = pir.pir_criteria.map((c) => JSON.parse(c.filters));
+  const criteria = pirCriteriaToFilterGroups(pir.pir_criteria);
 
   return (
     <Grid size={{ xs: 12 }}>

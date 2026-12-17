@@ -24,6 +24,12 @@ import { PaginationOptions } from '../../../../components/list_lines';
 const knowledgeFragment = graphql`
   fragment PirKnowledgeFragment on Pir {
     id
+    pir_criteria {
+      id
+      rules {
+        filters
+      }
+    }
   }
 `;
 
@@ -56,6 +62,7 @@ const PirKnowledge = ({ data }: PirKnowledgeProps) => {
     <div>
       <PirKnowledgeEntities
         pirId={pirId}
+        pirCriteria={pir.pir_criteria}
         localStorage={localStorage}
         initialValues={initialValues}
         additionalHeaderButtons={[]}

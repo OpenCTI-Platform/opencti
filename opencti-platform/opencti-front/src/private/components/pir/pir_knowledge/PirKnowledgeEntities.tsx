@@ -17,6 +17,7 @@ import { graphql } from 'react-relay';
 import React, { ReactNode } from 'react';
 import PirRadialScore from '@components/pir/pir_knowledge/PirRadialScore';
 import PirCriteriaDisplay from '@components/pir/PirCriteriaDisplay';
+import { PirCriterionRules, pirDisplayableFilterGroups, pirExplanationsToFilterGroups } from '@components/pir/pir-criteria-utils';
 import { PirKnowledgeEntities_SourcesFlaggedFragment$data } from './__generated__/PirKnowledgeEntities_SourcesFlaggedFragment.graphql';
 import {
   PirKnowledgeEntitiesSourcesFlaggedListQuery,
@@ -72,7 +73,7 @@ const sourceFlaggedFragment = graphql`
       last_pir_score_date
       pir_explanation {
         criterion {
-          filters
+          id
         }
       }
     }
@@ -143,6 +144,7 @@ const sourcesFlaggedListQuery = graphql`
 
 interface PirKnowledgeEntitiesProps {
   pirId: string;
+  pirCriteria: ReadonlyArray<PirCriterionRules>;
   localStorage: PaginationLocalStorage<PaginationOptions>;
   initialValues: LocalStorage;
   additionalHeaderButtons: ReactNode[];
@@ -150,7 +152,13 @@ interface PirKnowledgeEntitiesProps {
 
 type PirInformation = NonNullable<PirKnowledgeEntities_SourceFlaggedFragment$data['pirInformation']>;
 
-const PirKnowledgeEntities = ({ pirId, localStorage, initialValues, additionalHeaderButtons }: PirKnowledgeEntitiesProps) => {
+const PirKnowledgeEntities = ({
+  pirId,
+  pirCriteria,
+  localStorage,
+  initialValues,
+  additionalHeaderButtons,
+}: PirKnowledgeEntitiesProps) => {
   const { ftd } = useFormatter();
   const computeLink = useComputeLink();
 
@@ -202,19 +210,17 @@ const PirKnowledgeEntities = ({ pirId, localStorage, initialValues, additionalHe
       percentWidth: 6,
       isSortable: true,
       render: ({ pirInformation }: { pirInformation: PirInformation }) => {
-        // Used to keep only one explanation for a given filter.
-        const uniqueFilters = new Set<string>();
-        const criteria: FilterGroup[] = pirInformation.pir_explanation.flatMap((e) => {
-          const filter = e.criterion.filters;
-          const shouldKeep = !uniqueFilters.has(filter);
-          if (shouldKeep) uniqueFilters.add(filter);
-          return shouldKeep ? JSON.parse(e.criterion.filters) : [];
-        });
-        return (
-          <PirCriteriaDisplay criteria={criteria}>
-            <PirRadialScore value={pirInformation.pir_score} />
-          </PirCriteriaDisplay>
-        );
+        const criteria = pirDisplayableFilterGroups(pirExplanationsToFilterGroups(pirInformation.pir_explanation, pirCriteria));
+        const score = <PirRadialScore value={pirInformation.pir_score} />;
+
+        // The chips carry the score: without any chip to display, show the score alone.
+        return criteria.length > 0
+          ? (
+              <PirCriteriaDisplay criteria={criteria}>
+                {score}
+              </PirCriteriaDisplay>
+            )
+          : score;
       },
     },
     pirLastScoreDate: {
