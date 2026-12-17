@@ -119,15 +119,48 @@ const range = (from: number, count: number) => Array.from({ length: count }, (_,
 const operationsNamed = (relayEnv: RelayMockEnvironment, name: string) => relayEnv.mock.getAllOperations()
   .filter((operation) => operation.request.node.operation.name === name);
 
+// Ids the generator makes up are unique across the answers of a test: two answers giving the same made-up id
+// to records of different types would conflict in the store.
+let mockIdCount = 0;
+const uniqueIds: MockResolvers = {
+  ID: () => {
+    mockIdCount += 1;
+    return `mock-id--${mockIdCount}`;
+  },
+};
+
+const lastOperationNamed = (relayEnv: RelayMockEnvironment, name: string) => {
+  const operation = operationsNamed(relayEnv, name).at(-1);
+  if (!operation) throw new Error(`${name} was not sent`);
+  return operation;
+};
+
 // Answers the last request of the given operation.
 // Answered by query, whatever its variables: Relay completes the variables it sends (cursor: null...),
 // and the mock environment only matches the exact variables of a request.
-const respond = (relayEnv: RelayMockEnvironment, name: string, resolvers?: MockResolvers) => {
-  const operation = operationsNamed(relayEnv, name).at(-1);
-  if (!operation) throw new Error(`${name} was not sent`);
-  act(() => relayEnv.mock.resolve(operation.request.node as ConcreteRequest, MockPayloadGenerator.generate(operation, resolvers)));
+const respondWith = (relayEnv: RelayMockEnvironment, name: string, data: Record<string, unknown>) => {
+  const operation = lastOperationNamed(relayEnv, name);
+  act(() => relayEnv.mock.resolve(operation.request.node as ConcreteRequest, { data }));
   return operation;
 };
+
+// Answers with generated data, shaped by the resolvers given
+const respond = (relayEnv: RelayMockEnvironment, name: string, resolvers?: MockResolvers) => {
+  const operation = lastOperationNamed(relayEnv, name);
+  act(() => relayEnv.mock.resolve(operation.request.node as ConcreteRequest, MockPayloadGenerator.generate(operation, { ...uniqueIds, ...resolvers })));
+  return operation;
+};
+
+// The server attached the reference: the relationship created, to the reference.
+// Written by hand: the generator cannot tell which of the possible types the relationship points to.
+const respondAttach = (relayEnv: RelayMockEnvironment, position: number) => respondWith(relayEnv, 'AddExternalReferencesRelationAddMutation', {
+  externalReferenceEdit: {
+    relationAdd: {
+      id: `external-reference-relationship--${position}`,
+      to: { __typename: 'ExternalReference', ...reference(position) },
+    },
+  },
+});
 
 // The panel of the entity, with its first 7 references
 const renderPanel = () => {
@@ -146,9 +179,14 @@ const openPicker = async (
   { attached, listed }: { attached: number[]; listed: number[] },
 ) => {
   await user.click(await screen.findByRole('button', { name: 'Add' }));
-  respond(relayEnv, 'AddExternalReferencesAttachedQuery', {
-    StixObjectOrStixRelationship: () => ({ __typename: 'Malware', id: ENTITY_ID }),
-    ExternalReferenceConnection: () => connection(attached),
+  // Written by hand: the generator answers for one of the possible types, not the entity
+  respondWith(relayEnv, 'AddExternalReferencesAttachedQuery', {
+    stixObjectOrStixRelationship: {
+      __typename: 'Malware',
+      __isStixCoreObject: 'Malware',
+      id: ENTITY_ID,
+      externalReferences: { edges: attached.map((position) => ({ node: { id: `external-reference--${position}` } })) },
+    },
   });
   respond(relayEnv, 'ExternalReferencesLinesPaginationQuery', {
     ExternalReferenceConnection: () => connection(listed),
@@ -174,7 +212,7 @@ describe('AddExternalReferences', () => {
     const picker = await openPicker(relayEnv, user, { attached: [], listed: [10] });
 
     await user.click(await picker.findByRole('button', { name: 'Pick Source 10' }));
-    const operation = respond(relayEnv, 'AddExternalReferencesRelationAddMutation');
+    const operation = respondAttach(relayEnv, 10);
     expect(operation.request.variables).toEqual({
       id: 'external-reference--10',
       input: { fromId: ENTITY_ID, relationship_type: 'external-reference' },
@@ -229,7 +267,7 @@ describe('AddExternalReferences', () => {
     const picker = await openPicker(relayEnv, user, { attached: [0], listed: [0, 1, 2] });
 
     await user.click(await picker.findByRole('button', { name: 'Pick Source 2' }));
-    respond(relayEnv, 'AddExternalReferencesRelationAddMutation');
+    respondAttach(relayEnv, 2);
     await user.click(await picker.findByRole('button', { name: 'Pick Source 0' }));
     respond(relayEnv, 'AddExternalReferencesRelationDeleteMutation');
 
@@ -242,29 +280,18 @@ describe('AddExternalReferences', () => {
     expect(picker.getByRole('checkbox', { name: 'Source 2' })).toBeChecked();
   });
 
-  it('should reload the panel when the picker is closed after an attach, and not before', async () => {
+  it('should put a reference attached from the picker at the top of the panel', async () => {
     const { relayEnv, user } = renderPanel();
+    expect(await screen.findByText('Description 0')).toBeInTheDocument();
     const picker = await openPicker(relayEnv, user, { attached: [], listed: [10] });
 
     await user.click(await picker.findByRole('button', { name: 'Pick Source 10' }));
-    respond(relayEnv, 'AddExternalReferencesRelationAddMutation');
-    expect(operationsNamed(relayEnv, 'StixCoreObjectExternalReferencesLinesPaginationQuery')).toHaveLength(0);
+    respondAttach(relayEnv, 10);
 
-    await user.click(picker.getByRole('button', { name: 'Close' }));
-
-    const reloads = operationsNamed(relayEnv, 'StixCoreObjectExternalReferencesLinesPaginationQuery');
-    expect(reloads).toHaveLength(1);
-    // The references the panel had loaded, so that it keeps what the user sees
-    expect(reloads[0].request.variables).toMatchObject({ id: ENTITY_ID, count: PANEL_LOADED });
-  });
-
-  it('should not reload the panel when the picker is closed without an attach', async () => {
-    const { relayEnv, user } = renderPanel();
-    const picker = await openPicker(relayEnv, user, { attached: [], listed: [10] });
-
-    await user.click(picker.getByRole('button', { name: 'Close' }));
-
-    expect(operationsNamed(relayEnv, 'StixCoreObjectExternalReferencesLinesPaginationQuery')).toHaveLength(0);
+    // The descriptions are only displayed by the panel lines, not by the picker
+    const descriptions = screen.getAllByText(/^Description \d+$/).map((element) => element.textContent);
+    expect(descriptions[0]).toBe('Description 10');
+    expect(descriptions.filter((description) => description === 'Description 10')).toHaveLength(1);
   });
 
   it('should attach a reference created from the picker', async () => {
