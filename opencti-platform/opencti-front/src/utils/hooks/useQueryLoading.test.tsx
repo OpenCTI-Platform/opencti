@@ -1,0 +1,95 @@
+import React, { Suspense } from 'react';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { RelayEnvironmentProvider, usePreloadedQuery } from 'react-relay';
+import { createMockEnvironment, MockPayloadGenerator } from 'relay-test-utils';
+import { afterEach, describe, expect, it } from 'vitest';
+import useQueryLoading, { useQueryLoadingWithLoadQuery } from './useQueryLoading';
+import { vocabularyEntriesQuery } from './useVocabularyEntries';
+import type { useVocabularyEntriesQuery } from './__generated__/useVocabularyEntriesQuery.graphql';
+
+type Category = useVocabularyEntriesQuery['variables']['category'];
+
+const Body = ({ queryRef }: { queryRef: NonNullable<ReturnType<typeof useQueryLoading<useVocabularyEntriesQuery>>> }) => {
+  const data = usePreloadedQuery<useVocabularyEntriesQuery>(vocabularyEntriesQuery, queryRef);
+  return <div data-testid="rows">{data.vocabularies?.edges?.map((edge) => edge?.node?.name).join(',')}</div>;
+};
+
+const Probe = ({ category }: { category: Category }) => {
+  const queryRef = useQueryLoading<useVocabularyEntriesQuery>(vocabularyEntriesQuery, { category });
+  if (!queryRef) return null;
+  return (
+    <Suspense fallback={<div data-testid="fallback">LOADING</div>}>
+      <Body queryRef={queryRef} />
+    </Suspense>
+  );
+};
+
+describe('useQueryLoading', () => {
+  afterEach(() => cleanup());
+
+  it('keeps the current rows on screen while new variables are loading', async () => {
+    const env = createMockEnvironment();
+    const resolve = (name: string) => act(() => {
+      env.mock.resolveMostRecentOperation((operation) => MockPayloadGenerator.generate(operation, {
+        Vocabulary: () => ({ name }),
+      }));
+    });
+
+    const { rerender } = render(
+      <RelayEnvironmentProvider environment={env}>
+        <Probe category="case_priority_ov" />
+      </RelayEnvironmentProvider>,
+    );
+    await resolve('first');
+    expect(screen.getByTestId('rows').textContent).toBe('first');
+
+    // Variables change: the network request is pending, the cache has no entry for them.
+    rerender(
+      <RelayEnvironmentProvider environment={env}>
+        <Probe category="case_severity_ov" />
+      </RelayEnvironmentProvider>,
+    );
+    expect(screen.queryByTestId('fallback')).toBeNull();
+    expect(screen.getByTestId('rows').textContent).toBe('first');
+
+    await resolve('second');
+    expect(screen.getByTestId('rows').textContent).toBe('second');
+  });
+
+  it('useQueryLoadingWithLoadQuery keeps the current rows while new variables are loading', async () => {
+    const env = createMockEnvironment();
+    const resolve = (name: string) => act(() => {
+      env.mock.resolveMostRecentOperation((operation) => MockPayloadGenerator.generate(operation, {
+        Vocabulary: () => ({ name }),
+      }));
+    });
+    const WithLoadQueryProbe = ({ category }: { category: Category }) => {
+      const [queryRef] = useQueryLoadingWithLoadQuery<useVocabularyEntriesQuery>(vocabularyEntriesQuery, { category });
+      if (!queryRef) return null;
+      return (
+        <Suspense fallback={<div data-testid="fallback">LOADING</div>}>
+          <Body queryRef={queryRef} />
+        </Suspense>
+      );
+    };
+
+    const { rerender } = render(
+      <RelayEnvironmentProvider environment={env}>
+        <WithLoadQueryProbe category="case_priority_ov" />
+      </RelayEnvironmentProvider>,
+    );
+    await resolve('first');
+    expect(screen.getByTestId('rows').textContent).toBe('first');
+
+    rerender(
+      <RelayEnvironmentProvider environment={env}>
+        <WithLoadQueryProbe category="case_severity_ov" />
+      </RelayEnvironmentProvider>,
+    );
+    expect(screen.queryByTestId('fallback')).toBeNull();
+    expect(screen.getByTestId('rows').textContent).toBe('first');
+
+    await resolve('second');
+    expect(screen.getByTestId('rows').textContent).toBe('second');
+  });
+});
