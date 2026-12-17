@@ -24,9 +24,11 @@ interface WorkflowEditionDrawerProps {
   entityType: string;
   scope?: WorkflowScope;
   workflowStatusIds?: Record<string, string>;
+  /** Layer of the drawer when the editor is laid over the page (full screen). */
+  popupZIndex?: number;
 }
 
-const WorkflowEditionDrawer = ({ open, selectedElement, onClose, entityType, scope, workflowStatusIds }: WorkflowEditionDrawerProps) => {
+const WorkflowEditionDrawer = ({ open, selectedElement, onClose, entityType, scope, workflowStatusIds, popupZIndex }: WorkflowEditionDrawerProps) => {
   const { t_i18n } = useFormatter();
   const {
     drawerTitle,
@@ -42,7 +44,7 @@ const WorkflowEditionDrawer = ({ open, selectedElement, onClose, entityType, sco
   const usedStatusTemplateIds = isStatus ? getUsedStatusTemplateIds(getNodes(), selectedElement?.id) : undefined;
 
   return (
-    <Drawer title={drawerTitle} open={open} onClose={onClose}>
+    <Drawer title={drawerTitle} open={open} onClose={onClose} zIndex={popupZIndex}>
       {selectedElement && (
         <Formik<WorkflowEditionFormValues>
           initialValues={selectedElement.data}
