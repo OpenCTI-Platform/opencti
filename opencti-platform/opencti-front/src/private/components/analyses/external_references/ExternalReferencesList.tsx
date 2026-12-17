@@ -14,8 +14,7 @@ import { deleteNodeFromId } from '../../../../utils/store';
 import AddExternalReferences from './AddExternalReferences';
 import { externalReferenceMutationRelationDelete } from './AddExternalReferences';
 import ExternalReferenceLine, { ExternalReferenceFileImport } from './ExternalReferenceLine';
-import useShowMore, { ShowMorePagination } from '../../../../utils/hooks/useShowMore';
-import { SHOW_MORE_BATCHES } from '../../../../utils/showMore';
+import useShowMore, { SHOW_MORE_BATCHES, ShowMorePagination } from '../../../../utils/hooks/useShowMore';
 import { ExternalReferenceLine_externalReference$key } from './__generated__/ExternalReferenceLine_externalReference.graphql';
 import { AddExternalReferencesRelationDeleteMutation } from './__generated__/AddExternalReferencesRelationDeleteMutation.graphql';
 

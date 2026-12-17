@@ -34,8 +34,7 @@ import {
   StixCoreObjectOrStixCoreRelationshipNotesCards_data$key,
 } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCards_data.graphql';
 import { StixCoreObjectOrStixCoreRelationshipNotesCardsPaginationQuery } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCardsPaginationQuery.graphql';
-import useShowMore, { toShowMorePagination } from '../../../../utils/hooks/useShowMore';
-import { SHOW_MORE_BATCHES } from '../../../../utils/showMore';
+import useShowMore, { SHOW_MORE_BATCHES, toShowMorePagination } from '../../../../utils/hooks/useShowMore';
 import SliderField from '../../../../components/fields/SliderField';
 import useDefaultValues from '../../../../utils/hooks/useDefaultValues';
 import { convertMarking } from '../../../../utils/edition';

@@ -6,7 +6,7 @@ import { OperationDescriptor } from 'relay-runtime';
 import { RelayMockEnvironment } from 'relay-test-utils/lib/RelayModernMockEnvironment';
 import testRender, { createMockUserContext } from '../../../../utils/tests/test-render';
 import StixCoreRelationshipExternalReferences from './StixCoreRelationshipExternalReferences';
-import { SHOW_MORE_BATCHES } from '../../../../utils/showMore';
+import { SHOW_MORE_BATCHES } from '../../../../utils/hooks/useShowMore';
 
 const RELATIONSHIP_ID = 'relationship--test';
 const TOTAL = 20;

@@ -6,7 +6,7 @@ import { OperationDescriptor } from 'relay-runtime';
 import { RelayMockEnvironment } from 'relay-test-utils/lib/RelayModernMockEnvironment';
 import testRender from '../../../../utils/tests/test-render';
 import StixCoreObjectExternalReferences from './StixCoreObjectExternalReferences';
-import { SHOW_MORE_BATCHES } from '../../../../utils/showMore';
+import { SHOW_MORE_BATCHES } from '../../../../utils/hooks/useShowMore';
 
 const ENTITY_ID = 'malware--test';
 const TOTAL = 20;
