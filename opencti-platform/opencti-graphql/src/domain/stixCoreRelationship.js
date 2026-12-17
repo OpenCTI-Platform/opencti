@@ -110,6 +110,10 @@ export const addStixCoreRelationship = async (context, user, stixCoreRelationshi
   // To be able to manage OAEV bundles correctly
   // (sending a fromId to a securityCoverage instead of securityCoverageResult)
   if (shouldHandleHasCoveredRel(stixCoreRelationship)) {
+    // OpenAEV sends the simulation date as start_time, but the stored start_time stays the oldest on upsert
+    if (isEmptyField(stixCoreRelationship.coverage_last_result) && isNotEmptyField(stixCoreRelationship.start_time)) {
+      stixCoreRelationship = { ...stixCoreRelationship, coverage_last_result: stixCoreRelationship.start_time };
+    }
     stixCoreRelationship = await transformHasCoveredFromId(context, user, stixCoreRelationship);
   }
   const created = await createRelation(context, user, stixCoreRelationship);

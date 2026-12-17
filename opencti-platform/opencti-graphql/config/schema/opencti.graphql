@@ -13964,6 +13964,7 @@ type StixCoreRelationship implements BasicRelationship & StixRelationship {
   ): StixCoreRelationshipConnection
   killChainPhases: [KillChainPhase!]
   coverage_information: [CoverageResult!]
+  coverage_last_result: DateTime
   # Technical
   creators: [Creator!]
   toStix(version: Version): String
@@ -14005,6 +14006,7 @@ input StixCoreRelationshipAddInput {
   x_opencti_modified_at: DateTime
   external_uri: String
   coverage_information: [SecurityCoverageExpectation!]
+  coverage_last_result: DateTime
   # Technical
   clientMutationId: String
   update: Boolean

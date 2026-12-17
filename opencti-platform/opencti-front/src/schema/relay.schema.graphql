@@ -15130,6 +15130,7 @@ type StixCoreRelationship implements BasicRelationship & StixRelationship {
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   coverage_information: [CoverageResult!]
+  coverage_last_result: DateTime
   created: DateTime
   createdBy: Identity
   created_at: DateTime!
@@ -15185,6 +15186,7 @@ input StixCoreRelationshipAddInput {
   clientMutationId: String
   confidence: Int
   coverage_information: [SecurityCoverageExpectation!]
+  coverage_last_result: DateTime
   created: DateTime
   createdBy: String
   customFieldValues: [CustomFieldValueAddInput!]
