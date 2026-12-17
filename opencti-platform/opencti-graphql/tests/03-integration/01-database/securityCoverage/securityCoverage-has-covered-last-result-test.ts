@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addSecurityCoverage, securityCoverageDelete } from '../../../../src/modules/securityCoverage/securityCoverage-domain';
+import { addSecurityCoverage, listSecurityCoverageResults, securityCoverageDelete } from '../../../../src/modules/securityCoverage/securityCoverage-domain';
 import { addSecurityCoverageResult } from '../../../../src/modules/securityCoverage/securityCoverageResult/securityCoverageResult-domain';
 import { ENTITY_TYPE_SECURITY_COVERAGE } from '../../../../src/modules/securityCoverage/securityCoverage-types';
 import { addStixCoreRelationship } from '../../../../src/domain/stixCoreRelationship';
@@ -92,6 +92,66 @@ describe('Security coverage: coverage_last_result of has-covered relationships',
     const relation = await loadRelation(created.id);
     expect(relation.fromId).toEqual(resultId);
     expect(relation.coverage_last_result).toEqual('2026-11-23T08:00:00.000Z');
+  });
+
+  // Dates stay within 30 days of the first start_time: beyond, relations_deduplication creates a second relationship
+  it('should take the date of each new simulation sent by OpenAEV, and ignore an older one', async () => {
+    const toId = await newAttackPattern('Last result of several simulations');
+    const created = await sendAsOpenAEV(toId, '2026-11-23T08:00:00.000Z');
+    // New simulation, same scores
+    const refreshed = await sendAsOpenAEV(toId, '2026-12-10T08:00:00.000Z');
+    expect(refreshed.id).toEqual(created.id);
+    let relation = await loadRelation(created.id);
+    expect(relation.coverage_last_result).toEqual('2026-12-10T08:00:00.000Z');
+    expect(relation.start_time).toEqual('2026-11-23T08:00:00.000Z');
+    expect(relation.coverage_information).toEqual(coverageInformation);
+    // An older simulation processed late
+    await sendAsOpenAEV(toId, '2026-11-25T08:00:00.000Z');
+    relation = await loadRelation(created.id);
+    expect(relation.coverage_last_result).toEqual('2026-12-10T08:00:00.000Z');
+  });
+
+  it('should keep the stored date when a has-covered is sent again without date', async () => {
+    const toId = await newAttackPattern('Last result kept without date');
+    const created = await addStixCoreRelationship(testContext, ADMIN_USER, {
+      fromId: resultId,
+      toId,
+      relationship_type: RELATION_HAS_COVERED,
+      coverage_information: coverageInformation,
+      coverage_last_result: '2026-12-01T10:00:00.000Z',
+    });
+    await addStixCoreRelationship(testContext, ADMIN_USER, {
+      fromId: resultId,
+      toId,
+      relationship_type: RELATION_HAS_COVERED,
+      coverage_information: [{ coverage_name: 'detection', coverage_score: 60 }],
+    });
+    const relation = await loadRelation(created.id);
+    expect(relation.coverage_information).toEqual([{ coverage_name: 'detection', coverage_score: 60 }]);
+    expect(relation.coverage_last_result).toEqual('2026-12-01T10:00:00.000Z');
+  });
+
+  it('should take the date of each simulation on the result sent by OpenAEV, even with the same scores', async () => {
+    // A security coverage is identified by its covered entity: another report, to keep the coverage of this file
+    const otherReport = await addReport(testContext, ADMIN_USER, { name: 'Report for result last result test', published: '2026-12-17T10:00:00.000Z' });
+    const sendCoverage = (lastResult: string) => addSecurityCoverage(adminContext, ADMIN_USER, {
+      name: 'sc last result of the result',
+      objectCovered: otherReport.standard_id,
+      auto_enrichment_disable: true,
+      external_uri: 'https://oaev.local/scenarios/last-result',
+      coverage_information: coverageInformation,
+      coverage_last_result: lastResult,
+    });
+    const coverage = await sendCoverage('2026-11-23T08:00:00.000Z');
+    try {
+      await sendCoverage('2026-12-10T08:00:00.000Z');
+      const results = await listSecurityCoverageResults(testContext, ADMIN_USER, coverage);
+      expect(results.length).toEqual(1);
+      expect(results[0].coverage_last_result).toEqual('2026-12-10T08:00:00.000Z');
+    } finally {
+      await securityCoverageDelete(testContext, ADMIN_USER, coverage.id);
+      await reportDeleteWithElements(testContext, ADMIN_USER, otherReport.standard_id);
+    }
   });
 
   it('should give the current date to a has-covered sent by OpenAEV without start_time', async () => {
