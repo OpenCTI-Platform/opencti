@@ -1,5 +1,5 @@
-import React, { Suspense, useRef, useState } from 'react';
-import { graphql, useLazyLoadQuery } from 'react-relay';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { graphql, PreloadedQuery, usePreloadedQuery, useQueryLoader } from 'react-relay';
 import { Checkbox } from '@filigran/design-system';
 import { Add } from '@mui/icons-material';
 import { Stack } from '@mui/material';
@@ -121,26 +121,80 @@ interface AddExternalReferencesTableProps {
   onOpenCreation: () => void;
 }
 
-// The references to pick from, ticked when attached to the object
-const AddExternalReferencesTable = ({
-  objectId,
-  paginationOptions,
+interface AddExternalReferencesTableContentProps extends Omit<AddExternalReferencesTableProps, 'objectId' | 'paginationOptions'> {
+  attachedQueryRef: PreloadedQuery<AddExternalReferencesAttachedQuery>;
+  preloadedPaginationProps: UsePreloadedPaginationFragment<ExternalReferencesLinesPaginationQuery>;
+}
+
+// The table, once the attached references are known
+const AddExternalReferencesTableContent = ({
+  attachedQueryRef,
+  preloadedPaginationProps,
   initialValues,
   toggled,
   onToggle,
   onOpenCreation,
-}: AddExternalReferencesTableProps) => {
+}: AddExternalReferencesTableContentProps) => {
   const { t_i18n } = useFormatter();
   const [tableRootRef, setTableRootRef] = useState<HTMLDivElement | null>(null);
-  // Not from the cache: references may have been attached or removed elsewhere since the last opening
-  const attached = useLazyLoadQuery<AddExternalReferencesAttachedQuery>(
-    addExternalReferencesAttachedQuery,
-    { id: objectId },
-    { fetchPolicy: 'network-only' },
+  const attached = usePreloadedQuery(addExternalReferencesAttachedQuery, attachedQueryRef);
+  // Read for every row at each render: a Set, built once per answer
+  const attachedIds = useMemo(
+    () => new Set((attached.stixObjectOrStixRelationship?.externalReferences?.edges ?? []).map((edge) => edge?.node.id)),
+    [attached],
   );
-  const attachedIds = (attached.stixObjectOrStixRelationship?.externalReferences?.edges ?? [])
-    .map((edge) => edge?.node.id);
-  const isAttached = (externalReferenceId: string) => toggled[externalReferenceId] ?? attachedIds.includes(externalReferenceId);
+  const isAttached = (externalReferenceId: string) => toggled[externalReferenceId] ?? attachedIds.has(externalReferenceId);
+
+  return (
+    <div style={{ flex: '1 0 0', overflow: 'hidden' }} ref={setTableRootRef}>
+      <DataTable
+        disableToolBar
+        disableNavigation
+        // The checkbox tells whether the reference is attached
+        disableLineSelection
+        variant={DataTableVariant.inline}
+        enableInfiniteScroll
+        rootRef={tableRootRef ?? undefined}
+        dataColumns={dataColumns}
+        resolvePath={(data: ExternalReferencesLines_data$data) => data.externalReferences?.edges?.map((n) => n?.node)}
+        storageKey={LOCAL_STORAGE_KEY}
+        initialValues={initialValues}
+        preloadedPaginationProps={preloadedPaginationProps}
+        lineFragment={externalReferencesLineFragment}
+        entityTypes={['External-Reference']}
+        createButton={(
+          <Button onClick={onOpenCreation}>
+            {t_i18n('Create')} {t_i18n('entity_External-Reference')}
+          </Button>
+        )}
+        // The row is not focusable without navigation, so the checkbox is the keyboard entry point and needs the reference name
+        icon={(externalReference: ExternalReferencesLine_node$data) => (
+          <Stack direction="row" sx={{ gap: 1, alignItems: 'center' }}>
+            <Checkbox checked={isAttached(externalReference.id)} aria-label={externalReference.source_name} />
+            <ItemIcon type="External-Reference" size="small" />
+          </Stack>
+        )}
+        onLineClick={(externalReference: ExternalReferencesLine_node$data) => onToggle(
+          externalReference.id,
+          !isAttached(externalReference.id),
+        )}
+      />
+    </div>
+  );
+};
+
+// The references to pick from, ticked when attached to the object.
+// The attached references and the references to pick from are asked at the same time, without waiting for each other.
+const AddExternalReferencesTable = ({
+  objectId,
+  paginationOptions,
+  ...contentProps
+}: AddExternalReferencesTableProps) => {
+  // Not from the cache: references may have been attached or removed elsewhere since the last opening
+  const [attachedQueryRef, loadAttached] = useQueryLoader<AddExternalReferencesAttachedQuery>(addExternalReferencesAttachedQuery);
+  useEffect(() => {
+    loadAttached({ id: objectId }, { fetchPolicy: 'network-only' });
+  }, [objectId]);
 
   const queryRef = useQueryLoading<ExternalReferencesLinesPaginationQuery>(
     externalReferencesLinesQuery,
@@ -152,43 +206,15 @@ const AddExternalReferencesTable = ({
     queryRef,
   } as UsePreloadedPaginationFragment<ExternalReferencesLinesPaginationQuery>;
 
+  if (!attachedQueryRef || !queryRef) return <Loader variant={LoaderVariant.inElement} />;
   return (
-    <div style={{ flex: '1 0 0', overflow: 'hidden' }} ref={setTableRootRef}>
-      {queryRef && (
-        <DataTable
-          disableToolBar
-          disableNavigation
-          // The checkbox tells whether the reference is attached
-          disableLineSelection
-          variant={DataTableVariant.inline}
-          enableInfiniteScroll
-          rootRef={tableRootRef ?? undefined}
-          dataColumns={dataColumns}
-          resolvePath={(data: ExternalReferencesLines_data$data) => data.externalReferences?.edges?.map((n) => n?.node)}
-          storageKey={LOCAL_STORAGE_KEY}
-          initialValues={initialValues}
-          preloadedPaginationProps={preloadedPaginationProps}
-          lineFragment={externalReferencesLineFragment}
-          entityTypes={['External-Reference']}
-          createButton={(
-            <Button onClick={onOpenCreation}>
-              {t_i18n('Create')} {t_i18n('entity_External-Reference')}
-            </Button>
-          )}
-          // The row is not focusable without navigation, so the checkbox is the keyboard entry point and needs the reference name
-          icon={(externalReference: ExternalReferencesLine_node$data) => (
-            <Stack direction="row" sx={{ gap: 1, alignItems: 'center' }}>
-              <Checkbox checked={isAttached(externalReference.id)} aria-label={externalReference.source_name} />
-              <ItemIcon type="External-Reference" size="small" />
-            </Stack>
-          )}
-          onLineClick={(externalReference: ExternalReferencesLine_node$data) => onToggle(
-            externalReference.id,
-            !isAttached(externalReference.id),
-          )}
-        />
-      )}
-    </div>
+    <Suspense fallback={<Loader variant={LoaderVariant.inElement} />}>
+      <AddExternalReferencesTableContent
+        attachedQueryRef={attachedQueryRef}
+        preloadedPaginationProps={preloadedPaginationProps}
+        {...contentProps}
+      />
+    </Suspense>
   );
 };
 
