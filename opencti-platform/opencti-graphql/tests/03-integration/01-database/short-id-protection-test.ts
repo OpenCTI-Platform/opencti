@@ -51,7 +51,7 @@ describe('Short ID protection', () => {
     }
   });
 
-  it('RFC-OCTI-0011/TST-006 should ignore a short ID given at creation', async () => {
+  it('RFC-OCTI-0025/TST-006 should ignore a short ID given at creation', async () => {
     const report = await addReport(testContext, ADMIN_USER, {
       name: `Short ID creation ${Date.now()}`,
       published: PUBLISHED,
@@ -62,7 +62,7 @@ describe('Short ID protection', () => {
     expect(await loadShortId(report.id, ENTITY_TYPE_CONTAINER_REPORT)).toEqual({ shortId: undefined, sequence: undefined });
   });
 
-  it('RFC-OCTI-0011/TST-006 should refuse a patch of the short ID', async () => {
+  it('RFC-OCTI-0025/TST-006 should refuse a patch of the short ID', async () => {
     const incident = await createIncident(`Short ID patch ${Date.now()}`);
     await expect(updateAttribute(testContext, ADMIN_USER, incident.id, ENTITY_TYPE_INCIDENT, [{ key: SHORT_ID, value: ['IR-1'] }]))
       .rejects.toThrow('You cannot update incompatible attribute');
@@ -71,7 +71,7 @@ describe('Short ID protection', () => {
     expect(await loadShortId(incident.id, ENTITY_TYPE_INCIDENT)).toEqual({ shortId: undefined, sequence: undefined });
   });
 
-  it('RFC-OCTI-0011/TST-006 should keep the short ID on an upsert, a forced upsert and a synchronized upsert', async () => {
+  it('RFC-OCTI-0025/TST-006 should keep the short ID on an upsert, a forced upsert and a synchronized upsert', async () => {
     const name = `Short ID upsert ${Date.now()}`;
     const incident = await createIncident(name);
     await givePlatformShortId(incident.id, ENTITY_TYPE_INCIDENT, 'IR-17', 17);
@@ -92,7 +92,7 @@ describe('Short ID protection', () => {
     expect(await loadShortId(incident.id, ENTITY_TYPE_INCIDENT)).toEqual({ shortId: 'IR-17', sequence: 17 });
   });
 
-  it('RFC-OCTI-0011/TST-006 should not fill an empty short ID on an upsert', async () => {
+  it('RFC-OCTI-0025/TST-006 should not fill an empty short ID on an upsert', async () => {
     const name = `Short ID empty upsert ${Date.now()}`;
     const incident = await createIncident(name);
     const input = { name, created: incident.created, [SHORT_ID]: 'IR-98', [SHORT_ID_SEQUENCE]: 98 };
@@ -103,7 +103,7 @@ describe('Short ID protection', () => {
     expect(await loadShortId(incident.id, ENTITY_TYPE_INCIDENT)).toEqual({ shortId: undefined, sequence: undefined });
   });
 
-  it('RFC-OCTI-0011/TST-016 should find an entity by its exact short ID', async () => {
+  it('RFC-OCTI-0025/TST-016 should find an entity by its exact short ID', async () => {
     const incident = await createIncident(`Short ID filter ${Date.now()}`);
     const shortId = `IR-${Date.now()}`;
     await givePlatformShortId(incident.id, ENTITY_TYPE_INCIDENT, shortId, 17);
@@ -116,7 +116,7 @@ describe('Short ID protection', () => {
     expect(found.map((e) => e.id)).toEqual([incident.id]);
   });
 
-  it('RFC-OCTI-0011/TST-009 should keep the short ID of the merge target and never take the one of a source', async () => {
+  it('RFC-OCTI-0025/TST-009 should keep the short ID of the merge target and never take the one of a source', async () => {
     const target = await createIncident(`Short ID merge target ${Date.now()}`);
     const numberedSource = await createIncident(`Short ID merge source ${Date.now()}`);
     await givePlatformShortId(numberedSource.id, ENTITY_TYPE_INCIDENT, 'IR-31', 31);
@@ -129,7 +129,7 @@ describe('Short ID protection', () => {
     expect(await loadShortId(target.id, ENTITY_TYPE_INCIDENT)).toEqual({ shortId: 'IR-32', sequence: 32 });
   });
 
-  it('RFC-OCTI-0011/TST-009 should keep the short ID on a restore from the trash', async () => {
+  it('RFC-OCTI-0025/TST-009 should keep the short ID on a restore from the trash', async () => {
     const incident = await createIncident(`Short ID restore ${Date.now()}`);
     await givePlatformShortId(incident.id, ENTITY_TYPE_INCIDENT, 'IR-41', 41);
     await stixDomainObjectDelete(testContext, ADMIN_USER, incident.id, ENTITY_TYPE_INCIDENT);
