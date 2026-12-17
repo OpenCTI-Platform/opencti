@@ -21,9 +21,24 @@ import type { AuthorizedMember } from '../../utils/access';
 export const ENTITY_TYPE_PIR = 'Pir';
 export const PIR_TYPES = Object.values(PirType);
 
-export interface PirCriterion {
+export type PirRuleKind = 'entity' | 'relationship' | 'container';
+export type PirRelationshipSide = 'from' | 'to';
+
+// A rule as stored: its filters are saved as a JSON string.
+export interface PirRule {
+  kind: PirRuleKind;
+  relationship_side?: PirRelationshipSide;
   filters: string;
+}
+
+// A criterion as stored.
+export interface PirCriterion {
+  id: string;
+  name: string;
   weight: number;
+  entity_types_to_flag: string[];
+  mode: 'and' | 'or';
+  rules: PirRule[];
 }
 
 export interface BasicStoreEntityPir extends BasicStoreEntity {
@@ -52,9 +67,19 @@ export interface StixPir extends StixInternal {
   name: string;
 }
 
-export interface ParsedPirCriterion {
+export interface ParsedPirRule {
+  kind: PirRuleKind;
+  relationship_side?: PirRelationshipSide;
   filters: FilterGroup;
+}
+
+export interface ParsedPirCriterion {
+  id: string;
+  name: string;
   weight: number;
+  entity_types_to_flag: string[];
+  mode: 'and' | 'or';
+  rules: ParsedPirRule[];
 }
 
 export interface ParsedPir {
@@ -63,7 +88,7 @@ export interface ParsedPir {
   pir_type: PirType;
   description: string;
   pir_rescan_days: number;
-  // Criteria are filters with a weight,
+  // Criteria are sets of rules with a weight,
   // they are used to compute matching score.
   pir_criteria: ParsedPirCriterion[];
   // Filters do not count when computing score, their role
@@ -71,14 +96,14 @@ export interface ParsedPir {
   pir_filters: FilterGroup;
 }
 
-interface PirDependency {
+export interface PirDependency {
   element_id: string;
   author_id?: string | null;
 }
 
 export interface PirExplanation {
   dependencies: PirDependency[];
-  criterion: PirCriterion;
+  criterion: { id: string };
 }
 
 export interface BasicStoreRelationPir extends BasicStoreRelation {
