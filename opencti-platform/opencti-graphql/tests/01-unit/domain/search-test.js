@@ -230,7 +230,7 @@ it('should not search the custom field values in historyFiltering mode', () => {
   expect(shouldSearch.some((clause) => clause?.nested?.path === 'custom_field_values')).toBe(false);
 });
 
-it('RFC-OCTI-0011/TST-016 should search a short ID on its keyword only, the exact short ID first', () => {
+it('RFC-OCTI-0025/TST-016 should search a short ID on its keyword only, the exact short ID first', () => {
   const field = 'x_opencti_short_id.keyword';
   const shortIdSearches = (search, args) => elGenerateFullTextSearchShould(search, args)
     .filter((clause) => clause?.constant_score?.filter?.term?.[field] || clause?.constant_score?.filter?.prefix?.[field])
@@ -255,7 +255,7 @@ it('RFC-OCTI-0011/TST-016 should search a short ID on its keyword only, the exac
   expect(shortIdSearches('IR-12', { historyFiltering: true })).toEqual([]);
 });
 
-it('RFC-OCTI-0011/TST-016 should search a number alone on the exact sequence of the short IDs', () => {
+it('RFC-OCTI-0025/TST-016 should search a number alone on the exact sequence of the short IDs', () => {
   const field = 'x_opencti_short_id_sequence';
   const sequences = (search, args) => elGenerateFullTextSearchShould(search, args)
     .map((clause) => clause?.constant_score)

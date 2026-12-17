@@ -37,7 +37,7 @@ const search = async (text: string) => {
   return edges.map(({ node }: { node: BasicStoreEntity }) => node.id);
 };
 
-describe('RFC-OCTI-0011/TST-016 Short ID search', () => {
+describe('RFC-OCTI-0025/TST-016 Short ID search', () => {
   let exact: BasicStoreEntity & Record<string, any>;
   let longer: BasicStoreEntity & Record<string, any>;
 
