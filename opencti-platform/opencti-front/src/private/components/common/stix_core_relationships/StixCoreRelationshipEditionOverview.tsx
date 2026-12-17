@@ -50,6 +50,7 @@ const StixCoreRelationshipEditionOverviewFragment = graphql`
       coverage_name
       coverage_score
     }
+    coverage_last_result
     status {
       id
       order
@@ -179,6 +180,7 @@ interface StixCoreRelationshipAddInput {
   references?: FieldOption[];
   custom_field_values?: readonly CustomFieldStoredValue[];
   coverage_information?: readonly CoverageInformation[] | undefined;
+  coverage_last_result?: null | Date;
 }
 
 export const StixCoreRelationshipEditionOverviewComponent: FunctionComponent<
@@ -205,6 +207,9 @@ export const StixCoreRelationshipEditionOverviewComponent: FunctionComponent<
     description: Yup.string().nullable(),
     references: Yup.array(),
     x_opencti_workflow_id: Yup.object(),
+    coverage_last_result: Yup.date()
+      .typeError(t_i18n('The value must be a datetime (yyyy-MM-dd hh:mm (a|p)m)'))
+      .nullable(),
     coverage_information: Yup.array().of(
       Yup.object().shape({
         coverage_name: Yup.string().required(t_i18n('This field is required')),
@@ -259,6 +264,7 @@ export const StixCoreRelationshipEditionOverviewComponent: FunctionComponent<
       confidence: parseInt(String(values.confidence), 10),
       start_time: formatDate(values.start_time),
       stop_time: formatDate(values.stop_time),
+      ...(displayCoverage ? { coverage_last_result: formatDate(values.coverage_last_result) } : {}),
       killChainPhases: (values.killChainPhases ?? []).map(({ value }) => value),
       x_opencti_workflow_id: values.x_opencti_workflow_id?.value,
       createdBy: values.createdBy?.value,
@@ -290,7 +296,10 @@ export const StixCoreRelationshipEditionOverviewComponent: FunctionComponent<
     createdBy: convertCreatedBy(stixCoreRelationship) as FieldOption,
     objectMarking: convertMarkings(stixCoreRelationship),
     references: [],
-    ...(displayCoverage ? { coverage_information: stixCoreRelationship.coverage_information || [] } : {}),
+    ...(displayCoverage ? {
+      coverage_information: stixCoreRelationship.coverage_information || [],
+      coverage_last_result: buildDate(stixCoreRelationship.coverage_last_result),
+    } : {}),
   };
 
   return (
@@ -356,12 +365,23 @@ export const StixCoreRelationshipEditionOverviewComponent: FunctionComponent<
               )}
             />
             {displayCoverage && (
-              <Field
-                component={CoverageInformationField}
-                name="coverage_information"
-                id={stixCoreRelationship.id}
-                editContext={editContext}
-              />
+              <>
+                <Field
+                  component={CoverageInformationField}
+                  name="coverage_information"
+                  id={stixCoreRelationship.id}
+                  editContext={editContext}
+                />
+                <Field
+                  component={DatePickerField}
+                  name="coverage_last_result"
+                  label={t_i18n('Last result')}
+                  onFocus={editor.changeFocus}
+                  onSubmit={editor.changeField}
+                  style={{ marginTop: 20 }}
+                  helperText={<SubscriptionFocus context={editContext} fieldName="coverage_last_result" />}
+                />
+              </>
             )}
             <KillChainPhasesField
               name="killChainPhases"

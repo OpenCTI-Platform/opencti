@@ -186,6 +186,7 @@ const SecurityCoverageResultFormDrawer = ({
       toId: id,
       start_time: formatDate(formRelsData.start_time),
       stop_time: formatDate(formRelsData.stop_time),
+      coverage_last_result: formatDate(formRelsData.coverage_last_result),
       killChainPhases: formRelsData.killChainPhases.map((k) => k.value),
       createdBy: formRelsData.createdBy?.value,
       objectMarking: formRelsData.objectMarking.map((k) => k.value),

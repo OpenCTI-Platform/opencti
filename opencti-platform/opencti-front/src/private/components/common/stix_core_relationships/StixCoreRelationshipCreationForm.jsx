@@ -107,6 +107,9 @@ export const stixCoreRelationshipBasicShape = (t, isCoverage = false) => {
   if (isCoverage) {
     return {
       ...baseSchema,
+      coverage_last_result: Yup.date()
+        .typeError(t('The value must be a datetime (yyyy-MM-dd hh:mm (a|p)m)'))
+        .nullable(),
       coverage_information: Yup.array().of(
         Yup.object().shape({
           coverage_name: Yup.string().required(t('This field is required')),
@@ -171,7 +174,7 @@ const StixCoreRelationshipCreationForm = ({
       externalReferences: [],
       objectMarking: defaultMarkingDefinitions ?? [],
       createdBy: defaultCreatedBy ?? '',
-      ...(isCoverage && { coverage_information: [] }),
+      ...(isCoverage && { coverage_information: [], coverage_last_result: defaultTime }),
     },
   );
 
@@ -309,10 +312,18 @@ const StixCoreRelationshipCreationForm = ({
               style={fieldSpacingContainerStyle}
             />
             {isCoverage && (
-              <Field
-                component={CoverageInformationField}
-                name="coverage_information"
-              />
+              <>
+                <Field
+                  component={CoverageInformationField}
+                  name="coverage_information"
+                />
+                <Field
+                  component={DatePickerField}
+                  name="coverage_last_result"
+                  label={t_i18n('Last result')}
+                  style={fieldSpacingContainerStyle}
+                />
+              </>
             )}
             {hasKillChainPhase(values.relationship_type) ? (
               <KillChainPhasesField

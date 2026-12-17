@@ -75,6 +75,7 @@ const fragment = graphql`
           coverage_name
           coverage_score
         }
+        coverage_last_result
         creators {
           id
           name
@@ -4621,6 +4622,10 @@ const StixCoreRelationshipOverview = ({
                     && (
                       <Box sx={{ marginBottom: 2 }}>
                         <SecurityCoverageInformation coverage_information={coverage_information} />
+                        <Label sx={{ marginTop: 2 }}>
+                          {t_i18n('Last result')}
+                        </Label>
+                        {nsdt(stixCoreRelationship.coverage_last_result)}
                       </Box>
                     )
                   }
