@@ -13,6 +13,7 @@ import Label from '../../../../components/common/label/Label';
 import FieldOrEmpty from '../../../../components/FieldOrEmpty';
 import Tag from '../../../../components/common/tag/Tag';
 import { Stack } from '@mui/material';
+import { ShortIdDetailsField } from '@components/common/short_id/ShortId';
 
 const CaseRfiDetailsFragment = graphql`
   fragment CaseRfiDetails_case on CaseRfi {
@@ -22,6 +23,11 @@ const CaseRfiDetailsFragment = graphql`
     }
     name
     entity_type
+    x_opencti_short_id
+    draftVersion {
+      draft_id
+      draft_operation
+    }
     description
     created
     modified
@@ -72,6 +78,7 @@ const CaseRfiDetails: FunctionComponent<CaseRfiDetailsProps> = ({
     <div style={{ height: '100%' }} data-testid="case-rfi-details-page">
       <Card title={t_i18n('Details')}>
         <Grid container={true} spacing={2} sx={{ marginBottom: 2 }}>
+          <ShortIdDetailsField entity={data} />
           <Grid size={12}>
             <Label>
               {t_i18n('Description')}
