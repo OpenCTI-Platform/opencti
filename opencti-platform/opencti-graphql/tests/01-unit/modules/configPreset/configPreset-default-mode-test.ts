@@ -8,7 +8,7 @@ vi.mock('../../../../src/config/conf', async (importOriginal) => ({
 
 import { ConfigImportMode } from '../../../../src/modules/configImport/configImport-types';
 import { getConfigPresetFamilies } from '../../../../src/modules/configPreset/configPreset-registry';
-import { configPresetImportMode, getConfigPresetFamilyDefaultMode } from '../../../../src/modules/configPreset/import/configPreset-import-utils';
+import { configPresetFamilyDefaultModes, configPresetImportMode, getConfigPresetFamilyDefaultMode } from '../../../../src/modules/configPreset/import/configPreset-import-utils';
 import { configPresetPlanKey } from '../../../../src/modules/configPreset/import/configPreset-import-types';
 
 describe('Default import mode of a family', () => {
@@ -23,13 +23,21 @@ describe('Default import mode of a family', () => {
     });
   });
 
-  it('is the mode of an item the user chose none for, unless the caller gives another default', () => {
-    const modes = new Map([[configPresetPlanKey('decayRules', 'chosen'), ConfigImportMode.Overwrite]]);
-    expect(configPresetImportMode(modes, 'decayRules', 'chosen')).toBe(ConfigImportMode.Overwrite);
-    expect(configPresetImportMode(modes, 'decayRules', 'other')).toBe(ConfigImportMode.Copy);
-    expect(configPresetImportMode(modes, 'dashboards', 'other')).toBe(ConfigImportMode.Overwrite);
-    expect(configPresetImportMode(modes, 'decayRules', 'other', ConfigImportMode.Overwrite)).toBe(ConfigImportMode.Overwrite);
+  it('is read once for every family', () => {
+    const defaults = configPresetFamilyDefaultModes();
+    expect(defaults.get('decayRules')).toBe(ConfigImportMode.Copy);
+    expect(defaults.get('decayExclusionRules')).toBe(ConfigImportMode.Copy);
+    expect(defaults.get('dashboards')).toBe(ConfigImportMode.Overwrite);
     // A type of a newer platform: its items are ignored anyway
-    expect(configPresetImportMode(modes, 'unknownFamily', 'other')).toBe(ConfigImportMode.Overwrite);
+    expect(defaults.get('unknownFamily')).toBeUndefined();
+  });
+
+  it('is the mode of an item the user chose none for', () => {
+    const defaults = configPresetFamilyDefaultModes();
+    const modes = new Map([[configPresetPlanKey('decayRules', 'chosen'), ConfigImportMode.Overwrite]]);
+    expect(configPresetImportMode(modes, 'decayRules', 'chosen', defaults.get('decayRules'))).toBe(ConfigImportMode.Overwrite);
+    expect(configPresetImportMode(modes, 'decayRules', 'other', defaults.get('decayRules'))).toBe(ConfigImportMode.Copy);
+    expect(configPresetImportMode(modes, 'dashboards', 'other', defaults.get('dashboards'))).toBe(ConfigImportMode.Overwrite);
+    expect(configPresetImportMode(modes, 'unknownFamily', 'other', defaults.get('unknownFamily'))).toBe(ConfigImportMode.Overwrite);
   });
 });

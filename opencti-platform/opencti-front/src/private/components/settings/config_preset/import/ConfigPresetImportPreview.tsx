@@ -100,7 +100,7 @@ const configPresetImportPreviewResultQuery = graphql`
         description
         lockedByEnterpriseEdition
         modes
-        default_mode
+        defaultMode
         group {
           key
           label
@@ -161,8 +161,8 @@ type PreviewType = Preview['types'][number];
 type PreviewItem = PreviewType['items'][number];
 
 // The mode of an item of the type in conflict that the user did not choose one for: COPY for the types whose copies are the safer default
-const typeDefaultMode = (type: { readonly default_mode: string } | undefined): ConfigImportMode => {
-  return type && isConfigImportMode(type.default_mode) ? type.default_mode : DEFAULT_CONFIG_IMPORT_MODE;
+const typeDefaultMode = (type: { readonly defaultMode: string } | undefined): ConfigImportMode => {
+  return type && isConfigImportMode(type.defaultMode) ? type.defaultMode : DEFAULT_CONFIG_IMPORT_MODE;
 };
 
 type ImportSelections = ReturnType<typeof buildConfigPresetSelections>;

@@ -186,11 +186,6 @@ export const isFunctionalError = (e: unknown): e is GraphQLError => {
   return e instanceof GraphQLError && e.extensions?.code === FUNCTIONAL_ERROR;
 };
 
-// An error about what the user asked (a functional, unsupported or validation error), not about the platform
-export const isBusinessError = (e: unknown): e is GraphQLError => {
-  return e instanceof GraphQLError && (e.extensions?.data as { genre?: string } | undefined)?.genre === CATEGORY_BUSINESS;
-};
-
 export const ALREADY_DELETED_ERROR = 'ALREADY_DELETED_ERROR';
 export const AlreadyDeletedError = (data?: any) => error(ALREADY_DELETED_ERROR, 'Already deleted elements', {
   http_status: 400,
@@ -212,6 +207,13 @@ export const ValidationError = (message: string, field?: string | number, data?:
   field,
   ...(data ?? {}),
 });
+
+// The errors that refuse what was asked (a functional, validation or unsupported error), not the transient failures of the platform: a lock timeout,
+// an engine failure or an aborted request are business errors too, but asking again can succeed
+const REFUSED_REQUEST_ERRORS = [FUNCTIONAL_ERROR, VALIDATION_ERROR, UNSUPPORTED_ERROR];
+export const isRefusedRequestError = (e: unknown): e is GraphQLError => {
+  return e instanceof GraphQLError && REFUSED_REQUEST_ERRORS.includes(e.extensions?.code as string);
+};
 
 // The caller sent an input that the platform cannot use (ex: unknown or malformed filter key).
 // It is a mistake of the client, already reported in the response: not a platform failure.

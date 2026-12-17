@@ -5,7 +5,7 @@ export type ConfigImportMode = 'OVERWRITE' | 'COPY';
 // By item, `<type key>/<item key>`; an item with the default mode of its type has no entry, that is what the backend does when there is no mode
 export type ConfigImportModes = Record<string, ConfigImportMode>;
 
-// The default mode of a type that does not say otherwise (the default_mode of a type of the preview)
+// The default mode of a type that does not say otherwise (the defaultMode of a type of the preview)
 export const DEFAULT_CONFIG_IMPORT_MODE: ConfigImportMode = 'OVERWRITE';
 
 export const CONFIG_IMPORT_MODE_LABELS: Record<ConfigImportMode, string> = {

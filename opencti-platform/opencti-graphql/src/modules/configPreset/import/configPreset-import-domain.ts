@@ -335,7 +335,7 @@ export const computeConfigPresetItems = async (
       onProgress?.(COMPUTE_PREPARE_SHARE + (1 - COMPUTE_PREPARE_SHARE) * (i / items.length));
     }
     const family = families.find(({ id }) => id === item.type)!;
-    const mode = configPresetImportMode(modes, item.type, item.id, defaultMode);
+    const mode = configPresetImportMode(modes, item.type, item.id, defaultMode ?? getConfigPresetFamilyDefaultMode(family));
     try {
       throwIfConfigPresetRequestAborted(context);
     } catch (err) {
@@ -414,7 +414,7 @@ export const buildConfigPresetImportTypes = (
       group: { key: family.group.id, label: family.group.label },
       lockedByEnterpriseEdition: !availability.get(family.id),
       modes: getConfigPresetFamilyModes(family),
-      default_mode: getConfigPresetFamilyDefaultMode(family),
+      defaultMode: getConfigPresetFamilyDefaultMode(family),
       items,
       itemsPageInfo: pageInfoOf(items.length),
       conflictsCount: items.filter(({ conflict }) => conflict).length,

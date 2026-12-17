@@ -102,14 +102,15 @@ export const toConfigPresetItemOptions = (
   serviceAccounts: new Map(itemServiceAccounts.map(({ type, key, user_id: userId }) => [configPresetPlanKey(type, key), userId])),
 });
 
+// The default mode of each family, by family id: read once per import, not once per item
+export const configPresetFamilyDefaultModes = () => {
+  return new Map(getConfigPresetFamilies().map((family) => [family.id, getConfigPresetFamilyDefaultMode(family)]));
+};
+
 // The mode of an item, the default one when it has none: the one of its family for the wizard (OVERWRITE unless the family says otherwise),
 // COPY for a partial import of a type that offers it. A type the platform does not know overwrites, its items are ignored anyway
 export const configPresetImportMode = (modes: Map<string, ConfigImportMode>, type: string, id: string, defaultMode?: ConfigImportMode) => {
-  const familyDefault = () => {
-    const family = getConfigPresetFamilies().find((candidate) => candidate.id === type);
-    return family ? getConfigPresetFamilyDefaultMode(family) : CONFIG_PRESET_DEFAULT_IMPORT_MODE;
-  };
-  return modes.get(configPresetPlanKey(type, id)) ?? defaultMode ?? familyDefault();
+  return modes.get(configPresetPlanKey(type, id)) ?? defaultMode ?? CONFIG_PRESET_DEFAULT_IMPORT_MODE;
 };
 
 // The audit event of an import, the wizard or a partial one. The listeners run in a Promise.all: a failing one never fails the import

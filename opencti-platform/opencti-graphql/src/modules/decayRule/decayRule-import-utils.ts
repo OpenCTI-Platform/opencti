@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { EditInput, FilterGroup } from '../../generated/graphql';
-import { isBusinessError } from '../../config/errors';
+import { isRefusedRequestError } from '../../config/errors';
 import { ConfigImportMode, type ConfigImportOptions, type ConfigImportResult } from '../configImport/configImport-types';
 import {
   CONFIG_IMPORT_UNCHANGED_REASON,
@@ -144,7 +144,7 @@ export const importDecayRuleLike = async <TConfiguration extends { name: string 
       await definition.validateFilters(context, user, filters);
     }
   } catch (err) {
-    if (isBusinessError(err)) {
+    if (isRefusedRequestError(err)) {
       return refused('failed', 'invalid', configImportReasonValue(`filters: ${(err as Error).message}`), false, data);
     }
     throw err;
@@ -154,7 +154,7 @@ export const importDecayRuleLike = async <TConfiguration extends { name: string 
       await action();
       return undefined;
     } catch (err) {
-      if (isBusinessError(err)) {
+      if (isRefusedRequestError(err)) {
         return refused<TConfiguration>('failed', 'invalid', configImportReasonValue((err as Error).message), false, data);
       }
       throw err;
