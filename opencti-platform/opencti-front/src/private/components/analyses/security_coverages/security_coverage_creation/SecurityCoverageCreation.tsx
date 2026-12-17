@@ -98,6 +98,7 @@ const securityCoverageValidation = (t_i18n: (value: string) => string, isAutomat
           .max(100, t_i18n('Score must be at most 100')),
       }),
     ).min(1, t_i18n('At least one coverage metric is required')),
+    coverage_last_result: Yup.date().nullable().typeError(t_i18n('The value must be a datetime (yyyy-MM-dd hh:mm (a|p)m)')),
   });
 };
 
@@ -248,6 +249,7 @@ const SecurityCoverageCreationFormInner: FunctionComponent<SecurityCoverageFormI
           coverage_name: info.coverage_name,
           coverage_score: Number(info.coverage_score),
         })),
+        coverage_last_result: values.coverage_last_result,
       } : {}),
       periodicity: values.periodicity,
       duration: values.duration,
@@ -305,6 +307,7 @@ const SecurityCoverageCreationFormInner: FunctionComponent<SecurityCoverageFormI
       auto_enrichment_disable: mode === SecurityCoverageMode.MANUAL,
       objectLabel: defaultLabels,
       coverage_information: [],
+      coverage_last_result: new Date(),
       periodicity: 'P1D',
       duration: 'P30D',
       type_affinity: 'ENDPOINT',

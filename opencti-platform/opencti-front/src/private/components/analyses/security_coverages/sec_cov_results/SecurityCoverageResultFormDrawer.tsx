@@ -39,6 +39,7 @@ const fragment = graphql`
       external_uri
       coverage_valid_from
       coverage_valid_to
+      coverage_last_result
       coverage_information {
         coverage_name
         coverage_score
@@ -216,6 +217,7 @@ const SecurityCoverageResultFormDrawer = ({
       external_uri: details.externalUri,
       coverage_valid_from: details.validFrom,
       coverage_valid_to: details.validTo,
+      coverage_last_result: details.lastResult,
       add_related_entities: related_entities,
     };
     const onCompleted = (resultId?: string) => {

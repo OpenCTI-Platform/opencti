@@ -19,6 +19,12 @@ describe('Component: SecurityCoverageResultFormDetails', () => {
     { userContext },
   );
 
+  it('should propose a last result date, filled with the current date, for a new result (#20949)', async () => {
+    renderForm();
+
+    expect(await screen.findByRole('textbox', { name: 'Last result' })).not.toHaveValue('');
+  });
+
   it('should date the validity with the design system date picker', async () => {
     renderForm();
 

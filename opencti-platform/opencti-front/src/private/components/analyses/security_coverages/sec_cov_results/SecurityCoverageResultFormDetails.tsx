@@ -26,6 +26,7 @@ export interface SecurityCoverageResultFormData {
   externalUri: string;
   validFrom: Date | null;
   validTo: Date | null;
+  lastResult: Date | null;
 }
 
 interface SecurityCoverageResultFormDetailsProps {
@@ -58,6 +59,7 @@ const SecurityCoverageResultFormDetails = ({
       ),
     description: Yup.string().nullable(),
     confidence: Yup.number().nullable(),
+    lastResult: Yup.date().nullable().typeError(t_i18n('The value must be a datetime (yyyy-MM-dd hh:mm (a|p)m)')),
     validFrom: Yup.date().nullable().typeError(t_i18n('The value must be a datetime (yyyy-MM-dd hh:mm (a|p)m)')),
     validTo: Yup.date()
       .min(Yup.ref('validFrom'), t_i18n("The end date can't be before start date"))
@@ -91,6 +93,7 @@ const SecurityCoverageResultFormDetails = ({
     objectMarking: [],
     validFrom: null,
     validTo: null,
+    lastResult: new Date(),
     coverageInformation: [
       { coverage_name: null, coverage_score: null },
     ],
@@ -137,6 +140,12 @@ const SecurityCoverageResultFormDetails = ({
             name="externalUri"
             label={t_i18n('Source external link')}
             className="mt-4"
+          />
+          <Field
+            component={DatePickerField}
+            name="lastResult"
+            label={t_i18n('Last result')}
+            style={fieldSpacingContainerStyle}
           />
           <Field
             component={DatePickerField}
