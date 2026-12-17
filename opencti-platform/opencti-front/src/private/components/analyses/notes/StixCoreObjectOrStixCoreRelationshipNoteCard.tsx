@@ -1,7 +1,7 @@
-import { FunctionComponent } from 'react';
+import { FunctionComponent, useState } from 'react';
 import { graphql, useFragment } from 'react-relay';
 import { Link } from 'react-router';
-import { OpenInNewOutlined } from '@mui/icons-material';
+import { ExpandLessOutlined, ExpandMoreOutlined, OpenInNewOutlined } from '@mui/icons-material';
 import Typography from '@mui/material/Typography';
 import Grid from '@mui/material/Grid';
 import IconButton from '@common/button/IconButton';
@@ -78,6 +78,9 @@ const StixCoreObjectOrStixCoreRelationshipNoteCard: FunctionComponent<
     data,
   );
 
+  // A collapsed note only shows its header
+  const [collapsed, setCollapsed] = useState(false);
+
   const noteImageResolver = (url: string) => resolveNoteEmbeddedImageUrl(url, note.id);
 
   const authorName = note.createdBy ? note.createdBy.name : null;
@@ -90,24 +93,24 @@ const StixCoreObjectOrStixCoreRelationshipNoteCard: FunctionComponent<
         sx={{
           alignItems: 'center',
           justifyContent: 'space-between',
-          borderBottom: '1px solid',
+          borderBottom: collapsed ? 'none' : '1px solid',
           borderColor: theme.palette.border.main,
-          pb: 2,
-          mb: 2,
+          pb: collapsed ? 0 : 2,
+          mb: collapsed ? 0 : 2,
         }}
       >
         <Stack
           direction="row"
           spacing={0.5}
-          sx={{ textTransform: 'none' }}
+          sx={{ textTransform: 'none', minWidth: 0 }}
         >
-          <Typography variant="body1" sx={{ fontWeight: 800 }}>
+          <Typography variant="body1" sx={{ fontWeight: 800, flexShrink: 0 }}>
             {authorLink
               ? <Link to={authorLink}>{authorName}</Link>
               : t_i18n('Unknown')
             }
           </Typography>
-          <Typography variant="body1" sx={{ color: theme.palette.text.light }}>
+          <Typography variant="body1" sx={{ color: theme.palette.text.light, flexShrink: 0 }}>
             {t_i18n('added a note on', { values: { date: nsdt(note.created) } })}
           </Typography>
         </Stack>
@@ -119,6 +122,15 @@ const StixCoreObjectOrStixCoreRelationshipNoteCard: FunctionComponent<
             alignItems: 'center',
           }}
         >
+          <Tooltip title={collapsed ? t_i18n('Expand') : t_i18n('Collapse')}>
+            <IconButton
+              aria-label={collapsed ? t_i18n('Expand') : t_i18n('Collapse')}
+              aria-expanded={!collapsed}
+              onClick={() => setCollapsed((value) => !value)}
+            >
+              {collapsed ? <ExpandMoreOutlined fontSize="small" /> : <ExpandLessOutlined fontSize="small" />}
+            </IconButton>
+          </Tooltip>
           <Tooltip title={t_i18n('Go to note')}>
             <IconButton
               aria-label={t_i18n('Go to note')}
@@ -138,7 +150,7 @@ const StixCoreObjectOrStixCoreRelationshipNoteCard: FunctionComponent<
         </Stack>
       </Stack>
 
-      <Grid container spacing={3}>
+      <Grid container spacing={3} sx={collapsed ? { display: 'none' } : undefined}>
         <Grid
           size={{ xs: 8 }}
           sx={{
