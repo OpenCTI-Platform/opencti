@@ -119,8 +119,8 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // Includes 1 created and deleted by manipulate-knowledge-component-test (creator)
 // +3 by change-type-inferences-test (opencti#3571)
 // +6 by change-type-preview-test (opencti#3571)
-// +10 by cross-type-merge-test (opencti#3571)
-testCreatedCounter.malware = 117; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// +11 by cross-type-merge-test (opencti#3571)
+testCreatedCounter.malware = 118; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -174,8 +174,8 @@ testCreatedCounter['threat-actor'] = 58; // 3 created and deleted by upsert-limi
 // +3 by change-type-test (opencti#3571)
 // +4 by change-type-inferences-test (opencti#3571)
 // +1 by change-type-preview-test (opencti#3571)
-// +6 by cross-type-merge-test (opencti#3571)
-testCreatedCounter.tool = 19;
+// +7 by cross-type-merge-test (opencti#3571)
+testCreatedCounter.tool = 20;
 testCreatedCounter['tracking-number'] = 1;
 // Counts for:
 // - 3 created and deleted by vocabulary-import-test
@@ -285,8 +285,8 @@ export const testMergedCounter: Record<string, number> = {};
 // +9 by change-type-test (opencti#3571)
 // +1 by change-type-inferences-test (opencti#3571)
 // +1 by change-type-preview-test (opencti#3571)
-// +4 by cross-type-merge-test (opencti#3571)
-testMergedCounter.tool = 15;
+// +5 by cross-type-merge-test (opencti#3571)
+testMergedCounter.tool = 16;
 // +2 by change-type-test (opencti#3571)
 // +4 by change-type-inferences-test (opencti#3571)
 // +1 by cross-type-merge-test (opencti#3571)
@@ -449,8 +449,8 @@ testDeletedCounter['threat-actor'] = 36; // 3 by upsert-limit-dates-test
 // +9 by change-type-test (opencti#3571)
 // +1 by change-type-inferences-test (opencti#3571)
 // +2 by change-type-preview-test (opencti#3571)
-// +5 by cross-type-merge-test (opencti#3571)
-testDeletedCounter.tool = 22;
+// +6 by cross-type-merge-test (opencti#3571)
+testDeletedCounter.tool = 23;
 // Counts for:
 // - 3 deleted by vocabulary-import-test
 // - 2 created and deleted by stixCoreObject-test (time series breakdown of a vocabulary value with an uppercase indexed form)

@@ -1285,6 +1285,8 @@ export const mergeAcrossTypes = async (
   targetId: string,
   sourceIds: string[],
   onProgress: (progress: ChangeTypeProgress) => Promise<void> = async () => {},
+  // withNote is false for a replay of the merge of another platform: its note comes through the stream
+  opts: { withNote?: boolean } = {},
 ) => {
   if (!isFeatureEnabled(CROSS_TYPE_MERGE_FEATURE_FLAG)) {
     return undefined;
@@ -1322,7 +1324,7 @@ export const mergeAcrossTypes = async (
       await redisSetChangeTypePendingMerge(source.internal_id, { targetId: target.internal_id, original });
     }
     const fromType = (original as StoreEntity).entity_type;
-    await changeEntityType(context, user, source.internal_id, { fromType, toType }, onProgress, { mergeInto: target, lock: mergeLock });
+    await changeEntityType(context, user, source.internal_id, { fromType, toType }, onProgress, { mergeInto: target, lock: mergeLock, withNote: opts.withNote });
     // Internal attributes aren't merged: the redirect ids join the survivor's before the merge, which deletes the absorbed entity
     const changed = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, source.internal_id);
     const redirectIds: string[] = (changed as any)?.i_redirect_ids ?? [];

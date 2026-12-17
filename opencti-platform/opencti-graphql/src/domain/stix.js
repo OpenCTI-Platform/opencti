@@ -58,8 +58,11 @@ export const stixObjectMerge = async (context, user, targetId, sourceIds) => {
   if (changed) {
     return changed;
   }
-  // A merge of two entities of different types of the same group (opencti#3571)
-  const merged = await mergeAcrossTypes(context, user, targetId, sourceIds);
+  // A merge of two entities of different types of the same group (opencti#3571). Through this mutation, it is the replay of
+  // the merge event of another platform: its note of dropped values comes through the stream, and the values here may
+  // differ (a default the synchronization filled in), so no note is created. A merge from a user goes through the
+  // CHANGE_TYPE task with merge_into, which creates it.
+  const merged = await mergeAcrossTypes(context, user, targetId, sourceIds, undefined, { withNote: false });
   if (merged) {
     return merged;
   }
