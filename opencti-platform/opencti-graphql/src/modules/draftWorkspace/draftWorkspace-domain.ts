@@ -560,7 +560,7 @@ export const deleteDraftWorkspace = async (context: AuthContext, user: AuthUser,
     user,
     event_type: 'mutation',
     event_scope: 'delete',
-    event_access: 'extended',
+    event_access: 'administration',
     message: `deletes draft workspace \`${deleted.name}\``,
     context_data: {
       id: deleted.id,
