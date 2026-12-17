@@ -17,6 +17,8 @@ import { toPirDecisionInputs } from '../../../src/modules/pir/pir-decisions';
 import { evaluatePirBatch, type PirDecision } from '../../../src/modules/pir/engine/pir-engine';
 import { buildPirRuleProfiles, loadPirTesterKeys } from '../../../src/modules/pir/engine/pir-engine-rules';
 import { newPirEngineMetrics } from '../../../src/modules/pir/engine/pir-engine-metrics';
+import { runPirScan } from '../../../src/modules/pir/rescan/pir-rescan';
+import { newPirRescanState } from '../../../src/modules/pir/rescan/pir-rescan-state';
 import { createRuleContent } from '../../../src/rules/rules-utils';
 import { PIR_MANAGER_USER } from '../../../src/utils/access';
 import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
@@ -63,11 +65,20 @@ const INFERENCE_RULE_ID = 'attribution_targets';
 
 type FilterSpec = [string, unknown[], FilterOperator?];
 
-/** A PIR under test: as stored, parsed, and the id of the last stream event the manager read for it. */
+/**
+ * A PIR under test: as stored, parsed, the id of the last stream event the manager read for it, and the input it was
+ * created from (to create the same PIR again, for the rescan).
+ */
 interface ManagedPir {
   stored: BasicStoreEntityPir;
   pir: ParsedPir;
   cursor: string;
+  input: {
+    name: string;
+    criteria: PirCriterionInput[];
+    pirFilters: FilterGroup;
+    startCursor: string;
+  };
 }
 
 /** A PIR operation pushed to the queue by the manager: pir_apply_decisions and its entries. */
@@ -257,6 +268,48 @@ const runManager = async (managed: ManagedPir): Promise<PirDecisionInput[]> => {
 };
 
 /**
+ * Give the date of a stream cursor: the id of a stream event starts with its time in milliseconds.
+ *
+ * @param cursor The cursor.
+ * @returns The date of the cursor (ISO date).
+ */
+const cursorDate = (cursor: string): string => new Date(Number(cursor.split('-')[0])).toISOString();
+
+/**
+ * Run the rescan of a PIR over the period starting at its start cursor, and apply what it publishes as the worker
+ * does. The stream is not read: the scan reads Elasticsearch only.
+ *
+ * @param managed The PIR.
+ * @param beforeApply Called with the entries of each publish, before they are applied: to change the data while the
+ * scan runs.
+ * @returns The published decision entries.
+ */
+const runRescan = async (
+  managed: ManagedPir,
+  beforeApply?: (inputs: PirDecisionInput[]) => Promise<void>,
+): Promise<PirDecisionInput[]> => {
+  const published: PirDecisionInput[] = [];
+  const state = {
+    ...newPirRescanState(cursorDate(managed.input.startCursor)),
+    status: 'running' as const,
+  };
+  const { stopped } = await runPirScan(testContext, managed.pir, state, {
+    publish: async (inputs) => {
+      published.push(...inputs);
+      await beforeApply?.(inputs);
+      await pirApplyDecisions(testContext, PIR_MANAGER_USER, managed.pir.id, inputs);
+
+      return 1;
+    },
+    save: async () => {},
+    shouldStop: async () => false,
+  });
+  expect(stopped).toBe(false);
+
+  return published;
+};
+
+/**
  * Read what the pirInformation resolver gives for an entity and a PIR.
  *
  * @param managed The PIR.
@@ -329,6 +382,8 @@ const sourcesOf = (entries: PirDecisionInput[], kind: 'flag' | 'unflag') => new 
 describe('Pir manager: criteria scenarios and scoring', () => {
   const storedPirs: BasicStoreEntityPir[] = [];
   const created: [string, string][] = [];
+  // Numbers the PIRs created for a rescan, as names are unique.
+  let rescanCount = 0;
 
   /**
    * Create an entity as the admin, deleted after the tests.
@@ -404,7 +459,67 @@ describe('Pir manager: criteria scenarios and scoring', () => {
       stored,
       pir: parsePir(stored),
       cursor,
+      input: {
+        name,
+        criteria,
+        pirFilters,
+        startCursor: cursor,
+      },
     };
+  };
+
+  /**
+   * Give the flag of an entity in a PIR, the criteria named by their position in the PIR: the criteria of two PIRs
+   * created from the same input have other ids but the same positions.
+   *
+   * @param managed The PIR.
+   * @param entity The entity.
+   * @returns The score and the sorted positions of the criteria explaining the flag.
+   */
+  const flagOf = async (managed: ManagedPir, entity: BasicStoreEntity) => {
+    const information = await pirInformationOf(managed, entity);
+    const positions = information.pir_explanation
+      .map((explanation) => managed.pir.pir_criteria.findIndex((criterion) => criterion.id === explanation.criterion.id))
+      .sort();
+
+    return {
+      score: information.pir_score,
+      criteria: positions,
+    };
+  };
+
+  /**
+   * Assert that the rescan agrees with the live manager: a new PIR created from the same input, rescanned over the
+   * period of the scenario, flags the entities as the live PIR does, with the same scores and criteria. The new PIR
+   * is deleted after.
+   *
+   * @param managed The live PIR.
+   * @param entities The entities to compare, flagged or not.
+   */
+  const expectRescanAgrees = async (managed: ManagedPir, entities: BasicStoreEntity[]) => {
+    rescanCount += 1;
+    const rescanned = await addPir(
+      `${managed.input.name} rescan ${rescanCount}`,
+      managed.input.criteria,
+      managed.input.startCursor,
+      managed.input.pirFilters,
+    );
+    try {
+      await runRescan(rescanned);
+      for (const entity of entities) {
+        expect({
+          entity: entity.name,
+          ...(await flagOf(rescanned, entity)),
+        }).toEqual({
+          entity: entity.name,
+          ...(await flagOf(managed, entity)),
+        });
+      }
+    } finally {
+      await deletePir(testContext, ADMIN_USER, rescanned.stored.id);
+      storedPirs.splice(storedPirs.indexOf(rescanned.stored), 1);
+      resetCacheForEntity(ENTITY_TYPE_PIR);
+    }
   };
 
   /**
@@ -489,6 +604,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     expect(flaggedDependencies(flagEntries, malware.id)).toEqual(new Set([malwareTargetsExchange.id]));
     await expectFlagged(managed, actor, [criterion.id]);
     await expectFlagged(managed, malware, [criterion.id]);
+    await expectRescanAgrees(managed, [actor, malware]);
 
     await deleteRelationship(actorTargetsExchange);
     await deleteRelationship(malwareTargetsExchange);
@@ -496,6 +612,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     expect(sourcesOf(unflagEntries, 'unflag')).toEqual(new Set([actor.id, malware.id]));
     await expectNotFlagged(managed, actor);
     await expectNotFlagged(managed, malware);
+    await expectRescanAgrees(managed, [actor, malware]);
   });
 
   it('regards of, target: flags the vulnerability of a software of the technology list, unflags it when the relationship is deleted', async () => {
@@ -524,11 +641,13 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     const flagEntries = await runManager(managed);
     expect(flaggedDependencies(flagEntries, vulnerability.id)).toEqual(new Set([softwareHasVulnerability.id]));
     await expectFlagged(managed, vulnerability, [criterion.id]);
+    await expectRescanAgrees(managed, [vulnerability]);
 
     await deleteRelationship(softwareHasVulnerability);
     const unflagEntries = await runManager(managed);
     expect(sourcesOf(unflagEntries, 'unflag')).toEqual(new Set([vulnerability.id]));
     await expectNotFlagged(managed, vulnerability);
+    await expectRescanAgrees(managed, [vulnerability]);
   });
 
   it('vocabulary attribute: flags the coinminer malware, unflags it when it becomes a ransomware', async () => {
@@ -565,6 +684,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     expect(flaggedDependencies(flagEntries, malware.id)).toEqual(new Set([malware.id]));
     await expectFlagged(managed, malware, [criterion.id]);
     await expectNotFlagged(managed, other);
+    await expectRescanAgrees(managed, [malware, other]);
 
     await updateAttribute(testContext, ADMIN_USER, malware.id, ENTITY_TYPE_MALWARE, [{
       key: 'malware_types',
@@ -573,6 +693,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     const unflagEntries = await runManager(managed);
     expect(sourcesOf(unflagEntries, 'unflag')).toEqual(new Set([malware.id]));
     await expectNotFlagged(managed, malware);
+    await expectRescanAgrees(managed, [malware, other]);
   });
 
   it('labels: flags the entity labelled ai, unflags it when the label is removed', async () => {
@@ -598,11 +719,13 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     const flagEntries = await runManager(managed);
     expect(sourcesOf(flagEntries, 'flag')).toEqual(new Set([entity.id]));
     await expectFlagged(managed, entity, [criterion.id]);
+    await expectRescanAgrees(managed, [entity]);
 
     await stixDomainObjectDeleteRelation(testContext, ADMIN_USER, entity.id, label.id, RELATION_OBJECT_LABEL);
     const unflagEntries = await runManager(managed);
     expect(sourcesOf(unflagEntries, 'unflag')).toEqual(new Set([entity.id]));
     await expectNotFlagged(managed, entity);
+    await expectRescanAgrees(managed, [entity]);
   });
 
   it('keywords: flags the entity mentioning AI and the report about quantum computing, unflags them when their text changes', async () => {
@@ -640,6 +763,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     await expectFlagged(managed, entity, [criterion.id]);
     await expectFlagged(managed, report, [criterion.id]);
     await expectNotFlagged(managed, emailEntity);
+    await expectRescanAgrees(managed, [entity, report, emailEntity]);
 
     await updateAttribute(testContext, ADMIN_USER, entity.id, ENTITY_TYPE_INTRUSION_SET, [{
       key: 'description',
@@ -653,6 +777,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     expect(sourcesOf(unflagEntries, 'unflag')).toEqual(new Set([entity.id, report.id]));
     await expectNotFlagged(managed, entity);
     await expectNotFlagged(managed, report);
+    await expectRescanAgrees(managed, [entity, report, emailEntity]);
   });
 
   it('specific entities: flags the listed actor only, never an unlisted one', async () => {
@@ -676,6 +801,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     await expectFlagged(managed, listedActor, [criterion.id]);
     await expectFlagged(managed, listedGroup, [criterion.id]);
     await expectNotFlagged(managed, unlistedActor);
+    await expectRescanAgrees(managed, [listedActor, listedGroup, unlistedActor]);
 
     // An update of the unlisted actor still flags nothing: its "no flag" is sent, and the apply writes nothing.
     await updateAttribute(testContext, ADMIN_USER, unlistedActor.id, ENTITY_TYPE_INTRUSION_SET, [{
@@ -728,11 +854,13 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     expect(flaggedDependencies(flagEntries, rat.id)).toEqual(new Set([rat.id, ratTargetsFinancial.id]));
     await expectFlagged(managed, rat, [criterion.id]);
     await expectNotFlagged(managed, worm);
+    await expectRescanAgrees(managed, [rat, worm]);
 
     await deleteRelationship(ratTargetsFinancial);
     const unflagEntries = await runManager(managed);
     expect(sourcesOf(unflagEntries, 'unflag')).toEqual(new Set([rat.id]));
     await expectNotFlagged(managed, rat);
+    await expectRescanAgrees(managed, [rat, worm]);
   });
 
   it('two relationships: flags the actor only once it targets both VMware ESXi and healthcare, unflags it when one is deleted', async () => {
@@ -774,16 +902,19 @@ describe('Pir manager: criteria scenarios and scoring', () => {
       unflagCriterionIds: [criterion.id],
     }]);
     await expectNotFlagged(managed, actor);
+    await expectRescanAgrees(managed, [actor]);
 
     const actorTargetsHealthcare = await relate(actor, 'targets', healthcare);
     const flagEntries = await runManager(managed);
     expect(flaggedDependencies(flagEntries, actor.id)).toEqual(new Set([actorTargetsEsxi.id, actorTargetsHealthcare.id]));
     await expectFlagged(managed, actor, [criterion.id]);
+    await expectRescanAgrees(managed, [actor]);
 
     await deleteRelationship(actorTargetsEsxi);
     const unflagEntries = await runManager(managed);
     expect(sourcesOf(unflagEntries, 'unflag')).toEqual(new Set([actor.id]));
     await expectNotFlagged(managed, actor);
+    await expectRescanAgrees(managed, [actor]);
   });
 
   it('OR within a rule: flags the ransomware and the malware using T1490, unflags each when it stops matching', async () => {
@@ -821,6 +952,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     expect(sourcesOf(flagEntries, 'flag')).toEqual(new Set([ransomware.id, wiper.id]));
     await expectFlagged(managed, ransomware, [criterion.id]);
     await expectFlagged(managed, wiper, [criterion.id]);
+    await expectRescanAgrees(managed, [ransomware, wiper]);
 
     await deleteRelationship(wiperUsesT1490);
     await updateAttribute(testContext, ADMIN_USER, ransomware.id, ENTITY_TYPE_MALWARE, [{
@@ -831,6 +963,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     expect(sourcesOf(unflagEntries, 'unflag')).toEqual(new Set([ransomware.id, wiper.id]));
     await expectNotFlagged(managed, ransomware);
     await expectNotFlagged(managed, wiper);
+    await expectRescanAgrees(managed, [ransomware, wiper]);
   });
 
   it('group of rules: flags the ransomware family targeting financial services, unflags it when the targets is deleted', async () => {
@@ -864,11 +997,13 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     const flagEntries = await runManager(managed);
     expect(flaggedDependencies(flagEntries, ransomware.id)).toEqual(new Set([ransomware.id, ransomwareTargetsFinancial.id]));
     await expectFlagged(managed, ransomware, [criterion.id]);
+    await expectRescanAgrees(managed, [ransomware]);
 
     await deleteRelationship(ransomwareTargetsFinancial);
     const unflagEntries = await runManager(managed);
     expect(sourcesOf(unflagEntries, 'unflag')).toEqual(new Set([ransomware.id]));
     await expectNotFlagged(managed, ransomware);
+    await expectRescanAgrees(managed, [ransomware]);
   });
 
   it('other end\'s attributes: flags the campaign attributed to a financially motivated actor, unflags it when the motivation changes', async () => {
@@ -900,6 +1035,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     const flagEntries = await runManager(managed);
     expect(flaggedDependencies(flagEntries, campaign.id)).toEqual(new Set([campaignAttributedToActor.id]));
     await expectFlagged(managed, campaign, [criterion.id]);
+    await expectRescanAgrees(managed, [campaign]);
 
     await updateAttribute(testContext, ADMIN_USER, actor.id, ENTITY_TYPE_INTRUSION_SET, [{
       key: 'primary_motivation',
@@ -908,6 +1044,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     const unflagEntries = await runManager(managed);
     expect(sourcesOf(unflagEntries, 'unflag')).toEqual(new Set([campaign.id]));
     await expectNotFlagged(managed, campaign);
+    await expectRescanAgrees(managed, [campaign]);
   });
 
   describe('confidence and inferred relationships', () => {
@@ -995,6 +1132,8 @@ describe('Pir manager: criteria scenarios and scoring', () => {
       await expectFlagged(withoutInferred, confidentActor, [withoutInferred.pir.pir_criteria[0].id]);
       await expectNotFlagged(withoutInferred, inferredActor);
       await expectNotFlagged(withoutInferred, unconfidentActor);
+      await expectRescanAgrees(withInferred, [confidentActor, unconfidentActor, inferredActor]);
+      await expectRescanAgrees(withoutInferred, [confidentActor, unconfidentActor, inferredActor]);
     });
 
     it('lowering the confidence below 50 unflags the actor', async () => {
@@ -1011,6 +1150,8 @@ describe('Pir manager: criteria scenarios and scoring', () => {
       const withoutInferredEntries = await runManager(withoutInferred);
       expect(sourcesOf(withoutInferredEntries, 'unflag')).toEqual(new Set([confidentActor.id]));
       await expectNotFlagged(withoutInferred, confidentActor);
+      await expectRescanAgrees(withInferred, [confidentActor, unconfidentActor, inferredActor]);
+      await expectRescanAgrees(withoutInferred, [confidentActor, unconfidentActor, inferredActor]);
     });
   });
 
@@ -1051,11 +1192,13 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     expect(flaggedDependencies(flagEntries, actor.id)).toEqual(new Set([trustedReport.id]));
     await expectFlagged(managed, actor, [criterion.id]);
     await expectNotFlagged(managed, otherActor);
+    await expectRescanAgrees(managed, [actor, otherActor]);
 
     await stixDomainObjectDeleteRelation(testContext, ADMIN_USER, trustedReport.id, actor.id, RELATION_OBJECT);
     const unflagEntries = await runManager(managed);
     expect(sourcesOf(unflagEntries, 'unflag')).toEqual(new Set([actor.id]));
     await expectNotFlagged(managed, actor);
+    await expectRescanAgrees(managed, [actor, otherActor]);
   });
 
   describe('container rule: the report of the trusted source changes', () => {
@@ -1098,6 +1241,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
       const flagEntries = await runManager(managed);
       expect(flaggedDependencies(flagEntries, actor.id)).toEqual(new Set([report.id]));
       await expectFlagged(managed, actor, [managed.pir.pir_criteria[0].id]);
+      await expectRescanAgrees(managed, [actor]);
 
       return {
         managed,
@@ -1119,6 +1263,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
 
       expect(sourcesOf(unflagEntries, 'unflag')).toEqual(new Set([actor.id]));
       await expectNotFlagged(managed, actor);
+      await expectRescanAgrees(managed, [actor]);
     });
 
     it('moving the author of the report away from the trusted source unflags its actor', async () => {
@@ -1137,6 +1282,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
 
         expect(sourcesOf(unflagEntries, 'unflag')).toEqual(new Set([actor.id]));
         await expectNotFlagged(managed, actor);
+        await expectRescanAgrees(managed, [actor]);
       } finally {
         await deleteElementById(testContext, ADMIN_USER, report.id, ENTITY_TYPE_CONTAINER_REPORT);
       }
@@ -1184,6 +1330,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
 
       await runManager(managed);
       await expectFlagged(managed, malware, [backdoorCriterion.id], 33);
+      await expectRescanAgrees(managed, [malware]);
 
       await stixDomainObjectAddRelation(testContext, ADMIN_USER, malware.id, {
         toId: label.id,
@@ -1191,10 +1338,12 @@ describe('Pir manager: criteria scenarios and scoring', () => {
       });
       await runManager(managed);
       await expectFlagged(managed, malware, [backdoorCriterion.id, labelledCriterion.id], 67);
+      await expectRescanAgrees(managed, [malware]);
 
       await stixDomainObjectDeleteRelation(testContext, ADMIN_USER, malware.id, label.id, RELATION_OBJECT_LABEL);
       await runManager(managed);
       await expectFlagged(managed, malware, [backdoorCriterion.id], 33);
+      await expectRescanAgrees(managed, [malware]);
     });
 
     it('an attribute update keeps the flag of a relationship criterion it does not re-check, and the score', async () => {
@@ -1231,6 +1380,7 @@ describe('Pir manager: criteria scenarios and scoring', () => {
 
       await runManager(managed);
       await expectFlagged(managed, malware, [backdoorCriterion.id, targetsCriterion.id], 100);
+      await expectRescanAgrees(managed, [malware]);
 
       // The update re-checks the backdoor criterion only, which still matches with the same explanation: it is sent
       // again, and the apply writes nothing.
@@ -1250,6 +1400,92 @@ describe('Pir manager: criteria scenarios and scoring', () => {
         unflagCriterionIds: [],
       }]);
       await expectFlagged(managed, malware, [backdoorCriterion.id, targetsCriterion.id], 100);
+    });
+  });
+
+  describe('live stream and rescan at the same time', () => {
+    /**
+     * Build the criterion of the scenarios: malware targeting one of two sectors.
+     *
+     * @param name The name of the criterion.
+     * @param sectors The sectors.
+     * @returns The criterion input.
+     */
+    const targetsSectorsCriterion = (name: string, sectors: BasicStoreEntity[]) => buildCriterion(
+      name,
+      [ENTITY_TYPE_MALWARE],
+      [relationshipRule(
+        PirRelationshipSide.From,
+        buildFilters([
+          ['entity_type', ['targets']],
+          ['toId', sectors.map((sector) => sector.id)],
+        ]),
+      )],
+    );
+
+    it('a relationship deleted while the rescan runs: the flag the rescan read before is dropped', async () => {
+      const cursor = await currentCursor();
+      const financial = await create(ENTITY_TYPE_IDENTITY_SECTOR, { name: `${PREFIX} concurrent delete financial` });
+      const banking = await create(ENTITY_TYPE_IDENTITY_SECTOR, { name: `${PREFIX} concurrent delete banking` });
+      const malware = await create(ENTITY_TYPE_MALWARE, { name: `${PREFIX} concurrent delete malware` });
+      const malwareTargetsFinancial = await relate(malware, 'targets', financial);
+      const managed = await addPir(
+        'concurrent delete',
+        [targetsSectorsCriterion('concurrent delete targets a sector', [financial, banking])],
+        cursor,
+      );
+
+      // The rescan read the relationship: before its flag is applied, the relationship is deleted and the live
+      // manager reads the deletion.
+      let raced = false;
+      const published = await runRescan(managed, async (inputs) => {
+        if (!raced && inputs.some((input) => input.sourceId === malware.id)) {
+          raced = true;
+          await deleteRelationship(malwareTargetsFinancial);
+          await runManager(managed);
+        }
+      });
+
+      expect(raced).toBe(true);
+      expect(sourcesOf(published, 'flag').has(malware.id)).toBe(true);
+      await expectNotFlagged(managed, malware);
+    });
+
+    it('a relationship created while the rescan runs: the unflag the rescan read before keeps the new flag', async () => {
+      const cursor = await currentCursor();
+      const financial = await create(ENTITY_TYPE_IDENTITY_SECTOR, { name: `${PREFIX} concurrent create financial` });
+      const banking = await create(ENTITY_TYPE_IDENTITY_SECTOR, { name: `${PREFIX} concurrent create banking` });
+      const malware = await create(ENTITY_TYPE_MALWARE, { name: `${PREFIX} concurrent create malware` });
+      const malwareTargetsFinancial = await relate(malware, 'targets', financial);
+      const managed = await addPir(
+        'concurrent create',
+        [targetsSectorsCriterion('concurrent create targets a sector', [financial, banking])],
+        cursor,
+      );
+      const [criterion] = managed.pir.pir_criteria;
+      await runManager(managed);
+      await expectFlagged(managed, malware, [criterion.id]);
+
+      // The relationship is deleted, and the rescan reads it: no longer matching. Before its unflag is applied, a
+      // relationship to the other sector is created and the live manager flags the malware again with it.
+      await deleteRelationship(malwareTargetsFinancial);
+      let malwareTargetsBanking: BasicStoreRelation | undefined;
+      const published = await runRescan(managed, async (inputs) => {
+        if (!malwareTargetsBanking && inputs.some((input) => input.sourceId === malware.id)) {
+          malwareTargetsBanking = await relate(malware, 'targets', banking);
+          await runManager(managed);
+        }
+      });
+
+      expect(malwareTargetsBanking).toBeDefined();
+      expect(sourcesOf(published, 'unflag').has(malware.id)).toBe(true);
+      await expectFlagged(managed, malware, [criterion.id]);
+      const [inPir] = await fullRelationsList<BasicStoreRelationPir>(testContext, ADMIN_USER, RELATION_IN_PIR, {
+        fromId: malware.id,
+        toId: managed.pir.id,
+      });
+      expect(inPir.pir_explanation.flatMap((explanation) => explanation.dependencies.map((dependency) => dependency.element_id)))
+        .toEqual([(malwareTargetsBanking as BasicStoreRelation).id]);
     });
   });
 
