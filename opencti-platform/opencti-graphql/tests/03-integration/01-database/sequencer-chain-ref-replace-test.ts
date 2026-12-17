@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { createEntity, deleteElementById } from '../../../src/database/middleware';
+import { createEntity, createRelation, deleteElementById } from '../../../src/database/middleware';
 import { elFlushSequencerWrites, elRefreshIndices } from '../../../src/database/engine';
 import { fullRelationsList } from '../../../src/database/middleware-loader';
 import { ES_INDEX_PREFIX } from '../../../src/database/utils';
@@ -9,7 +9,7 @@ import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organiza
 import { ENTITY_TYPE_LABEL } from '../../../src/schema/stixMetaObject';
 import { RELATION_CREATED_BY, RELATION_OBJECT_LABEL } from '../../../src/schema/stixRefRelationship';
 import { SEQUENCER_REF_CHANGE_IN_BATCH_ERROR, SEQUENCER_UPSERT_BASIS_KEY } from '../../../src/config/errors';
-import { SequencerWriteBuffer, setCurrentWriteBuffer } from '../../../src/database/sequencer/sequencer-write-buffer';
+import { SequencerWriteBuffer, setCurrentWriteBuffer, wroteSince } from '../../../src/database/sequencer/sequencer-write-buffer';
 import { sequencerIdentityMap } from '../../../src/database/sequencer/sequencer-identity-map';
 import { SEQUENCER_CONFIG } from '../../../src/database/sequencer/sequencer-config';
 import type { AuthContext } from '../../../src/types/user';
@@ -19,7 +19,11 @@ import type { AuthContext } from '../../../src/types/user';
 // the current relations from the search engine: without a guard the buffered relation is never deleted (2 created-by).
 // The batch is played as the loop runs it: the identity map serves the bases, each apply result is ingested as written.
 
-const applyingContext = (basisSink?: Map<string, object>): AuthContext => ({ ...testContext, sequencer: { scope: 'applying', resolutions: sequencerIdentityMap, basisSink } } as AuthContext);
+const applyingContext = (basisSink?: Map<string, object>, extra: Record<string, unknown> = {}): AuthContext => ({
+  ...testContext,
+  ...extra,
+  sequencer: { scope: 'applying', resolutions: sequencerIdentityMap, basisSink },
+} as AuthContext);
 
 describe('Sequencer chain: a step replacing a ref written by the previous step of the batch (task 0050)', () => {
   const created: { id: string; type: string }[] = [];
@@ -52,8 +56,10 @@ describe('Sequencer chain: a step replacing a ref written by the previous step o
   // One batch: the upserts apply in order under one write buffer, each result ingested as the loop does (read-your-writes
   // basis of the next step), the buffer flushed at the end; the outcome of each step is returned. withRefs: whether the
   // result is the next basis, as when the batch pre-loaded the target with its refs (the loop: hasWithRefs). headBasis: the
-  // first step heads a chain and hands its basis (the loop: basisForNext, chain_creations)
-  const oneBatch = async (inputs: Record<string, unknown>[], withRefs: (element: any) => boolean = () => true, headBasis = false) => {
+  // first step heads a chain and hands its basis (the loop: basisForNext, chain_creations). An element counts as written
+  // in the batch when its apply buffered writes (the loop: writeCount before and after). extra: context fields of the
+  // applies (a synchronized upsert)
+  const oneBatch = async (inputs: Record<string, unknown>[], withRefs: (element: any) => boolean = () => true, headBasis = false, extra: Record<string, unknown> = {}) => {
     const writes = new SequencerWriteBuffer();
     const outcomes: { error?: any; buffered: number }[] = [];
     sequencerIdentityMap.beginBatch(Date.now());
@@ -62,8 +68,9 @@ describe('Sequencer chain: a step replacing a ref written by the previous step o
       for (const [index, input] of inputs.entries()) {
         try {
           const basisSink = headBasis && index === 0 ? new Map<string, object>() : undefined;
-          const element = await createEntity(applyingContext(basisSink), ADMIN_USER, input, ENTITY_TYPE_MALWARE);
-          sequencerIdentityMap.ingestWritten(element, withRefs(element), basisSink?.get(element.internal_id));
+          const before = writes.writeCount();
+          const element = await createEntity(applyingContext(basisSink, extra), ADMIN_USER, input, ENTITY_TYPE_MALWARE);
+          sequencerIdentityMap.ingestWritten(element, withRefs(element), basisSink?.get(element.internal_id), wroteSince(writes, before));
           outcomes.push({ buffered: writes.indexCalls.length + writes.updateOps.length + writes.events.length });
         } catch (error) {
           outcomes.push({ error, buffered: writes.indexCalls.length + writes.updateOps.length + writes.events.length });
@@ -98,9 +105,66 @@ describe('Sequencer chain: a step replacing a ref written by the previous step o
     expect(thirdStep.error?.extensions?.code, 'the replacement of the buffered ref is refused').toEqual(SEQUENCER_REF_CHANGE_IN_BATCH_ERROR);
     expect(thirdStep.buffered, 'nothing buffered by the refused step').toEqual(secondStep.buffered);
     expect(await authors()).toEqual([second.name]);
-    // the refused intent applies from its lane in a later batch
-    await oneBatch([{ name: 'CHAIN_REF_MALWARE', createdBy: third.internal_id, confidence: 90 }]);
+    // the refused intent applies from its lane in a later batch, the element not written there yet
+    const [replay] = await oneBatch([{ name: 'CHAIN_REF_MALWARE', createdBy: third.internal_id, confidence: 90 }]);
+    expect(replay.error).toBeUndefined();
     expect(await authors()).toEqual([third.name]);
+  });
+
+  // A no-op upsert buffers nothing: the element stays readable from the search engine, a later ref change of the batch
+  // is not refused
+  it('should apply in the batch a ref replacement behind a no-op upsert of the element', async () => {
+    const first = await author('CHAIN_NOOP_AUTHOR_FIRST');
+    const second = await author('CHAIN_NOOP_AUTHOR_SECOND');
+    const malware = await createEntity(testContext, ADMIN_USER, { name: 'CHAIN_NOOP_MALWARE', createdBy: first.internal_id, confidence: 10 }, ENTITY_TYPE_MALWARE);
+    created.push({ id: malware.internal_id, type: ENTITY_TYPE_MALWARE });
+    const names = new Map([first, second].map((organization) => [organization.internal_id, organization.name]));
+    const authors = async () => {
+      const relations = await fullRelationsList(testContext, ADMIN_USER, RELATION_CREATED_BY, { fromId: malware.internal_id, baseData: true }) as { toId: string }[];
+      return relations.map((relation) => names.get(relation.toId) ?? relation.toId).sort();
+    };
+    const [noop, replace] = await oneBatch([
+      { name: 'CHAIN_NOOP_MALWARE', createdBy: first.internal_id, confidence: 10 },
+      { name: 'CHAIN_NOOP_MALWARE', createdBy: second.internal_id, confidence: 90 },
+    ]);
+    expect(noop.error).toBeUndefined();
+    expect(noop.buffered, 'the no-op buffered nothing').toEqual(0);
+    expect(replace.error, 'the replacement behind a no-op applies in the batch').toBeUndefined();
+    expect(await authors()).toEqual([second.name]);
+  });
+
+  // A synchronized upsert replaces a multiple ref whole (the REPLACE branch): refused once the batch wrote the element,
+  // not when the replacement changes nothing
+  it('should refuse a synchronized replacement of the labels the batch wrote, and apply one that changes nothing', async () => {
+    const label = async (value: string) => {
+      const element = await createEntity(testContext, ADMIN_USER, { value }, ENTITY_TYPE_LABEL);
+      created.push({ id: element.internal_id, type: ENTITY_TYPE_LABEL });
+      return element;
+    };
+    const kept = await label('sync-replace-kept');
+    const added = await label('sync-replace-added');
+    const other = await label('sync-replace-other');
+    const malware = await createEntity(testContext, ADMIN_USER, { name: 'SYNC_REPLACE_MALWARE', objectLabel: [kept.internal_id] }, ENTITY_TYPE_MALWARE);
+    created.push({ id: malware.internal_id, type: ENTITY_TYPE_MALWARE });
+    const values = new Map([kept, added, other].map((element) => [element.internal_id, element.value]));
+    const labels = async () => {
+      const relations = await fullRelationsList(testContext, ADMIN_USER, RELATION_OBJECT_LABEL, { fromId: malware.internal_id, baseData: true }) as { toId: string }[];
+      return relations.map((relation) => values.get(relation.toId) ?? relation.toId).sort();
+    };
+    const [write, replace] = await oneBatch([
+      { name: 'SYNC_REPLACE_MALWARE', objectLabel: [kept.internal_id, added.internal_id] },
+      { name: 'SYNC_REPLACE_MALWARE', objectLabel: [other.internal_id] },
+    ], () => true, false, { synchronizedUpsert: true });
+    expect(write.error).toBeUndefined();
+    expect(replace.error?.extensions?.code, 'the replacement of the buffered labels is refused').toEqual(SEQUENCER_REF_CHANGE_IN_BATCH_ERROR);
+    expect(await labels()).toEqual([added.value, kept.value]);
+    const [same, unchanged] = await oneBatch([
+      { name: 'SYNC_REPLACE_MALWARE', objectLabel: [kept.internal_id, other.internal_id] },
+      { name: 'SYNC_REPLACE_MALWARE', objectLabel: [kept.internal_id, other.internal_id] },
+    ], () => true, false, { synchronizedUpsert: true });
+    expect(same.error).toBeUndefined();
+    expect(unchanged.error, 'a replacement equal to the basis is not refused').toBeUndefined();
+    expect(await labels()).toEqual([kept.value, other.value]);
   });
 
   // A target found at apply time and not pre-loaded with its refs, its first upsert handing no basis (two keys meeting on
@@ -167,5 +231,42 @@ describe('Sequencer chain: a step replacing a ref written by the previous step o
     expect(firstStep.error).toBeUndefined();
     expect(secondStep.error, 'the step behind the head applies in the batch').toBeUndefined();
     expect(await labels()).toEqual([existing.value, first.value, second.value]);
+  });
+
+  // The guard is behind chain_creations: the default path applies the same batch as before (its known gap)
+  it('should not refuse the upsert on a basis missing from the map with chain_creations off', async () => {
+    SEQUENCER_CONFIG.chainCreations = false;
+    const label = await createEntity(testContext, ADMIN_USER, { value: 'stale-basis-off' }, ENTITY_TYPE_LABEL);
+    created.push({ id: label.internal_id, type: ENTITY_TYPE_LABEL });
+    const malware = await createEntity(testContext, ADMIN_USER, { name: 'STALE_BASIS_OFF_MALWARE' }, ENTITY_TYPE_MALWARE);
+    created.push({ id: malware.internal_id, type: ENTITY_TYPE_MALWARE });
+    const loopIngest = (element: any) => sequencerIdentityMap.hasWithRefs(element.internal_id);
+    const [firstStep, secondStep] = await oneBatch([
+      { name: 'STALE_BASIS_OFF_MALWARE', description: 'first' },
+      { name: 'STALE_BASIS_OFF_MALWARE', objectLabel: [label.internal_id] },
+    ], loopIngest);
+    expect(firstStep.error).toBeUndefined();
+    expect(secondStep.error).toBeUndefined();
+  });
+
+  // A chain head hands its upsert result as a basis for an entity only: a relationship upsert may run on an element
+  // loaded without its refs
+  it('should hand the upsert basis of an entity, never of a relationship', async () => {
+    SEQUENCER_CONFIG.chainCreations = true;
+    const from = await createEntity(testContext, ADMIN_USER, { name: 'BASIS_REL_FROM' }, ENTITY_TYPE_MALWARE);
+    created.push({ id: from.internal_id, type: ENTITY_TYPE_MALWARE });
+    const to = await createEntity(testContext, ADMIN_USER, { name: 'BASIS_REL_TO' }, ENTITY_TYPE_MALWARE);
+    created.push({ id: to.internal_id, type: ENTITY_TYPE_MALWARE });
+    const input = { fromId: from.internal_id, toId: to.internal_id, relationship_type: 'related-to' };
+    const relation = await createRelation(testContext, ADMIN_USER, input);
+    created.push({ id: relation.internal_id, type: 'related-to' });
+    await elRefreshIndices([`${ES_INDEX_PREFIX}*`]);
+    const relationSink = new Map<string, object>();
+    const upserted = await createRelation(applyingContext(relationSink), ADMIN_USER, input);
+    expect(upserted.internal_id).toEqual(relation.internal_id);
+    expect(relationSink.has(relation.internal_id), 'no basis for a relationship').toBe(false);
+    const entitySink = new Map<string, object>();
+    await createEntity(applyingContext(entitySink), ADMIN_USER, { name: 'BASIS_REL_FROM', description: 'upserted' }, ENTITY_TYPE_MALWARE);
+    expect(entitySink.has(from.internal_id), 'the entity hands its basis').toBe(true);
   });
 });

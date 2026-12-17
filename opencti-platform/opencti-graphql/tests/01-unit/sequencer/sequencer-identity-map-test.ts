@@ -252,6 +252,20 @@ describe('sequencer identity map: creations of the running batch (2026-09-25)', 
     expect(map.wasCreatedInBatch('created')).toBe(false);
   });
 
+  it('marks an element written in the batch only when its apply buffered writes, a no-op one staying readable (task 0050)', () => {
+    const map = new SequencerIdentityMap();
+    map.beginBatch(Date.now());
+    map.ingestWritten(element('noop', 'malware--noop'), true, undefined, false);
+    map.ingestWritten(element('wrote', 'malware--wrote'), true);
+    expect(map.wasWrittenInBatch('noop')).toBe(false);
+    expect(map.wasWrittenInBatch('wrote')).toBe(true);
+    // a later no-op never clears an earlier write
+    map.ingestWritten(element('wrote', 'malware--wrote'), true, undefined, false);
+    expect(map.wasWrittenInBatch('wrote')).toBe(true);
+    map.clearWritten();
+    expect(map.wasWrittenInBatch('wrote')).toBe(false);
+  });
+
   it('reports an element whose id was marked absent by the pre-resolution, and no other', () => {
     const map = new SequencerIdentityMap();
     map.beginBatch(Date.now());

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { computeApplyLevels, groupIndicesByLevel, runBounded } from '../../../src/database/sequencer/sequencer-apply-levels';
+import { computeApplyLevels, groupIndicesByLevel, producerOutcome, refusalReason, runBounded } from '../../../src/database/sequencer/sequencer-apply-levels';
+import { SequencerRefChangeInBatchError, SEQUENCER_UPSERT_BASIS_KEY } from '../../../src/config/errors';
 
 describe('sequencer apply levels', () => {
   it('gives level 0 to groups without in-batch producers and one more than the deepest producer otherwise', () => {
@@ -67,5 +68,48 @@ describe('sequencer apply levels', () => {
       seen.push(i);
     });
     expect(seen).toEqual([3, 1, 2]);
+  });
+});
+
+describe('what a group does behind its in-batch producers (s9.9, task 0050)', () => {
+  const LIMIT = 2;
+
+  it('should follow a refused producer to the lanes without spending its budget, even at the limit', () => {
+    // a refused group is also marked failed by the loop: the refusal decides
+    expect(producerOutcome([0], [true], [true], 0, LIMIT)).toBe('refused_producer');
+    expect(producerOutcome([0], [true], [false], LIMIT, LIMIT)).toBe('refused_producer');
+  });
+
+  it('should defer behind a failed producer while its budget lasts, then apply', () => {
+    expect(producerOutcome([0], [false], [true], 0, LIMIT)).toBe('failed_producer');
+    expect(producerOutcome([0], [false], [true], LIMIT - 1, LIMIT)).toBe('failed_producer');
+    expect(producerOutcome([0], [false], [true], LIMIT, LIMIT)).toBe('apply');
+  });
+
+  it('should apply with no producer, or producers that applied', () => {
+    expect(producerOutcome(undefined, [], [], 0, LIMIT)).toBe('apply');
+    expect(producerOutcome([0, 1], [false, false], [false, false], 0, LIMIT)).toBe('apply');
+  });
+
+  it('should send a whole chain behind a refused head to the lanes, the loop marking each one it defers', () => {
+    // head 0 refused; 1 depends on 0, 2 on 1, 3 on nothing
+    const order = [{ dependsOn: [] }, { dependsOn: [0] }, { dependsOn: [1] }, { dependsOn: [] }];
+    const refusedAt = [true, false, false, false];
+    const failedAt = [true, false, false, false];
+    const outcomes = order.map((group, i) => {
+      if (i === 0) return 'refused';
+      const outcome = producerOutcome(group.dependsOn, refusedAt, failedAt, LIMIT, LIMIT);
+      if (outcome === 'refused_producer') {
+        refusedAt[i] = true;
+        failedAt[i] = true;
+      }
+      return outcome;
+    });
+    expect(outcomes).toEqual(['refused', 'refused_producer', 'refused_producer', 'apply']);
+  });
+
+  it('should tell a stale upsert basis from a ref change', () => {
+    expect(refusalReason(SequencerRefChangeInBatchError({ id: 'x', key: SEQUENCER_UPSERT_BASIS_KEY }))).toBe('stale_basis_in_batch');
+    expect(refusalReason(SequencerRefChangeInBatchError({ id: 'x', key: 'objectLabel' }))).toBe('ref_change_in_batch');
   });
 });

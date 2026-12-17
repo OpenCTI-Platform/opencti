@@ -25,6 +25,13 @@ describe('sequencer configuration defaults', () => {
     expect(SEQUENCER_CONFIG.deferredWaitMaxExpiries).toBe(3);
     expect(SEQUENCER_CONFIG.deferredReadmitRatio).toBe(0.5);
   });
+  it('should keep the task 0050 knobs at the behavior before them: coalescing on, the others off', () => {
+    expect(SEQUENCER_CONFIG.coalesce).toBe(true);
+    expect(SEQUENCER_CONFIG.chainCreations).toBe(false);
+    expect(SEQUENCER_CONFIG.noopFastLane).toBe(false);
+    expect(SEQUENCER_CONFIG.noopFastLaneGroup).toBe(3000);
+    expect(SEQUENCER_CONFIG.noopSkipNotify).toBe(false);
+  });
   it('should keep the no-op tag caps off by default, ratio 5 (task 0040)', () => {
     expect(SEQUENCER_CONFIG.noopTagCaps).toBe(false);
     expect(SEQUENCER_CONFIG.noopTagCeilingRatio).toBe(5);

@@ -2690,19 +2690,25 @@ type UpdateAttributeMetaResolvedOpts = EventOpts & {
 };
 // task 0050: under an applying batch, the refs an earlier apply wrote on this element are only in the batch write buffer
 // (deletes are direct, relation reads hit the search engine): a replace or a removal would miss them and keep both.
-// Refused before any write, the intent goes back to its lane.
+// Refused before any write of this update, the intent goes back to its lane. Known limits:
+// - the guard reads the basis: a basis loaded from the search engine, without the buffered refs, lets the change
+//   through and both are kept; the stale-basis guard below refuses such a basis, behind chain_creations only (the
+//   default path keeps this gap);
+// - an observable upsert merging duplicates writes the merge before this guard, and nested creations of the apply may
+//   be written already: the intent replays on the merged element in a later batch;
+// - two applies of one level (apply_concurrency) on one element under two keys do not see each other's writes.
 const refuseRefChangeInBatch = (context: AuthContext, initial: { internal_id: string }, key: string) => {
   // the identity map itself, not the context resolutions: a relation basis context drops them (sequencer-multi-writer.ts)
   if (context.sequencer?.scope === 'applying' && sequencerIdentityMap.wasWrittenInBatch(initial.internal_id)) {
     throw SequencerRefChangeInBatchError({ id: initial.internal_id, key });
   }
 };
-// task 0050: the upsert basis of an element an earlier apply of the batch wrote, when the identity map holds no with-refs
-// copy of it (that apply handed no basis: two keys meeting on one element, the first one with no next step, seen only
-// once the first apply has returned: concurrent applies are not covered), is built by the loader: its refs come from the search engine,
-// which does not see the buffered relations, and replace the map's copy for every ref type the element had before the
-// batch. The upsert would add again the refs that apply added. Refused before any write, the intent goes back to its
-// lane. Behind chain_creations for now: the default path keeps its behavior.
+// task 0050: the upsert basis of an element an earlier apply of the batch wrote (buffered writes), when the identity map
+// holds no with-refs copy of it (that apply handed no basis: two keys meeting on one element, the first one with no next
+// step), is built by the loader: its refs come from the search engine, which does not see the buffered relations, and
+// replace the map's copy for every ref type the element had before the batch. The upsert would add again the refs that
+// apply added. Refused before any write, the intent goes back to its lane. Seen only once the earlier apply has
+// returned: two applies of one level are not covered. Behind chain_creations: the default path keeps its behavior.
 const refuseStaleBasisInBatch = (context: AuthContext, internalId: string) => {
   if (SEQUENCER_CONFIG.chainCreations && context.sequencer?.scope === 'applying'
     && sequencerIdentityMap.wasWrittenInBatch(internalId) && !sequencerIdentityMap.hasWithRefs(internalId)) {
@@ -4197,7 +4203,7 @@ const creationBasisOf = (element: Record<string, any>, relations: Record<string,
   return JSON.parse(JSON.stringify(basis));
 };
 
-const cleanEntityForIdsCollision = (
+export const cleanEntityForIdsCollision = (
   input: Record<string, any>,
   type: string,
   target: Record<string, any>,

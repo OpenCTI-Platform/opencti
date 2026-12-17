@@ -73,6 +73,12 @@ export class SequencerWriteBuffer {
     return this.seq;
   }
 
+  // The writes buffered so far (documents and updates): an apply that adds none wrote nothing the search engine
+  // misses (deletes and merges are direct: visible to the next read)
+  writeCount(): number {
+    return this.indexCalls.length + this.updateOps.length;
+  }
+
   addIndexCall(indexingType: string | undefined, elements: Record<string, any>[]) {
     this.indexCalls.push({ indexingType, elements });
   }
@@ -141,3 +147,6 @@ export const setCurrentWriteBuffer = (buffer: SequencerWriteBuffer | null) => {
   currentBuffer = buffer;
 };
 export const getCurrentWriteBuffer = (): SequencerWriteBuffer | null => currentBuffer;
+// Whether an apply buffered writes since `before` (writeCount taken before it): no buffer, no batch, counted written.
+// The applies of one level share the buffer: another's write counts too (more marked written, never less)
+export const wroteSince = (buffer: SequencerWriteBuffer | null, before: number) => !buffer || buffer.writeCount() > before;

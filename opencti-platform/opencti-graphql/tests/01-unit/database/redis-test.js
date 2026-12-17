@@ -52,7 +52,7 @@ vi.mock('../../../src/schema/schema-relationsRef', () => ({
   },
 }));
 
-import { createRedisClient, generateClusterNodes, generateNatMap, removeResolvedRefs } from '../../../src/database/redis';
+import { createRedisClient, generateClusterNodes, generateNatMap, PUBLISHER_AUTO_PIPELINING, removeResolvedRefs } from '../../../src/database/redis';
 
 describe('Redis client creation', () => {
   let client;
@@ -134,6 +134,10 @@ describe('Redis client creation', () => {
       ca: ['test-ca'],
       servername: 'redis-service.example.test',
     });
+  });
+
+  it('should keep the publisher auto-pipelining off by default (task 0050)', () => {
+    expect(PUBLISHER_AUTO_PIPELINING).toBe(false);
   });
 
   it('should pipeline the commands of a tick only for a client asking for it (task 0050)', async () => {

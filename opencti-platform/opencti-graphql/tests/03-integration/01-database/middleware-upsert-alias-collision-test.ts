@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createEntity, deleteElementById } from '../../../src/database/middleware';
+import { cleanEntityForIdsCollision, createEntity, deleteElementById } from '../../../src/database/middleware';
 import { elRefreshIndices } from '../../../src/database/engine';
 import { ES_INDEX_PREFIX } from '../../../src/database/utils';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
@@ -58,5 +58,19 @@ describe('Upsert of an entity whose aliases match two existing entities (task 00
     const { entity, error } = await upsertOutcome();
     expect(error?.message, 'upsert error').toBeUndefined();
     expect(entity?.x_opencti_stix_ids).toContain(incoming().stix_id);
+  });
+
+  // The input cleaned for its target among the entities found: the name is the target's only when another found entity
+  // owns it, by its name or an alias
+  it('should keep the input name unless another found entity owns it', () => {
+    const target = { internal_id: 't', name: 'TARGET', aliases: ['TARGET ALIAS'], standard_id: 'malware--t' };
+    const other = { internal_id: 'o', name: 'OTHER', aliases: ['OTHER ALIAS'], standard_id: 'malware--o' };
+    const clean = (name: string) => cleanEntityForIdsCollision({ name, aliases: [] }, ENTITY_TYPE_MALWARE, target, [target, other]).name;
+    expect(clean('OTHER')).toEqual('TARGET');
+    expect(clean('other alias')).toEqual('TARGET');
+    expect(clean('NEW NAME')).toEqual('NEW NAME');
+    // the target's own name or alias is not taken by another
+    expect(clean('TARGET ALIAS')).toEqual('TARGET ALIAS');
+    expect(cleanEntityForIdsCollision({ aliases: [] }, ENTITY_TYPE_MALWARE, target, [target, other]).name).toBeUndefined();
   });
 });

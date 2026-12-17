@@ -127,6 +127,11 @@
       "noop_memo_size": 50000,
       "noop_tag_caps": false,
       "noop_tag_ceiling_ratio": 5,
+      "noop_fast_lane": false,
+      "noop_fast_lane_group": 3000,
+      "noop_skip_notify": false,
+      "coalesce": true,
+      "chain_creations": false,
       "denorm_buffer": true,
       "denorm_buffer_relations": "external-reference",
       "denorm_flush_period_ms": 15000,
@@ -504,7 +509,8 @@
     "port": 6379,
     "host_ip_family": 4,
     "trimming": 2000000,
-    "max_event_length": 0
+    "max_event_length": 0,
+    "publisher_auto_pipelining": false
   },
   "elasticsearch": {
     "index_prefix": "opencti",

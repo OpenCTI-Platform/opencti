@@ -23,8 +23,9 @@ import type { DenormBufferStore, DenormTarget } from './sequencer/denorm-buffer'
 import { isUnchangedResult } from './sequencer/sequencer-unchanged';
 
 const USE_SSL = booleanConf('redis:use_ssl', false);
-// Off until measured (task 0050)
-const PUBLISHER_AUTO_PIPELINING = booleanConf('redis:publisher_auto_pipelining', false);
+// Off until measured (task 0050). The publications keep their order on one connection (single or sentinel mode); in
+// cluster mode, where a keyless PUBLISH may go to any node, the order across a pipeline is not verified
+export const PUBLISHER_AUTO_PIPELINING = booleanConf('redis:publisher_auto_pipelining', false);
 const REDIS_CA = conf.get('redis:ca').map((path: string) => loadCert(path));
 const PLAYBOOK_LOG_MAX_SIZE = conf.get('playbook_manager:log_max_size') || 10000;
 

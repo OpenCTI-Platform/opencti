@@ -5,6 +5,8 @@
 // when the previous one has fully settled, so the failure-aware skip reads settled state exactly
 // as the sequential path does. Pure helpers, unit-tested on their own.
 
+import { SEQUENCER_UPSERT_BASIS_KEY } from '../../config/errors';
+
 // Three ordering rules complete the plan's recorded edges, because the sequential path carried
 // dependencies the plan does NOT record and that concurrency exposed (2026-09-21, MITRE):
 //   - phase barrier: `phaseOf` gives the planner phase (0 entities, 1 relations, 2 containers and
@@ -59,6 +61,23 @@ export const computeApplyLevels = (order: Array<{ dependsOn?: number[] }>, input
   }
   return levels;
 };
+
+// What a group does behind its in-batch producers (s9.9 failure-aware execution, task 0050). Behind a refused one (a
+// ref change or an upsert basis refused in the batch: it did not fail, it went to its lane) it follows it to the lanes
+// without spending its failed-producer budget: at the limit it would apply ahead of it. Behind a failed or skipped one
+// it defers while its budget lasts, then applies through today's path. The caller marks a group it defers refused or
+// failed in turn, so that its own dependents follow.
+export type ProducerOutcome = 'refused_producer' | 'failed_producer' | 'apply';
+export const producerOutcome = (dependsOn: number[] | undefined, refusedAt: boolean[], failedAt: boolean[], defersSpent: number, limit: number): ProducerOutcome => {
+  const producers = dependsOn ?? [];
+  if (producers.some((d) => refusedAt[d])) return 'refused_producer';
+  if (producers.some((d) => failedAt[d]) && defersSpent < limit) return 'failed_producer';
+  return 'apply';
+};
+
+// Why a group was refused before any write (task 0050): its upsert basis would miss the batch writes, or it changes a
+// ref an earlier apply of the batch wrote
+export const refusalReason = (err: unknown) => ((err as any)?.extensions?.data?.key === SEQUENCER_UPSERT_BASIS_KEY ? 'stale_basis_in_batch' : 'ref_change_in_batch');
 
 export const groupIndicesByLevel = (levels: number[]): number[][] => {
   const byLevel: number[][] = [];

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { refreshLocalCacheForEntity } from '../../../src/database/cache';
 import { notify } from '../../../src/database/redis';
-import { isUnchangedResult, markUnchangedResult } from '../../../src/database/sequencer/sequencer-unchanged';
+import { isUnchangedResult, markSettledNoop, markUnchangedResult } from '../../../src/database/sequencer/sequencer-unchanged';
+import { SEQUENCER_CONFIG } from '../../../src/database/sequencer/sequencer-config';
 import type { AuthUser } from '../../../src/types/user';
 
 vi.mock('../../../src/database/cache', () => ({ refreshLocalCacheForEntity: vi.fn() }));
@@ -26,6 +27,23 @@ describe('notify of the no-ops the sequencer settled from its memo (task 0050)',
     expect(isUnchangedResult(null)).toBe(false);
   });
 
+  it('should mark a result the sequencer settled only under noop_skip_notify', () => {
+    const saved = SEQUENCER_CONFIG.noopSkipNotify;
+    try {
+      const off = { internal_id: 'e' };
+      SEQUENCER_CONFIG.noopSkipNotify = false;
+      markSettledNoop(off);
+      expect(isUnchangedResult(off)).toBe(false);
+      const on = { internal_id: 'f' };
+      SEQUENCER_CONFIG.noopSkipNotify = true;
+      markSettledNoop(on);
+      expect(isUnchangedResult(on)).toBe(true);
+    } finally {
+      SEQUENCER_CONFIG.noopSkipNotify = saved;
+    }
+  });
+
+  // the cache refresh and the publication sit in the same branch of notify: no refresh, no publication
   it('should send neither a cache refresh nor a live update for a marked result', async () => {
     vi.mocked(refreshLocalCacheForEntity).mockClear();
     const element = { internal_id: 'b', entity_type: 'Organization' };

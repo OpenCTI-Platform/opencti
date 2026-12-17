@@ -4,6 +4,10 @@
 // only when no earlier intent on its target is still pending in the sequencer, the snapshot taken BEFORE the version
 // read (an earlier writer committed during the read would leave a stale token unnoticed). A miss is queued as before
 // and stays pending for the next groups until the queue holds it.
+// EXPERIMENTAL, off by default (noop_fast_lane), not to be turned on as is: "pending" misses earlier writers on the same
+// target, so a no-op may settle ahead of them and their value win over the later one. Not seen: a writer waiting in
+// queue.put for capacity, the intents the loop grabbed ahead during a commit (resolve_ahead), an earlier miss of the
+// same group (only blocked offers hold the others back). A settle throwing half way also queues hits already resolved.
 import type { SequencerIntent } from './sequencer-intent';
 import type { NoopMemoHit } from './sequencer-noop-memo';
 

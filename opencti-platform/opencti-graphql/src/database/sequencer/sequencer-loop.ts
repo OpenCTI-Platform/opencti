@@ -38,13 +38,13 @@ import {
 } from './sequencer-multi-writer';
 import { buildPendingRecords, fireReconcile, initPendingRefs, matchCreatedElement, persistPendingRecords, registerPendingRefsEsOps } from './sequencer-pending-refs';
 import type { StrippedRef, StrippedRefInput } from './sequencer-pending-refs';
-import { computeApplyLevels, groupIndicesByLevel, runBounded } from './sequencer-apply-levels';
+import { computeApplyLevels, groupIndicesByLevel, producerOutcome, refusalReason, runBounded } from './sequencer-apply-levels';
 import { deferIntents, fireResubmit, initPendingIntents, matchLandedIntents, pendingIntentsAccepting, registerPendingIntentsEsOps } from './sequencer-pending-intents';
-import { DeferredMissingReferenceError, SEQUENCER_REF_CHANGE_IN_BATCH_ERROR, SEQUENCER_UPSERT_BASIS_KEY } from '../../config/errors';
+import { DeferredMissingReferenceError, SEQUENCER_REF_CHANGE_IN_BATCH_ERROR } from '../../config/errors';
 import { flushSequencerEvents } from '../stream/stream-handler';
 import { lockResources } from '../../lock/master-lock';
 import { bumpLockStamps, lockedResources, readLockStamps } from '../redis';
-import { SequencerWriteBuffer, setCurrentWriteBuffer } from './sequencer-write-buffer';
+import { getCurrentWriteBuffer, SequencerWriteBuffer, setCurrentWriteBuffer, wroteSince } from './sequencer-write-buffer';
 import { SEQUENCER_CONFIG } from './sequencer-config';
 import { DeferredLanes } from './sequencer-lanes';
 import { ParkBook } from './sequencer-park-book';
@@ -72,7 +72,7 @@ import {
   takeNoopMemoHits,
   weightedQueueDepth,
 } from './sequencer-noop-memo';
-import { markUnchangedResult } from './sequencer-unchanged';
+import { markSettledNoop } from './sequencer-unchanged';
 import { createNoopFastLane, type NoopFastLane } from './sequencer-noop-fast-lane';
 import type { BatchCut, NoopDiagOutcome, NoopMemoHit, NoopMemoMisses, NoopRecord, NoopTarget, NoopToken, NoopVersionsOf } from './sequencer-noop-memo';
 import type { CoalesceGroup } from './sequencer-batch-plan';
@@ -151,7 +151,6 @@ const acquireBatchLock = async (keys: string[]) => {
 // through today's path anyway
 const FAILED_PRODUCER_DEFER_LIMIT = 2;
 const isRefChangeInBatch = (err: unknown) => (err as any)?.extensions?.code === SEQUENCER_REF_CHANGE_IN_BATCH_ERROR;
-const refusalReason = (err: unknown) => ((err as any)?.extensions?.data?.key === SEQUENCER_UPSERT_BASIS_KEY ? 'stale_basis_in_batch' : 'ref_change_in_batch');
 // task 0040 partial acquire: batches a group may be carried for a held key before its batch waits
 // for the whole lock again
 const PARTIAL_CARRY_LIMIT = 3;
@@ -264,7 +263,7 @@ const recordNoopMemoMisses = (misses: NoopMemoMisses) => {
 const settleNoopHits = (hits: NoopMemoHit[]) => {
   hits.forEach(({ intent, result }) => {
     sequencerMetrics.intent('noop_memo', intent.kind);
-    if (SEQUENCER_CONFIG.noopSkipNotify) markUnchangedResult(result);
+    markSettledNoop(result);
     intent.resolve(result);
     const reconciled = matchCreatedElement(result);
     if (reconciled.length > 0) fireReconcile(reconciled);
@@ -893,6 +892,9 @@ const applyGroup = async (
   const noopSink = new Map<string, object>();
   // task 0050: the head of a chain hands its result, as a with-refs basis, to the next step
   const basisSink = group.basisForNext ? new Map<string, object>() : undefined;
+  // task 0050: whether the apply buffered writes (wroteSince)
+  const writes = getCurrentWriteBuffer();
+  const writesBefore = writes?.writeCount() ?? 0;
   try {
     const result = await leader.apply(stripSink, SEQUENCER_CONFIG.noopMemo ? noopSink : undefined, basisSink);
     const element = result?.element ?? result;
@@ -916,7 +918,9 @@ const applyGroup = async (
       // strips the ref input fields): bare ingest, unless the head of a chain handed its basis
       // (task 0050, chain_creations: a creation's own, or an upsert's result read with its refs).
       if (noopBasis !== null) recordNoop(group, result, noopBasis, stripSink);
-      else sequencerIdentityMap.ingestWritten(element, sequencerIdentityMap.hasWithRefs(element.internal_id), basisSink?.get(element.internal_id));
+      else {
+        sequencerIdentityMap.ingestWritten(element, sequencerIdentityMap.hasWithRefs(element.internal_id), basisSink?.get(element.internal_id), wroteSince(writes, writesBefore));
+      }
       // fix 2026-09-22: the written element's ids join the batch lock's held set, so a later
       // apply of this batch (a relation to an endpoint created here) does not take a real lock
       // on an internal id the batch lock could not predict
@@ -1553,7 +1557,8 @@ const runBatchLoop = async () => {
       const { applyConcurrency } = SEQUENCER_CONFIG;
       const processGroup = async (i: number) => {
         const group = plan.order[i];
-        if ((group.dependsOn ?? []).some((d) => refusedAt[d])) {
+        const outcome = producerOutcome(group.dependsOn, refusedAt, failedAt, group.leader.failedProducerDefers ?? 0, FAILED_PRODUCER_DEFER_LIMIT);
+        if (outcome === 'refused_producer') {
           failedAt[i] = true;
           refusedAt[i] = true;
           [group.leader, ...group.absorbed].forEach((intent) => {
@@ -1564,7 +1569,7 @@ const runBatchLoop = async () => {
           return;
         }
         const failedDep = (group.dependsOn ?? []).some((d) => failedAt[d]);
-        if (failedDep && (group.leader.failedProducerDefers ?? 0) < FAILED_PRODUCER_DEFER_LIMIT) {
+        if (outcome === 'failed_producer') {
           group.leader.failedProducerDefers = (group.leader.failedProducerDefers ?? 0) + 1;
           failedAt[i] = true; // transitive: dependents of a skipped group skip too
           [group.leader, ...group.absorbed].forEach((intent) => {
