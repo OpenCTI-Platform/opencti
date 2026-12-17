@@ -524,6 +524,7 @@
   "An error occurred while updating the connector": "An error occurred while updating the connector",
   "An import is already running": "An import is already running",
   "An instance trigger on an entity X notifies the following events: update/deletion of X, creation/deletion of a relationship from/to X, creation/deletion of an entity that has X in its refs (for instance contains X, is shared with X, is created by X...), adding/removing X in the ref of an entity.": "An instance trigger on an entity X notifies the following events: update/deletion of X, creation/deletion of a relationship from/to X, creation/deletion of an entity that has X in its refs (for instance contains X, is shared with X, is created by X...), adding/removing X in the ref of an entity.",
+  "An investigation can be started from {max} elements at most": "An investigation can be started from {max} elements at most",
   "An open vocabulary of User Account types": "An open vocabulary of User Account types",
   "An unknown error has occurred!  Please try again later.": "An unknown error has occurred!  Please try again later.",
   "An unknown error has occurred! Please try again later.": "An unknown error has occurred! Please try again later.",

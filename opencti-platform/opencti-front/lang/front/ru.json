@@ -524,6 +524,7 @@
   "An error occurred while updating the connector": "При обновлении коннектора произошла ошибка",
   "An import is already running": "Импорт уже выполняется",
   "An instance trigger on an entity X notifies the following events: update/deletion of X, creation/deletion of a relationship from/to X, creation/deletion of an entity that has X in its refs (for instance contains X, is shared with X, is created by X...), adding/removing X in the ref of an entity.": "Триггер экземпляра на сущности X уведомляет о следующих событиях: обновление/удаление X, создание/удаление отношения от/к X, создание/удаление сущности, которая имеет X в своих рефсах (например, содержит X, разделяется с X, создается X...), добавление/удаление X в рефсах сущности.",
+  "An investigation can be started from {max} elements at most": "Расследование можно начать не более чем с {max} элементами",
   "An open vocabulary of User Account types": "Открытый словарь типов учетных записей пользователей",
   "An unknown error has occurred!  Please try again later.": "Произошла неизвестная ошибка!  Пожалуйста, повторите попытку позже.",
   "An unknown error has occurred! Please try again later.": "Произошла неизвестная ошибка! Пожалуйста, повторите попытку позже.",

@@ -278,6 +278,7 @@ const EntityStixCoreRelationshipsContextualViewComponent: FunctionComponent<Enti
             selectAll={selectAll}
             filters={contextFilters}
             search={searchTerm}
+            knowledgeEntityId={entityId}
             handleClearSelectedElements={handleClearSelectedElements}
             variant="medium"
             warning={true}

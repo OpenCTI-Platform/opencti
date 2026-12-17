@@ -657,6 +657,7 @@ const EntityStixCoreRelationshipsRelationshipsView: FunctionComponent<EntityStix
           availableEntityTypes={relationshipTypes}
           availableRelationshipTypes={relationshipTypes}
           exportContext={isCoverage ? undefined : { entity_id: entityId, entity_type: 'stix-core-relationship' }}
+          knowledgeEntityId={entityId}
           hideSearch={isCoverage}
           hideFilters={isCoverage}
           getComputeLink={(node: RelationshipLine) => (isLocked(node) ? undefined : `${entityLink}/relations/${node.id}`)}
