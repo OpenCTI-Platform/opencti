@@ -11658,12 +11658,19 @@ type PirConnection {
 }
 
 type PirCriterion {
-  filters: String!
+  entity_types_to_flag: [String!]!
+  id: ID!
+  mode: FilterMode!
+  name: String!
+  rules: [PirRule!]!
   weight: Int!
 }
 
 input PirCriterionInput {
-  filters: FilterGroup!
+  entity_types_to_flag: [String!]!
+  mode: FilterMode!
+  name: String!
+  rules: [PirRuleInput!]!
   weight: Int!
 }
 
@@ -11683,19 +11690,24 @@ type PirEdge {
 }
 
 type PirExplanation {
-  criterion: PirCriterion!
+  criterion: PirExplanationCriterion!
   dependencies: [PirDependency!]!
 }
 
+type PirExplanationCriterion {
+  id: ID!
+}
+
 input PirExplanationInput {
-  criterion: PirCriterionInput!
+  criterion_id: ID!
   dependencies: [PirDependencyInput!]!
 }
 
 input PirFlagElementInput {
-  matchingCriteria: [PirCriterionInput!]!
+  explanations: [PirExplanationInput!]
+  matchingCriteria: [PirLegacyCriterionInput!]
   relationshipAuthorId: ID
-  relationshipId: ID!
+  relationshipId: ID
   sourceId: ID!
 }
 
@@ -11703,6 +11715,11 @@ type PirInformation {
   last_pir_score_date: DateTime!
   pir_explanation: [PirExplanation!]!
   pir_score: Int!
+}
+
+input PirLegacyCriterionInput {
+  filters: FilterGroup!
+  weight: Int!
 }
 
 enum PirOrdering {
@@ -11751,6 +11768,11 @@ enum PirRelationshipOrdering {
   updated_at
 }
 
+enum PirRelationshipSide {
+  from
+  to
+}
+
 input PirRelationshipsTimeSeriesParameters {
   confidences: [Int]
   dynamicFrom: FilterGroup
@@ -11762,6 +11784,24 @@ input PirRelationshipsTimeSeriesParameters {
   pirId: ID!
   relationship_type: [String]
   search: String
+}
+
+type PirRule {
+  filters: String!
+  kind: PirRuleKind!
+  relationship_side: PirRelationshipSide
+}
+
+input PirRuleInput {
+  filters: FilterGroup!
+  kind: PirRuleKind!
+  relationship_side: PirRelationshipSide
+}
+
+enum PirRuleKind {
+  container
+  entity
+  relationship
 }
 
 type PirScore {
@@ -11776,7 +11816,8 @@ enum PirType {
 }
 
 input PirUnflagElementInput {
-  relationshipId: ID!
+  criterionIds: [ID!]
+  relationshipId: ID
   sourceId: ID!
 }
 

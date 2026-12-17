@@ -30,7 +30,7 @@ import { PirAnalysesFragment$key } from './__generated__/PirAnalysesFragment.gra
 import { useFormatter } from '../../../../components/i18n';
 import type { Theme } from '../../../../components/Theme';
 import { itemColor } from '../../../../utils/Colors';
-import { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
+import { pirCriteriaToFilterGroups } from '../pir-criteria-utils';
 
 const pirAnalysesContainerFragment = graphql`
   fragment PirAnalyses_ContainerFragment on Container
@@ -148,7 +148,9 @@ const analysesFragment = graphql`
   fragment PirAnalysesFragment on Pir {
     id
     pir_criteria {
-      filters
+      rules {
+        filters
+      }
     }
   }
 `;
@@ -183,7 +185,7 @@ const PirAnalyses = ({ data }: PirAnalysesProps) => {
 
   const filters = useRemoveIdAndIncorrectKeysFromFilterGroupObject(viewStorage.filters, ['Container']);
 
-  const pirFilters: FilterGroup[] = pir_criteria.map((c) => JSON.parse(c.filters));
+  const pirFilters = pirCriteriaToFilterGroups(pir_criteria);
   const pirToIdFilterIds = pirFilters.flatMap((f) => getFilterKeyValues('toId', f));
 
   const queryPaginationOptions: PirAnalysesContainersListQuery$variables = {
