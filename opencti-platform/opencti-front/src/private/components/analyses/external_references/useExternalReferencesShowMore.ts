@@ -1,10 +1,11 @@
 import { startTransition, useEffect, useRef, useState } from 'react';
 import {
-  EXTERNAL_REFERENCES_FIRST_BATCH,
+  EXTERNAL_REFERENCES_BATCHES,
   ExternalReferencesShowMoreState,
   getExternalReferencesNextBatch,
   getExternalReferencesRefetchCount,
   getExternalReferencesShowMoreState,
+  ShowMoreBatches,
 } from './externalReferencesShowMore';
 
 // What the panel needs from the pagination of the references
@@ -47,6 +48,8 @@ interface UseExternalReferencesShowMoreOptions {
   globalCount: number | null | undefined;
   // Refetch the loaded references every pollInterval ms; no polling when absent
   pollInterval?: number;
+  // Sizes of the first batch and of each "Show more"; those of the external references when absent
+  batches?: ShowMoreBatches;
 }
 
 export interface ExternalReferencesShowMore extends ExternalReferencesShowMoreState {
@@ -61,10 +64,11 @@ const useExternalReferencesShowMore = ({
   loadedCount,
   globalCount,
   pollInterval,
+  batches = EXTERNAL_REFERENCES_BATCHES,
 }: UseExternalReferencesShowMoreOptions): ExternalReferencesShowMore => {
-  // How many references the user asked to see: the first batch, then 10 more per "Show more"
-  const [shownCount, setShownCount] = useState(EXTERNAL_REFERENCES_FIRST_BATCH);
-  const state = getExternalReferencesShowMoreState(shownCount, loadedCount, globalCount);
+  // How many references the user asked to see: the first batch, then a next batch per "Show more"
+  const [shownCount, setShownCount] = useState(batches.first);
+  const state = getExternalReferencesShowMoreState(shownCount, loadedCount, globalCount, batches.first);
 
   // Read by the polling, so that it is not restarted each time a batch is loaded
   const loadedCountRef = useRef(loadedCount);
@@ -73,7 +77,7 @@ const useExternalReferencesShowMore = ({
   paginationRef.current = pagination;
 
   const refetchLoaded = () => {
-    paginationRef.current.refetch(getExternalReferencesRefetchCount(loadedCountRef.current));
+    paginationRef.current.refetch(getExternalReferencesRefetchCount(loadedCountRef.current, batches.first));
   };
 
   useEffect(() => {
@@ -87,11 +91,11 @@ const useExternalReferencesShowMore = ({
 
   const toggle = () => {
     if (state.expanded) {
-      setShownCount(EXTERNAL_REFERENCES_FIRST_BATCH);
+      setShownCount(batches.first);
       return;
     }
     if (pagination.isLoadingNext) return;
-    const nextBatch = getExternalReferencesNextBatch(shownCount, loadedCount);
+    const nextBatch = getExternalReferencesNextBatch(shownCount, loadedCount, batches.next);
     if (nextBatch.countToLoad > 0 && pagination.hasNext) {
       pagination.loadNext(nextBatch.countToLoad);
     }
