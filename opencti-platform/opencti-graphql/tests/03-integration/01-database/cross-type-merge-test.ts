@@ -149,7 +149,7 @@ const notesAbout = async (id: string) => fullEntitiesList<BasicStoreEntity>(test
   filters: { mode: 'and', filters: [{ key: ['objects'], values: [id] }], filterGroups: [] },
 } as any);
 
-describe('Merge of entities of different types', () => {
+describe('RFC-OCTI-0013/TST-006 Merge of entities of different types', () => {
   beforeAll(async () => {
     ends.country = await create(ENTITY_TYPE_LOCATION_COUNTRY, { name: `CTM country ${suffix}` });
     ends.campaign = await create(ENTITY_TYPE_CAMPAIGN, { name: `CTM campaign ${suffix}` });
