@@ -334,6 +334,8 @@ describe('PublishButton', () => {
       document.addEventListener('keydown', onKeyDown);
       const user = userEvent.setup();
       await openDropdown(OVERLAY_POPUP_Z_INDEX);
+      // Focus outside the menu list: Escape must still close the menu first
+      (document.activeElement as HTMLElement | null)?.blur();
       await user.keyboard('{Escape}');
       document.removeEventListener('keydown', onKeyDown);
       expect(screen.queryByRole('menuitem', { name: /Reset workflow/i })).not.toBeInTheDocument();

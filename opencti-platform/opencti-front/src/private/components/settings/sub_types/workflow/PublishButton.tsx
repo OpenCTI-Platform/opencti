@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ButtonGroup, ClickAwayListener, DialogActions, Grow, MenuItem, MenuList, Paper, Popper, Tooltip } from '@mui/material';
 import Button from '@common/button/Button';
 import Dialog from '@common/dialog/Dialog';
@@ -47,6 +47,21 @@ const PublishButton = ({
   const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
 
   const handleToggle = () => setDropdownOpen((prev) => !prev);
+
+  // Escape closes the open menu first, wherever the focus is, and marks the key
+  // handled so the full screen overlay stays open. Capture phase: runs before
+  // the full screen listener on document.
+  useEffect(() => {
+    if (!dropdownOpen) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [dropdownOpen]);
 
   const handleClose = (event: Event) => {
     if (anchorRef.current?.contains(event.target as HTMLElement)) return;
@@ -156,13 +171,6 @@ const PublishButton = ({
                 <MenuList
                   id="workflow-action-menu"
                   autoFocusItem
-                  // Escape closes the menu and is marked handled, so the full-screen overlay stays open behind it
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') {
-                      event.preventDefault();
-                      setDropdownOpen(false);
-                    }
-                  }}
                 >
                   <MenuItem data-testid="workflow-restore-published-menu-item" onClick={handleRestoreClick} disabled={!hasUnpublishedChanges || !hasPublishedVersion}>
                     {t_i18n('Restore published version')}
