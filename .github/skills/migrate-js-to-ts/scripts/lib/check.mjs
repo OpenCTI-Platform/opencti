@@ -70,6 +70,18 @@ const importedSymbols = (line) => {
 
 export const muiSymbols = (content) => [...new Set(content.split('\n').flatMap(importedSymbols))];
 
+// Unlike the gate, reads whole import statements, multi-line ones included: `source: clause`, whitespace
+// normalised and names sorted, so any added, removed, renamed or moved MUI import changes the list.
+const IMPORT_STATEMENT = /\bimport\s+((?:type\s+)?[^'";]*?)\s*from\s*['"]([^'"]+)['"]/g;
+export const muiImports = (content) => [...content.matchAll(IMPORT_STATEMENT)]
+  .filter(([, , source]) => SOURCE_RE.test(source))
+  .map(([, clause, source]) => {
+    const normalised = clause.replace(/\s+/g, ' ').trim()
+      .replace(/\{([^}]*)\}/, (_, names) => `{ ${names.split(',').map((name) => name.trim()).filter(Boolean).sort().join(', ')} }`);
+    return `${source}: ${normalised}`;
+  })
+  .sort();
+
 const baseContent = (root, from, file) => {
   try {
     return git(root, ['show', `${from}:${file}`]);
@@ -103,11 +115,24 @@ export const predictMuiGate = (root, from, files) => {
   });
 };
 
+// Code files whose MUI imports differ from HEAD (Step 5: a light modernisation touches no MUI import).
+export const muiChangedSinceHead = (root) => changedCodeFiles(nameStatus(root, 'HEAD'))
+  .filter(({ file, basePath }) => {
+    const before = basePath === null ? [] : muiImports(baseContent(root, 'HEAD', basePath));
+    return muiImports(readFileSync(path.join(root, file), 'utf8')).join('\n') !== before.join('\n');
+  })
+  .map(({ file }) => file);
+
 export const check = (root, base = 'origin/master') => {
   const from = mergeBase(root, base);
   const entries = nameStatus(root, from);
   const renames = renamedToTs(root, from, entries);
-  return { base, renames, mui: predictMuiGate(root, from, changedCodeFiles(entries)) };
+  return {
+    base,
+    renames,
+    mui: predictMuiGate(root, from, changedCodeFiles(entries)),
+    muiChangedSinceHead: muiChangedSinceHead(root),
+  };
 };
 
 export const checkFails = (report) => (
@@ -118,7 +143,8 @@ const MARKS = { ok: '✓', warn: '⚠', lost: '✗' };
 
 export const formatCheck = (report) => {
   const noRename = `no JS→TS rename against ${report.base}`;
-  if (report.renames.length === 0 && report.mui.length === 0) return `${noRename}\n`;
+  const changedSinceHead = report.muiChangedSinceHead ?? [];
+  if (report.renames.length === 0 && report.mui.length === 0 && changedSinceHead.length === 0) return `${noRename}\n`;
   const out = [`Check against ${report.base}`, ''];
   if (report.renames.length === 0) out.push(noRename);
   const violated = new Set(report.mui.filter((entry) => entry.violations.length > 0).map((entry) => entry.file));
@@ -137,5 +163,6 @@ export const formatCheck = (report) => {
     const note = violations.length > 0 ? ` — enforced by the design system: ${violations.join(', ')}` : '';
     out.push(`${violations.length > 0 ? '✗' : '·'} ${file}: ${added.join(', ')}${note}`);
   }
+  if (changedSinceHead.length > 0) out.push('', `MUI imports changed since HEAD: ${changedSinceHead.join(', ')}`);
   return `${out.join('\n')}\n`;
 };

@@ -96,7 +96,7 @@ Read each entry of `files[]`:
 | `lines`, `sizeLevel` | `ok`; `warn` (> 500): warn the PR will be heavy to review; `split-required` (> 1000): see guards |
 | `excluded` | reason string or `null` |
 | `importers`, `importersTyped` | files that import it (tests apart); the `importersTyped` `.ts`/`.tsx` ones may break at typing: that is the "fix importers" estimate |
-| `ownUnitTests` | unit tests named after this file (`refang-test.ts`, `refang-guards-test.ts`): back under `tests/01-unit/`, front `X.test.*`. Step 2 reads, runs and extends only these |
+| `ownUnitTests` | unit tests named after this file (`refang-test.ts`, `refang-guards-test.ts`): back under `tests/01-unit/`, front `X.test.*`. A test named after a longer module (`settings-export-test.ts` when `settings-export.ts` exists) belongs to that module. Step 2 reads, runs and extends only these |
 | `otherTests` | every other test importing it (integration, other modules, helpers): shown as information, they also run in CI, never extended nor run with `yarn test:ci-unit` |
 | `coveredExports`, `uncoveredExports` | exports an `ownUnitTests` file imports (or reaches as `m.name`) and the others. A heuristic: confirm by reading the test |
 | `mockedBy` | tests that `vi.mock` / `jest.mock` it |
@@ -235,11 +235,7 @@ Only if allowed at the diagnostic. Eligible: simple ramda helpers → native JS,
 No eligible pattern in the file (read it: `ramda` imports, destructuring candidates): skip this step, no commit, no validation, and the diagnostic form did not offer it. Apply only the eligible list; any other cleanup (e.g. `a && a.length > 0` → `a?.length`) goes to the line under "Next", never into this commit.
 
 1. Start from a clean tree (`git status --short` empty, else stop and ask). Apply it, `git add` the edited files, run the step 3 checks and `diagnose.mjs --check --json`.
-2. Keep it only if exit `0`, every `renames[].level` is `ok`, `mui[]` has no entry for the modernised file, and no MUI import line changed since `HEAD` (added, removed or moved to another path): this prints nothing.
-   ```bash
-   # cwd: repo root
-   git diff --cached -U0 HEAD -- <files> | grep -E "^[-+].*from ['\"](@mui/|@filigran/ui)"
-   ```
+2. Keep it only if exit `0`, every `renames[].level` is `ok`, and neither `mui[]` nor `muiChangedSinceHead` lists the modernised file (`muiChangedSinceHead`: files whose MUI imports differ from `HEAD`, added, removed or moved, multi-line imports included).
 3. Otherwise save the edit as a patch, so the revert can be undone, then return to `HEAD`. Say why in one line, with the patch path: "Light modernisation dropped: similarity fell to 64 % (patch: <tmp>/modernise.patch)."
    ```bash
    # cwd: repo root

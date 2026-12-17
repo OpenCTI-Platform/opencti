@@ -62,7 +62,10 @@ before(() => {
   // a back file imported by its own unit tests and by another module's unit test
   writeFixtureFile(root, `${BACK}/src/utils/shared.js`, 'export const s = 1;\nexport const t = 2;\n');
   writeFixtureFile(root, `${BACK}/tests/01-unit/utils/shared-test.ts`, "import { s } from '../../../src/utils/shared';\n");
-  writeFixtureFile(root, `${BACK}/tests/01-unit/utils/shared-export-test.ts`, "import { s } from '../../../src/utils/shared';\n");
+  writeFixtureFile(root, `${BACK}/tests/01-unit/utils/shared-guards-test.ts`, "import { s } from '../../../src/utils/shared';\n");
+  // shared-export-test.ts is the test of the shared-export module, which imports shared too
+  writeFixtureFile(root, `${BACK}/src/utils/shared-export.ts`, "import { s } from './shared';\nexport const e = s;\n");
+  writeFixtureFile(root, `${BACK}/tests/01-unit/utils/shared-export-test.ts`, "import { s } from '../../../src/utils/shared';\nimport { e } from '../../../src/utils/shared-export';\n");
   writeFixtureFile(root, `${BACK}/tests/01-unit/config/configPreset-test.ts`, "import { s, t } from '../../../src/utils/shared';\n");
   writeFixtureFile(root, `${BACK}/tests/01-unit/utils/sharedState-test.ts`, "import { t } from '../../../src/utils/shared';\n");
   // MUI imports, one of them enforced by the design-system policy
@@ -153,6 +156,11 @@ test('isOwnUnitTest: a test named after the file, under tests/01-unit (back) or 
   assert.equal(isOwnUnitTest(`${BACK}/tests/01-unit/utils/own-export-test.ts`, back), true); // named after it, with a suffix
   assert.equal(isOwnUnitTest(`${BACK}/tests/01-unit/config/configPreset-test.ts`, back), false); // another module's test
   assert.equal(isOwnUnitTest(`${BACK}/tests/01-unit/utils/ownership-test.ts`, back), false); // longer name, not the file
+  // a longer module stem that prefixes the test name takes the test
+  const stems = new Set(['own', 'own-export']);
+  assert.equal(isOwnUnitTest(`${BACK}/tests/01-unit/utils/own-export-test.ts`, back, stems), false);
+  assert.equal(isOwnUnitTest(`${BACK}/tests/01-unit/utils/own-guards-test.ts`, back, stems), true);
+  assert.equal(isOwnUnitTest(`${BACK}/tests/01-unit/utils/own-test.ts`, back, stems), true);
   const front = `${FRONT}/src/shared/Shared.js`;
   assert.equal(isOwnUnitTest(`${FRONT}/src/shared/Shared.test.js`, front), true);
   assert.equal(isOwnUnitTest(`${FRONT}/src/shared/Other.test.tsx`, front), false); // next to the file, another module's test
@@ -180,10 +188,14 @@ test('back: a file with integration tests only has no own unit test and no cover
   assert.deepEqual(r.uncoveredExports, ['a']);
 });
 
-test('back: a unit test of another module that imports the file is an other test, never own', () => {
+test('back: a unit test of another module that imports the file is an other test, even when its name starts with the stem', () => {
   const { files: [r] } = diagnose(root, [BACK + '/src/utils/shared.js']);
-  assert.deepEqual(r.ownUnitTests, [BACK + '/tests/01-unit/utils/shared-export-test.ts', BACK + '/tests/01-unit/utils/shared-test.ts']);
-  assert.deepEqual(r.otherTests, [BACK + '/tests/01-unit/config/configPreset-test.ts', BACK + '/tests/01-unit/utils/sharedState-test.ts']);
+  assert.deepEqual(r.ownUnitTests, [BACK + '/tests/01-unit/utils/shared-guards-test.ts', BACK + '/tests/01-unit/utils/shared-test.ts']);
+  assert.deepEqual(r.otherTests, [
+    BACK + '/tests/01-unit/config/configPreset-test.ts',
+    BACK + '/tests/01-unit/utils/shared-export-test.ts', // the test of the shared-export module
+    BACK + '/tests/01-unit/utils/sharedState-test.ts',
+  ]);
   assert.deepEqual(r.coveredExports, ['s']);
   assert.deepEqual(r.uncoveredExports, ['t']); // only the other tests import it
 });

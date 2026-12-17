@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mergeBase, renamedToTs, muiSymbols, check, formatCheck } from '../lib/check.mjs';
+import { mergeBase, renamedToTs, muiSymbols, muiImports, muiChangedSinceHead, check, formatCheck } from '../lib/check.mjs';
 
 const CLI = fileURLToPath(new URL('../diagnose.mjs', import.meta.url));
 const FRONT = 'opencti-platform/opencti-front';
@@ -56,6 +56,35 @@ describe('muiSymbols', () => {
 
   test('imports are read line by line like the gate: a multi-line import is not seen', () => {
     assert.deepEqual(muiSymbols("import {\n  Button,\n} from '@mui/material';"), []);
+  });
+});
+
+describe('muiImports and muiChangedSinceHead (Step 5)', () => {
+  const MULTI = "import {\n  Tooltip,\n  Dialog,\n} from '@mui/material';\nimport { map } from 'ramda';\n";
+
+  test('muiImports reads multi-line statements, normalised and sorted', () => {
+    assert.deepEqual(muiImports(MULTI), ['@mui/material: { Dialog, Tooltip }']);
+    assert.deepEqual(muiImports("import { Dialog, Tooltip } from '@mui/material';"), ['@mui/material: { Dialog, Tooltip }']);
+    assert.deepEqual(muiImports("import Tooltip from '@mui/material/Tooltip';\nimport type { Theme } from '@mui/material/styles';"), [
+      '@mui/material/Tooltip: Tooltip',
+      '@mui/material/styles: type { Theme }',
+    ]);
+    assert.deepEqual(muiImports("import { x } from 'lodash';"), []);
+  });
+
+  test('lists a file whose multi-line MUI import lost a symbol, not one edited elsewhere', () => {
+    const root = buildRepo({ [`${FRONT}/src/a.tsx`]: `${MULTI}${body(10)}\n`, [`${FRONT}/src/b.tsx`]: `${MULTI}${body(10)}\n` });
+    write(root, `${FRONT}/src/a.tsx`, `import {\n  Tooltip,\n} from '@mui/material';\nimport { map } from 'ramda';\n${body(10)}\n`);
+    write(root, `${FRONT}/src/b.tsx`, `import {\n  Dialog,\n  Tooltip,\n} from '@mui/material';\n${body(10)}\n`); // reordered, ramda dropped
+    assert.deepEqual(muiChangedSinceHead(root), [`${FRONT}/src/a.tsx`]);
+    assert.deepEqual(check(root, BASE).muiChangedSinceHead, [`${FRONT}/src/a.tsx`]);
+    assert.match(formatCheck(check(root, BASE)), /MUI imports changed since HEAD: .*src\/a\.tsx/);
+  });
+
+  test('a moved import (same symbol, new path) is listed', () => {
+    const root = buildRepo({ [`${FRONT}/src/a.tsx`]: `import { Tooltip } from '@mui/material';\n${body(10)}\n` });
+    write(root, `${FRONT}/src/a.tsx`, `import Tooltip from '@mui/material/Tooltip';\n${body(10)}\n`);
+    assert.deepEqual(muiChangedSinceHead(root), [`${FRONT}/src/a.tsx`]);
   });
 });
 

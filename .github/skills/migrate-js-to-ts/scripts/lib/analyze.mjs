@@ -12,19 +12,27 @@ export const isTestFile = (repoPath) => TEST_FILE.test(repoPath) || TEST_DIR.tes
 
 const FRONT_UNIT_TEST = /\.test\.(?:js|jsx|ts|tsx)$/;
 
-// `refang-test.ts`, `settings-export-test.ts` or `Time.test.ts` are named after `refang.js`, `settings.js`
-// or `Time.js`; `Timeline.test.ts` and `configPreset-bootstrap-test.ts` are not.
-const isNamedAfter = (testPath, repoPath) => {
+const startsWithStem = (name, stem) => name.startsWith(`${stem}-`) || name.startsWith(`${stem}.`);
+
+// A test belongs to the longest module stem that prefixes its name. `refang-test.ts`, `refang-guards-test.ts`
+// and `Time.test.ts` are named after `refang.js` and `Time.js`. `settings-export-test.ts` is not named after
+// `settings.js` when a `settings-export` module exists in the package: it is that module's test.
+// `moduleStems`: the stems of the package's source files, tests apart.
+const isNamedAfter = (testPath, repoPath, moduleStems) => {
   const name = path.posix.basename(testPath);
   const stem = fileStem(repoPath);
-  return name.startsWith(`${stem}-`) || name.startsWith(`${stem}.`);
+  if (!startsWithStem(name, stem)) return false;
+  for (const other of moduleStems) {
+    if (other.length > stem.length && startsWithStem(other, stem) && startsWithStem(name, other)) return false;
+  }
+  return true;
 };
 
 // A test the skill may extend, run and count for the Step 2 skip: a test named after the file, under
 // `tests/01-unit/` on the back (the only folder `yarn test:ci-unit` runs), an `X.test.*` file on the front.
 // Any other test importing the file (integration, other modules' tests, helpers) is not an own unit test.
-export const isOwnUnitTest = (testPath, repoPath) => {
-  if (!isNamedAfter(testPath, repoPath)) return false;
+export const isOwnUnitTest = (testPath, repoPath, moduleStems = new Set()) => {
+  if (!isNamedAfter(testPath, repoPath, moduleStems)) return false;
   if (packageOf(repoPath) === 'backend') return testPath.startsWith(`${PACKAGES.backend}/tests/01-unit/`);
   return FRONT_UNIT_TEST.test(testPath);
 };
@@ -144,6 +152,10 @@ export const diagnose = (root, files, cwd = root) => {
   const sourceFiles = listSourceFiles(root);
   const importIndex = buildImportIndex(root, sourceFiles, aliases);
   const mockIndex = buildMockIndex(root, sourceFiles, aliases);
+  const moduleStems = new Map(Object.keys(PACKAGES).map((pkg) => [pkg, new Set()]));
+  for (const file of sourceFiles) {
+    if (!isTestFile(file) && packageOf(file) !== null) moduleStems.get(packageOf(file)).add(fileStem(file));
+  }
   const exclusions = loadExclusions();
   // Read once, and only if a file imports from MUI: a missing policy makes the risk unknown (null), not empty.
   let enforced;
@@ -179,8 +191,9 @@ export const diagnose = (root, files, cwd = root) => {
     const lines = countLines(content);
     const importers = allImporters.filter((importer) => !isTestFile(importer));
     const tests = allImporters.filter(isTestFile);
-    const ownUnitTests = tests.filter((test) => isOwnUnitTest(test, repoPath));
-    const otherTests = tests.filter((test) => !isOwnUnitTest(test, repoPath));
+    const isOwn = (test) => isOwnUnitTest(test, repoPath, moduleStems.get(pkg));
+    const ownUnitTests = tests.filter(isOwn);
+    const otherTests = tests.filter((test) => !isOwn(test));
     const exports = parseExports(content);
     const testContents = ownUnitTests.map((test) => ({ path: test, content: readFileSync(path.join(root, test), 'utf8') }));
     const coverage = splitExportCoverage(exports, testContents, repoPath, root, aliases);
