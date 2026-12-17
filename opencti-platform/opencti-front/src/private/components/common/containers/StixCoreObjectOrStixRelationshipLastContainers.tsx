@@ -1,13 +1,12 @@
-import React, { useState } from 'react';
-import { graphql } from 'react-relay';
+import React, { Suspense, useState } from 'react';
+import { graphql, PreloadedQuery, usePreloadedQuery } from 'react-relay';
 import Card from '@common/card/Card';
-import { QueryRenderer } from '../../../../relay/environment';
 import { useFormatter } from '../../../../components/i18n';
 import DataTableWithoutFragment from '../../../../components/dataGrid/DataTableWithoutFragment';
 import { DataTableVariant } from '../../../../components/dataGrid/dataTableTypes';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
-import { Filter, FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
-import { StixCoreObjectOrStixRelationshipLastContainersQuery$data } from './__generated__/StixCoreObjectOrStixRelationshipLastContainersQuery.graphql';
+import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
+import { Filter, FilterGroup, StixCoreObjectOrStixRelationshipLastContainersQuery } from './__generated__/StixCoreObjectOrStixRelationshipLastContainersQuery.graphql';
 
 const ROW_HEIGHT = 50;
 
@@ -264,6 +263,65 @@ const stixCoreObjectOrStixRelationshipLastContainersQuery = graphql`
   }
 `;
 
+const dataColumns = {
+  entity_type: { percentWidth: 15 },
+  name: { percentWidth: 35 },
+  createdBy: { percentWidth: 20 },
+  created: { percentWidth: 15 },
+  objectMarking: { percentWidth: 15 },
+};
+
+interface LastContainersTableProps {
+  queryRef: PreloadedQuery<StixCoreObjectOrStixRelationshipLastContainersQuery>;
+  storageKey: string;
+}
+
+const LastContainersTable = ({ queryRef, storageKey }: LastContainersTableProps) => {
+  const { t_i18n } = useFormatter();
+  const [ref, setRef] = useState<HTMLDivElement | undefined>();
+  const data = usePreloadedQuery(stixCoreObjectOrStixRelationshipLastContainersQuery, queryRef);
+  const containers = (data.containers?.edges ?? []).map((edge) => edge.node);
+  if (containers.length === 0) {
+    return (
+      <div
+        style={{
+          display: 'table',
+          height: '100%',
+          width: '100%',
+          paddingTop: 15,
+          paddingBottom: 15,
+        }}
+      >
+        <span
+          style={{
+            display: 'table-cell',
+            verticalAlign: 'middle',
+            textAlign: 'center',
+          }}
+        >
+          {t_i18n('No containers about this entity.')}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div
+      style={{ height: containers.length * ROW_HEIGHT }}
+      ref={(r) => setRef(r ?? undefined)}
+    >
+      <DataTableWithoutFragment
+        dataColumns={dataColumns}
+        data={containers}
+        globalCount={containers.length}
+        rootRef={ref}
+        storageKey={storageKey}
+        hideHeaders
+        variant={DataTableVariant.inline}
+      />
+    </div>
+  );
+};
+
 interface StixCoreObjectOrStixRelationshipLastContainersProps {
   stixCoreObjectOrStixRelationshipId?: string | null;
   authorId?: string | null;
@@ -274,28 +332,20 @@ const StixCoreObjectOrStixRelationshipLastContainers = ({
   authorId = null,
 }: StixCoreObjectOrStixRelationshipLastContainersProps) => {
   const { t_i18n } = useFormatter();
-  const [ref, setRef] = useState<HTMLDivElement | undefined>();
   const STORAGE_KEY = `last-containers-${authorId ?? stixCoreObjectOrStixRelationshipId}`;
-  const dataColumns = {
-    entity_type: { percentWidth: 15 },
-    name: { percentWidth: 35 },
-    createdBy: { percentWidth: 20 },
-    created: { percentWidth: 15 },
-    objectMarking: { percentWidth: 15 },
-  };
 
   const filtersContent: Filter[] = [
     {
-      key: 'entity_type',
+      key: ['entity_type'],
       values: ['Report', 'Case', 'Observed-Data', 'Grouping', 'Task'],
     },
   ];
   if (authorId) {
-    filtersContent.push({ key: 'createdBy', values: [authorId] });
+    filtersContent.push({ key: ['createdBy'], values: [authorId] });
   }
   if (stixCoreObjectOrStixRelationshipId) {
     filtersContent.push({
-      key: 'objects',
+      key: ['objects'],
       values: [stixCoreObjectOrStixRelationshipId],
     });
   }
@@ -304,6 +354,16 @@ const StixCoreObjectOrStixRelationshipLastContainers = ({
     filters: filtersContent,
     filterGroups: [],
   };
+  const queryRef = useQueryLoading<StixCoreObjectOrStixRelationshipLastContainersQuery>(
+    stixCoreObjectOrStixRelationshipLastContainersQuery,
+    {
+      first: 8,
+      orderBy: 'created',
+      orderMode: 'desc',
+      filters,
+    },
+  );
+  const loader = <Loader variant={LoaderVariant.inElement} />;
   return (
     <Card
       padding="horizontal"
@@ -312,60 +372,11 @@ const StixCoreObjectOrStixRelationshipLastContainers = ({
         : t_i18n('Latest containers about the object')
       }
     >
-      <QueryRenderer
-        query={stixCoreObjectOrStixRelationshipLastContainersQuery}
-        variables={{
-          first: 8,
-          orderBy: 'created',
-          orderMode: 'desc',
-          filters,
-        }}
-        render={({ props: renderProps }: { props: StixCoreObjectOrStixRelationshipLastContainersQuery$data | null }) => {
-          if (!renderProps) {
-            return <Loader variant={LoaderVariant.inElement} />;
-          }
-          const containers = (renderProps.containers?.edges ?? []).map((edge) => edge.node);
-          if (containers.length === 0) {
-            return (
-              <div
-                style={{
-                  display: 'table',
-                  height: '100%',
-                  width: '100%',
-                  paddingTop: 15,
-                  paddingBottom: 15,
-                }}
-              >
-                <span
-                  style={{
-                    display: 'table-cell',
-                    verticalAlign: 'middle',
-                    textAlign: 'center',
-                  }}
-                >
-                  {t_i18n('No containers about this entity.')}
-                </span>
-              </div>
-            );
-          }
-          return (
-            <div
-              style={{ height: containers.length * ROW_HEIGHT }}
-              ref={(r) => setRef(r ?? undefined)}
-            >
-              <DataTableWithoutFragment
-                dataColumns={dataColumns}
-                data={containers}
-                globalCount={containers.length}
-                rootRef={ref}
-                storageKey={STORAGE_KEY}
-                hideHeaders
-                variant={DataTableVariant.inline}
-              />
-            </div>
-          );
-        }}
-      />
+      {queryRef ? (
+        <Suspense fallback={loader}>
+          <LastContainersTable queryRef={queryRef} storageKey={STORAGE_KEY} />
+        </Suspense>
+      ) : loader}
     </Card>
   );
 };
