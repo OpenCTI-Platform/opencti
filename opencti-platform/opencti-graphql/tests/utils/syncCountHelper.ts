@@ -59,8 +59,9 @@ testCreatedCounter.iccid = 4;
 // Includes 1 by the status distribution tests of stixCoreObject-test
 // Includes 1 by dataTableView-attributes-test (an author the green user cannot read)
 // Includes 2 created and deleted by the investigation status tests of investigation-enrichment-test (authors of an enriched entity)
+// Includes 4 sectors created and deleted by the live stream and rescan tests of pir-criteria-scenarios-test
 // +7 by change-type-inferences-test (opencti#3571)
-testCreatedCounter.identity = 94;
+testCreatedCounter.identity = 98;
 testCreatedCounter.imei = 3;
 testCreatedCounter.imsi = 1;
 testCreatedCounter.incident = 9; // 2 created and deleted by upsert-limit-dates-test
@@ -115,9 +116,10 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // +12 by change-type-test (opencti#3571)
 // Includes 1 created and deleted by manipulate-knowledge-component-test (creator)
 // Includes 73 created and deleted by pir-apply-decisions-test, and 3 by pir-rescan-test
+// Includes 2 created and deleted by the live stream and rescan tests of pir-criteria-scenarios-test
 // +3 by change-type-inferences-test (opencti#3571)
 // +6 by change-type-preview-test (opencti#3571)
-testCreatedCounter.malware = 235; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+testCreatedCounter.malware = 237; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -144,9 +146,10 @@ testCreatedCounter['ssh-key'] = 1;
 // +1 based-on created by rule-component-test, removed with its indicator
 // +47 by change-type-test (opencti#3571)
 // +2 uses created by pir-rescan-test, one deleted by the test, the other removed with its malware
+// +3 targets created by the live stream and rescan tests of pir-criteria-scenarios-test, 2 deleted by the tests, the other removed with its malware
 // +24 by change-type-inferences-test (opencti#3571)
 // +32 by change-type-preview-test (opencti#3571)
-testCreatedCounter.relationship = 365;
+testCreatedCounter.relationship = 368;
 // Includes 11 created and deleted by stixCoreObject-test and 5 by publicDashboard-test (time series breakdown), and 1 by audit-test (audits breakdown)
 // Plus 3 created and deleted by workflow-entity-write-test
 // Includes 5 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
@@ -340,8 +343,9 @@ testDeletedCounter.grouping = 2;
 // Includes 1 by the status distribution tests of stixCoreObject-test
 // Includes 1 by dataTableView-attributes-test
 // Includes 2 by the investigation status tests of investigation-enrichment-test
+// Includes 4 sectors by the live stream and rescan tests of pir-criteria-scenarios-test
 // +7 by change-type-inferences-test (opencti#3571)
-testDeletedCounter.identity = 77;
+testDeletedCounter.identity = 81;
 testDeletedCounter.incident = 8; // 2 by upsert-limit-dates-test
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)
@@ -393,9 +397,10 @@ testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // +7 by change-type-test (opencti#3571)
 // Includes 1 created and deleted by manipulate-knowledge-component-test (creator)
 // Includes 73 created and deleted by pir-apply-decisions-test, and 3 by pir-rescan-test
+// Includes 2 by the live stream and rescan tests of pir-criteria-scenarios-test
 // +6 by change-type-inferences-test (opencti#3571)
 // +5 by change-type-preview-test (opencti#3571)
-testDeletedCounter.malware = 205; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+testDeletedCounter.malware = 207; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['malware-analysis'] = 2;
 testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;
@@ -411,8 +416,9 @@ testDeletedCounter.persona = 1;
 testDeletedCounter['phone-number'] = 2;
 // Includes 13 by the has-covered cleanup tests of securityCoverage-utils-test (8 has-covered cleaned up, 5 uses or targets removed)
 // Includes 1 uses deleted by pir-rescan-test
+// Includes 2 targets deleted by the live stream and rescan tests of pir-criteria-scenarios-test
 // +2 by change-type-inferences-test (opencti#3571)
-testDeletedCounter.relationship = 42; // includes 5 created and deleted by stixRelationship-test (time series breakdown)
+testDeletedCounter.relationship = 44; // includes 5 created and deleted by stixRelationship-test (time series breakdown)
 // Includes 11 created and deleted by stixCoreObject-test and 5 by publicDashboard-test (time series breakdown), and 1 by audit-test (audits breakdown)
 // Plus 3 created and deleted by workflow-entity-write-test
 // Includes 5 by the has-covered cleanup tests of securityCoverage-utils-test
