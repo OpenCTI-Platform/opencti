@@ -3,7 +3,7 @@ import Typography from '@mui/material/Typography';
 import { useFormatter } from '../../../../components/i18n';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import StixCoreObjectOrStixCoreRelationshipNotesCards, { stixCoreObjectOrStixCoreRelationshipNotesCardsQuery } from './StixCoreObjectOrStixCoreRelationshipNotesCards';
-import { SHOW_MORE_BATCHES } from '../../../../utils/showMore';
+import { SHOW_MORE_BATCHES } from '../../../../utils/hooks/useShowMore';
 import { NotesOrdering, OrderingMode, StixCoreObjectOrStixCoreRelationshipNotesCardsQuery } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCardsQuery.graphql';
 import { GqlFilterGroup } from '../../../../utils/filters/filtersUtils';
 import { useIsHiddenEntities } from '../../../../utils/hooks/useEntitySettings';
