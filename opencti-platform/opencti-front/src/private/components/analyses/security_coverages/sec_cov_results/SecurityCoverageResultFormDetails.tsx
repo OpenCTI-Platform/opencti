@@ -4,7 +4,7 @@ import { useFormatter } from '../../../../../components/i18n';
 import { Field, Form, Formik } from 'formik';
 import TextField from '../../../../../components/TextField';
 import Button from '../../../../../components/common/button/Button';
-import DateTimePickerField from '../../../../../components/DateTimePickerField';
+import DatePickerField from '../../../../../components/fields/DatePickerField';
 import { FieldOption, fieldSpacingContainerStyle } from '../../../../../utils/field';
 import CoverageInformationField from '../../../common/form/CoverageInformationField';
 import FormButtonContainer from '@common/form/FormButtonContainer';
@@ -139,20 +139,16 @@ const SecurityCoverageResultFormDetails = ({
             className="mt-4"
           />
           <Field
-            component={DateTimePickerField}
+            component={DatePickerField}
             name="validFrom"
-            textFieldProps={{
-              label: t_i18n('Valid from'),
-              style: { ...fieldSpacingContainerStyle },
-            }}
+            label={t_i18n('Valid from')}
+            style={fieldSpacingContainerStyle}
           />
           <Field
-            component={DateTimePickerField}
+            component={DatePickerField}
             name="validTo"
-            textFieldProps={{
-              label: t_i18n('Valid to'),
-              style: { ...fieldSpacingContainerStyle },
-            }}
+            label={t_i18n('Valid to')}
+            style={fieldSpacingContainerStyle}
           />
           <CreatedByField
             name="createdBy"
