@@ -56,7 +56,7 @@ testCreatedCounter.iccid = 4;
 testCreatedCounter.identity = 67;
 testCreatedCounter.imei = 3;
 testCreatedCounter.imsi = 1;
-testCreatedCounter.incident = 9; // 2 created and deleted by upsert-limit-dates-test
+testCreatedCounter.incident = 18; // 2 created and deleted by upsert-limit-dates-test, 9 by short-id-protection-test (8 created, 1 restored)
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)
 // Includes 1 created and deleted by rule-component-test (indicator based on an IPv4)
@@ -130,7 +130,8 @@ testCreatedCounter.relationship = 255;
 // Plus 1 created and deleted by securityCoverage-domain-test (second covered entity, covered entities scoped to one result)
 // Plus 1 created and deleted by workflow-reset-authorized-members-test
 // +10 by change-type-test (opencti#3571)
-testCreatedCounter.report = 99;
+// Plus 1 created and deleted by short-id-protection-test
+testCreatedCounter.report = 100;
 testCreatedCounter.sighting = 10; // 3 created and deleted by relations-deduplication-test, 2 by the status distribution tests of stixCoreObject-test
 // 1 created and deleted by stixCyberObservable-test (software purl)
 testCreatedCounter.software = 3;
@@ -199,7 +200,7 @@ testUpdatedCounter['course-of-action'] = 3;
 testUpdatedCounter['data-source'] = 1;
 testUpdatedCounter['external-reference'] = 1;
 testUpdatedCounter.grouping = 3;
-testUpdatedCounter.incident = 5; // 1 by upsert-limit-dates-test (severity upserted, dates kept)
+testUpdatedCounter.incident = 11; // 1 by upsert-limit-dates-test (severity upserted, dates kept), 6 by short-id-protection-test (short IDs given)
 testUpdatedCounter.indicator = 35;
 // Counts for:
 // - 3 updated by killChainPhase-import-test
@@ -255,6 +256,7 @@ testMergedCounter.file = 3;
 testMergedCounter.artifact = 1;
 testMergedCounter['attack-pattern'] = 1;
 testMergedCounter['case-incident'] = 2; // 1 by workflow-closing-reason-test merge case
+testMergedCounter.incident = 2; // short-id-protection-test merges
 // +3 by change-type-test (opencti#3571)
 testMergedCounter['intrusion-set'] = 4;
 testMergedCounter['case-rfi'] = 1; // requestAccess-test merge of a decided RFI
@@ -298,7 +300,7 @@ testDeletedCounter.grouping = 2;
 // Includes 1 by the status distribution tests of stixCoreObject-test
 // Includes 2 by the investigation status tests of investigation-enrichment-test
 testDeletedCounter.identity = 50;
-testDeletedCounter.incident = 8; // 2 by upsert-limit-dates-test
+testDeletedCounter.incident = 15; // 2 by upsert-limit-dates-test, 7 by short-id-protection-test (one deleted twice: trash, restore, cleanup)
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)
 // Includes 1 created and deleted by rule-component-test (indicator based on an IPv4)
@@ -359,7 +361,8 @@ testDeletedCounter.relationship = 23; // includes 5 created and deleted by stixR
 // Plus 1 created and deleted by securityCoverage-domain-test (second covered entity, covered entities scoped to one result)
 // Plus 1 created and deleted by workflow-reset-authorized-members-test
 // +10 by change-type-test (opencti#3571)
-testDeletedCounter.report = 90;
+// Plus 1 created and deleted by short-id-protection-test
+testDeletedCounter.report = 91;
 testDeletedCounter.sighting = 7; // 3 created and deleted by relations-deduplication-test, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['ssh-key'] = 1;
 testDeletedCounter.task = 1;
