@@ -121,6 +121,14 @@ describe('redis queue lease store: the loads of the platforms', () => {
     expect(await redisQueueLeaseStore.liveBacklogs(TTL)).toEqual(new Map([['a:1', 120], ['old:1', null], ['bytes:1', null]]));
   });
 
+  it('should read the live platforms in bytes for a platform waiting for a ratio, the task 0040 version comparable too', async () => {
+    await redisQueueLeaseStore.publishBacklog('a:1', 120, 8400, 18);
+    hashes.get(LEGACY)?.set('old:1', '40:1000000');
+    hashes.get(LEGACY)?.set('bytes:1', '30:1000000');
+    hashes.get(BYTES)?.set('bytes:1', '5000:1000000');
+    expect(await redisQueueLeaseStore.liveBacklogs(TTL, 'bytes')).toEqual(new Map([['a:1', 8400], ['old:1', null], ['bytes:1', 5000]]));
+  });
+
   it('should count out a platform silent for a TTL, and remove the ones silent for ten', async () => {
     await redisQueueLeaseStore.publishBacklog('dead:1', 10, 100, 1);
     vi.setSystemTime(1_000_000 + 8 * TTL);

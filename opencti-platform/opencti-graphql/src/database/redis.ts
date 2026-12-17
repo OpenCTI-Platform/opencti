@@ -651,7 +651,7 @@ export const redisQueueLeaseStore = {
       .hset(QUEUE_LEASE_BYTES_NODES_KEY, token, `${bytes}:${at}`)
       .hset(QUEUE_LEASE_LEGACY_NODES_KEY, token, `${messages}:${at}`));
   },
-  liveBacklogs: async (ttlMs: number) => {
+  liveBacklogs: async (ttlMs: number, unit: 'work' | 'bytes' = 'work') => {
     const live = new Map<string, number | null>();
     // the fields published within ttlMs, by token; the ones dead for 10 TTLs removed
     const read = async (key: string) => {
@@ -667,8 +667,9 @@ export const redisQueueLeaseStore = {
       return alive;
     };
     (await read(QUEUE_LEASE_LEGACY_NODES_KEY)).forEach((_, token) => live.set(token, null));
-    (await read(QUEUE_LEASE_BYTES_NODES_KEY)).forEach((_, token) => live.set(token, null));
-    (await read(QUEUE_LEASE_NODES_KEY)).forEach((load, token) => live.set(token, load));
+    // in bytes, the previous versions publishing bytes compare too
+    (await read(QUEUE_LEASE_BYTES_NODES_KEY)).forEach((load, token) => live.set(token, unit === 'bytes' ? load : null));
+    if (unit === 'work') (await read(QUEUE_LEASE_NODES_KEY)).forEach((load, token) => live.set(token, load));
     return live;
   },
   unpublish: async (token: string) => {

@@ -60,9 +60,10 @@ const memoryStore = (clock: () => number = () => 0) => {
     publishBacklog: async (token, load, bytes, messages) => {
       published.set(token, { load, bytes, messages, at: clock() });
     },
-    liveBacklogs: async (ttlMs) => new Map<string, number | null>([
+    liveBacklogs: async (ttlMs, unit = 'work') => new Map<string, number | null>([
       ...[...legacy].filter(([, at]) => clock() - at <= ttlMs).map(([token]): [string, null] => [token, null]),
-      ...[...published].filter(([, { at }]) => clock() - at <= ttlMs).map(([token, { load }]): [string, number] => [token, load]),
+      ...[...published].filter(([, { at }]) => clock() - at <= ttlMs)
+        .map(([token, { load, bytes }]): [string, number] => [token, unit === 'bytes' ? bytes : load]),
     ]),
     unpublish: async (token) => {
       published.delete(token);
@@ -1463,6 +1464,32 @@ describe('queue lease settling at start (task 0050 lead 41)', () => {
     clock += 10001;
     expect(await a.tick(['q1', 'q2'])).toEqual(['q1', 'q2']);
   });
+
+  it('should not settle again when back from a depths outage that unpublished its own load', async () => {
+    let clock = 0;
+    let down = false;
+    const { store } = memoryStore(() => clock);
+    const depths = depthsOf({ q1: 500 });
+    const a = platform('a', store, depths, () => clock, settle, async () => {
+      if (down) throw new Error('management API unreachable');
+      return depths;
+    });
+    await a.tick(['q1']);
+    // its window passed, publishing at each tick
+    for (let t = 0; t < 4; t += 1) {
+      clock += 10000;
+      expect(await a.tick(['q1'])).toEqual(['q1']);
+    }
+    down = true;
+    clock += 5000;
+    await a.tick(['q1'], view(['q1']));
+    down = false;
+    clock += 5000;
+    depths.set('q2', { ready: 500, unacked: 0 });
+    // alone and not settling: share 1,000, q2 fits; settling, it would count two platforms and leave q2 free
+    expect(await a.tick(['q1', 'q2'], view(['q1']))).toEqual(['q1', 'q2']);
+    expect(a.details.filter(([event]) => event === 'taken').at(-1)?.[2]).toMatchObject({ settling: 0, peers: 1 });
+  });
 });
 
 describe('queue lease load in work (task 0050 lead 10)', () => {
@@ -1574,6 +1601,62 @@ describe('queue lease load in work (task 0050 lead 10)', () => {
     expect(moves()).toBe(settled);
   });
 
+  it('should go on placing the queues when the ratios store fails, told once, and send the unwritten ratios again', async () => {
+    const { store, ratios: learned } = memoryStore();
+    let failing = true;
+    const flaky: LeaseStore = {
+      ...store,
+      publishWorkRatios: async (fresh) => (failing ? Promise.reject(new Error('WRONGTYPE')) : store.publishWorkRatios(fresh)),
+      workRatios: async (names) => (failing ? Promise.reject(new Error('WRONGTYPE')) : store.workRatios(names)),
+    };
+    const a = platform('a', flaky, sizedOf({ q1: [10, 10 * MB] }));
+    a.lease.recordWork('q1', 1000, MB);
+    await a.tick(['q1']);
+    expect(await a.tick(['q1'])).toEqual(['q1']);
+    expect(a.events.filter(([event]) => event === 'ratios_failed')).toEqual([['ratios_failed', '*']]);
+    expect(learned.has('q1')).toBe(false);
+    failing = false;
+    await a.tick(['q1']);
+    // the ratio decoded during the outage, its queue idle since
+    expect(learned.get('q1')).toBeCloseTo(1000 / MB, 12);
+  });
+
+  it('should weigh with every ratio it decoded while the ratios store is unreadable from its start, then tell it answers again', async () => {
+    const { store } = memoryStore();
+    let failing = false;
+    const flaky: LeaseStore = { ...store, workRatios: async (names) => (failing ? Promise.reject(new Error('WRONGTYPE')) : store.workRatios(names)) };
+    const a = platform('a', flaky, sizedOf({ q1: [1, MB] }));
+    a.lease.recordWork('q1', 500, MB);
+    failing = true;
+    await a.tick(['q1']); // announces, its ratio written, never read back
+    // decoded before, idle since (nothing decoded at this tick): its ratio still weighs q1, in work, not in bytes
+    expect(await a.tick(['q1'])).toEqual(['q1']);
+    expect(takenLoads(a).q1).toBeCloseTo(500, 9);
+    failing = false;
+    await a.tick(['q1']);
+    expect(a.events.filter(([event]) => event.startsWith('ratios_'))).toEqual([['ratios_failed', '*'], ['ratios_ok', '*']]);
+  });
+
+  it('should weigh the queues it holds now with the ratios read last while the ratios store is unreadable', async () => {
+    const { store, published, ratios: learned } = memoryStore();
+    learned.set('q1', 500 / MB);
+    learned.set('q2', 100 / MB);
+    let failing = false;
+    const flaky: LeaseStore = { ...store, workRatios: async (names) => (failing ? Promise.reject(new Error('WRONGTYPE')) : store.workRatios(names)) };
+    const d = sizedOf({ q1: [1, MB], q2: [0, 0] });
+    const a = platform('a', flaky, d);
+    const own = () => published.get([...published.keys()].find((node) => node.startsWith('a:')) as string)?.load;
+    await a.tick(['q1', 'q2']);
+    expect(await a.tick(['q1', 'q2'])).toEqual(['q1']);
+    expect(own()).toBeCloseTo(500, 9);
+    failing = true;
+    d.set('q2', { ready: 1, unacked: 0, bytesReady: MB, bytesUnacked: 0 });
+    // q2 taken during the outage, both in work at the ratios read before it: never its bytes, nor its load before
+    expect(await a.tick(['q1', 'q2'])).toEqual(['q1', 'q2']);
+    expect(takenLoads(a).q2).toBeCloseTo(100, 9);
+    expect(own()).toBeCloseTo(600, 9);
+  });
+
   it('should learn nothing with the bytes measure', async () => {
     const { store, ratios: learned } = memoryStore();
     const a = platform('a', store, sizedOf({ q1: [10, 10 * MB] }), undefined, { measure: 'bytes' });
@@ -1601,16 +1684,39 @@ describe('queue lease load in work (task 0050 lead 10)', () => {
     learned.set('known1', 0.001);
     learned.set('known2', 0.004);
     // known1 3,000 bytes, known2 1,000: objects / bytes = (3 + 4) / 4,000; the plain mean would be 0.0025
-    const a = platform('a', store, sizedOf({ known1: [1, 3000], known2: [1, 1000], refused: [1, 1000] }));
+    const d = sizedOf({ known1: [1, 3000], known2: [1, 1000], refused: [1, 1000] });
+    const a = platform('a', store, d);
     const all = ['known1', 'known2', 'refused'];
     const own = () => [...published.values()][0]?.load;
     await a.tick(all); // tick 1: announces, refused seen without a ratio
-    await a.tick(all); // tick 2: takes, in bytes
-    expect(own()).toBe(5000);
-    await a.tick(all); // tick 3: still in bytes
-    expect(own()).toBe(5000);
-    await a.tick(all); // tick 4: the bound passed, refused counts 1,000 x 7 / 4,000
+    await a.tick(all); // tick 2: takes, deciding in bytes
+    expect(takenLoads(a)).toEqual({ known1: 3000, known2: 1000, refused: 1000 });
+    // its load published in work all along (the others compare it with theirs), refused at 1,000 x 7 / 4,000
     expect(own()).toBeCloseTo(3 + 4 + 1.75, 9);
+    await a.tick(all); // tick 3: still deciding in bytes
+    expect(own()).toBeCloseTo(3 + 4 + 1.75, 9);
+    await a.tick(all); // tick 4: the bound passed, deciding in work
+    learned.set('late', 0.002);
+    d.set('late', { ready: 1, unacked: 0, bytesReady: 2000, bytesUnacked: 0 });
+    await a.tick([...all, 'late']);
+    expect(takenLoads(a).late).toBeCloseTo(4, 9);
+  });
+
+  it('should compare its bytes with the bytes of the others while a queue waits for its ratio, its load published in work', async () => {
+    const { store, published, ratios: learned } = memoryStore();
+    learned.set('small', 0.01);
+    const d = sizedOf({ small: [1, 10 * MB] });
+    const a = platform('a', store, d);
+    await a.tick(['small']);
+    expect(await a.tick(['small'])).toEqual(['small']);
+    // b, more loaded: 50 MB, 100 objects of work
+    await store.publishBacklog('b:1', 100, 50 * MB, 1);
+    d.set('big', { ready: 1, unacked: 0, bytesReady: 30 * MB, bytesUnacked: 0 });
+    // big waits for its ratio: share 20 MB of 40, big does not fit (10 + 15 > 20); a is the least loaded in bytes
+    // (10 MB under 50 MB), not when its bytes meet the work of b (10 MB over 100)
+    expect(await a.tick(['small', 'big'])).toEqual(['small', 'big']);
+    // published in work: small at its ratio, big at the ratio of the bytes known
+    expect(published.get([...published.keys()].find((node) => node.startsWith('a:')) as string)?.load).toBeCloseTo(40 * MB * 0.01, 6);
   });
 
   it('should go back to work as soon as the unknown queue is decoded, before the bound', async () => {

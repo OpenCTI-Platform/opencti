@@ -883,13 +883,14 @@ const consumeWorkerlessIntake = async (): Promise<ChunkConsumer> => {
     : null;
   queueLeaseCounter = meterManager.meterProvider.getMeter('opencti-chunk-intake').createCounter('opencti_workerless_queue_lease_total', {
     valueType: ValueType.INT,
-    description: 'Push queue lease events of the worker-less intake (taken, released, lost, shed, steal_start, steal_stop, depths_unread, depths_read)',
+    description: 'Push queue lease events of the worker-less intake (taken, released, lost, shed, steal_start, steal_stop, depths_unread, depths_read, ratios_failed, ratios_ok)',
   });
   const lease = SEQUENCER_CONFIG.multiWriter && PUSH_QUEUE_LEASE
     ? createQueueLease(SEQUENCER_CONFIG.nodeId, redisQueueLeaseStore, readQueueDepths, PUSH_QUEUE_LEASE_OPTIONS, (event, queue, detail) => {
         queueLeaseCounter?.add(1, { event });
-        // a queue handed over beside a message never answered, or the management API unreachable: warn
-        const log = event === 'depths_unread' || detail?.still_draining ? logApp.warn : logApp.info;
+        // a queue handed over beside a message never answered, the management API unreachable or the ratios store
+        // failing: warn
+        const log = event === 'depths_unread' || event === 'ratios_failed' || detail?.still_draining ? logApp.warn : logApp.info;
         log(`[OPENCTI-MODULE] Worker-less intake: queue lease ${event}`, { queue, node_id: SEQUENCER_CONFIG.nodeId, ...detail });
       })
     : null;

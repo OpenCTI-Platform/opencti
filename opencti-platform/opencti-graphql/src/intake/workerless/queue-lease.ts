@@ -75,9 +75,10 @@ export interface LeaseStore {
   holders: (queues: string[]) => Promise<Map<string, string | null>>;
   // its load in work, and in bytes and in messages for the platforms of the previous versions (rolling deploy)
   publishBacklog: (token: string, work: number, bytes: number, messages: number) => Promise<void>;
-  // The work published by each live platform (self included): published within the last ttlMs; null for a live
+  // The load published by each live platform (self included) within the last ttlMs, in work, or in bytes for a
+  // platform deciding in bytes while a queue waits for its ratio (every platform publishes both); null for a live
   // platform whose load is not comparable (a previous version publishing bytes or message counts, rolling deploy)
-  liveBacklogs: (ttlMs: number) => Promise<Map<string, number | null>>;
+  liveBacklogs: (ttlMs: number, unit?: 'work' | 'bytes') => Promise<Map<string, number | null>>;
   // Objects per byte of the queues, learned by any platform (absent: never handled)
   workRatios: (queues: string[]) => Promise<Map<string, number>>;
   publishWorkRatios: (ratios: Map<string, number>) => Promise<void>;
@@ -102,11 +103,13 @@ export interface ConsumerView {
   inFlight: (queue: string) => number;
 }
 
-export type LeaseEvent = 'taken' | 'released' | 'lost' | 'shed' | 'steal_start' | 'steal_stop' | 'depths_unread' | 'depths_read';
+export type LeaseEvent = 'taken' | 'released' | 'lost' | 'shed' | 'steal_start' | 'steal_stop' | 'depths_unread' | 'depths_read'
+  | 'ratios_failed' | 'ratios_ok';
 // The figures behind a decision (taken: the queue's load (work) and bytes, the platform's own load before it, its
 // share, the live platforms, the platforms counted in the share, whether it was settling, whether it waited free;
 // released: still_draining when its consumer had not stopped; shed: the queue's ready load, own load, share, least
-// loaded other; steal_start: the queue's messages ready; steal_stop: taken when it became the stealer's own)
+// loaded other; steal_start: the queue's messages ready; steal_stop: taken when it became the stealer's own;
+// ratios_failed: whether the ratios were written and read; ratios_ok: the ratios store answers again)
 export type LeaseEventDetail = Record<string, number>;
 
 export interface QueueLeaseOptions {
@@ -222,6 +225,14 @@ export const createQueueLease = (
   let shedDraining: string | null = null;
   let overTicks = 0;
   let depthsUnread = false;
+  // its load unpublished by itself while the depths were unread: back, it does not settle again (it knows why)
+  let unpublishedSelf = false;
+  // the ratios store failing (told once per outage, and when it ends)
+  let ratiosFailing = false;
+  // The ratios last read from the store, per queue: they weigh the queues while the store is unreadable. A platform
+  // started during such an outage knows none before it decodes: it counts in bytes and publishes its bytes as work
+  // (known gap: the store down at its start)
+  const lastRatios = new Map<string, number>();
   const measure = options.measure ?? 'work';
   const settleMs = options.settleMs ?? 0;
   // Settling until then (its load not published before: start, Redis flush or failover)
@@ -235,15 +246,39 @@ export const createQueueLease = (
   const learnRatios = async (candidates: string[]) => {
     const listed = new Set(candidates);
     const fresh = new Map<string, number>();
-    handledSince.forEach((queue) => {
+    const sent = [...handledSince];
+    sent.forEach((queue) => {
       const sums = handled.get(queue);
       if (sums && sums.bytes > 0) fresh.set(queue, sums.objects / sums.bytes);
     });
-    handledSince.clear();
     // a queue no longer listed (connector removed): its sums dropped
     [...handled.keys()].filter((queue) => !listed.has(queue)).forEach((queue) => handled.delete(queue));
-    if (fresh.size > 0) await store.publishWorkRatios(fresh);
-    const ratios = candidates.length > 0 ? await store.workRatios(candidates) : new Map<string, number>();
+    // The ratios only place the queues: a store failing on them never stops a tick. Unwritten, they are sent again at
+    // the next tick (an idle queue decodes nothing more); unread, the platform weighs with the ones it read last and every
+    // one it decoded
+    let written = true;
+    if (fresh.size > 0) {
+      written = await store.publishWorkRatios(fresh).then(() => true, () => false);
+    }
+    sent.filter((queue) => written || !fresh.has(queue)).forEach((queue) => handledSince.delete(queue));
+    let readOk = true;
+    const ratios = candidates.length > 0
+      ? await store.workRatios(candidates).catch(() => {
+          readOk = false;
+          const known = new Map([...lastRatios].filter(([queue]) => listed.has(queue)));
+          handled.forEach((sums, queue) => {
+            if (sums.bytes > 0) known.set(queue, sums.objects / sums.bytes);
+          });
+          return known;
+        })
+      : new Map<string, number>();
+    if (readOk) {
+      ratios.forEach((ratio, queue) => lastRatios.set(queue, ratio));
+      [...lastRatios.keys()].filter((queue) => !listed.has(queue)).forEach((queue) => lastRatios.delete(queue));
+    }
+    if ((!written || !readOk) && !ratiosFailing) onEvent('ratios_failed', '*', { written: written ? 1 : 0, read: readOk ? 1 : 0 });
+    if (written && readOk && ratiosFailing) onEvent('ratios_ok', '*');
+    ratiosFailing = !written || !readOk;
     fresh.forEach((ratio, queue) => {
       if (listed.has(queue)) ratios.set(queue, ratio);
     });
@@ -321,6 +356,7 @@ export const createQueueLease = (
           onEvent('depths_unread', '*');
           // not unpublished: counted out by the others a TTL after its last publication
           await store.unpublish(token).catch(() => {});
+          unpublishedSelf = true;
         }
         overTicks = 0;
         idleTicks.clear();
@@ -344,6 +380,8 @@ export const createQueueLease = (
       // bytes, or no ratio known: every ratio 1, the work is the bytes and the decisions are the ones before task 0050
       const { load, readyLoad, bytes } = queueWork(depths, candidates, ratios);
       const weighted = ratios.size > 0;
+      // its load published in work whatever the unit of its decisions: the others compare it with theirs
+      const workLoad = waitingRatio ? queueWork(depths, candidates, learned).load : load;
       // Released: drained queues, then empty (or no longer listed) held ones
       await releaseDrained(consumer);
       for (const queue of [...held]) {
@@ -355,20 +393,24 @@ export const createQueueLease = (
       if (orderedHeld.length > 0) await store.markOrdered(orderedHeld);
       let own = [...held].reduce((sum, queue) => sum + load(queue), 0);
       let ownBytes = [...held].reduce((sum, queue) => sum + bytes(queue), 0);
-      const publish = () => store.publishBacklog(token, own, ownBytes, [...held].reduce((sum, queue) => sum + messages(queue), 0));
+      const ownWork = () => (waitingRatio ? [...held].reduce((sum, queue) => sum + workLoad(queue), 0) : own);
+      const publish = () => store.publishBacklog(token, ownWork(), ownBytes, [...held].reduce((sum, queue) => sum + messages(queue), 0));
       // The first tick only announces the platform: the others count it in their share before it takes. The consumer
       // runs a tick when it starts and the manager another one right after (50 ms apart, task 0050 lead 41): the
       // settling window, not this tick, gives the peers starting a few seconds later their share
       if (first) {
         first = false;
+        unpublishedSelf = false;
         if (settleMs > 0) settleUntil = now() + settleMs;
         await publish();
         return current();
       }
-      const live = await store.liveBacklogs(options.ttlMs);
+      // the others' loads in the unit of its decisions (bytes while a queue waits for its ratio)
+      const live = await store.liveBacklogs(options.ttlMs, waitingRatio ? 'bytes' : 'work');
       // not published within a TTL (Redis flushed or failed over, or a tick longer than a TTL): the others may have
-      // counted it out and started again alone, as at a start
-      if (settleMs > 0 && !live.has(token)) settleUntil = now() + settleMs;
+      // counted it out and started again alone, as at a start; not when it unpublished itself (depths unread)
+      if (settleMs > 0 && !live.has(token) && !unpublishedSelf) settleUntil = now() + settleMs;
+      unpublishedSelf = false;
       live.set(token, own);
       const settling = now() < settleUntil;
       // while settling, the platforms counted are at least the ones registered in the cluster, and two: the lease
