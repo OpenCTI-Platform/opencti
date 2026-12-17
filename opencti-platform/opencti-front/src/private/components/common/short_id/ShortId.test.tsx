@@ -14,7 +14,7 @@ const numbered = { entity_type: 'Task', x_opencti_short_id: 'TASK-1' };
 const notNumbered = { entity_type: 'Task', x_opencti_short_id: null };
 const createdInDraft = { ...notNumbered, draftVersion: { draft_operation: 'create' } };
 
-describe('RFC-OCTI-0011/TST-015 ShortIdDetailsField', () => {
+describe('RFC-OCTI-0025/TST-015 ShortIdDetailsField', () => {
   it('should show the short ID with a copy button', () => {
     renderWithFlag(<ShortIdDetailsField entity={numbered} />);
     expect(screen.getByText('Short ID')).toBeInTheDocument();
@@ -35,7 +35,7 @@ describe('RFC-OCTI-0011/TST-015 ShortIdDetailsField', () => {
   });
 });
 
-describe('RFC-OCTI-0011/TST-015 ShortIdCell', () => {
+describe('RFC-OCTI-0025/TST-015 ShortIdCell', () => {
   it('should show the short ID', () => {
     renderWithFlag(<ShortIdCell entity={numbered} />);
     expect(screen.getByText('TASK-1')).toBeInTheDocument();
