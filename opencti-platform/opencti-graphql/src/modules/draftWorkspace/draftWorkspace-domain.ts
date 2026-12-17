@@ -560,7 +560,9 @@ export const deleteDraftWorkspace = async (context: AuthContext, user: AuthUser,
     user,
     event_type: 'mutation',
     event_scope: 'delete',
-    event_access: 'administration',
+    // Internal callers (retention manager) already get an administration summary per run:
+    // keep their per-draft event at extended to avoid one audit line per deleted draft.
+    event_access: user.origin?.socket === 'internal' ? 'extended' : 'administration',
     message: `deletes draft workspace \`${deleted.name}\``,
     context_data: {
       id: deleted.id,
