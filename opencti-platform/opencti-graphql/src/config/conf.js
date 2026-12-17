@@ -681,6 +681,10 @@ export const ES_TRANSLOG_ASYNC_FEATURE_FLAG = 'ES_TRANSLOG_ASYNC';
 // "Start an investigation" from the selection toolbar of lists (front end only, checked with isFeatureEnable)
 export const INVESTIGATION_FROM_SELECTION_FEATURE_FLAG = 'INVESTIGATION_FROM_SELECTION';
 
+// Saved columns of the entity lists (DataTable): the attributes users add as columns, kept in a private view per list
+// (use isFeatureEnabled(DATATABLE_COLUMNS_FEATURE_FLAG) to check activation)
+export const DATATABLE_COLUMNS_FEATURE_FLAG = 'DATATABLE_COLUMNS';
+
 export const REDIS_PREFIX = nconf.get('redis:namespace') ? `${nconf.get('redis:namespace')}:` : '';
 export const TOPIC_PREFIX = `${REDIS_PREFIX}_OPENCTI_DATA_`;
 export const TOPIC_CONTEXT_PREFIX = `${REDIS_PREFIX}_OPENCTI_CONTEXT_`;

@@ -13598,6 +13598,7 @@ union StixObjectOrStixRelationshipOrCreator =
   | ICCID
   | IMSI
   | SavedFilter
+  | DataTableView
   | Vocabulary
   | DraftWorkspace
 union StixObjectOrStixRelationship =
@@ -13695,6 +13696,7 @@ union StixObjectOrStixRelationship =
   | ICCID
   | IMSI
   | SavedFilter
+  | DataTableView
 union StixCoreObjectOrStixCoreRelationship =
 #### Stix Core Objects
 ## Stix Domain Objects
