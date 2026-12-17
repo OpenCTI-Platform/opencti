@@ -59,8 +59,10 @@ describe('StartInvestigationDialog', () => {
   });
 
   it('cannot be added twice nor closed while the investigation is being created', () => {
-    const { name, add, cancel } = dialog({ creating: true });
+    const { name, description, add, cancel } = dialog({ creating: true });
 
+    expect(name).toBeDisabled();
+    expect(description).toBeDisabled();
     expect(add).toBeDisabled();
     expect(cancel).toBeDisabled();
     fireEvent.keyDown(name, { key: 'Enter' });
@@ -75,5 +77,14 @@ describe('StartInvestigationDialog', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Preview' }));
 
     expect(screen.getByText('two').tagName).toBe('STRONG');
+  });
+
+  it('previews links as text, since their warning could not open over the dialog', () => {
+    const { description } = dialog();
+    fireEvent.change(description, { target: { value: 'See [the report](https://example.com/report)' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Preview' }));
+
+    expect(screen.getByText('See the report')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'the report' })).not.toBeInTheDocument();
   });
 });

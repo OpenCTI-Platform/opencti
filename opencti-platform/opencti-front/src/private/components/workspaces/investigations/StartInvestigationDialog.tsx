@@ -42,6 +42,7 @@ const StartInvestigationDialog = ({ defaultName, creating, onAdd, onClose }: Sta
               name="investigation-name"
               value={name}
               required
+              disabled={creating}
               error={nameError}
               onChange={(event) => setName(event.target.value)}
               onKeyDown={(event) => {
@@ -55,8 +56,10 @@ const StartInvestigationDialog = ({ defaultName, creating, onAdd, onClose }: Sta
               label={t_i18n('Description')}
               name="investigation-description"
               value={description}
+              disabled={creating}
               onValueChange={setDescription}
-              renderPreview={(markdown) => <MarkdownDisplay content={markdown} remarkGfmPlugin commonmark />}
+              // Links as text: the link warning MarkdownDisplay opens can't be used over this dialog
+              renderPreview={(markdown) => <MarkdownDisplay content={markdown} remarkGfmPlugin commonmark removeLinks />}
               labels={markdownLabels}
             />
           </div>
