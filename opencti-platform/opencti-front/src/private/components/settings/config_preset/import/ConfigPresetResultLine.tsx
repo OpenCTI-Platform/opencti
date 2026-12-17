@@ -103,6 +103,11 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
     case 'Another dissemination list of the bundle has this name': return t_i18n('Another dissemination list of the bundle has this name');
     case 'Dissemination list already exists': return t_i18n('Dissemination list already exists');
     case 'Dissemination list name already exists': return t_i18n('Dissemination list name already exists');
+    case 'Several saved filters have this name': return t_i18n('Several saved filters have this name');
+    case 'Another saved filter of the bundle has this name': return t_i18n('Another saved filter of the bundle has this name');
+    case 'Saved filter already exists': return t_i18n('Saved filter already exists');
+    case 'Saved filter name already exists': return t_i18n('Saved filter name already exists');
+    case 'Dashboard variables cannot be used in a saved filter': return t_i18n('Dashboard variables cannot be used in a saved filter');
     case 'Several form intakes have this name': return t_i18n('Several form intakes have this name');
     case 'Another form intake of the bundle has this name': return t_i18n('Another form intake of the bundle has this name');
     case 'Form intake already exists': return t_i18n('Form intake already exists');
@@ -208,6 +213,14 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
   const missingDashboard = reason.match(/^Default dashboard not found: (.+)$/)?.[1];
   if (missingDashboard) {
     return t_i18n('Default dashboard not found: {name}', { values: { name: missingDashboard } });
+  }
+  const missingFilterValues = reason.match(/^Filter values not found, kept as they are: (.+)$/)?.[1];
+  if (missingFilterValues) {
+    return t_i18n('Filter values not found, kept as they are: {ids}', { values: { ids: missingFilterValues } });
+  }
+  const missingMembers = reason.match(/^Members not found, left out: (.+)$/)?.[1];
+  if (missingMembers) {
+    return t_i18n('Members not found, left out: {ids}', { values: { ids: missingMembers } });
   }
   const unknownCapabilities = reason.match(/^Unknown capabilities: (.+)$/)?.[1];
   if (unknownCapabilities) {
