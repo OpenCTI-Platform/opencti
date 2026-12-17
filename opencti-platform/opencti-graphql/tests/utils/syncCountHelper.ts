@@ -61,6 +61,7 @@ testCreatedCounter.incident = 9; // 2 created and deleted by upsert-limit-dates-
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)
 // Includes 1 created and deleted by rule-component-test (indicator based on an IPv4)
 testCreatedCounter.indicator = 67;
+testCreatedCounter.indicator += 2; // zero-delay indicators created by indicator-domain-test
 testCreatedCounter.infrastructure = 1;
 // Counts for:
 // - 2 created and deleted by enrichment-liveness-test

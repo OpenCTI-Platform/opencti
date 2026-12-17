@@ -169,6 +169,8 @@ const AskArianePanel: React.FC<AskArianePanelProps> = ({
       apiEndpoints={{
         agents: '/agents',
         messages: '/messages',
+        // The platform proxy does not support detached-turn event streams.
+        events: null,
         // Mid-run steering — must be set explicitly because the chatbot
         // default ('/chat/messages/steer') assumes XTM One-style paths,
         // while the OpenCTI proxy exposes '/messages/steer'.

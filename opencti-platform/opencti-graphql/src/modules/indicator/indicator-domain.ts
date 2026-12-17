@@ -372,13 +372,16 @@ export const addIndicator = async (context: AuthContext, user: AuthUser, indicat
   } else {
     finalIndicatorToCreate = { ...indicatorToCreate };
   }
+  const finalValidPeriod = isDecayActivated && exclusionRule && isEmptyField(indicator.valid_until)
+    ? validFrom.isBefore(utcDate(UNTIL_END_STR))
+    : validPeriod;
 
   // create the linked observables
   let observablesToLink: string[] = [];
   if (indicator.basedOn) {
     observablesToLink = indicator.basedOn;
   }
-  if (!validPeriod) {
+  if (!finalValidPeriod) {
     throw DatabaseError('You cant create an indicator with valid_until less than valid_from', {
       input: finalIndicatorToCreate,
     });
