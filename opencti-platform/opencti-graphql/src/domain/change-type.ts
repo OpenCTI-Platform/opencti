@@ -6,6 +6,7 @@ import { enforceEnableFeatureFlag } from '../utils/access';
 import { FunctionalError } from '../config/errors';
 import { storeLoadById } from '../database/middleware-loader';
 import { checkChangeType } from '../database/change-type';
+import { pagePreviewGroupRelations, previewChangeType, previewMerge, type PreviewRelationGroup } from '../database/change-type-preview';
 import { extractEntityRepresentativeName } from '../database/entity-representative';
 import { ABSTRACT_STIX_DOMAIN_OBJECT } from '../schema/general';
 import { BackgroundTaskScope } from '../generated/graphql';
@@ -26,3 +27,21 @@ export const stixDomainObjectChangeType = async (context: AuthContext, user: Aut
     scope: BackgroundTaskScope.Knowledge,
   });
 };
+
+// What a change of type or a merge of two entities of different types will do, without writing anything
+export const stixDomainObjectChangeTypePreview = (context: AuthContext, user: AuthUser, id: string, newType: string) => {
+  enforceEnableFeatureFlag(CROSS_TYPE_MERGE_FEATURE_FLAG);
+  return previewChangeType(context, user, id, newType);
+};
+
+export const stixDomainObjectsMergePreview = (context: AuthContext, user: AuthUser, survivorId: string, sourceId: string) => {
+  enforceEnableFeatureFlag(CROSS_TYPE_MERGE_FEATURE_FLAG);
+  return previewMerge(context, user, survivorId, sourceId);
+};
+
+export const typeChangePreviewGroupRelations = (
+  context: AuthContext,
+  user: AuthUser,
+  group: PreviewRelationGroup,
+  args: { first?: number | null; after?: string | null },
+) => pagePreviewGroupRelations(context, user, group, args);
