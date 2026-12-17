@@ -249,7 +249,8 @@ export const importAttributesConfiguration = async (
   const value = JSON.stringify(wanted);
   try {
     await validateEntitySettingUpdate(context, user, { [ATTRIBUTES_CONFIGURATION]: value }, entitySetting as unknown as Record<string, unknown>);
-    // An admin the import creates (a group) is not there yet: whether it gives admin access is known once it is written
+    // An admin the import creates (a group) is not there yet: whether it gives admin access is known once it is written.
+    // The preview can then say overwritten while the import fails, if the group's role lacks KNOWLEDGE_KNUPDATE_KNMANAGEAUTHMEMBERS
     const plannedAdmin = (wanted.find(({ name }) => name === INPUT_AUTHORIZED_MEMBERS)?.default_values ?? [])
       .map(parseAuthorizedMember)
       .some((member) => member?.access_right === MEMBER_ACCESS_RIGHT_ADMIN && planned.has(member.id));

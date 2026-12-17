@@ -22,6 +22,7 @@ import { validateEntitySettingUpdate } from '../../../../src/modules/entitySetti
 import { importAttributesConfiguration } from '../../../../src/modules/entitySetting/entitySetting-import';
 import { exportAttributesConfiguration, mapAttributeReferences } from '../../../../src/modules/entitySetting/entitySetting-export';
 import { ConfigImportMode } from '../../../../src/modules/configImport/configImport-types';
+import { defaultScale } from '../../../../src/modules/entitySetting/entitySetting-utils';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
 
 const context = { source: 'test' } as AuthContext;
@@ -182,6 +183,20 @@ describe('exportAttributesConfiguration', () => {
     expect(await exportAttributesConfiguration(context, entitySetting([{ name: 'name', mandatory: true }]) as never))
       .toEqual({ target_type: 'Report', attributes_configuration: [{ name: 'name', mandatory: true }] });
     expect(internalFindByIdsMapped).not.toHaveBeenCalled();
+  });
+});
+
+describe('attributes round trip', () => {
+  it('imports what it exported for the default confidence scale, and drops unknown scale keys', async () => {
+    const scale = JSON.parse(defaultScale);
+    const exported = await exportAttributesConfiguration(context, entitySetting([{ name: 'confidence', mandatory: true, scale }]) as never);
+    const legacy = { local_config: { ...scale.local_config, legacy: true, min: { ...scale.local_config.min, color: 'red', legacy: true } }, legacy: true };
+    const withLegacy = { ...exported, attributes_configuration: [{ ...exported.attributes_configuration[0], scale: legacy }] };
+    expect(await importAttributesConfiguration(context, user, exported, overwrite)).toMatchObject({ status: 'overwritten' });
+    expect(entitySettingEditField).toHaveBeenLastCalledWith(context, user, 'setting-id', [{ key: 'attributes_configuration', value: [JSON.stringify([{ name: 'confidence', mandatory: true, scale }])] }]);
+    expect(await importAttributesConfiguration(context, user, withLegacy, overwrite)).toMatchObject({ status: 'overwritten' });
+    const expected = { local_config: { ...scale.local_config, min: { ...scale.local_config.min, color: 'red' } } };
+    expect(entitySettingEditField).toHaveBeenLastCalledWith(context, user, 'setting-id', [{ key: 'attributes_configuration', value: [JSON.stringify([{ name: 'confidence', mandatory: true, scale: expected }])] }]);
   });
 });
 

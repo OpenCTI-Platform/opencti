@@ -33,9 +33,9 @@ const MAX_DEFAULT_VALUE_LENGTH = 10000;
 const MAX_SCALE_TICKS = 100;
 const MAX_REFERENCES = 5000;
 
-const scaleTickSchema = z.strictObject({
+const scaleTickSchema = z.object({
   value: z.number(),
-  color: z.string().regex(/^#[a-zA-Z0-9]{6}$/),
+  color: z.string().min(1).max(MAX_ATTRIBUTE_NAME_LENGTH),
   label: z.string().min(1).max(MAX_ATTRIBUTE_NAME_LENGTH),
 });
 
@@ -60,8 +60,8 @@ export const attributesConfigurationImportSchema = z.strictObject({
     name: z.string().min(1).max(MAX_ATTRIBUTE_NAME_LENGTH),
     mandatory: z.boolean(),
     default_values: z.array(z.string().max(MAX_DEFAULT_VALUE_LENGTH)).max(MAX_DEFAULT_VALUES).optional(),
-    scale: z.strictObject({
-      local_config: z.strictObject({
+    scale: z.object({
+      local_config: z.object({
         better_side: z.string().max(MAX_ATTRIBUTE_NAME_LENGTH).optional(),
         min: scaleTickSchema,
         max: scaleTickSchema,
