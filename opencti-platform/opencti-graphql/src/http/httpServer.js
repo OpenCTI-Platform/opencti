@@ -25,6 +25,7 @@ import { getSettings } from '../domain/settings';
 import { isWorkAlive } from '../domain/work';
 import { buildGraphqlUploadOptions, buildRateLimiterOptions, DEFAULT_MAX_UPLOAD_FILE_SIZE, DEFAULT_MAX_UPLOAD_FILES } from './httpUtils';
 import { checkDraftInContext } from './httpServer-draft';
+import { getMaxPayloadBodySize } from './httpConfig';
 
 const MIN_20 = 20 * 60 * 1000;
 const REQ_TIMEOUT = conf.get('app:request_timeout');
@@ -131,7 +132,7 @@ const createHttpServer = async () => {
   });
   await apolloServer.start();
 
-  const requestSizeLimit = nconf.get('app:max_payload_body_size') || '50mb';
+  const requestSizeLimit = getMaxPayloadBodySize();
   app.use(express.json({ limit: requestSizeLimit }));
   const uploadFileSizeLimit = nconf.get('app:max_upload_file_size') || DEFAULT_MAX_UPLOAD_FILE_SIZE;
   const uploadMaxFiles = nconf.get('app:max_upload_files') || DEFAULT_MAX_UPLOAD_FILES;
