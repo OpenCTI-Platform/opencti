@@ -241,18 +241,23 @@ const AccordionAttackPattern = ({
       >
         {attackPattern.subAttackPatterns?.map((subAttackPattern: FilteredSubAttackPattern) => {
           return (
-            <AttackPatternsMatrixColumnsElement
+            <Box
               key={subAttackPattern.attack_pattern_id}
-              attackPattern={subAttackPattern}
-              config={config}
-              decoration={cellDecorations?.get(subAttackPattern.attack_pattern_id)}
-              handleOpen={handleOpen}
-              attackPatternIdsToOverlap={attackPatternIdsToOverlap}
-              isSecurityPlatform={isSecurityPlatform}
-              isCoverage={isCoverage}
-              coverageMap={coverageMap}
-              entityId={entityId}
-            />
+              data-depth={subAttackPattern.depth}
+              sx={{ paddingLeft: theme.spacing(Math.max(0, subAttackPattern.depth - 1) * 2) }}
+            >
+              <AttackPatternsMatrixColumnsElement
+                attackPattern={subAttackPattern}
+                config={config}
+                decoration={cellDecorations?.get(subAttackPattern.attack_pattern_id)}
+                handleOpen={handleOpen}
+                attackPatternIdsToOverlap={attackPatternIdsToOverlap}
+                isSecurityPlatform={isSecurityPlatform}
+                isCoverage={isCoverage}
+                coverageMap={coverageMap}
+                entityId={entityId}
+              />
+            </Box>
           );
         })}
       </AccordionDetails>

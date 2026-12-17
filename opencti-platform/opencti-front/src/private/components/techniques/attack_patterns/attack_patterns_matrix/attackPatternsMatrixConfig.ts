@@ -39,6 +39,27 @@ export const compareByMitreId = (a: MatrixTechniqueLike, b: MatrixTechniqueLike)
   return a.name.localeCompare(b.name);
 };
 
+// Sorts a depth-first flat list (depth 1 = child, 2 = grandchild...) among siblings only,
+// so every sub-technique stays right under its own parent.
+export const sortSubTechniquesBySiblings = <T extends MatrixTechniqueLike & { depth: number }>(
+  subs: ReadonlyArray<T>,
+  compare: (a: MatrixTechniqueLike, b: MatrixTechniqueLike) => number,
+): T[] => {
+  type TreeNode = { item: T; children: TreeNode[] };
+  const roots: TreeNode[] = [];
+  const stack: TreeNode[] = [];
+  for (const item of subs) {
+    const node: TreeNode = { item, children: [] };
+    while (stack.length >= item.depth) stack.pop();
+    (stack.length > 0 ? stack[stack.length - 1].children : roots).push(node);
+    stack.push(node);
+  }
+  const flatten = (nodes: TreeNode[]): T[] => [...nodes]
+    .sort((a, b) => compare(a.item, b.item))
+    .flatMap((n) => [n.item, ...flatten(n.children)]);
+  return flatten(roots);
+};
+
 const defaultConfig = (isCoverage: boolean): MatrixConfig => ({
   formatLabel: (ap) => ap.name,
   compareTechniques: (a, b) => a.name.localeCompare(b.name),
