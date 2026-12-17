@@ -6,7 +6,7 @@ import { MockPayloadGenerator } from 'relay-test-utils';
 import testRender, { createMockUserContext } from '../../../../utils/tests/test-render';
 import { NO_DATA_WIDGET_MESSAGE } from '../../../../components/dashboard/WidgetNoData';
 import ExternalReferencesList from './ExternalReferencesList';
-import { ExternalReferencesPagination } from './useExternalReferencesShowMore';
+import { ShowMorePagination } from '../../../../utils/hooks/useShowMore';
 import { ExternalReferencesListTestQuery } from './__generated__/ExternalReferencesListTestQuery.graphql';
 
 const ENTITY_ID = 'malware--test';
@@ -33,7 +33,7 @@ const testQuery = graphql`
 const admin = createMockUserContext({ me: { id: 'user-1', capabilities: [{ name: 'BYPASS' }] } });
 
 // Everything the test displays is already loaded: the pagination is never asked
-const fakePagination: ExternalReferencesPagination = {
+const fakePagination: ShowMorePagination = {
   hasNext: false,
   isLoadingNext: false,
   loadNext: vi.fn(),
