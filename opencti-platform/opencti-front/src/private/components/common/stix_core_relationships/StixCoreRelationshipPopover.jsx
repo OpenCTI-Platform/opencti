@@ -19,6 +19,8 @@ import StixCoreRelationshipEdition from './StixCoreRelationshipEdition';
 
 const Container = styled('div')({
   margin: 0,
+  display: 'flex',
+  alignItems: 'center',
 });
 
 const Transition = React.forwardRef((props, ref) => (
