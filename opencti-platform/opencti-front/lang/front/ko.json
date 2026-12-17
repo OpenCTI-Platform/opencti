@@ -5663,7 +5663,6 @@
   "Shortcuts apply while the pointer is over the graph or the focus is inside it.": "단축키는 포인터가 그래프 위에 있거나 포커스가 그래프 안에 있을 때 적용됩니다.",
   "Should cover": "다음을 포함해야 합니다",
   "Show": "표시",
-  "Show {count} more": "{count}개 더 보기",
   "Show all correlated entities": "연관된 모든 개체 표시",
   "Show chips in soft pastel fills instead of the standard outlined colours.": "표준 윤곽선 색상 대신 부드러운 파스텔 색상으로 채워진 칩을 표시합니다.",
   "Show conversations": "대화 보기",

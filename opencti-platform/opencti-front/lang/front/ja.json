@@ -5663,7 +5663,6 @@
   "Shortcuts apply while the pointer is over the graph or the focus is inside it.": "ショートカットは、ポインターがグラフ上にあるか、フォーカスがグラフ内にあるときに有効です。",
   "Should cover": "カバーすべき",
   "Show": "表示",
-  "Show {count} more": "{count}件以上を表示",
   "Show all correlated entities": "相関のあるエンティティをすべて表示する",
   "Show chips in soft pastel fills instead of the standard outlined colours.": "標準の輪郭線付きの色ではなく、柔らかなパステル調の塗りつぶしでチップを表示します。",
   "Show conversations": "会話を表示",

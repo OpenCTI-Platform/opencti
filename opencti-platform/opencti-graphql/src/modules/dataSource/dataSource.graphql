@@ -24,7 +24,7 @@ type DataSource implements BasicObject & StixObject & StixCoreObject & StixDomai
     objectMarking: [MarkingDefinition!]
     objectOrganization: [Organization!]
     objectLabel: [Label!]
-    externalReferences(first: Int): ExternalReferenceConnection
+    externalReferences(first: Int, after: ID): ExternalReferenceConnection
     containersNumber: Number
     containers(first: Int, entityTypes: [String!]): ContainerConnection
     reports(first: Int): ReportConnection
