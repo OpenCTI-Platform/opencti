@@ -1,34 +1,14 @@
-import React from 'react';
-import { Link } from 'react-router';
-import { graphql } from 'react-relay';
-import List from '@mui/material/List';
-import ListItem from '@mui/material/ListItem';
-import ListItemIcon from '@mui/material/ListItemIcon';
-import ListItemText from '@mui/material/ListItemText';
-import Skeleton from '@mui/material/Skeleton';
-import Tooltip from '@mui/material/Tooltip';
-import { styled } from '@mui/material/styles';
-import { ListItemButton } from '@mui/material';
+import React, { Suspense, useState } from 'react';
+import { graphql, PreloadedQuery, usePreloadedQuery } from 'react-relay';
 import Card from '@common/card/Card';
-import { QueryRenderer } from '../../../../relay/environment';
-import ItemIcon from '../../../../components/ItemIcon';
-import ItemMarkings from '../../../../components/ItemMarkings';
-import { resolveLink } from '../../../../utils/Entity';
-import ItemEntityType from '../../../../components/ItemEntityType';
 import { useFormatter } from '../../../../components/i18n';
-import { EMPTY_VALUE } from '../../../../utils/String';
+import DataTableWithoutFragment from '../../../../components/dataGrid/DataTableWithoutFragment';
+import { DataTableVariant } from '../../../../components/dataGrid/dataTableTypes';
+import Loader, { LoaderVariant } from '../../../../components/Loader';
+import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
+import { Filter, FilterGroup, StixCoreObjectOrStixRelationshipLastContainersQuery } from './__generated__/StixCoreObjectOrStixRelationshipLastContainersQuery.graphql';
 
-const BodyItem = styled('div')({
-  height: 25,
-  fontSize: 13,
-  float: 'left',
-  whiteSpace: 'nowrap',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  paddingRight: 10,
-  display: 'flex',
-  alignItems: 'center',
-});
+const ROW_HEIGHT = 50;
 
 const stixCoreObjectOrStixRelationshipLastContainersQuery = graphql`
   query StixCoreObjectOrStixRelationshipLastContainersQuery(
@@ -283,29 +263,107 @@ const stixCoreObjectOrStixRelationshipLastContainersQuery = graphql`
   }
 `;
 
-const StixCoreObjectOrStixRelationshipLastContainers = (props) => {
-  const { stixCoreObjectOrStixRelationshipId = null, authorId = null } = props;
-  const { t_i18n, fsd } = useFormatter();
-  const filtersContent = [
+const dataColumns = {
+  entity_type: { percentWidth: 15 },
+  name: { percentWidth: 35 },
+  createdBy: { percentWidth: 20 },
+  created: { percentWidth: 15 },
+  objectMarking: { percentWidth: 15 },
+};
+
+interface LastContainersTableProps {
+  queryRef: PreloadedQuery<StixCoreObjectOrStixRelationshipLastContainersQuery>;
+  storageKey: string;
+}
+
+const LastContainersTable = ({ queryRef, storageKey }: LastContainersTableProps) => {
+  const { t_i18n } = useFormatter();
+  const [ref, setRef] = useState<HTMLDivElement | undefined>();
+  const data = usePreloadedQuery(stixCoreObjectOrStixRelationshipLastContainersQuery, queryRef);
+  const containers = (data.containers?.edges ?? []).map((edge) => edge.node);
+  if (containers.length === 0) {
+    return (
+      <div
+        style={{
+          display: 'table',
+          height: '100%',
+          width: '100%',
+          paddingTop: 15,
+          paddingBottom: 15,
+        }}
+      >
+        <span
+          style={{
+            display: 'table-cell',
+            verticalAlign: 'middle',
+            textAlign: 'center',
+          }}
+        >
+          {t_i18n('No containers about this entity.')}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div
+      style={{ height: containers.length * ROW_HEIGHT }}
+      ref={(r) => setRef(r ?? undefined)}
+    >
+      <DataTableWithoutFragment
+        dataColumns={dataColumns}
+        data={containers}
+        globalCount={containers.length}
+        rootRef={ref}
+        storageKey={storageKey}
+        hideHeaders
+        variant={DataTableVariant.inline}
+      />
+    </div>
+  );
+};
+
+interface StixCoreObjectOrStixRelationshipLastContainersProps {
+  stixCoreObjectOrStixRelationshipId?: string | null;
+  authorId?: string | null;
+}
+
+const StixCoreObjectOrStixRelationshipLastContainers = ({
+  stixCoreObjectOrStixRelationshipId = null,
+  authorId = null,
+}: StixCoreObjectOrStixRelationshipLastContainersProps) => {
+  const { t_i18n } = useFormatter();
+  const STORAGE_KEY = `last-containers-${authorId ?? stixCoreObjectOrStixRelationshipId}`;
+
+  const filtersContent: Filter[] = [
     {
-      key: 'entity_type',
+      key: ['entity_type'],
       values: ['Report', 'Case', 'Observed-Data', 'Grouping', 'Task'],
     },
   ];
   if (authorId) {
-    filtersContent.push({ key: 'createdBy', values: [authorId] });
+    filtersContent.push({ key: ['createdBy'], values: [authorId] });
   }
   if (stixCoreObjectOrStixRelationshipId) {
     filtersContent.push({
-      key: 'objects',
+      key: ['objects'],
       values: [stixCoreObjectOrStixRelationshipId],
     });
   }
-  const filters = {
+  const filters: FilterGroup = {
     mode: 'and',
     filters: filtersContent,
     filterGroups: [],
   };
+  const queryRef = useQueryLoading<StixCoreObjectOrStixRelationshipLastContainersQuery>(
+    stixCoreObjectOrStixRelationshipLastContainersQuery,
+    {
+      first: 8,
+      orderBy: 'created',
+      orderMode: 'desc',
+      filters,
+    },
+  );
+  const loader = <Loader variant={LoaderVariant.inElement} />;
   return (
     <Card
       padding="horizontal"
@@ -314,141 +372,11 @@ const StixCoreObjectOrStixRelationshipLastContainers = (props) => {
         : t_i18n('Latest containers about the object')
       }
     >
-      <QueryRenderer
-        query={stixCoreObjectOrStixRelationshipLastContainersQuery}
-        variables={{
-          first: 8,
-          orderBy: 'created',
-          orderMode: 'desc',
-          filters,
-        }}
-        render={({ props: renderProps }) => {
-          if (renderProps && renderProps.containers) {
-            if (renderProps.containers.edges.length > 0) {
-              return (
-                <>
-                  <List>
-                    {renderProps.containers.edges.map((containerEdge) => {
-                      const container = containerEdge.node;
-                      return (
-                        <ListItemButton
-                          key={container.id}
-                          dense={true}
-                          sx={{
-                            height: 50,
-                            minHeight: 50,
-                            maxHeight: 50,
-                            paddingRight: 0,
-                          }}
-                          divider={true}
-                          component={Link}
-                          to={`${resolveLink(container.entity_type)}/${
-                            container.id
-                          }`}
-                        >
-                          <ListItemIcon>
-                            <ItemIcon type={container.entity_type} />
-                          </ListItemIcon>
-                          <ListItemText
-                            primary={(
-                              <>
-                                <BodyItem
-                                  style={{ width: '12%' }}
-                                >
-                                  <ItemEntityType entityType={container.entity_type} />
-                                </BodyItem>
-                                <Tooltip title={container.name}>
-                                  <BodyItem style={{ width: '37%' }}>
-                                    {container.name}
-                                  </BodyItem>
-                                </Tooltip>
-                                <BodyItem style={{ width: '20%' }}>
-                                  {container.createdBy?.name ?? EMPTY_VALUE}
-                                </BodyItem>
-                                <BodyItem style={{ width: '12%' }}>
-                                  {fsd(container.created)}
-                                </BodyItem>
-                                <BodyItem style={{ width: '15%' }}>
-                                  <ItemMarkings
-                                    variant="inList"
-                                    markingDefinitions={container.objectMarking ?? []}
-                                    limit={1}
-                                  />
-                                </BodyItem>
-                              </>
-                            )}
-                          />
-                        </ListItemButton>
-                      );
-                    })}
-                  </List>
-                </>
-              );
-            }
-            return (
-              <div
-                style={{
-                  display: 'table',
-                  height: '100%',
-                  width: '100%',
-                  paddingTop: 15,
-                  paddingBottom: 15,
-                }}
-              >
-                <span
-                  style={{
-                    display: 'table-cell',
-                    verticalAlign: 'middle',
-                    textAlign: 'center',
-                  }}
-                >
-                  {t_i18n('No containers about this entity.')}
-                </span>
-              </div>
-            );
-          }
-          return (
-            <List>
-              {Array.from(Array(5), (e, i) => (
-                <ListItem
-                  key={i}
-                  dense={true}
-                  divider={true}
-
-                >
-                  <ListItemIcon sx={{ marginRight: 0, color: 'primary.main' }}>
-                    <Skeleton
-                      animation="wave"
-                      variant="circular"
-                      width={30}
-                      height={30}
-                    />
-                  </ListItemIcon>
-                  <ListItemText
-                    primary={(
-                      <Skeleton
-                        animation="wave"
-                        variant="rectangular"
-                        width="90%"
-                        height={15}
-                        style={{ marginBottom: 10 }}
-                      />
-                    )}
-                    secondary={(
-                      <Skeleton
-                        animation="wave"
-                        variant="rectangular"
-                        width="90%"
-                        height={15}
-                      />
-                    )}
-                  />
-                </ListItem>
-              ))}
-            </List>
-          );
-        }}
-      />
+      {queryRef ? (
+        <Suspense fallback={loader}>
+          <LastContainersTable queryRef={queryRef} storageKey={STORAGE_KEY} />
+        </Suspense>
+      ) : loader}
     </Card>
   );
 };

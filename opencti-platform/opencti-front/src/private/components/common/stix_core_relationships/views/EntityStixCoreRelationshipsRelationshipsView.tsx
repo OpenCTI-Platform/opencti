@@ -1,12 +1,8 @@
 import React, { FunctionComponent, useContext, useEffect, useState } from 'react';
 import { graphql } from 'react-relay';
-import { AutoFix } from 'mdi-material-ui';
-import { useTheme } from '@mui/material/styles';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import useAuth from '../../../../../utils/hooks/useAuth';
 import { KNOWLEDGE_KNUPDATE } from '../../../../../utils/hooks/useGranted';
 import StixCoreRelationshipCreationFromEntity from '../StixCoreRelationshipCreationFromEntity';
-import StixCoreRelationshipPopover from '../StixCoreRelationshipPopover';
 import Security from '../../../../../utils/Security';
 import { computeTargetStixCyberObservableTypes, computeTargetStixDomainObjectTypes, isStixCyberObservables } from '../../../../../utils/stixTypeUtils';
 import { PaginationLocalStorage } from '../../../../../utils/hooks/useLocalStorage';
@@ -16,23 +12,16 @@ import { FilterGroup } from '../../../../../utils/filters/filtersHelpers-types';
 import { CreateRelationshipContext, useInitCreateRelationshipContext } from '../CreateRelationshipContextProvider';
 import DataTable from '../../../../../components/dataGrid/DataTable';
 import { DataTableProps } from '../../../../../components/dataGrid/dataTableTypes';
-import { defaultRender } from '../../../../../components/dataGrid/dataTableUtils';
 import useQueryLoading from '../../../../../utils/hooks/useQueryLoading';
 import { UsePreloadedPaginationFragment } from '../../../../../utils/hooks/usePreloadedPaginationFragment';
 import ViewSwitchingButtons from '../../../../../components/ViewSwitchingButtons';
-import ItemIcon from '../../../../../components/ItemIcon';
-import ItemEntityType from '../../../../../components/ItemEntityType';
-import { getMainRepresentative } from '../../../../../utils/defaultRepresentatives';
+import useRelationshipLineDisplay, { RelationshipLine } from './useRelationshipLineDisplay';
 import SecurityCoverageScores from '../../../analyses/security_coverages/security_coverage_scores/SecurityCoverageScores';
-import { getDraftModeColor } from '../../draft/DraftChip';
-import { useFormatter } from '../../../../../components/i18n';
-import type { Theme } from '../../../../../components/Theme';
 import {
   EntityStixCoreRelationshipsRelationshipsViewLinesPaginationQuery,
   EntityStixCoreRelationshipsRelationshipsViewLinesPaginationQuery$variables,
 } from './__generated__/EntityStixCoreRelationshipsRelationshipsViewLinesPaginationQuery.graphql';
 import { EntityStixCoreRelationshipsRelationshipsViewLines_data$data } from './__generated__/EntityStixCoreRelationshipsRelationshipsViewLines_data.graphql';
-import { EntityStixCoreRelationshipsRelationshipsViewLine_node$data } from './__generated__/EntityStixCoreRelationshipsRelationshipsViewLine_node.graphql';
 
 // Both ends are fully selected: depending on the direction of the screen, the
 // entity shown in a line is either the source or the target of the relationship.
@@ -417,9 +406,6 @@ const entityStixCoreRelationshipsRelationshipsViewLinesFragment = graphql`
   }
 `;
 
-type RelationshipLine = EntityStixCoreRelationshipsRelationshipsViewLine_node$data;
-type RelationshipEnd = RelationshipLine['from'];
-
 interface EntityStixCoreRelationshipsRelationshipsViewProps {
   entityId: string;
   entityLink: string;
@@ -461,8 +447,6 @@ const EntityStixCoreRelationshipsRelationshipsView: FunctionComponent<EntityStix
   allowCreation = true,
   isCoverage = false,
 }) => {
-  const { t_i18n } = useFormatter();
-  const theme = useTheme<Theme>();
   const { viewStorage, helpers: storageHelpers, localStorageKey } = localStorage;
   const {
     filters,
@@ -478,30 +462,9 @@ const EntityStixCoreRelationshipsRelationshipsView: FunctionComponent<EntityStix
   const isObservables = isStixCyberObservables(stixCoreObjectTypes);
   const isRuntimeSort = platformModuleHelpers.isRuntimeFieldEnable() ?? false;
 
-  // The line shows the entity at the other end of the relationship.
-  const remoteEndOf = (node: RelationshipLine): RelationshipEnd => {
-    if (allDirections) return node.from && node.from.id === entityId ? node.to : node.from;
-    return isRelationReversed ? node.from : node.to;
-  };
-  const isRestricted = (node: RelationshipLine) => {
-    if (allDirections) return node.from === null || node.to === null;
-    return isRelationReversed ? node.from === null : node.to === null;
-  };
-  // Lines with a restricted end can't be opened, except when the entity is the
-  // target: those lines stayed clickable in the list view and still are.
-  const isLocked = (node: RelationshipLine) => isRestricted(node) && (allDirections || !isRelationReversed);
-
+  const lineDisplay = useRelationshipLineDisplay({ entityId, entityLink, allDirections, isRelationReversed });
   const nameColumnKey = isObservables ? 'observable_value' : 'name';
-  const nameColumn: DataTableProps['dataColumns'][string] = {
-    id: nameColumnKey,
-    label: isObservables ? 'Value' : 'Name',
-    isSortable: false,
-    render: (node: RelationshipLine) => {
-      const remote = remoteEndOf(node);
-      const restricted = isRestricted(node);
-      return defaultRender(restricted ? t_i18n('Restricted') : getMainRepresentative(remote), !!remote?.draftVersion);
-    },
-  };
+  const nameColumn = lineDisplay.nameColumn(!!isObservables);
   const commonColumns: DataTableProps['dataColumns'] = {
     createdBy: { isSortable: isRuntimeSort },
     creator: { isSortable: isRuntimeSort },
@@ -526,24 +489,8 @@ const EntityStixCoreRelationshipsRelationshipsView: FunctionComponent<EntityStix
     confidence: { percentWidth: 7 },
     objectMarking: { percentWidth: 8, isSortable: isRuntimeSort },
   } : {
-    relationship_type: {
-      label: 'Relationship type',
-      percentWidth: 8,
-      render: ({ relationship_type }: RelationshipLine) => (
-        <ItemEntityType entityType={relationship_type} />
-      ),
-    },
-    entity_type: {
-      label: 'Entity type',
-      percentWidth: 10,
-      render: (node: RelationshipLine) => (
-        <ItemEntityType
-          entityType={remoteEndOf(node)?.entity_type ?? ''}
-          isRestricted={isRestricted(node)}
-          showIcon
-        />
-      ),
-    },
+    relationship_type: { ...lineDisplay.relationshipTypeColumn, percentWidth: 8 },
+    entity_type: { ...lineDisplay.entityTypeColumn, percentWidth: 10 },
     [nameColumnKey]: { ...nameColumn, percentWidth: 24 },
     createdBy: { ...commonColumns.createdBy, percentWidth: 10 },
     creator: { ...commonColumns.creator, percentWidth: 10 },
@@ -660,38 +607,9 @@ const EntityStixCoreRelationshipsRelationshipsView: FunctionComponent<EntityStix
           knowledgeEntityId={entityId}
           hideSearch={isCoverage}
           hideFilters={isCoverage}
-          getComputeLink={(node: RelationshipLine) => (isLocked(node) ? undefined : `${entityLink}/relations/${node.id}`)}
-          icon={(node: RelationshipLine) => (
-            <ItemIcon
-              type={node.entity_type}
-              isReversed={allDirections && !!node.from && node.from.id === entityId}
-              color={node.draftVersion ? getDraftModeColor(theme) : undefined}
-            />
-          )}
-          actions={(node: RelationshipLine) => {
-            if (node.is_inferred) {
-              return (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span style={{ display: 'inline-flex' }}>
-                      <AutoFix fontSize="small" />
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    {t_i18n('Inferred knowledge based on the rule ') + (node.x_opencti_inferences?.[0]?.rule.name ?? '')}
-                  </TooltipContent>
-                </Tooltip>
-              );
-            }
-            return (
-              <StixCoreRelationshipPopover
-                stixCoreRelationshipId={node.id}
-                paginationOptions={paginationOptions}
-                disabled={isLocked(node)}
-                isCoverage={isCoverage}
-              />
-            );
-          }}
+          getComputeLink={lineDisplay.getComputeLink}
+          icon={lineDisplay.icon}
+          actions={lineDisplay.actions({ paginationOptions, isCoverage })}
           additionalHeaderToggleButtons={isCoverage ? [] : [
             <ViewSwitchingButtons
               key="view-switching-buttons"
