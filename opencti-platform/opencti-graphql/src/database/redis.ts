@@ -1470,6 +1470,26 @@ export const redisGetChangeTypePendingEvent = async (entityId: string): Promise<
 export const redisDeleteChangeTypePendingEvent = async (entityId: string) => {
   await getClientBase().del(changeTypePendingEventKey(entityId));
 };
+
+// The rules a change of type applies once the entity is unlocked, queued while the relations are converted: a run that
+// stops before they are all applied applies the rest when resumed. Same TTL as the pending event.
+const changeTypePendingRulesKey = (entityId: string) => `change_type_pending_rules_${entityId}`;
+
+export const redisPushChangeTypePendingRules = async (entityId: string, application: { ids: string[]; ruleIds: string[] }) => {
+  const key = changeTypePendingRulesKey(entityId);
+  await getClientBase().rpush(key, JSON.stringify(application));
+  await getClientBase().expire(key, CHANGE_TYPE_PENDING_EVENT_TTL);
+};
+
+// The oldest application still to run, left in the queue until it has run
+export const redisPeekChangeTypePendingRules = async (entityId: string): Promise<{ ids: string[]; ruleIds: string[] } | null> => {
+  const raw = await getClientBase().lindex(changeTypePendingRulesKey(entityId), 0);
+  return raw ? JSON.parse(raw) : null;
+};
+
+export const redisShiftChangeTypePendingRules = async (entityId: string) => {
+  await getClientBase().lpop(changeTypePendingRulesKey(entityId));
+};
 // endregion - change of type pending event
 
 // region config preset import session

@@ -10,7 +10,7 @@ import { storeLoadByIdsWithRefs } from '../database/middleware';
 import { now } from '../utils/format';
 import { isEmptyField, READ_DATA_INDICES, READ_DATA_INDICES_WITHOUT_INFERRED } from '../database/utils';
 import { elList } from '../database/engine';
-import { FunctionalError, LOCK_ERROR, TYPE_LOCK_ERROR } from '../config/errors';
+import { FunctionalError, TYPE_LOCK_ERROR } from '../config/errors';
 import { ABSTRACT_STIX_CORE_RELATIONSHIP, INPUT_OBJECTS, RULE_PREFIX } from '../schema/general';
 import { executionContext, isUserInPlatformOrganization, RULE_MANAGER_USER, SYSTEM_USER } from '../utils/access';
 import { buildEntityFilters, internalFindByIds, internalLoadById, fullRelationsList } from '../database/middleware-loader';
@@ -76,7 +76,7 @@ import { getEntityFromCache } from '../database/cache';
 import { objects as getContainerObjects } from '../domain/container';
 import { doYield } from '../utils/eventloop-utils';
 import { setWorkflowStatus, triggerWorkflowEvent } from '../modules/workflow/domain/workflow-domain';
-import { changeEntityType } from '../database/change-type';
+import { changeEntityType, isChangeTypeTransientError } from '../database/change-type';
 
 // Task manager responsible to execute long manual tasks
 // Each API will start is task manager.
@@ -697,10 +697,6 @@ export const workflowTransitionOperationCallback = (context, user, task, operati
 // A change of type that stops on a transient error is resumed by a new task: the engine picks up where it stopped.
 // The task itself completes, as every list task does, so it never blocks the queue.
 const CHANGE_TYPE_MAX_ATTEMPTS = 3;
-const isTransientError = (error) => {
-  const code = error?.extensions?.code;
-  return !code || code === LOCK_ERROR || error?.extensions?.data?.genre === 'TECHNICAL';
-};
 
 // Change of type: run here, not by the workers. The progress counts the relations to convert, so it moves
 // while a heavy entity is processed. A failure is listed as a work error.
@@ -721,7 +717,7 @@ export const changeTypeOperationCallback = (context, user, task, operations) => 
       } catch (error) {
         logApp.error('[OPENCTI-MODULE][TASK-MANAGER] Change of type error', { cause: error, id: element.internal_id, fromType, toType, attempt });
         let message = error.message;
-        if (isTransientError(error) && attempt < CHANGE_TYPE_MAX_ATTEMPTS) {
+        if (isChangeTypeTransientError(error) && attempt < CHANGE_TYPE_MAX_ATTEMPTS) {
           const retry = await createListTask(context, user, {
             description: task.description,
             actions: [{ type: ACTION_TYPE_CHANGE_TYPE, context: { values: [toType], options: { fromType, attempt: attempt + 1 } } }],
