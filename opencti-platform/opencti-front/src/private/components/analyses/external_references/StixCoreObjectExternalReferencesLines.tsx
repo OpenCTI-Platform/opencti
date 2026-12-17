@@ -18,7 +18,7 @@ import { resolveHasUserChoiceParsedCsvMapper } from '../../../../utils/csvMapper
 import { fieldSpacingContainerStyle } from '../../../../utils/field';
 import { scopesConn, stixCoreObjectFilesAndHistoryAskJobImportMutation } from '../../common/stix_core_objects/StixCoreObjectFilesAndHistory';
 import ExternalReferencesList from './ExternalReferencesList';
-import { toExternalReferencesPagination } from './useExternalReferencesShowMore';
+import { toShowMorePagination } from '../../../../utils/hooks/useShowMore';
 import { StixCoreObjectExternalReferencesLinesQuery } from './__generated__/StixCoreObjectExternalReferencesLinesQuery.graphql';
 import { StixCoreObjectExternalReferencesLinesPaginationQuery } from './__generated__/StixCoreObjectExternalReferencesLinesPaginationQuery.graphql';
 import { StixCoreObjectExternalReferencesLines_data$key } from './__generated__/StixCoreObjectExternalReferencesLines_data.graphql';
@@ -168,7 +168,7 @@ const StixCoreObjectExternalReferencesLines = ({
         objectId={stixCoreObjectId}
         edges={externalReferences?.edges ?? []}
         globalCount={externalReferences?.pageInfo.globalCount}
-        pagination={toExternalReferencesPagination(relayPagination)}
+        pagination={toShowMorePagination(relayPagination)}
         fileImport={{ connectorsPerFormat: importConnsPerFormat, onOpenImport: handleOpenImport }}
         cardPadding="horizontal"
       />

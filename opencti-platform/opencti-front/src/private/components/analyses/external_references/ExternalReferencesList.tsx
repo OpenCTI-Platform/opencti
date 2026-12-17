@@ -14,7 +14,8 @@ import { deleteNodeFromId } from '../../../../utils/store';
 import AddExternalReferences from './AddExternalReferences';
 import { externalReferenceMutationRelationDelete } from './AddExternalReferences';
 import ExternalReferenceLine, { ExternalReferenceFileImport } from './ExternalReferenceLine';
-import useExternalReferencesShowMore, { ExternalReferencesPagination } from './useExternalReferencesShowMore';
+import useShowMore, { ShowMorePagination } from '../../../../utils/hooks/useShowMore';
+import { SHOW_MORE_BATCHES } from '../../../../utils/showMore';
 import { ExternalReferenceLine_externalReference$key } from './__generated__/ExternalReferenceLine_externalReference.graphql';
 import { AddExternalReferencesRelationDeleteMutation } from './__generated__/AddExternalReferencesRelationDeleteMutation.graphql';
 
@@ -25,7 +26,7 @@ interface ExternalReferencesListProps {
   edges: ReadonlyArray<{ readonly node: { readonly id: string } & ExternalReferenceLine_externalReference$key } | null | undefined>;
   // Total of the references, from the connection pageInfo
   globalCount: number | null | undefined;
-  pagination: ExternalReferencesPagination;
+  pagination: ShowMorePagination;
   // Refetch the loaded references every pollInterval ms; no polling when absent
   pollInterval?: number;
   // Import of the files attached to the references, where the panel offers it
@@ -45,11 +46,12 @@ const ExternalReferencesList = ({
 }: ExternalReferencesListProps) => {
   const { t_i18n } = useFormatter();
   const references = edges.flatMap((edge) => (edge?.node ? [edge.node] : []));
-  const { visibleCount, expanded, hiddenCount, toggle, refetchLoaded } = useExternalReferencesShowMore({
+  const { visibleCount, expanded, hiddenCount, toggle, refetchLoaded } = useShowMore({
     pagination,
     loadedCount: references.length,
     globalCount,
     pollInterval,
+    batches: SHOW_MORE_BATCHES,
   });
 
   // Removal of a reference from the object, after confirmation

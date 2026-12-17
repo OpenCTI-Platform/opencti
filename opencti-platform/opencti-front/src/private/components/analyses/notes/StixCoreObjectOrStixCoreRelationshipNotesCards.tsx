@@ -34,8 +34,8 @@ import {
   StixCoreObjectOrStixCoreRelationshipNotesCards_data$key,
 } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCards_data.graphql';
 import { StixCoreObjectOrStixCoreRelationshipNotesCardsPaginationQuery } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCardsPaginationQuery.graphql';
-import useExternalReferencesShowMore, { toExternalReferencesPagination } from '../external_references/useExternalReferencesShowMore';
-import { ShowMoreBatches } from '../external_references/externalReferencesShowMore';
+import useShowMore, { toShowMorePagination } from '../../../../utils/hooks/useShowMore';
+import { SHOW_MORE_BATCHES } from '../../../../utils/showMore';
 import SliderField from '../../../../components/fields/SliderField';
 import useDefaultValues from '../../../../utils/hooks/useDefaultValues';
 import { convertMarking } from '../../../../utils/edition';
@@ -46,9 +46,6 @@ import CardTitle from '../../../../components/common/card/CardTitle';
 import CardAccordion from '../../../../components/common/card/CardAccordion';
 import { DefaultMarking } from './../../settings/marking_definitions/markingDefinition.types';
 import useMarkdownCreationFilesInput from '../../../../utils/markdown/useMarkdownCreationFilesInput';
-
-// "Show more" of the notes: the newest notes first, then the next ones by batch
-export const NOTES_BATCHES: ShowMoreBatches = { first: 7, next: 25 };
 
 export const stixCoreObjectOrStixCoreRelationshipNotesCardsQuery = graphql`
   query StixCoreObjectOrStixCoreRelationshipNotesCardsQuery(
@@ -364,11 +361,11 @@ const StixCoreObjectOrStixCoreRelationshipNotesCards: FunctionComponent<
   const { data } = relayPagination;
 
   const notes = (data.notes?.edges ?? []).flatMap((edge) => (edge?.node ? [edge.node] : []));
-  const { visibleCount, expanded, hiddenCount, toggle } = useExternalReferencesShowMore({
-    pagination: toExternalReferencesPagination(relayPagination),
+  const { visibleCount, expanded, hiddenCount, toggle } = useShowMore({
+    pagination: toShowMorePagination(relayPagination),
     loadedCount: notes.length,
     globalCount: data.notes?.pageInfo.globalCount,
-    batches: NOTES_BATCHES,
+    batches: SHOW_MORE_BATCHES,
   });
 
   const scrollToBottom = () => {

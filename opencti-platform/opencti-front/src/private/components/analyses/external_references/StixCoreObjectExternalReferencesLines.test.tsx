@@ -6,7 +6,7 @@ import { OperationDescriptor } from 'relay-runtime';
 import { RelayMockEnvironment } from 'relay-test-utils/lib/RelayModernMockEnvironment';
 import testRender from '../../../../utils/tests/test-render';
 import StixCoreObjectExternalReferences from './StixCoreObjectExternalReferences';
-import { EXTERNAL_REFERENCES_FIRST_BATCH } from './externalReferencesShowMore';
+import { SHOW_MORE_BATCHES } from '../../../../utils/showMore';
 
 const ENTITY_ID = 'malware--test';
 const TOTAL = 20;
@@ -47,10 +47,10 @@ const resolvePage = (operation: OperationDescriptor, from: number, count: number
 // the mock environment only answers a request whose variables match exactly
 const resolveFirstPage = (
   relayEnv: RelayMockEnvironment,
-  payload: (operation: OperationDescriptor) => ReturnType<typeof MockPayloadGenerator.generate> = (operation) => resolvePage(operation, 0, EXTERNAL_REFERENCES_FIRST_BATCH),
+  payload: (operation: OperationDescriptor) => ReturnType<typeof MockPayloadGenerator.generate> = (operation) => resolvePage(operation, 0, SHOW_MORE_BATCHES.first),
 ) => {
   const operation = relayEnv.mock.getMostRecentOperation();
-  const sent = { ...operation, request: { ...operation.request, variables: { id: ENTITY_ID, count: EXTERNAL_REFERENCES_FIRST_BATCH } } };
+  const sent = { ...operation, request: { ...operation.request, variables: { id: ENTITY_ID, count: SHOW_MORE_BATCHES.first } } };
   act(() => relayEnv.mock.resolve(sent, payload(operation)));
 };
 
