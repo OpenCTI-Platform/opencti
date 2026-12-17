@@ -894,9 +894,10 @@
       "guards": [
         "imported-from-library"
       ],
-      "reason": "dashboard variables: the value of a date variable (chip popover and default value of the variable dialog), stored as an ISO string, committed on accept (calendar pick, Enter, blur). Replaces the MUI X DatePicker; the platform language is passed as the picker locale.",
+      "reason": "dashboard variables: the value of a date variable (chip popover and default value of the variable dialog), stored as an ISO string, committed on accept (calendar pick, Enter, blur). Replaces the MUI X DatePicker; the platform language is passed as the picker locale. DatePickerField: the Formik date and time field (withTime) of the relationship creation and edition forms and of the security coverage result forms, replacing DateTimePickerField there; written with the date display of the user (pickerDateTimeFormat), committed on accept, focus published for the collaborative edition (#20949).",
       "files": [
-        "opencti-platform/opencti-front/src/components/dashboard/variables/ValueInputs/DateValueInput.tsx"
+        "opencti-platform/opencti-front/src/components/dashboard/variables/ValueInputs/DateValueInput.tsx",
+        "opencti-platform/opencti-front/src/components/fields/DatePickerField.tsx"
       ]
     },
     {

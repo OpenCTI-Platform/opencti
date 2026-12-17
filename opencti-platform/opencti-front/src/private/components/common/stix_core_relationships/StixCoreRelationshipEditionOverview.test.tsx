@@ -72,4 +72,18 @@ describe('Component: StixCoreRelationshipEditionOverviewComponent', () => {
     const coverageEdition = screen.queryByText('Coverage Information');
     expect(coverageEdition).not.toBeInTheDocument();
   });
+
+  it('should edit the start and stop times with the design system date picker', () => {
+    testRender(
+      <StixCoreRelationshipEditionOverviewComponent
+        stixCoreRelationship={relationship('targets')}
+        handleClose={vi.fn()}
+        noStoreUpdate
+      />,
+      { userContext },
+    );
+
+    expect(screen.getByRole('textbox', { name: 'Start time' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Stop time' })).toBeInTheDocument();
+  });
 });

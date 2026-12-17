@@ -82,4 +82,11 @@ describe('Component: StixCoreRelationshipCreationForm', () => {
     expect(screen.getByText('Vulnerability')).toBeInTheDocument();
     expect(screen.queryByText('Multiple entities selected')).not.toBeInTheDocument();
   });
+
+  it('should date the start and stop times with the design system date picker', () => {
+    renderForm({ toEntities: [] });
+
+    expect(screen.getByRole('textbox', { name: 'Start time' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Stop time' })).toBeInTheDocument();
+  });
 });

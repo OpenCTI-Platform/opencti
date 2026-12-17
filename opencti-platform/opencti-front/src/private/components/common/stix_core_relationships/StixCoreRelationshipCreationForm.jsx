@@ -8,7 +8,7 @@ import * as R from 'ramda';
 import SelectFieldFds, { SelectItem } from '../../../../components/fields/SelectFieldFds';
 import ConfidenceField from '../form/ConfidenceField';
 import { fieldSpacingContainerStyle } from '../../../../utils/field';
-import DateTimePickerField from '../../../../components/DateTimePickerField';
+import DatePickerField from '../../../../components/fields/DatePickerField';
 import MarkdownField from '../../../../components/fields/markdownField/MarkdownField';
 import { hasKillChainPhase } from '../../../../utils/Relation';
 import KillChainPhasesField from '../form/KillChainPhasesField';
@@ -288,24 +288,16 @@ const StixCoreRelationshipCreationForm = ({
               containerStyle={fieldSpacingContainerStyle}
             />
             <Field
-              component={DateTimePickerField}
+              component={DatePickerField}
               name="start_time"
-              textFieldProps={{
-                label: t_i18n('Start time'),
-                variant: 'outlined',
-                fullWidth: true,
-                style: { marginTop: 20 },
-              }}
+              label={t_i18n('Start time')}
+              style={fieldSpacingContainerStyle}
             />
             <Field
-              component={DateTimePickerField}
+              component={DatePickerField}
               name="stop_time"
-              textFieldProps={{
-                label: t_i18n('Stop time'),
-                variant: 'outlined',
-                fullWidth: true,
-                style: { marginTop: 20 },
-              }}
+              label={t_i18n('Stop time')}
+              style={fieldSpacingContainerStyle}
             />
             <Field
               component={MarkdownField}
