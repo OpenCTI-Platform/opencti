@@ -1,0 +1,73 @@
+import React, { useState } from 'react';
+import Button from '@common/button/Button';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle, Input, MarkdownField, Text } from '@filigran/design-system';
+import { useFormatter } from '../../../../components/i18n';
+import MarkdownDisplay from '../../../../components/markdownDisplay/MarkdownDisplay';
+import useMarkdownFieldLabels from '../../../../components/fields/useMarkdownFieldLabels';
+import { isImeComposing } from '../../../../utils/domEvent';
+
+interface StartInvestigationDialogProps {
+  defaultName: string;
+  creating: boolean;
+  onAdd: (name: string, description: string) => void;
+  onClose: () => void;
+}
+
+const StartInvestigationDialog = ({ defaultName, creating, onAdd, onClose }: StartInvestigationDialogProps) => {
+  const { t_i18n } = useFormatter();
+  const markdownLabels = useMarkdownFieldLabels();
+  const [name, setName] = useState(defaultName);
+  const [description, setDescription] = useState('');
+  const nameError = name.trim().length < 2 ? t_i18n('Name must be at least 2 characters') : undefined;
+
+  const add = () => {
+    if (!nameError && !creating) onAdd(name.trim(), description);
+  };
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(isOpen) => {
+        if (!isOpen && !creating) onClose();
+      }}
+    >
+      <DialogContent size="md" data-testid="start-investigation-dialog">
+        <DialogTitle>
+          <Text as="span" variant="title-md">{t_i18n('Add to investigation')}</Text>
+        </DialogTitle>
+        <DialogBody>
+          <div className="flex flex-col gap-4">
+            <Input
+              label={t_i18n('Name')}
+              name="investigation-name"
+              value={name}
+              required
+              error={nameError}
+              onChange={(event) => setName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !isImeComposing(event)) {
+                  event.preventDefault();
+                  add();
+                }
+              }}
+            />
+            <MarkdownField
+              label={t_i18n('Description')}
+              name="investigation-description"
+              value={description}
+              onValueChange={setDescription}
+              renderPreview={(markdown) => <MarkdownDisplay content={markdown} remarkGfmPlugin commonmark />}
+              labels={markdownLabels}
+            />
+          </div>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="secondary" onClick={onClose} disabled={creating}>{t_i18n('Cancel')}</Button>
+          <Button data-testid="start-investigation-add" onClick={add} disabled={!!nameError || creating}>{t_i18n('Add')}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+export default StartInvestigationDialog;

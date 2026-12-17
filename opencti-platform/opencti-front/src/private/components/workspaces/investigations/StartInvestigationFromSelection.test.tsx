@@ -68,6 +68,11 @@ const button = (props: Partial<ComponentProps<typeof StartInvestigationFromSelec
   return { startButton: screen.getByRole('button', { name: 'Start an investigation' }), user, unmount };
 };
 
+// The investigation is created from the dialog, with the default name unless it was changed
+const addInDialog = async () => {
+  fireEvent.click(await screen.findByTestId('start-investigation-add'));
+};
+
 describe('StartInvestigationFromSelection', () => {
   beforeEach(() => {
     mocks.startInvestigation.mockReset();
@@ -76,8 +81,10 @@ describe('StartInvestigationFromSelection', () => {
     mocks.creating = false;
   });
 
-  it('starts an investigation with the selection, the ends of its relationships and the Knowledge tab entity', () => {
+  it('starts an investigation with the selection, the ends of its relationships and the Knowledge tab entity', async () => {
     fireEvent.click(button({ knowledgeEntityId: 'intrusion-set-1' }).startButton);
+    expect(mocks.startInvestigation).not.toHaveBeenCalled();
+    await addInDialog();
 
     const [name, ids] = mocks.startInvestigation.mock.lastCall ?? [];
     expect(name).toMatch(/^Cobalt Strike \+1 \(.+\)$/);
@@ -107,7 +114,7 @@ describe('StartInvestigationFromSelection', () => {
       filters: { mode: 'and', filters: [{ id: 'f-1', key: 'entity_type', values: ['Malware'], operator: 'eq', mode: 'or' }], filterGroups: [] },
     }).startButton);
 
-    await waitFor(() => expect(mocks.startInvestigation).toHaveBeenCalled());
+    await addInDialog();
     expect(mocks.fetchQuery.mock.lastCall?.[1]).toEqual({
       count: 2,
       search: 'emo',
@@ -140,7 +147,7 @@ describe('StartInvestigationFromSelection', () => {
       filters: { mode: 'and', filters: [regardingOf], filterGroups: [] },
     }).startButton);
 
-    await waitFor(() => expect(mocks.startInvestigation).toHaveBeenCalled());
+    await addInDialog();
     expect(mocks.fetchQuery.mock.calls[0][1]).toMatchObject({ count: 2, entitiesOnly: true });
     const [name, ids] = mocks.startInvestigation.mock.lastCall ?? [];
     expect(name).toMatch(/^Emotet \+1 \(.+\)$/);
@@ -167,7 +174,7 @@ describe('StartInvestigationFromSelection', () => {
 
       fireEvent.click(knowledgeTabButton().startButton);
 
-      await waitFor(() => expect(mocks.startInvestigation).toHaveBeenCalled());
+      await addInDialog();
       expect(mocks.fetchQuery.mock.calls[0][1]).toEqual({
         count: 500,
         after: undefined,
@@ -206,7 +213,7 @@ describe('StartInvestigationFromSelection', () => {
 
     fireEvent.click(button({ selectAll: true, selectedElements: {}, numberOfSelectedElements: 1 }).startButton);
 
-    await waitFor(() => expect(mocks.startInvestigation).toHaveBeenCalled());
+    await addInDialog();
     expect(mocks.fetchQuery.mock.lastCall?.[1]).toEqual({ count: 1, search: undefined, filters: undefined, entitiesOnly: false });
     expect(mocks.startInvestigation.mock.lastCall?.[0]).toMatch(/^Investigation \(.+\)$/);
   });
@@ -222,7 +229,7 @@ describe('StartInvestigationFromSelection', () => {
 
     await waitFor(() => expect(startButton).toBeEnabled());
     expect(mocks.fetchQuery).toHaveBeenCalled();
-    expect(mocks.startInvestigation).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('start-investigation-dialog')).toBeNull();
   });
 
   it('reports a failed select all and can be clicked again', async () => {
@@ -268,6 +275,40 @@ describe('StartInvestigationFromSelection', () => {
     expect(startButton).toBeDisabled();
     await user.hover(startButton.parentElement as HTMLElement);
     expect((await screen.findAllByText('Not available in draft')).length).toBeGreaterThan(0);
+  });
+
+  it('creates the investigation with the name and the description written in the dialog', async () => {
+    fireEvent.click(button().startButton);
+    const name = await screen.findByRole('textbox', { name: /Name/ });
+    fireEvent.change(name, { target: { value: 'Cobalt Strike review' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /Description/ }), { target: { value: 'Seen in **two** campaigns' } });
+    await addInDialog();
+
+    expect(mocks.startInvestigation).toHaveBeenCalledWith('Cobalt Strike review', ['tool-1', 'rel-1', 'malware-1'], 'Seen in **two** campaigns');
+  });
+
+  it('creates nothing when the dialog is cancelled, and proposes the default name again when started again', async () => {
+    const { startButton } = button();
+    fireEvent.click(startButton);
+    fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Discarded name' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByTestId('start-investigation-dialog')).toBeNull());
+    expect(mocks.startInvestigation).not.toHaveBeenCalled();
+    fireEvent.click(startButton);
+    const nameAgain = await screen.findByRole('textbox', { name: /Name/ }) as HTMLInputElement;
+    expect(nameAgain.value).toMatch(/^Cobalt Strike \+1 \(.+\)$/);
+  });
+
+  it('keeps the dialog open after a failed creation, so that it can be retried', async () => {
+    // The hook reports the failure itself: the dialog only sees the creation end without leaving the page
+    fireEvent.click(button().startButton);
+    await addInDialog();
+
+    expect(mocks.startInvestigation).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('start-investigation-dialog')).toBeInTheDocument();
+    await addInDialog();
+    expect(mocks.startInvestigation).toHaveBeenCalledTimes(2);
   });
 
   it('cannot be started twice while the investigation is being created', () => {

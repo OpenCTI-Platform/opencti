@@ -33,11 +33,21 @@ describe('useStartInvestigation', () => {
     mocks.draft = null;
   });
 
-  const start = (name = 'Investigation of Emotet') => {
+  const start = (name = 'Investigation of Emotet', description?: string) => {
     const { result } = renderHook(() => useStartInvestigation());
-    result.current.startInvestigation?.(name, ['malware--1']);
+    result.current.startInvestigation?.(name, ['malware--1'], description);
     return mocks.commit.mock.calls[0][0];
   };
+
+  it('creates the investigation with its description, and without one when it is blank', () => {
+    expect(start('Emotet review', 'Seen in **two** campaigns').variables).toEqual({
+      input: { type: 'investigation', name: 'Emotet review', investigated_entities_ids: ['malware--1'], description: 'Seen in **two** campaigns' },
+    });
+    mocks.commit.mockReset();
+    expect(start('Emotet review', '  ').variables).toEqual({
+      input: { type: 'investigation', name: 'Emotet review', investigated_entities_ids: ['malware--1'] },
+    });
+  });
 
   it('names the investigation after an entity of one character with its type, the platform taking two at least', () => {
     expect(start('X').variables).toEqual({
