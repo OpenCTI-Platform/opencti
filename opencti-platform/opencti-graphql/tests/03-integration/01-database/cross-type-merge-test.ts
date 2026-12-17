@@ -2,7 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { createEntity, createRelation, deleteElementById, storeLoadByIdWithRefs } from '../../../src/database/middleware';
 import { fullEntitiesList, fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
-import { mergeAcrossTypes } from '../../../src/database/change-type';
+import { changeEntityType, mergeAcrossTypes } from '../../../src/database/change-type';
+import { redisGetChangeTypePendingMerge, redisSetChangeTypePendingMerge } from '../../../src/database/redis';
+import { fetchStreamEventsRangeFromEventId, fetchStreamInfo } from '../../../src/database/stream/stream-handler';
+import { stixDomainObjectChangeType } from '../../../src/domain/change-type';
+import { deleteTask, findById as findTaskById } from '../../../src/domain/backgroundTask';
+import { taskHandlerGenerator } from '../../../src/manager/taskManager';
 import { previewMerge, PreviewRelationAction, PreviewFieldStatus, type TypeChangePreview } from '../../../src/database/change-type-preview';
 import { stixObjectMerge } from '../../../src/domain/stix';
 import { generateMergeMessage } from '../../../src/database/data-changes';
@@ -132,6 +137,14 @@ const movingTypes = (preview: TypeChangePreview) => {
   });
   return counts;
 };
+// Merge events published on the stream since an event
+const mergeEventsSince = async (startEventId: string) => {
+  const merges: any[] = [];
+  await fetchStreamEventsRangeFromEventId<any>(startEventId, (events) => {
+    merges.push(...events.filter((e) => e.data.type === 'merge').map((e) => e.data));
+  }, { streamBatchSize: 5000 });
+  return merges;
+};
 const notesAbout = async (id: string) => fullEntitiesList<BasicStoreEntity>(testContext, ADMIN_USER, [ENTITY_TYPE_CONTAINER_NOTE], {
   filters: { mode: 'and', filters: [{ key: ['objects'], values: [id] }], filterGroups: [] },
 } as any);
@@ -228,6 +241,54 @@ describe('Merge of entities of different types', () => {
 
     const notes = (await notesAbout(tool.internal_id)).filter((n: any) => n.attribute_abstract === abstract);
     expect(notes.map((n: any) => n.content)).toEqual(['From the stream']);
+  });
+
+  it('finishes a merge that stopped once the absorbed entity had the survivor\'s type', async () => {
+    const tool = await create(ENTITY_TYPE_TOOL, { name: `CTM resumed tool ${suffix}` });
+    const malware = await create(ENTITY_TYPE_MALWARE, { name: `CTM resumed malware ${suffix}`, ...INPUTS[ENTITY_TYPE_MALWARE] });
+    await createRelations(malware, RELATIONS[ENTITY_TYPE_MALWARE]);
+    // The first step only, as a run stopped before the merge leaves it: recorded, then retyped
+    const original = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, malware.internal_id);
+    await redisSetChangeTypePendingMerge(malware.internal_id, { targetId: tool.internal_id, original });
+    await changeEntityType(testContext, ADMIN_USER, malware.internal_id, { fromType: ENTITY_TYPE_MALWARE, toType: ENTITY_TYPE_TOOL }, undefined, { mergeInto: tool });
+    expect((await internalLoadById<BasicStoreEntity>(testContext, ADMIN_USER, malware.internal_id)).entity_type).toBe(ENTITY_TYPE_TOOL);
+    const { lastEventId } = await fetchStreamInfo();
+
+    // Two tools now: without the record, it would be merged as two entities of the same type, and the event would show a tool
+    await stixObjectMerge(testContext, ADMIN_USER, tool.internal_id, [malware.internal_id]);
+
+    expect(await internalLoadById(testContext, ADMIN_USER, malware.internal_id)).toBeUndefined();
+    expect(await redisGetChangeTypePendingMerge(malware.internal_id)).toBeNull();
+    const merged = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, tool.internal_id);
+    expect(merged.i_redirect_ids).toEqual(expect.arrayContaining(original.i_aliases_ids ?? []));
+    const events = (await mergeEventsSince(lastEventId)).filter((e) => e.data.id === tool.standard_id);
+    expect(events.map((e) => e.context.sources.map((source: { id: string }) => source.id))).toEqual([[original.standard_id]]);
+    // The note of the values a tool has no field for, deleted with the rest
+    (await notesAbout(tool.internal_id)).forEach((note) => track(note));
+  });
+
+  it('merges through a change of type task that names the survivor', async () => {
+    const tool = await create(ENTITY_TYPE_TOOL, { name: `CTM task tool ${suffix}` });
+    const malware = await create(ENTITY_TYPE_MALWARE, { name: `CTM task malware ${suffix}` });
+    await createRelations(malware, RELATIONS[ENTITY_TYPE_MALWARE]);
+    // Refused before any task: a new type other than the survivor's, or the entity itself
+    await expect(stixDomainObjectChangeType(testContext, ADMIN_USER, malware.internal_id, ENTITY_TYPE_INTRUSION_SET, tool.internal_id))
+      .rejects.toThrowError('The new type must be the type of the entity to merge into');
+    await expect(stixDomainObjectChangeType(testContext, ADMIN_USER, malware.internal_id, ENTITY_TYPE_MALWARE, malware.internal_id))
+      .rejects.toThrowError('Cannot merge an entity into itself');
+
+    const task = await stixDomainObjectChangeType(testContext, ADMIN_USER, malware.internal_id, ENTITY_TYPE_TOOL, tool.internal_id);
+    const storedTask = await findTaskById(testContext, ADMIN_USER, task.id) as any;
+    expect(storedTask.actions[0].context.options).toMatchObject({ fromType: ENTITY_TYPE_MALWARE, merge_into: tool.internal_id });
+    await taskHandlerGenerator(testContext)(storedTask);
+
+    const completedTask = await findTaskById(testContext, ADMIN_USER, task.id) as any;
+    expect(completedTask.completed).toBe(true);
+    expect(completedTask.task_processed_number).toBe(completedTask.task_expected_number);
+    expect(await internalLoadById(testContext, ADMIN_USER, malware.internal_id)).toBeUndefined();
+    const merged = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, tool.internal_id);
+    expect(merged.aliases ?? []).toContain(malware.name);
+    await deleteTask(testContext, ADMIN_USER, task.id);
   });
 
   it('names the absorbed entity with its type in the merge message', () => {

@@ -21,6 +21,9 @@ import { buildMergeEvent } from './stream/stream-utils';
 import { publishMergeEventToStream } from './stream/stream-handler';
 import {
   redisDeleteChangeTypePendingEvent,
+  redisDeleteChangeTypePendingMerge,
+  redisGetChangeTypePendingMerge,
+  redisSetChangeTypePendingMerge,
   redisGetChangeTypePendingEvent,
   redisPeekChangeTypePendingRules,
   redisPushChangeTypePendingRules,
@@ -205,7 +208,7 @@ const checkChangeTypeExecution = async (context: AuthContext, user: AuthUser, en
 
 // The checks a merge of two entities of different types shares with a change of type: the existing entity of the new type
 // is the one the entity is merged into, so it doesn't refuse it
-const checkTypeConversion = async (context: AuthContext, user: AuthUser, entity: BasicStoreEntity, targetType: string) => {
+export const checkTypeConversion = async (context: AuthContext, user: AuthUser, entity: BasicStoreEntity, targetType: string) => {
   await checkChangeTypeExecution(context, user, entity);
   if (!isTypeConversionAllowed(entity.entity_type, targetType)) {
     throw FunctionalError('Cannot change the type of this entity into this type', { sourceType: entity.entity_type, targetType });
@@ -1076,7 +1079,8 @@ export const changeEntityType = async (
   // withNote is false for a replay of a change of type made on another platform: its note comes through the stream.
   // mergeInto: the first step of a merge into that entity, of the new type (see mergeAcrossTypes). Silent: the merge
   // publishes the only event. The rules then follow the merge, as for a merge of entities of the same type.
-  opts: { rules?: RuleRuntime[]; withNote?: boolean; mergeInto?: BasicStoreEntity } = {},
+  // lock: held by the caller over the whole merge, which covers the entity and the ids of the new type.
+  opts: { rules?: RuleRuntime[]; withNote?: boolean; mergeInto?: BasicStoreEntity; lock?: { signal: AbortSignal } } = {},
 ): Promise<ChangeTypeResult> => {
   const { withNote = true, mergeInto } = opts;
   const survivorId = mergeInto?.internal_id;
@@ -1104,8 +1108,8 @@ export const changeEntityType = async (
       throw FunctionalError('Cannot find the entity to change', { id: entityId });
     }
     // The ids of the new type are locked too, as a creation locks them: an import of the new type waits for the change
-    const currentLock = await lockResources([entityId, ...targetIdentityIds(loaded, toType)]);
-    lock = currentLock;
+    const currentLock = opts.lock ?? await lockResources([entityId, ...targetIdentityIds(loaded, toType)]);
+    if (!opts.lock) lock = currentLock as { signal: AbortSignal; unlock: () => Promise<void> };
     const entity = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, entityId);
     if (!entity) {
       throw FunctionalError('Cannot find the entity to change', { id: entityId });
@@ -1270,9 +1274,18 @@ export const mergeAsChangeOfType = async (context: AuthContext, user: AuthUser, 
 // survivor's type: its relations are converted as in a change of type, those between the two entities are removed, and
 // those identical to one of the survivor are combined into it. Then today's merge runs and publishes the only event and
 // history entry, with the absorbed entity under its original type. Its alias ids join the survivor's redirect ids.
+// One lock covers both entities and the ids the absorbed one takes, for the whole run. The merge is recorded in Redis
+// before the first step, with the absorbed entity as it was: a run that stops between the two steps, then runs again
+// (a retried task, a replayed event), finishes the conversion and the merge, with the same event.
 // Returns undefined when the merge isn't one of entities of different types, or when the feature is off: the merge then
 // goes on as today, which refuses different types.
-export const mergeAcrossTypes = async (context: AuthContext, user: AuthUser, targetId: string, sourceIds: string[]) => {
+export const mergeAcrossTypes = async (
+  context: AuthContext,
+  user: AuthUser,
+  targetId: string,
+  sourceIds: string[],
+  onProgress: (progress: ChangeTypeProgress) => Promise<void> = async () => {},
+) => {
   if (!isFeatureEnabled(CROSS_TYPE_MERGE_FEATURE_FLAG)) {
     return undefined;
   }
@@ -1280,32 +1293,61 @@ export const mergeAcrossTypes = async (context: AuthContext, user: AuthUser, tar
   const matches = (element: BasicStoreEntity, id: string) => [element.internal_id, element.standard_id, ...(element.x_opencti_stix_ids ?? [])].includes(id);
   const target = elements.find((element) => matches(element, targetId));
   const sources = sourceIds.map((id) => elements.find((element) => matches(element, id))).filter((element): element is BasicStoreEntity => !!element);
-  if (!target || sources.length !== sourceIds.length || sources.every((source) => source.entity_type === target.entity_type)) {
+  if (!target || sources.length !== sourceIds.length) {
+    return undefined;
+  }
+  // A merge stopped once the absorbed entity had the survivor's type: both have one type now, the record tells it apart
+  const pending = sources.length === 1 ? await redisGetChangeTypePendingMerge(sources[0].internal_id) : null;
+  const isResume = pending?.targetId === target.internal_id;
+  if (!isResume && sources.every((source) => source.entity_type === target.entity_type)) {
     return undefined;
   }
   if (sources.length !== 1) {
     throw FunctionalError('Only two entities can be merged when their types differ', { targetType: target.entity_type, sourceTypes: sources.map((s) => s.entity_type) });
   }
   const [source] = sources;
-  if (!isTypeConversionAllowed(source.entity_type, target.entity_type)) {
+  if (!isResume && !isTypeConversionAllowed(source.entity_type, target.entity_type)) {
     throw FunctionalError('Types from different groups can\'t be merged', { targetType: target.entity_type, sourceType: source.entity_type });
   }
   controlUserConfidenceAgainstElement(user, target);
-  // The absorbed entity as it is, for the merge event: a platform that replays the stream knows it under this type
-  const original = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, source.internal_id);
-  await changeEntityType(context, user, source.internal_id, { fromType: source.entity_type, toType: target.entity_type }, undefined, { mergeInto: target });
-  const changed = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, source.internal_id);
-  const redirectIds: string[] = (changed as any)?.i_redirect_ids ?? [];
-  const merged = await mergeEntities(context, user, target.internal_id, [source.internal_id], { eventSources: original ? [original] : undefined });
-  // Internal attributes aren't merged: the redirect ids are added to the survivor's
-  if (redirectIds.length > 0) {
-    const survivor = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, target.internal_id);
-    if (survivor) {
-      const survivorRedirectIds = unique([...((survivor as any).i_redirect_ids ?? []), ...redirectIds])
-        .filter((id) => !(survivor.i_aliases_ids ?? []).includes(id));
-      await elReplace(context, survivor._index, survivor.internal_id, { doc: { i_redirect_ids: survivorRedirectIds } });
+  const toType = target.entity_type;
+  let lock: { signal: AbortSignal; unlock: () => Promise<void> } | undefined;
+  try {
+    const mergeLock = await lockResources([source.internal_id, target.internal_id, ...targetIdentityIds(source, toType)]);
+    lock = mergeLock;
+    // The absorbed entity as it was, for the merge event: a platform that replays the stream knows it under this type
+    let original = pending?.original as StoreEntity | undefined;
+    if (!isResume) {
+      original = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, source.internal_id) as StoreEntity;
+      await redisSetChangeTypePendingMerge(source.internal_id, { targetId: target.internal_id, original });
     }
+    const fromType = (original as StoreEntity).entity_type;
+    await changeEntityType(context, user, source.internal_id, { fromType, toType }, onProgress, { mergeInto: target, lock: mergeLock });
+    // Internal attributes aren't merged: the redirect ids join the survivor's before the merge, which deletes the absorbed entity
+    const changed = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, source.internal_id);
+    const redirectIds: string[] = (changed as any)?.i_redirect_ids ?? [];
+    if (redirectIds.length > 0) {
+      const survivor = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, target.internal_id);
+      if (survivor) {
+        const survivorRedirectIds = unique([...((survivor as any).i_redirect_ids ?? []), ...redirectIds])
+          .filter((id) => !(survivor.i_aliases_ids ?? []).includes(id));
+        await elReplace(context, survivor._index, survivor.internal_id, { doc: { i_redirect_ids: survivorRedirectIds } });
+      }
+    }
+    mergeLock.signal.throwIfAborted();
+    const merged = await mergeEntities(context, user, target.internal_id, [source.internal_id], {
+      eventSources: original ? [original] : undefined,
+      locks: [source.internal_id, target.internal_id],
+    });
+    await redisDeleteChangeTypePendingMerge(source.internal_id);
+    return merged;
+  } catch (err: any) {
+    if (err.name === TYPE_LOCK_ERROR) {
+      throw LockTimeoutError({ participantIds: [source.internal_id, target.internal_id] });
+    }
+    throw err;
+  } finally {
+    if (lock) await lock.unlock();
   }
-  return merged;
 };
 // endregion
