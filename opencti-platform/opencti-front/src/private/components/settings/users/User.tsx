@@ -447,22 +447,18 @@ const User: FunctionComponent<UserProps> = ({ data, refetch }) => {
                   </Grid>
                 </>
               )}
-              {isServiceAccount && (
-                <>
-                  <Grid size={6}>
-                    <Label>
-                      {t_i18n('Created by')}
-                    </Label>
-                    {creatorName}
-                  </Grid>
-                  <Grid size={6}>
-                    <Label>
-                      {t_i18n('Creation date')}
-                    </Label>
-                    {creationDate || EMPTY_VALUE}
-                  </Grid>
-                </>
-              )}
+              <Grid size={6}>
+                <Label>
+                  {t_i18n('Created by')}
+                </Label>
+                {creatorName}
+              </Grid>
+              <Grid size={6}>
+                <Label>
+                  {t_i18n('Creation date')}
+                </Label>
+                {creationDate || EMPTY_VALUE}
+              </Grid>
             </Grid>
           </Card>
         </Grid>

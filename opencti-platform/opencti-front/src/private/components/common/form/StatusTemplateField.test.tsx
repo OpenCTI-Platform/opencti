@@ -23,6 +23,10 @@ const NoLabelHarness = () => (
   <StatusTemplateField name="statusTemplate" setFieldValue={() => {}} helpertext="" />
 );
 
+const DisabledHarness = () => (
+  <StatusTemplateField name="statusTemplate" label="Status" setFieldValue={() => {}} helpertext="" disabledTemplateIds={['s-1']} />
+);
+
 const Harness = () => {
   const { setFieldValue } = useFormikContext<Record<string, unknown>>();
   return (
@@ -76,5 +80,16 @@ describe('StatusTemplateField', () => {
       </Formik>,
     );
     expect(screen.getByRole('combobox')).toHaveAccessibleName('Status');
+  });
+
+  it('disables the options listed in disabledTemplateIds', async () => {
+    testRender(
+      <Formik initialValues={{ statusTemplate: null }} onSubmit={() => {}}>
+        <Form><DisabledHarness /></Form>
+      </Formik>,
+    );
+    await userEvent.click(screen.getByRole('combobox'));
+    await waitFor(() => expect(screen.getByText('In progress')).toBeInTheDocument());
+    expect(screen.getByRole('option', { name: /In progress/ })).toHaveAttribute('aria-disabled', 'true');
   });
 });

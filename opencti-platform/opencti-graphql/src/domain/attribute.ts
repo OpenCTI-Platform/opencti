@@ -10,15 +10,21 @@ import { getCustomFieldDefinitionsForEntityType, getDynamicTypeAttributeForEntit
 import { type EntitySettingSchemaAttribute, getEntitySettingFromCache } from '../modules/entitySetting/entitySetting-utils';
 import type { BasicStoreEntityEntitySetting } from '../modules/entitySetting/entitySetting-types';
 import { getEntitySettingSchemaAttributes } from '../modules/entitySetting/entitySetting-attributeUtils';
-import { FunctionalError, UNSUPPORTED_ERROR } from '../config/errors';
+import { BadUserInputError, FunctionalError, UNSUPPORTED_ERROR } from '../config/errors';
 import type { RefAttribute } from '../schema/attribute-definition';
 import { INPUT_EXTERNAL_REFS, INPUT_MARKINGS } from '../schema/general';
 import { resolveAttributeDescription } from '../schema/attribute-descriptions';
 
 // -- ATTRIBUTES --
 
+// Attributes whose values can be listed through the runtime attributes API
+export const RUNTIME_ATTRIBUTES_ALLOWED = ['kill_chain_name'];
+
 export const getRuntimeAttributeValues = (context: AuthContext, user: AuthUser, opts: QueryRuntimeAttributesArgs = {} as QueryRuntimeAttributesArgs) => {
   const { attributeName } = opts;
+  if (!RUNTIME_ATTRIBUTES_ALLOWED.includes(attributeName)) {
+    throw BadUserInputError('Attribute not allowed', { attributeName });
+  }
   return elAttributeValues(context, user, attributeName, opts);
 };
 

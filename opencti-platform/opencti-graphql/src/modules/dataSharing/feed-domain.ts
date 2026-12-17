@@ -4,7 +4,7 @@ import { pageEntitiesConnection, storeLoadById } from '../../database/middleware
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { FeedAddInput, MemberAccessInput, QueryFeedsArgs } from '../../generated/graphql';
 import type { StoreEntity } from '../../types/store.d';
-import { booleanTrueFilter } from '../../utils/filtering/filtering-utils';
+import { booleanTrueFilter, checkApiFilterGroupString } from '../../utils/filtering/filtering-utils';
 import { elReplace } from '../../database/engine';
 import { FunctionalError, UnsupportedError, ValidationError } from '../../config/errors';
 import { isStixCyberObservable } from '../../schema/stixCyberObservable';
@@ -63,6 +63,7 @@ const checkFeedIntegrity = (input: FeedAddInput) => {
 };
 
 export const createFeed = async (context: AuthContext, user: AuthUser, input: FeedAddInput): Promise<BasicStoreEntityFeed> => {
+  checkApiFilterGroupString(user, input.filters);
   checkFeedIntegrity(input);
   if (input.feed_public && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)) {
     throw FunctionalError('You must have the SETTINGS_SETACCESSES capability to create a public feed');
@@ -91,6 +92,7 @@ export const findById: DomainFindById<BasicStoreEntityFeed> = async (context: Au
   return storeLoadById<BasicStoreEntityFeed>(context, user, feedId, ENTITY_TYPE_FEED);
 };
 export const editFeed = async (context: AuthContext, user: AuthUser, id: string, input: FeedAddInput): Promise<BasicStoreEntityFeed> => {
+  checkApiFilterGroupString(user, input.filters);
   checkFeedIntegrity(input);
   const feed = await findById(context, user, id);
   if (!feed) {

@@ -257,6 +257,11 @@ vi.mock('./RequestAccessValidatorGroup', () => ({
   default: () => <div data-testid="validator-group-field" />,
 }));
 
+vi.mock('./WorkflowConfigPresetActions', () => ({
+  default: () => null,
+  WorkflowConfigPresetImportDialog: () => null,
+}));
+
 vi.mock('./WorkflowMigrationDialog', () => ({
   default: ({ scope, open, onClose, onMigrated }: { scope: string; open: boolean; onClose: () => void; onMigrated: () => void }) => (
     open ? (
@@ -335,9 +340,12 @@ describe('Workflow Component', () => {
       expect(screen.getByText('Add Status')).toBeInTheDocument();
     });
 
-    it('should call fitView on mount', () => {
+    it('should call fitView on mount, once the layout has run (next frame)', async () => {
       renderWithTheme(<Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />);
-      expect(mockFitView).toHaveBeenCalled();
+      // Not in the same commit as the change: the layout moves the nodes after it, and a refit
+      // framing the positions from before it leaves a new status outside the view.
+      expect(mockFitView).not.toHaveBeenCalled();
+      await waitFor(() => expect(mockFitView).toHaveBeenCalled());
     });
   });
 
@@ -771,10 +779,33 @@ describe('Workflow Component', () => {
       expect(mockSetEdges).toHaveBeenCalledWith([]);
     });
 
-    it('should call fitView with correct options', () => {
+    it('should call fitView with correct options', async () => {
       renderWithTheme(<Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />);
 
-      expect(mockFitView).toHaveBeenCalled();
+      await waitFor(() => expect(mockFitView).toHaveBeenCalledWith({ padding: 0.12 }));
+    });
+
+    it('should refit once, on the last graph, when the layout moves the nodes right after a change', async () => {
+      const node = (id: string, x: number) => ({ id, type: WorkflowNodeType.status, data: { statusTemplate: { id, name: id, color: '#ffffff' }, onEnter: [], onExit: [] }, position: { x, y: 0 } });
+      mockNodes = [node('A', 0)];
+      mockEdges = [];
+      const tree = () => (
+        <ThemeProvider theme={testTheme}>
+          <TooltipProvider>
+            <Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />
+          </TooltipProvider>
+        </ThemeProvider>
+      );
+      const { rerender } = render(tree());
+      // The layout rewrites the positions in the frame of the change: the refit of the first graph is dropped.
+      mockNodes = [node('A', 0), node('B', 200)];
+      rerender(tree());
+      mockNodes = [node('A', 0), node('B', 400)];
+      rerender(tree());
+
+      await waitFor(() => expect(mockFitView).toHaveBeenCalled());
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(mockFitView).toHaveBeenCalledTimes(1);
     });
   });
 

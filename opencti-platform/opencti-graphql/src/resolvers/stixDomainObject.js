@@ -31,6 +31,7 @@ import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import { stixDomainObjectOptions as StixDomainObjectsOptions } from '../schema/stixDomainObjectOptions';
 import { stixCoreObjectExportPush, stixCoreObjectImportPush, stixCoreObjectImportPushRef, stixCoreObjectsExportPush } from '../domain/stixCoreObject';
 import { loadAssignees, loadParticipants } from '../database/members';
+import { stixDomainObjectChangeType } from '../domain/change-type';
 
 const stixDomainObjectResolvers = {
   Query: {
@@ -83,6 +84,7 @@ const stixDomainObjectResolvers = {
   Mutation: {
     stixDomainObjectEdit: (_, { id }, context) => ({
       delete: () => stixDomainObjectDelete(context, context.user, id, ABSTRACT_STIX_DOMAIN_OBJECT),
+      changeType: ({ newType }) => stixDomainObjectChangeType(context, context.user, id, newType),
       fieldPatch: ({ input, commitMessage, references }) => stixDomainObjectEditField(context, context.user, id, input, { commitMessage, references }),
       contextPatch: ({ input }) => stixDomainObjectEditContext(context, context.user, id, input),
       contextClean: () => stixDomainObjectCleanContext(context, context.user, id),

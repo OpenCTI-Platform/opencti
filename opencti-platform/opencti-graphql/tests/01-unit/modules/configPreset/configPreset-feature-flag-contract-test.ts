@@ -17,25 +17,32 @@ import type { AuthContext, AuthUser } from '../../../../src/types/user';
 const context = { source: 'test' } as AuthContext;
 const user = { id: 'user-id', capabilities: [{ name: 'BYPASS' }] } as unknown as AuthUser;
 
-const FAMILY_ID = 'overviewLayouts';
-const ITEM_PATH = 'customization/overview_layout/Report.json';
 const EMPTY_PAGE = { edges: [], pageInfo: { startCursor: '', endCursor: '', hasNextPage: false, hasPreviousPage: false, globalCount: 0 } };
 
 const registered = [...CONFIG_PRESET_FAMILIES];
-const family = () => registered.find(({ id }) => id === FAMILY_ID)!;
 
-// A bundle holding one layout of the family, as a platform with the flag on exports it
-const bundleWithLayout = () => buildZip({
-  'metadata.json': metadataFile(),
-  [ITEM_PATH]: itemFile('customization.overviewLayouts', 'Report', {
-    target_type: 'Report',
-    overview_layout_customization: [{ key: 'details', width: 6 }],
-  }),
-});
+// A family of the configuration presets added after the first version, and one item of it as a platform with the flag on exports it
+const V2_FAMILIES = [
+  {
+    familyId: 'overviewLayouts',
+    itemPath: 'customization/overview_layout/Report.json',
+    itemType: 'customization.overviewLayouts',
+    configuration: { target_type: 'Report', overview_layout_customization: [{ key: 'details', width: 6 }] },
+  },
+  {
+    familyId: 'workflows',
+    itemPath: 'customization/workflows/Report.json',
+    itemType: 'customization.workflows',
+    configuration: { target_type: 'Report', scope: 'GLOBAL', name: 'Report', definition: { initialState: 'NEW', states: [], transitions: [] } },
+  },
+];
 
 // The contract of a family behind a feature flag: with the flag off the platform does not know it at all.
 // Only this family is in the registry: the contract is about it, not about what the other families read.
-describe('Contract of a family behind a feature flag', () => {
+describe.each(V2_FAMILIES)('Contract of the $familyId family behind a feature flag', ({ familyId: FAMILY_ID, itemPath: ITEM_PATH, itemType, configuration }) => {
+  const family = () => registered.find(({ id }) => id === FAMILY_ID)!;
+  const bundleWithItem = () => buildZip({ 'metadata.json': metadataFile(), [ITEM_PATH]: itemFile(itemType, 'Report', configuration) });
+
   beforeAll(() => {
     CONFIG_PRESET_FAMILIES.splice(0, CONFIG_PRESET_FAMILIES.length, family());
   });
@@ -80,7 +87,7 @@ describe('Contract of a family behind a feature flag', () => {
     });
 
     it('has its items ignored by the bundle reader, as a family of a newer platform', async () => {
-      const bundle = await readConfigPresetBundle(await bundleWithLayout());
+      const bundle = await readConfigPresetBundle(await bundleWithItem());
       expect(bundle.items).toEqual([]);
       expect(bundle.ignored).toEqual([ITEM_PATH]);
     });
@@ -103,7 +110,7 @@ describe('Contract of a family behind a feature flag', () => {
     });
 
     it('has its items read from a bundle', async () => {
-      const bundle = await readConfigPresetBundle(await bundleWithLayout());
+      const bundle = await readConfigPresetBundle(await bundleWithItem());
       expect(bundle.items.map(({ type, id }) => `${type}/${id}`)).toEqual([`${FAMILY_ID}/Report`]);
       expect(bundle.ignored).toEqual([]);
     });

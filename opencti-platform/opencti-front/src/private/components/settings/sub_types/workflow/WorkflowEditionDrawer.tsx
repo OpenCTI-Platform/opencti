@@ -6,7 +6,7 @@ import StatusForm from './StatusForm';
 import TransitionForm from './TransitionForm';
 import { useFormatter } from '../../../../../components/i18n';
 import { useWorkflowForm } from './hooks/useWorkflowForm';
-import { findTargetStatusExits, Status, Transition, WorkflowDataType } from './utils';
+import { findTargetStatusExits, getUsedStatusTemplateIds, Status, Transition, WorkflowDataType } from './utils';
 import { Node, Edge, useReactFlow } from 'reactflow';
 import type { WorkflowScope } from '../SubTypeWorkflow';
 
@@ -39,6 +39,8 @@ const WorkflowEditionDrawer = ({ open, selectedElement, onClose, entityType, sco
   const { getNodes, getEdges } = useReactFlow();
   const targetStatusExits = selectedElement && !isStatus ? findTargetStatusExits(selectedElement.id, getNodes(), getEdges()) : undefined;
 
+  const usedStatusTemplateIds = isStatus ? getUsedStatusTemplateIds(getNodes(), selectedElement?.id) : undefined;
+
   return (
     <Drawer title={drawerTitle} open={open} onClose={onClose}>
       {selectedElement && (
@@ -51,7 +53,7 @@ const WorkflowEditionDrawer = ({ open, selectedElement, onClose, entityType, sco
           {({ submitForm, isSubmitting }) => (
             <Form style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               {isStatus
-                ? (<StatusForm entityType={entityType} scope={scope} workflowStatusIds={workflowStatusIds} />)
+                ? (<StatusForm entityType={entityType} scope={scope} workflowStatusIds={workflowStatusIds} usedStatusTemplateIds={usedStatusTemplateIds} />)
                 : (<TransitionForm entityType={entityType} targetStatusExits={targetStatusExits} />)}
               <FormButtonContainer>
                 {isNewStatus ? (
