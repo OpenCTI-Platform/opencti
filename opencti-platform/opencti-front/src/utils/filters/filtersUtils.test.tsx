@@ -1656,6 +1656,16 @@ describe('useStixFilters', () => {
     );
     expect(hook.result.current).toContain('x_opencti_closing_reason');
   });
+
+  it('should include the security coverage result date filter keys', () => {
+    const { hook } = testRenderHook(
+      () => useStixFilters(),
+      { userContext: createMockUserContext({ settings: { platform_feature_flags: [] } }) },
+    );
+    expect(hook.result.current).toContain('coverage_last_result');
+    expect(hook.result.current).toContain('coverage_valid_from');
+    expect(hook.result.current).toContain('coverage_valid_to');
+  });
 });
 
 describe('getAvailableOperatorForFilter', () => {
