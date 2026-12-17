@@ -14,7 +14,8 @@ const useCanvasHeight = (element: HTMLDivElement | null) => {
   useEffect(() => {
     if (!element) return undefined;
     const measure = () => {
-      const { top } = element.getBoundingClientRect();
+      // Page-relative top: the viewport-relative one shrinks as the page scrolls and would inflate the height.
+      const top = element.getBoundingClientRect().top + window.scrollY;
       setHeight(Math.max(CANVAS_MIN_HEIGHT, Math.round(window.innerHeight - top - CANVAS_BOTTOM_GAP)));
     };
     measure();

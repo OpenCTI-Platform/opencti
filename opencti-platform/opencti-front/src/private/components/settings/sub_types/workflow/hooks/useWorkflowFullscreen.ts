@@ -31,17 +31,20 @@ const useWorkflowFullscreen = (rootRef: MutableRefObject<HTMLElement | null>, ha
   // The canvas follows its container: refit once the new size is applied (not on the first render,
   // ReactFlow fits itself). The browser resizes the window after the state change when it goes full
   // screen natively, so the refit also follows the browser's own full-screen events.
-  const isFirstRender = useRef(true);
+  // fitView is read through a ref: ReactFlow hands out a new one once its zoom is ready, and that
+  // must not count as a toggle (it would refit later, on an unrelated resize, and drop the user's pan and zoom).
+  const fitViewRef = useRef(fitView);
+  fitViewRef.current = fitView;
+  const previousIsFullscreen = useRef(isFullscreen);
   const pendingResizeRefit = useRef(false);
   useEffect(() => {
     let frame = 0;
     const refit = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => fitView(fitViewOptions));
+      frame = requestAnimationFrame(() => fitViewRef.current(fitViewOptions));
     };
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-    } else {
+    if (previousIsFullscreen.current !== isFullscreen) {
+      previousIsFullscreen.current = isFullscreen;
       pendingResizeRefit.current = true;
       refit();
     }
@@ -50,7 +53,7 @@ const useWorkflowFullscreen = (rootRef: MutableRefObject<HTMLElement | null>, ha
       document.removeEventListener('fullscreenchange', refit);
       cancelAnimationFrame(frame);
     };
-  }, [isFullscreen, fitView]);
+  }, [isFullscreen]);
 
   // The first refit can run before ReactFlow has measured its new container: fit again once the
   // container's size really changed after a toggle.
@@ -64,7 +67,7 @@ const useWorkflowFullscreen = (rootRef: MutableRefObject<HTMLElement | null>, ha
       cancelAnimationFrame(frame);
       // two frames: ReactFlow's own observer must record the new size before fitView reads it
       frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => fitView(fitViewOptions));
+        frame = requestAnimationFrame(() => fitViewRef.current(fitViewOptions));
       });
     });
     observer.observe(root);
@@ -72,7 +75,7 @@ const useWorkflowFullscreen = (rootRef: MutableRefObject<HTMLElement | null>, ha
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [rootRef, fitView]);
+  }, [rootRef]);
 
   // The full-screen control lives in the panel of a non-empty workflow: emptied (reset, last status
   // removed), the editor leaves full screen rather than keep an overlay with no way out.

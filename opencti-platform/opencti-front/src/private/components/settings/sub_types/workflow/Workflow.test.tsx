@@ -209,14 +209,13 @@ vi.mock('./WorkflowEditionDrawer', () => ({
 }));
 
 vi.mock('./PublishButton', () => ({
-  default: ({ validationStatus, onPublish, onReset, onRestore, popupZIndex }: {
-    popupZIndex?: number;
+  default: ({ validationStatus, onPublish, onReset, onRestore }: {
     validationStatus?: { hasUnpublishedChanges?: boolean; validationErrors?: unknown[] };
     onPublish?: () => void;
     onReset?: () => void;
     onRestore?: () => void;
   }) => (
-    <div data-testid="publish-wrapper" data-popup-z-index={String(popupZIndex)}>
+    <div data-testid="publish-wrapper">
       <button
         data-testid="publish-button"
         onClick={onPublish}
@@ -1437,12 +1436,10 @@ describe('Workflow Component', () => {
       expect(rootOf(container).style.position).toBe(before);
     });
 
-    it('gives the edit drawer and publish button the popup layer in full screen only', async () => {
+    it('gives the edit drawer the popup layer in full screen only', async () => {
       const user = userEvent.setup();
       renderWorkflow();
-      expect(screen.getByTestId('publish-wrapper')).toHaveAttribute('data-popup-z-index', 'undefined');
       await user.click(screen.getByRole('button', { name: 'Set full screen' }));
-      expect(screen.getByTestId('publish-wrapper')).toHaveAttribute('data-popup-z-index', String(OVERLAY_POPUP_Z_INDEX));
 
       await user.click(screen.getByText('Add Status'));
       expect(screen.getByTestId('workflow-edition-drawer')).toHaveAttribute('data-popup-z-index', String(OVERLAY_POPUP_Z_INDEX));

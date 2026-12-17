@@ -39,6 +39,12 @@ describe('useCanvasHeight', () => {
     expect(result.current).toBe(1000 - 200 - CANVAS_BOTTOM_GAP);
   });
 
+  it('does not depend on how far the page is scrolled', () => {
+    vi.stubGlobal('scrollY', 300);
+    const { result } = renderHook(() => useCanvasHeight(elementAt(100))); // viewport top 100 = page top 400
+    expect(result.current).toBe(1000 - 400 - CANVAS_BOTTOM_GAP);
+  });
+
   it('never goes under the minimum height', () => {
     const { result } = renderHook(() => useCanvasHeight(low));
     expect(result.current).toBe(CANVAS_MIN_HEIGHT);

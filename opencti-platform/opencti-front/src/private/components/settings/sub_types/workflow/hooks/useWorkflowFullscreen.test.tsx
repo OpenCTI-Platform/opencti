@@ -3,7 +3,8 @@ import { act, renderHook } from '@testing-library/react';
 import useWorkflowFullscreen, { fitViewOptions } from './useWorkflowFullscreen';
 
 const mockFitView = vi.fn();
-vi.mock('reactflow', () => ({ useReactFlow: () => ({ fitView: mockFitView }) }));
+// A new fitView each render, like ReactFlow's once its zoom is ready: it must not count as a toggle
+vi.mock('reactflow', () => ({ useReactFlow: () => ({ fitView: (...args: unknown[]) => mockFitView(...args) }) }));
 vi.mock('@mui/material/styles', () => ({ useTheme: () => ({ palette: { background: { default: '#000' } } }) }));
 vi.mock('../../../../../../components/graph/utils/useGraphFullscreen', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../../../components/graph/utils/useGraphFullscreen')>();
@@ -60,7 +61,9 @@ describe('useWorkflowFullscreen: refit once the container is resized', () => {
   });
 
   it('does nothing when the container resizes without a toggle pending', () => {
-    setup();
+    const { rerender } = setup();
+    rerender(); // fitView changes identity, nothing was toggled
+    while (frames.length) runFrame();
     act(() => resizeCallback());
     while (frames.length) runFrame();
     expect(mockFitView).not.toHaveBeenCalled();

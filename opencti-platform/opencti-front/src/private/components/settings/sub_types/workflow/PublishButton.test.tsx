@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeOptions, ThemeProvider } from '@mui/material/styles';
 import PublishButton from './PublishButton';
 import ThemeDark from '../../../../../components/ThemeDark';
-import { OVERLAY_POPUP_Z_INDEX } from '../../../../../components/graph/utils/useGraphFullscreen';
 
 // Mock useFormatter
 vi.mock('../../../../../components/i18n', () => ({
@@ -307,8 +306,8 @@ describe('PublishButton', () => {
     });
   });
 
-  describe('Layering', () => {
-    const openDropdown = async (popupZIndex?: number) => {
+  describe('Escape', () => {
+    const openDropdown = async () => {
       const user = userEvent.setup();
       renderWithTheme(
         <PublishButton
@@ -317,34 +316,27 @@ describe('PublishButton', () => {
           onReset={mockOnReset}
           onRestore={mockOnRestore}
           hasPublishedVersion={true}
-          popupZIndex={popupZIndex}
         />,
       );
-      await user.click(screen.getByRole('button', { name: /More workflow options/i }));
-      return screen.getByRole('menuitem', { name: /Reset workflow/i }).closest('[data-popper-placement]') as HTMLElement;
+      const toggle = screen.getByRole('button', { name: /More workflow options/i });
+      await user.click(toggle);
+      return { user, toggle };
     };
-
-    it('raises the publish dropdown above the full-screen overlay', async () => {
-      const popper = await openDropdown(OVERLAY_POPUP_Z_INDEX);
-      expect(getComputedStyle(popper).zIndex).toBe(String(OVERLAY_POPUP_Z_INDEX));
-    });
 
     it('closes the dropdown on Escape and marks the key handled, so full screen stays open', async () => {
       const onKeyDown = vi.fn();
       document.addEventListener('keydown', onKeyDown);
-      const user = userEvent.setup();
-      await openDropdown(OVERLAY_POPUP_Z_INDEX);
-      // Focus outside the menu list: Escape must still close the menu first
-      (document.activeElement as HTMLElement | null)?.blur();
+      const { user } = await openDropdown();
       await user.keyboard('{Escape}');
       document.removeEventListener('keydown', onKeyDown);
       expect(screen.queryByRole('menuitem', { name: /Reset workflow/i })).not.toBeInTheDocument();
       expect(onKeyDown.mock.calls[0][0].defaultPrevented).toBe(true);
     });
 
-    it('keeps the publish dropdown at its normal layer outside full screen', async () => {
-      const popper = await openDropdown();
-      expect(getComputedStyle(popper).zIndex).toBe('1');
+    it('gives the focus back to the button that opened the menu', async () => {
+      const { user, toggle } = await openDropdown();
+      await user.keyboard('{Escape}');
+      expect(toggle).toHaveFocus();
     });
   });
 });

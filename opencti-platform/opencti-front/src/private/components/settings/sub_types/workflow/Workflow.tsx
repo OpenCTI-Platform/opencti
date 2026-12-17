@@ -566,7 +566,6 @@ const Workflow = ({
                   onReset={handleReset}
                   onRestore={handleRestore}
                   hasPublishedVersion={workflowDefinitionStatus.hasPublishedVersion}
-                  popupZIndex={popupZIndex}
                 />
                 <Button
                   onClick={() => {

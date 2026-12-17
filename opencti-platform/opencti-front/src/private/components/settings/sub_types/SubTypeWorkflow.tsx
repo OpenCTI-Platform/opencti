@@ -8,7 +8,7 @@ import useQueryLoading, { useQueryLoadingWithLoadQuery } from '../../../../utils
 import { SubTypeWorkflowQuery, SubTypeWorkflowQuery$data } from './__generated__/SubTypeWorkflowQuery.graphql';
 import { SubTypeWorkflowDependenciesQuery } from './__generated__/SubTypeWorkflowDependenciesQuery.graphql';
 import Loader from '../../../../components/Loader';
-import { Suspense, useCallback, useState } from 'react';
+import { startTransition, Suspense, useCallback, useState } from 'react';
 
 export const workflowQuery = graphql`
   query SubTypeWorkflowQuery($entityType: String!, $allowDraft: Boolean, $scope: StatusScope) {
@@ -185,8 +185,12 @@ const ScopedSubTypeWorkflow = ({ entityType, scope, onScopeChange, heightOffset 
     { fetchPolicy: 'network-only' },
   );
 
+  // In a transition: the editor stays on screen (full screen included) while the new data loads,
+  // instead of Suspense swapping it for a Loader.
   const handleRefetch = useCallback(() => {
-    loadWorkflowQuery({ entityType, allowDraft: true, scope }, { fetchPolicy: 'network-only' });
+    startTransition(() => {
+      loadWorkflowQuery({ entityType, allowDraft: true, scope }, { fetchPolicy: 'network-only' });
+    });
   }, [loadWorkflowQuery, entityType, scope]);
 
   const canvasHeight = useCanvasHeight(canvasElement);
