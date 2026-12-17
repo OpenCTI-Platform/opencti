@@ -91,3 +91,22 @@ def test_import_relationship_without_scores(api_client):
     sent_input = import_and_get_sent_input(api_client, HAS_COVERED)
 
     assert sent_input["coverage_information"] == []
+
+
+def test_import_has_covered_reads_x_opencti_coverage_last_result(api_client):
+    # The platform exports the last result date of a has-covered as x_opencti_coverage_last_result (#20949)
+    stix_relation = {
+        **HAS_COVERED,
+        "x_opencti_coverage_last_result": "2026-12-10T08:00:00.000Z",
+    }
+
+    sent_input = import_and_get_sent_input(api_client, stix_relation)
+
+    assert sent_input["coverage_last_result"] == "2026-12-10T08:00:00.000Z"
+
+
+def test_import_relationship_without_last_result(api_client):
+    # No date sent: the platform keeps the stored one, or uses the current date at creation
+    sent_input = import_and_get_sent_input(api_client, HAS_COVERED)
+
+    assert sent_input["coverage_last_result"] is None
