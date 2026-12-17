@@ -1490,6 +1490,23 @@ export const redisPeekChangeTypePendingRules = async (entityId: string): Promise
 export const redisShiftChangeTypePendingRules = async (entityId: string) => {
   await getClientBase().lpop(changeTypePendingRulesKey(entityId));
 };
+// A merge of two entities of different types (opencti#20690) runs in two steps: the absorbed entity takes the survivor's
+// type, then today's merge runs. Recorded before the first step, with the absorbed entity as it was, which the merge event
+// shows: a run that stops between the two steps finds it and finishes the merge. Same TTL as the pending event.
+const changeTypePendingMergeKey = (sourceId: string) => `change_type_pending_merge_${sourceId}`;
+
+export const redisSetChangeTypePendingMerge = async (sourceId: string, pending: { targetId: string; original: object }) => {
+  await getClientBase().set(changeTypePendingMergeKey(sourceId), JSON.stringify(pending), 'EX', CHANGE_TYPE_PENDING_EVENT_TTL);
+};
+
+export const redisGetChangeTypePendingMerge = async (sourceId: string): Promise<{ targetId: string; original: any } | null> => {
+  const raw = await getClientBase().get(changeTypePendingMergeKey(sourceId));
+  return raw ? JSON.parse(raw) : null;
+};
+
+export const redisDeleteChangeTypePendingMerge = async (sourceId: string) => {
+  await getClientBase().del(changeTypePendingMergeKey(sourceId));
+};
 // endregion - change of type pending event
 
 // region config preset import session

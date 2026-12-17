@@ -15643,7 +15643,7 @@ type StixDomainObjectEdge {
 }
 
 type StixDomainObjectEditMutations {
-  changeType(newType: String!): ListTask
+  changeType(mergeInto: String, newType: String!): ListTask
   contextClean: StixDomainObject
   contextPatch(input: EditContext): StixDomainObject
   delete: ID

@@ -119,8 +119,8 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // Includes 1 created and deleted by manipulate-knowledge-component-test (creator)
 // +3 by change-type-inferences-test (opencti#3571)
 // +6 by change-type-preview-test (opencti#3571)
-// +8 by cross-type-merge-test (opencti#3571)
-testCreatedCounter.malware = 115; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// +10 by cross-type-merge-test (opencti#3571)
+testCreatedCounter.malware = 117; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -129,8 +129,8 @@ testCreatedCounter['network-traffic'] = 2;
 // +10 by change-type-test (opencti#3571)
 // +1 by change-type-inferences-test (opencti#3571)
 // +3 by change-type-preview-test (opencti#3571)
-// +6 by cross-type-merge-test (opencti#3571)
-testCreatedCounter.note = 27;
+// +7 by cross-type-merge-test (opencti#3571)
+testCreatedCounter.note = 28;
 // 1 in the dataset + 2 created by observedData-domain-test
 testCreatedCounter['observed-data'] = 3;
 testCreatedCounter.opinion = 5;
@@ -149,8 +149,8 @@ testCreatedCounter['ssh-key'] = 1;
 // +47 by change-type-test (opencti#3571)
 // +24 by change-type-inferences-test (opencti#3571)
 // +32 by change-type-preview-test (opencti#3571)
-// +65 by cross-type-merge-test (opencti#3571)
-testCreatedCounter.relationship = 376;
+// +73 by cross-type-merge-test (opencti#3571)
+testCreatedCounter.relationship = 384;
 // Includes 11 created and deleted by stixCoreObject-test and 5 by publicDashboard-test (time series breakdown), and 1 by audit-test (audits breakdown)
 // Plus 3 created and deleted by workflow-entity-write-test
 // Includes 5 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
@@ -174,8 +174,8 @@ testCreatedCounter['threat-actor'] = 58; // 3 created and deleted by upsert-limi
 // +3 by change-type-test (opencti#3571)
 // +4 by change-type-inferences-test (opencti#3571)
 // +1 by change-type-preview-test (opencti#3571)
-// +4 by cross-type-merge-test (opencti#3571)
-testCreatedCounter.tool = 17;
+// +6 by cross-type-merge-test (opencti#3571)
+testCreatedCounter.tool = 19;
 testCreatedCounter['tracking-number'] = 1;
 // Counts for:
 // - 3 created and deleted by vocabulary-import-test
@@ -285,8 +285,8 @@ export const testMergedCounter: Record<string, number> = {};
 // +9 by change-type-test (opencti#3571)
 // +1 by change-type-inferences-test (opencti#3571)
 // +1 by change-type-preview-test (opencti#3571)
-// +2 by cross-type-merge-test (opencti#3571)
-testMergedCounter.tool = 13;
+// +4 by cross-type-merge-test (opencti#3571)
+testMergedCounter.tool = 15;
 // +2 by change-type-test (opencti#3571)
 // +4 by change-type-inferences-test (opencti#3571)
 // +1 by cross-type-merge-test (opencti#3571)
@@ -419,8 +419,8 @@ testDeletedCounter['network-traffic'] = 2;
 // +10 by change-type-test (opencti#3571)
 // +1 by change-type-inferences-test (opencti#3571)
 // +3 by change-type-preview-test (opencti#3571)
-// +6 by cross-type-merge-test (opencti#3571)
-testDeletedCounter.note = 26;
+// +7 by cross-type-merge-test (opencti#3571)
+testDeletedCounter.note = 27;
 testDeletedCounter['observed-data'] = 2; // created and deleted by observedData-domain-test
 testDeletedCounter.opinion = 4;
 testDeletedCounter.persona = 1;
@@ -449,8 +449,8 @@ testDeletedCounter['threat-actor'] = 36; // 3 by upsert-limit-dates-test
 // +9 by change-type-test (opencti#3571)
 // +1 by change-type-inferences-test (opencti#3571)
 // +2 by change-type-preview-test (opencti#3571)
-// +3 by cross-type-merge-test (opencti#3571)
-testDeletedCounter.tool = 20;
+// +5 by cross-type-merge-test (opencti#3571)
+testDeletedCounter.tool = 22;
 // Counts for:
 // - 3 deleted by vocabulary-import-test
 // - 2 created and deleted by stixCoreObject-test (time series breakdown of a vocabulary value with an uppercase indexed form)

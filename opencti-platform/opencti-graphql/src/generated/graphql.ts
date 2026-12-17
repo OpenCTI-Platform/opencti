@@ -34414,6 +34414,7 @@ export type StixDomainObjectEditMutations = {
 
 
 export type StixDomainObjectEditMutationsChangeTypeArgs = {
+  mergeInto?: InputMaybe<Scalars['String']['input']>;
   newType: Scalars['String']['input'];
 };
 

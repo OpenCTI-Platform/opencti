@@ -76,7 +76,7 @@ import { getEntityFromCache } from '../database/cache';
 import { objects as getContainerObjects } from '../domain/container';
 import { doYield } from '../utils/eventloop-utils';
 import { setWorkflowStatus, triggerWorkflowEvent } from '../modules/workflow/domain/workflow-domain';
-import { changeEntityType, isChangeTypeTransientError } from '../database/change-type';
+import { changeEntityType, isChangeTypeTransientError, mergeAcrossTypes } from '../database/change-type';
 
 // Task manager responsible to execute long manual tasks
 // Each API will start is task manager.
@@ -700,27 +700,40 @@ const CHANGE_TYPE_MAX_ATTEMPTS = 3;
 
 // Change of type: run here, not by the workers. The progress counts the relations to convert, so it moves
 // while a heavy entity is processed. A failure is listed as a work error.
+// With merge_into, the entity is merged into that one, of the new type: the merge of two entities of different types.
 export const changeTypeOperationCallback = (context, user, task, operations) => {
   const { values, options } = operations[0].context;
   const [toType] = values;
   const attempt = options?.attempt ?? 1;
+  const mergeInto = options?.merge_into;
   let appliedCount = 0;
   const errors = [];
   const callback = async (elements) => {
     for (let index = 0; index < elements.length; index += 1) {
       const element = elements[index];
       const fromType = options?.fromType ?? element.entity_type;
+      const onProgress = async ({ processed, expected }) => {
+        await updateTask(context, task.id, { task_processed_number: processed, task_expected_number: expected });
+      };
       try {
-        await changeEntityType(context, user, element.internal_id, { fromType, toType }, async ({ processed, expected }) => {
-          await updateTask(context, task.id, { task_processed_number: processed, task_expected_number: expected });
-        });
+        if (mergeInto) {
+          const merged = await mergeAcrossTypes(context, user, mergeInto, [element.internal_id], onProgress);
+          if (!merged) {
+            throw FunctionalError('These entities can no longer be merged', { id: element.internal_id, mergeInto });
+          }
+        } else {
+          await changeEntityType(context, user, element.internal_id, { fromType, toType }, onProgress);
+        }
       } catch (error) {
         logApp.error('[OPENCTI-MODULE][TASK-MANAGER] Change of type error', { cause: error, id: element.internal_id, fromType, toType, attempt });
         let message = error.message;
         if (isChangeTypeTransientError(error) && attempt < CHANGE_TYPE_MAX_ATTEMPTS) {
           const retry = await createListTask(context, user, {
             description: task.description,
-            actions: [{ type: ACTION_TYPE_CHANGE_TYPE, context: { values: [toType], options: { fromType, attempt: attempt + 1 } } }],
+            actions: [{
+              type: ACTION_TYPE_CHANGE_TYPE,
+              context: { values: [toType], options: { fromType, attempt: attempt + 1, ...(mergeInto ? { merge_into: mergeInto } : {}) } },
+            }],
             ids: [element.internal_id],
             scope: task.scope,
           });
