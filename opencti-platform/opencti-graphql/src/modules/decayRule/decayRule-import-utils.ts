@@ -25,12 +25,27 @@ export const decayRuleNameSchema = z.string().trim()
   .min(2, 'Name must have at least 2 characters')
   .max(DECAY_RULE_NAME_MAX_LENGTH, `Name must have at most ${DECAY_RULE_NAME_MAX_LENGTH} characters`);
 
-// A filter group as the bundle carries it, an object and not the string the platform stores. Only its shape is checked here: the keys and the
-// operators are checked as the platform checks the filters of a rule it saves (validateDecayFilters)
-export const decayRuleFilterGroupSchema = z.looseObject({
+// A filter group as the bundle carries it, an object and not the string the platform stores. Only its shape is checked here, at every level: the
+// conversion of the ids walks the nested groups and reads the key and the values of each filter, a malformed one would stop the whole import.
+// The keys and the operators are checked as the platform checks the filters of a rule it saves (validateDecayFilters)
+const decayRuleFilterSchema = z.looseObject({
+  key: z.union([z.string(), z.array(z.string())]),
+  values: z.array(z.unknown()),
+});
+
+export interface DecayRuleFilterGroup {
+  mode: string;
+  filters: z.infer<typeof decayRuleFilterSchema>[];
+  filterGroups: DecayRuleFilterGroup[];
+  [key: string]: unknown;
+}
+
+export const decayRuleFilterGroupSchema: z.ZodType<DecayRuleFilterGroup> = z.looseObject({
   mode: z.string(),
-  filters: z.array(z.looseObject({})),
-  filterGroups: z.array(z.looseObject({})),
+  filters: z.array(decayRuleFilterSchema),
+  get filterGroups() {
+    return z.array(decayRuleFilterGroupSchema);
+  },
 });
 
 // The names the earlier items of the same import (or dry run) take, written or not: the rule of a name is imported once per import.

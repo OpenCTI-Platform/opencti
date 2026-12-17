@@ -95,6 +95,24 @@ describe('Decay rule import schema', () => {
     expect(decayRuleImportSchema.safeParse(invalid).success).toBe(false);
   });
 
+  it.each([
+    ['a nested group without filters', { mode: 'and', filters: [], filterGroups: [{}] }],
+    ['a deeper nested group without filter groups', { mode: 'and', filters: [], filterGroups: [{ mode: 'or', filters: [], filterGroups: [{ mode: 'and', filters: [] }] }] }],
+    ['a filter without values', { mode: 'and', filters: [{ key: ['objectLabel'] }], filterGroups: [] }],
+    ['a nested filter without key', { mode: 'and', filters: [], filterGroups: [{ mode: 'and', filters: [{ values: [] }], filterGroups: [] }] }],
+  ])('refuses filters with %s, as an invalid item and before any conversion', async (_case, filters) => {
+    expect(decayRuleImportSchema.safeParse({ ...configuration, decay_filters: filters }).success).toBe(false);
+    expect(await importDecayRule(context, user, { ...configuration, decay_filters: filters }, { ...overwrite, dryRun: true })).toMatchObject({ status: 'failed', code: 'invalid' });
+    expect(await importDecayExclusionRule(context, user, { name: 'Allow-listed', decay_exclusion_filters: filters }, { ...overwrite, dryRun: true }))
+      .toMatchObject({ status: 'failed', code: 'invalid' });
+    expect(internalFindByIds).not.toHaveBeenCalled();
+  });
+
+  it('accepts well-formed nested groups', () => {
+    const nested = { mode: 'and', filters: [], filterGroups: [{ mode: 'or', filters: [{ key: 'objectLabel', values: [LABEL_STANDARD_ID] }], filterGroups: [] }] };
+    expect(decayRuleImportSchema.safeParse({ ...configuration, decay_filters: nested }).success).toBe(true);
+  });
+
   it('requires the filters of a decay exclusion rule, as its creation does', () => {
     expect(decayExclusionRuleImportSchema.safeParse({ name: 'Allow-listed', decay_exclusion_filters: filtersWith(LABEL_STANDARD_ID) }).success).toBe(true);
     expect(decayExclusionRuleImportSchema.safeParse({ name: 'Allow-listed' }).success).toBe(false);
