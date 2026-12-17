@@ -21,6 +21,7 @@ import { usePaginationLocalStorage } from '../../../../utils/hooks/useLocalStora
 import { deleteNodeFromId, insertNode } from '../../../../utils/store';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import { UsePreloadedPaginationFragment } from '../../../../utils/hooks/usePreloadedPaginationFragment';
+import { MESSAGING$ } from '../../../../relay/environment';
 import Drawer from '../../common/drawer/Drawer';
 import { externalReferencesLineFragment, externalReferencesLinesFragment, externalReferencesLinesQuery } from '../ExternalReferences';
 import ExternalReferenceCreation from './ExternalReferenceCreation';
@@ -263,7 +264,8 @@ const AddExternalReferences = ({ stixCoreObjectOrStixCoreRelationshipId: objectI
     setToggled((current) => ({ ...current, [externalReferenceId]: attached }));
   };
 
-  const handleToggle = (externalReferenceId: string, attach: boolean) => {
+  // onAttached: called once the server has attached the reference
+  const handleToggle = (externalReferenceId: string, attach: boolean, onAttached?: () => void) => {
     if (inFlight.current.has(externalReferenceId)) return;
     inFlight.current.add(externalReferenceId);
     const release = () => {
@@ -313,16 +315,17 @@ const AddExternalReferences = ({ stixCoreObjectOrStixCoreRelationshipId: objectI
       onCompleted: () => {
         release();
         markToggled(externalReferenceId, true);
+        onAttached?.();
       },
       onError: release,
     });
   };
 
-  // A reference created from the picker is attached to the object
+  // A reference created from the picker is attached to the object: the user is told once both are done
   const handleCreated = (data: ExternalReferenceCreationMutation$data) => {
     const createdId = data.externalReferenceAdd?.id;
     if (createdId) {
-      handleToggle(createdId, true);
+      handleToggle(createdId, true, () => MESSAGING$.notifySuccess(t_i18n('External reference created and added')));
     }
   };
 
@@ -362,6 +365,7 @@ const AddExternalReferences = ({ stixCoreObjectOrStixCoreRelationshipId: objectI
             inputValue={viewStorage.searchTerm}
             paginationOptions={{ ...paginationOptions, count: 25 }}
             creationCallback={handleCreated}
+            hideSuccessMessage
           />
         </>
       </Drawer>
