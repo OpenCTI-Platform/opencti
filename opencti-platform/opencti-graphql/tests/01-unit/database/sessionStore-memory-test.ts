@@ -24,6 +24,7 @@ const createStore = (options: { ttl?: number } = {}) => {
   return {
     store,
     get: call<[string], StoreSession | undefined>(store.get),
+    exists: call<[string], boolean>(store.exists),
     set: call<[string, StoreSession], void>(store.set),
     touch: call<[string, StoreSession], void>(store.touch),
     destroy: call<[string], { sessionId: string; session?: StoreSession; deleted: boolean }>(store.destroy),
@@ -151,5 +152,24 @@ describe('SessionStoreMemory', () => {
     expect(await length()).toBe(2);
     await clear();
     expect(await length()).toBe(0);
+  });
+});
+
+describe('SessionStoreMemory exists', () => {
+  it('should tell whether the session is stored', async () => {
+    const { set, destroy, exists } = createStore();
+    await set('sid-1', buildSession('user-1'));
+
+    expect(await exists('sid-1')).toBe(true);
+    await destroy('sid-1');
+    expect(await exists('sid-1')).toBe(false);
+  });
+
+  it('should not tell an expired session as stored', async () => {
+    const { set, exists } = createStore({ ttl: 20 });
+    await set('sid-1', buildSession('user-1'));
+
+    await wait(40);
+    expect(await exists('sid-1')).toBe(false);
   });
 });

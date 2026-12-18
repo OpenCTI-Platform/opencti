@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getSession, killSession, setSession } from '../../../src/database/redis';
+import { getSession, isSessionStored, killSession, setSession } from '../../../src/database/redis';
 import RedisStore from '../../../src/database/sessionStore-redis';
 
 vi.mock('../../../src/database/redis', () => ({
@@ -9,6 +9,7 @@ vi.mock('../../../src/database/redis', () => ({
   getSessionKeys: vi.fn(),
   getSessions: vi.fn(),
   getSessionTtl: vi.fn(),
+  isSessionStored: vi.fn(),
   killSession: vi.fn(),
   setSession: vi.fn(),
 }));
@@ -107,6 +108,36 @@ describe('RedisStore destroy', () => {
     vi.mocked(killSession).mockRejectedValueOnce(redisError);
     const callback = vi.fn();
     await store.destroy('sid', callback);
+    expect(callback).toHaveBeenCalledWith(redisError);
+  });
+});
+
+describe('RedisStore exists', () => {
+  const store = new RedisStore({ ttl: 60000, prefix: 'sess:' });
+
+  it('should call back whether the session is stored', async () => {
+    vi.mocked(isSessionStored).mockResolvedValueOnce(true);
+    const callback = vi.fn();
+    await store.exists('sid', callback);
+    expect(isSessionStored).toHaveBeenCalledWith('sess:sid');
+    expect(callback).toHaveBeenCalledWith(null, true);
+  });
+
+  it('should not wait for the lock of the session', async () => {
+    // A write of the session holds its lock until it completes (a read no longer takes it)
+    vi.mocked(setSession).mockReturnValueOnce(new Promise(() => {}));
+    store.set('locked-sid', { cookie: {} });
+    vi.mocked(isSessionStored).mockResolvedValueOnce(false);
+    const callback = vi.fn();
+    await store.exists('locked-sid', callback);
+    expect(callback).toHaveBeenCalledWith(null, false);
+  });
+
+  it('should call back with the error when redis fails', async () => {
+    const redisError = new Error('Redis unavailable');
+    vi.mocked(isSessionStored).mockRejectedValueOnce(redisError);
+    const callback = vi.fn();
+    await store.exists('sid', callback);
     expect(callback).toHaveBeenCalledWith(redisError);
   });
 });

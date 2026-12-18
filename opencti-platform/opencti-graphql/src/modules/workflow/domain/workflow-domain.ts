@@ -1,3 +1,4 @@
+import { GraphQLError } from 'graphql';
 import { randomUUID } from 'node:crypto';
 import { LRUCache } from 'lru-cache';
 import { Promise as BluePromise } from 'bluebird';
@@ -15,7 +16,7 @@ import { createListTask } from '../../../domain/backgroundTask-common';
 import { resolveUserById } from '../../user/user-domain';
 import { createStatus, findByType as findStatusesByType } from '../../../domain/status';
 import { checkEnterpriseEdition } from '../../../enterprise-edition/ee';
-import { type EditInput, FilterMode, FilterOperator, StatusScope, OrderingMode, VocabularyCategory } from '../../../generated/graphql';
+import { type EditInput, type FilterGroup, FilterMode, FilterOperator, StatusScope, OrderingMode, VocabularyCategory } from '../../../generated/graphql';
 import { type BasicStoreEntityVocabulary, ENTITY_TYPE_VOCABULARY } from '../../vocabulary/vocabulary-types';
 import { lockResources } from '../../../lock/master-lock';
 import { addWorkflowPublishCount, addWorkflowRequestAccessMigrationCount, addWorkflowRequestAccessPublishCount } from '../../../manager/telemetryManager';
@@ -25,7 +26,7 @@ import { ENTITY_TYPE_STATUS, ENTITY_TYPE_STATUS_TEMPLATE } from '../../../schema
 import { ENTITY_TYPE_CONTAINER_REPORT } from '../../../schema/stixDomainObject';
 import { RELATION_HAS_WORKFLOW } from '../../../schema/internalRelationship';
 import { schemaAttributesDefinition } from '../../../schema/schema-attributes';
-import { X_CLOSING_REASON } from '../../../schema/identifier';
+import { generateStandardId, X_CLOSING_REASON } from '../../../schema/identifier';
 import type { BasicStoreCommon, BasicStoreEntity, BasicWorkflowStatus, BasicWorkflowTemplateEntity } from '../../../types/store';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import {
@@ -105,7 +106,14 @@ const EE_ONLY_ACTION_TYPES = new Set<WorkflowActionConfig['type']>([
   'shareRequestedEntities',
 ]);
 const hasEEActions = (actions?: WorkflowActionConfig[]) => (actions ?? []).some((a) => EE_ONLY_ACTION_TYPES.has(a.type));
-const hasConditions = (conditions?: WorkflowSerializedTransition['conditions']) => Array.isArray(conditions?.filters) && conditions.filters.length > 0;
+const hasFilters = (group?: FilterGroup | null): boolean => !!group && ((group.filters?.length ?? 0) > 0 || (group.filterGroups ?? []).some(hasFilters));
+const hasConditions = (conditions?: WorkflowSerializedTransition['conditions']) => hasFilters(conditions?.filters);
+
+// Actions or conditions on transitions, a comment, or onEnter/onExit state actions, except the CE 'validateDraft' action
+export const isWorkflowDefinitionEnterpriseOnly = (definition: { transitions?: WorkflowSerializedTransition[]; states?: WorkflowSerializedState[] }) => (
+  (definition.transitions ?? []).some((t) => hasEEActions(t.asyncActions) || hasEEActions(t.syncActions) || hasConditions(t.conditions) || (!!t.comment && t.comment !== 'disabled'))
+  || (definition.states ?? []).some((s) => hasEEActions(s.onEnter) || hasEEActions(s.onExit))
+);
 
 // `AuthContext.user` is NOT reliably populated (e.g. during platform bootstrap/init flows,
 // contexts are built without a `.user`, with the actual user passed as a separate function
@@ -344,6 +352,30 @@ export const resolveDefinitionEntityName = (entityType: string, scope: StatusSco
     return !name || name === globalDefaultName ? requestAccessDefaultName : name;
   }
   return !name || name === requestAccessDefaultName ? globalDefaultName : name;
+};
+
+// The id of a definition derives from its name alone: another definition with the name, linked to any entity type or scope, would be overwritten.
+// A deleted workflow only loses its link: its definition can be taken again under its name, as before.
+export const findWorkflowNameConflict = async (context: AuthContext, user: AuthUser, name: string, ownDefinitionId: string | undefined) => {
+  const liveContext = bypassDraftContext(context);
+  const sameName = await storeLoadById(
+    liveContext,
+    bypassDraftUser(user),
+    generateStandardId(ENTITY_TYPE_WORKFLOW_DEFINITION, { name }),
+    ENTITY_TYPE_WORKFLOW_DEFINITION,
+  ) as WorkflowDefinitionEntity | undefined;
+  if (!sameName || sameName.name !== name || sameName.id === ownDefinitionId) {
+    return undefined;
+  }
+  const entitySettings = await fullEntitiesList<BasicStoreEntityEntitySetting>(liveContext, SYSTEM_USER, [ENTITY_TYPE_ENTITY_SETTING]);
+  const isLinked = entitySettings.some((setting) => setting.workflow_id === sameName.id || setting.request_access_workflow?.workflow_definition_id === sameName.id);
+  return isLinked ? sameName : undefined;
+};
+
+const assertNoWorkflowNameConflict = async (context: AuthContext, user: AuthUser, entityType: string, scope: StatusScope, name: string, ownDefinitionId?: string) => {
+  if (await findWorkflowNameConflict(context, user, name, ownDefinitionId)) {
+    throw FunctionalError('Another workflow already has this name', { entityType, scope, name });
+  }
 };
 
 export const assertScopeAllowed = (entityType: string, scope: StatusScope): void => {
@@ -1096,18 +1128,7 @@ const saveWorkflowDraftUnderLock = async (
 
   const errors = await validateWorkflowDefinitionData(executionContext, executionUser, definition, entityType, existingDefinitionId, scope);
 
-  // Check if the definition uses EE-only features (actions/conditions on transitions
-  // or onEnter/onExit actions on states), except for the 'validateDraft' action which is CE.
-  const definitionRequiresEE = (
-    (definitionObj.transitions ?? []).some((t: WorkflowSerializedTransition) => (
-      hasEEActions(t.asyncActions)
-      || hasEEActions(t.syncActions)
-      || hasConditions(t.conditions)
-      || !!t.comment
-    ))
-    || (definitionObj.states ?? []).some((s: WorkflowSerializedState) => hasEEActions(s.onEnter) || hasEEActions(s.onExit))
-  );
-  if (definitionRequiresEE) {
+  if (isWorkflowDefinitionEnterpriseOnly(definitionObj)) {
     await checkEnterpriseEdition(context);
   }
 
@@ -1133,7 +1154,7 @@ const saveWorkflowDraftUnderLock = async (
     timestamp: new Date().toISOString(),
     createdBy: executionUser.id,
     content: definition,
-    validation_errors: errors,
+    validation_errors: errors.map(({ stateId: _stateId, ...error }) => error),
   };
 
   // 1. Check if we have an existing workflow linked
@@ -1145,6 +1166,9 @@ const saveWorkflowDraftUnderLock = async (
       ENTITY_TYPE_WORKFLOW_DEFINITION,
     ) as WorkflowDefinitionEntity | undefined;
     if (existingWorkflow) {
+      if (existingWorkflow.name !== workflowName) {
+        await assertNoWorkflowNameConflict(context, user, entityType, scope, workflowName, existingWorkflow.id);
+      }
       // Add to version history (prepend new version to maintain chronological order).
       // Cap at 100 entries to prevent unbounded growth (e.g. from a save loop triggered by UI hooks).
       const MAX_VERSIONS = 100;
@@ -1180,6 +1204,7 @@ const saveWorkflowDraftUnderLock = async (
   }
 
   // 2. Create the WorkflowDefinition entity
+  await assertNoWorkflowNameConflict(context, user, entityType, scope, workflowName);
   // Initial draft_version is in all_versions
   const workflowDefinitionInput = {
     name: workflowName,
@@ -1232,6 +1257,39 @@ export const setWorkflowDefinition = async (
   assertScopeAllowed(entityType, scope);
   const { result } = await withWorkflowStatusLock(entityType, () => saveWorkflowDraftUnderLock(context, user, entityType, definition, scope));
   return result;
+};
+
+// Saves and publishes the definition under one status lock, so no other save lands in between. A refused publish puts back
+// the draft, history and name the workflow had, or removes the one it created, then throws the refusal.
+export const saveAndPublishWorkflowDefinition = async (
+  context: AuthContext,
+  user: AuthUser,
+  entityType: string,
+  definition: string,
+  scope: StatusScope = StatusScope.Global,
+): Promise<EntitySettingWithWorkflowResponse> => {
+  assertScopeAllowed(entityType, scope);
+  return withWorkflowStatusLock(entityType, async () => {
+    const entitySetting = await getWorkflowConfig(context, user, entityType);
+    const existingDefinitionId = entitySetting ? resolveScopedDefinitionId(entitySetting, scope) : undefined;
+    const previous = existingDefinitionId
+      ? await storeLoadById(bypassDraftContext(context), bypassDraftUser(user), existingDefinitionId, ENTITY_TYPE_WORKFLOW_DEFINITION) as WorkflowDefinitionEntity | undefined
+      : undefined;
+    const saved = await saveWorkflowDraftUnderLock(context, user, entityType, definition, scope);
+    try {
+      return await publishWorkflowDraftUnderLock(context, user, entityType, scope);
+    } catch (error) {
+      try {
+        await rollbackFailedMigration(context, user, entityType, scope, saved.draftVersionId, previous);
+      } catch (rollbackError) {
+        logApp.error('Failed to roll back a workflow whose publish failed', { cause: rollbackError, entityType, scope });
+        if (error instanceof GraphQLError) {
+          error.extensions.rollbackFailed = true;
+        }
+      }
+      throw error;
+    }
+  });
 };
 
 // Unlinks the scope's workflow definition from the entity setting. The caller holds the status lock.

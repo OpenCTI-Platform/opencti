@@ -27,13 +27,13 @@ import ItemOperations from '../ItemOperations';
 import ItemDueDate from '../ItemDueDate';
 import { findFlagUrl } from '../../utils/flags';
 import FieldOrEmpty from '../FieldOrEmpty';
+import TagsOverflow from '../common/tag/TagsOverflow';
 import ItemHistory from '../ItemHistory';
 import { useFormatter } from '../i18n';
 import Tag from '../common/tag/Tag';
 import { resolveLink } from '../../utils/Entity';
 import { typesWithNoAnalysesTab } from '../../utils/hooks/useAttributes';
 import { useNavigate } from 'react-router';
-import TagsOverflow from '../common/tag/TagsOverflow';
 import { VocabularyDefinition } from '../../utils/hooks/useVocabularyCategory';
 import { EMPTY_VALUE } from '../../utils/String';
 import { Box, Stack } from '@mui/material';
@@ -153,18 +153,14 @@ const defaultColumns: DataTableProps['dataColumns'] = {
     id: 'aliases',
     label: 'Aliases',
     percentWidth: 10,
-    render: ({ aliases }) => {
-      return (
-        <FieldOrEmpty source={aliases}>
-          <TagsOverflow
-            items={aliases}
-            getKey={(alias: string) => alias}
-            renderTag={(alias: string) => (<Tag label={alias} />)}
-          >
-          </TagsOverflow>
-        </FieldOrEmpty>
-      );
-    },
+    // Shown as the labels are: chips that fit the column, and a counter whose tooltip lists the others. The labels component is reused
+    // as it is, until the overflow of chips is a common component (aliases are not labels: no colour, no filter on click).
+    render: ({ aliases }) => (
+      <StixCoreObjectLabels
+        variant="inList"
+        labels={(aliases ?? []).map((alias: string) => ({ id: alias, value: alias, color: null }))}
+      />
+    ),
   },
   allowed_markings: {
     id: 'allowed_markings',

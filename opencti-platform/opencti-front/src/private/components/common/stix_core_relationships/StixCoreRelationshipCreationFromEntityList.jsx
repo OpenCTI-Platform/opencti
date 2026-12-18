@@ -397,10 +397,9 @@ const StixCoreRelationshipCreationFromEntityList = ({
                       divider={true}
                       onClick={() => toggle(node, alreadyAdded)}
                     >
-                      {/* The check no longer replaces the type icon: a row used
-                          to lose the only thing that said WHAT it was as soon as
-                          it was selected. Same slot width as the reference
-                          implementation in AddExternalReferencesLines. */}
+                      {/* The check no longer replaces the type icon: a row used to lose the
+                          only thing that said WHAT it was as soon as it was selected. Keep the
+                          40px checkbox slot: the other "Add" pickers use the same width. */}
                       <ListItemIcon style={{ minWidth: 40 }}>
                         <Checkbox checked={alreadyAdded} />
                       </ListItemIcon>

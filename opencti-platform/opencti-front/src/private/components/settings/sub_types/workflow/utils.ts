@@ -144,23 +144,44 @@ const formatActions = (actions: Action[] = []) => {
   }).filter(Boolean);
 };
 
+// Whether a path of edges leads from the node `from` to the node `to`.
+const hasPathTo = (from: string, to: string, edges: Edge[]) => {
+  const targets = new Map<string, string[]>();
+  edges.forEach((e) => targets.set(e.source, [...(targets.get(e.source) ?? []), e.target]));
+  const seen = new Set([from]);
+  const queue = [from];
+  for (let i = 0; i < queue.length; i += 1) {
+    if (queue[i] === to) return true;
+    (targets.get(queue[i]) ?? []).filter((id) => !seen.has(id)).forEach((id) => {
+      seen.add(id);
+      queue.push(id);
+    });
+  }
+  return false;
+};
+
 // When the graph holds no status node (empty draft / reset), do NOT fall back to the
 // server's initialState: that would carry a stale value into an otherwise empty schema.
 // Use the wildcard '*' instead — the backend treats it as a neutral initial state and
 // skips state-existence checks for it. This also keeps this function's output aligned
 // between handleReset and the autosave effect, preventing a spurious follow-up mutation.
 // The backend requires the initial state to be the only status without an incoming edge
-// (ROOT_STATE_MISMATCH), so that status is the initial one. The saved initial state is kept only
-// where the backend does not decide: no root (every status is reached by a loop), or several roots
-// (MULTIPLE_ROOT_STATES) when it is one of them. Otherwise the first root takes over.
+// (ROOT_STATE_MISMATCH), so a root that leads to the saved initial state takes over (a status
+// connected in front of the flow). The saved initial state stays when it is one of the roots, and
+// when no root leads to it: statuses just added and not connected yet do not take over, so validation
+// names them instead of every status of the flow. It also stays where the backend does not decide:
+// no root (every status is reached by a loop). Otherwise the first root leading to it takes over.
 const getInitialState = (nodes: Node[], edges: Edge[], savedInitialState: string | null | undefined) => {
   const statusNodes = nodes.filter((node) => node.type === WorkflowNodeType.status);
   if (statusNodes.length === 0) return '*';
-  const roots: string[] = statusNodes.filter(({ id }) => !edges.some((e) => e.target === id)).map((n) => n.data.statusTemplate.id);
-  if (roots.length === 1) return roots[0];
-  const candidates = roots.length ? roots : statusNodes.map((n) => n.data.statusTemplate?.id);
-  if (savedInitialState && candidates.includes(savedInitialState)) return savedInitialState;
-  return roots[0] || savedInitialState;
+  const statusId = (node: Node) => node.data.statusTemplate?.id;
+  const roots = statusNodes.filter(({ id }) => !edges.some((e) => e.target === id));
+  if (roots.length === 0) return savedInitialState;
+  const savedNode = savedInitialState ? statusNodes.find((n) => statusId(n) === savedInitialState) : undefined;
+  if (!savedNode) return statusId(roots[0]);
+  if (roots.includes(savedNode)) return statusId(savedNode);
+  const leadingRoot = roots.find((root) => hasPathTo(root.id, savedNode.id, edges));
+  return statusId(leadingRoot ?? savedNode);
 };
 
 const transformToWorkflowDefinition = (
@@ -256,4 +277,18 @@ export {
   isElementStatus,
   isNewElementStatus,
   findTargetStatusExits,
+};
+
+/**
+ * Status templates that cannot be added again. A node id is the id of the template it was
+ * created with and survives a template swap, so both the node id and the current template id
+ * are reserved (a new node would reuse the template id as its own id).
+ * `ignoreNodeId` is the node being edited: its own template stays selectable.
+ */
+export const getUsedStatusTemplateIds = (nodes: Node[], ignoreNodeId?: string): string[] => {
+  const ids = nodes
+    .filter((node) => node.type === WorkflowNodeType.status && node.id !== ignoreNodeId)
+    .flatMap((node) => [node.id, node.data.statusTemplate?.id])
+    .filter((id): id is string => !!id);
+  return [...new Set(ids)];
 };

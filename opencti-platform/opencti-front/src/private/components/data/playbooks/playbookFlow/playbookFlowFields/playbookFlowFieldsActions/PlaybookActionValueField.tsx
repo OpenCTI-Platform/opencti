@@ -19,8 +19,10 @@ import type { CustomFieldDefinition } from '../../../../../common/custom_fields/
 import type { CustomFieldValue } from '../../../../../../../utils/customFields';
 import SwitchField from '../../../../../../../components/fields/SwitchField';
 import { FieldOption } from '../../../../../../../utils/field';
+import useGranted, { SETTINGS_SETACCESSES } from '../../../../../../../utils/hooks/useGranted';
 import { isEmptyField } from '../../../../../../../utils/utils';
 import CreatedByField from '../../../../../common/form/CreatedByField';
+import CreatorField from '../../../../../common/form/CreatorField';
 import KillChainPhasesField from '../../../../../common/form/KillChainPhasesField';
 import ObjectAssigneeField from '../../../../../common/form/ObjectAssigneeField';
 import ObjectLabelField from '../../../../../common/form/ObjectLabelField';
@@ -28,7 +30,7 @@ import ObjectMarkingField from '../../../../../common/form/ObjectMarkingField';
 import ObjectParticipantField from '../../../../../common/form/ObjectParticipantField';
 import OpenVocabField from '../../../../../common/form/OpenVocabField';
 import PlaybookStatusValueField from './PlaybookStatusValueField';
-import { isCustomFieldAttribute, PlaybookUpdateAction, PlaybookUpdateActionsForm, toCustomFieldActionValue } from './playbookAction-types';
+import { caseTypeAttributes, isCustomFieldAttribute, PlaybookUpdateAction, PlaybookUpdateActionsForm, toCustomFieldActionValue } from './playbookAction-types';
 import TextField from '../../../../../../../components/TextField';
 import useAttributes from '../../../../../../../utils/hooks/useAttributes';
 import { useFormatter } from '../../../../../../../components/i18n';
@@ -46,6 +48,7 @@ const PlaybookActionValueField = ({
 }: PlaybookActionValueFieldProps) => {
   const { t_i18n } = useFormatter();
   const { numberAttributes } = useAttributes();
+  const canSetCreator = useGranted([SETTINGS_SETACCESSES]);
   const { values, setFieldValue } = useFormikContext<PlaybookUpdateActionsForm>();
 
   const disabled = isEmptyField(action.attribute);
@@ -124,6 +127,24 @@ const PlaybookActionValueField = ({
                 value: author.value,
                 patch_value: author.value,
               }],
+            );
+          }}
+        />
+      );
+    case 'creator_id':
+      return (
+        <CreatorField
+          name={formValueName}
+          label={t_i18n('Creator')}
+          disabled={disabled || !canSetCreator}
+          onChange={(_, creator) => {
+            setFieldValue(
+              valueName,
+              creator ? [{
+                label: creator.label,
+                value: creator.value,
+                patch_value: creator.value,
+              }] : [],
             );
           }}
         />
@@ -232,6 +253,27 @@ const PlaybookActionValueField = ({
             setFieldValue(
               valueName,
               (reportTypes as string[]).map((type) => ({
+                label: type,
+                value: type,
+                patch_value: type,
+              })),
+            );
+          }}
+        />
+      );
+    case 'response_types':
+    case 'information_types':
+    case 'takedown_types':
+      return (
+        <OpenVocabField
+          name={formValueName}
+          type={caseTypeAttributes[action.attribute].vocabulary}
+          label={t_i18n(caseTypeAttributes[action.attribute].label)}
+          multiple
+          onChange={(_, types) => {
+            setFieldValue(
+              valueName,
+              (types as string[]).map((type) => ({
                 label: type,
                 value: type,
                 patch_value: type,

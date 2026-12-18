@@ -10,7 +10,6 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
     paths-ignore:
-      - 'docs/**'
       - '**/*.md'
   # Nightly run on the default branch, the one that tests every supported search engine
   schedule:

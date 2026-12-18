@@ -1,5 +1,6 @@
 import React, { CSSProperties, FunctionComponent, useMemo, useRef, useState } from 'react';
-import { DragIndicatorOutlined } from '@mui/icons-material';
+import { AddOutlined, DragIndicatorOutlined } from '@mui/icons-material';
+import IconButton from '@common/button/IconButton';
 import Menu from '@mui/material/Menu';
 import { DragDropContext, Draggable, DraggableLocation, Droppable } from '@hello-pangea/dnd';
 import MenuItem from '@mui/material/MenuItem';
@@ -7,10 +8,11 @@ import { PopoverProps } from '@mui/material/Popover';
 import { useTheme } from '@mui/material/styles';
 import Box from '@mui/material/Box';
 import { UNKNOWN_ENTITIES_LOCAL_STORAGE_KEY } from '@components/SearchBulkUnknownEntities';
-import { DataTableColumn, DataTableColumns, DataTableHeadersProps } from '../dataTableTypes';
+import { DataTableColumn, DataTableColumns, DataTableHeadersProps, DataTableVariant } from '../dataTableTypes';
 import DataTableHeader, { SELECT_COLUMN_SIZE } from './DataTableHeader';
 import type { Theme } from '../../Theme';
 import { useDataTableContext } from './DataTableContext';
+import DataTableColumnsPanel from './DataTableColumnsPanel';
 import { Checkbox } from '@filigran/design-system';
 
 const DataTableHeaders: FunctionComponent<DataTableHeadersProps> = ({
@@ -41,6 +43,8 @@ const DataTableHeaders: FunctionComponent<DataTableHeadersProps> = ({
       viewStorage: { sortBy, orderAsc },
     },
     storageKey,
+    variant,
+    hasColumnsCatalog,
   } = useDataTableContext();
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -50,6 +54,10 @@ const DataTableHeaders: FunctionComponent<DataTableHeadersProps> = ({
     setAnchorEl(null);
     setActiveColumn(undefined);
   };
+
+  // Only the lists that offer attributes to add have the "+" at the end of the headers, that opens the panel of the columns.
+  const [columnsPanelAnchor, setColumnsPanelAnchor] = useState<HTMLElement | null>(null);
+  const canAddColumns = hasColumnsCatalog && variant === DataTableVariant.default;
 
   const handleToggleVisibility = (columnId: string) => {
     const newColumns = [...columns];
@@ -176,6 +184,17 @@ const DataTableHeaders: FunctionComponent<DataTableHeadersProps> = ({
                   {t_i18n('Add filtering')}
                 </MenuItem>
               )}
+              {canAddColumns && (
+                <MenuItem
+                  onClick={() => {
+                    // The panel opens under the button of the column, that stays when the menu closes.
+                    setColumnsPanelAnchor(anchorEl as HTMLElement);
+                    handleClose();
+                  }}
+                >
+                  {t_i18n('Columns')}
+                </MenuItem>
+              )}
             </Menu>
           )}
 
@@ -194,8 +213,34 @@ const DataTableHeaders: FunctionComponent<DataTableHeadersProps> = ({
               />
             ))}
 
-          {(endsWithAction) && <div style={{ width: actionsColumnWidth ?? SELECT_COLUMN_SIZE, flex: '0 0 auto' }} />}
+          {(endsWithAction) && (
+            <div
+              style={{
+                width: actionsColumnWidth ?? SELECT_COLUMN_SIZE,
+                flex: '0 0 auto',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {canAddColumns && (
+                // A normal cell, not a sticky one: on a table wider than the screen it scrolls with the headers
+                // instead of covering the last ones.
+                <IconButton
+                  size="small"
+                  aria-label={t_i18n('Columns')}
+                  tooltip={t_i18n('Columns')}
+                  onClick={(event) => setColumnsPanelAnchor(event.currentTarget)}
+                >
+                  <AddOutlined fontSize="small" />
+                </IconButton>
+              )}
+            </div>
+          )}
         </>
+      )}
+      {canAddColumns && columnsPanelAnchor && (
+        <DataTableColumnsPanel anchorEl={columnsPanelAnchor} onClose={() => setColumnsPanelAnchor(null)} />
       )}
     </div>
   );

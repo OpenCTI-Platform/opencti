@@ -17,6 +17,7 @@ import {
   GREEN_GROUP,
   queryInitPlatformAsAdmin,
   PLATFORM_ORGANIZATION,
+  PLATFORM_ADMIN_GROUP,
   TEST_ORGANIZATION,
   testContext,
   TESTING_USERS,
@@ -105,6 +106,9 @@ const READ_QUERY = gql`
       theme
       user_service_account
       external
+      creator {
+        name
+      }
       user_confidence_level {
         max_confidence
         overrides {
@@ -349,6 +353,18 @@ describe('User resolver standard behavior', () => {
     expect(queryResult).not.toBeNull();
     expect(queryResult.data?.user).not.toBeNull();
     expect(queryResult.data?.user.id).toEqual(userInternalId);
+    expect(queryResult.data?.user.creator.name).toEqual(ADMIN_USER.name);
+  });
+  it('should resolve the creator of a service account', async () => {
+    const user = await queryAsAdmin({
+      query: CREATE_QUERY,
+      variables: { input: { name: 'Service account creator test', user_service_account: true } },
+    });
+    const userId = user.data?.userAdd.id;
+    userToDeleteIds.push(userId);
+
+    const queryResult = await queryAsAdmin({ query: READ_QUERY, variables: { id: userId } });
+    expect(queryResult.data?.user.creator.name).toEqual(ADMIN_USER.name);
   });
   it('should user login', async () => {
     const res = await queryAsAdmin({
@@ -755,6 +771,59 @@ describe('User list members query behavior', () => {
 });
 
 describe('User creator completion', () => {
+  let creatorId: string | undefined;
+  let createdUserId: string | undefined;
+
+  it('should return null when the creator has been deleted', async () => {
+    const email = `deleted-creator-${uuidv4()}@opencti.io`;
+    const creator = await queryAsAdmin({
+      query: CREATE_QUERY,
+      variables: {
+        input: {
+          name: 'Temporary platform admin',
+          user_email: email,
+          password: 'temporary-admin',
+          groups: [PLATFORM_ADMIN_GROUP.id],
+        },
+      },
+    });
+    expect(creator.data?.userAdd).toBeDefined();
+    creatorId = creator.data!.userAdd.id;
+
+    const creatorTestUser = {
+      id: creator.data!.userAdd.standard_id,
+      email,
+      password: 'temporary-admin',
+      groups: [PLATFORM_ADMIN_GROUP],
+    };
+    const createdUser = await queryAsUserWithSuccess(creatorTestUser, {
+      query: CREATE_QUERY,
+      variables: {
+        input: {
+          name: 'Created by deleted admin',
+          user_email: `created-${uuidv4()}@opencti.io`,
+          password: 'created-user-password',
+        },
+      },
+    });
+    createdUserId = createdUser.data.userAdd.id;
+
+    await queryAsAdminWithSuccess({ query: DELETE_QUERY, variables: { id: creatorId } });
+    creatorId = undefined;
+
+    const queryResult = await queryAsAdmin({ query: READ_QUERY, variables: { id: createdUserId } });
+    expect(queryResult.data?.user.creator).toBeNull();
+  });
+
+  afterAll(async () => {
+    if (createdUserId) {
+      await queryAsAdminWithSuccess({ query: DELETE_QUERY, variables: { id: createdUserId } });
+    }
+    if (creatorId) {
+      await queryAsAdminWithSuccess({ query: DELETE_QUERY, variables: { id: creatorId } });
+    }
+  });
+
   it('Should sector upsert accumulate creator_id', async () => {
     const SECTOR_CREATE_QUERY = gql`
       mutation SectorAdd($input: SectorAddInput!) {

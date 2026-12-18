@@ -13,6 +13,11 @@ describe('getDataID', () => {
     expect(getDataID({ id }, 'UserLogin')).not.toBe(getDataID({ id }, 'Log'));
   });
 
+  it('does not collide a workflow save result with the EntitySetting it carries the id of', () => {
+    const id = '7c2e9d41-0000-4000-8000-000000000000';
+    expect(getDataID({ id }, 'WorkflowDefinitionMutationResult')).not.toBe(getDataID({ id }, 'EntitySetting'));
+  });
+
   it('keeps the raw id for other types', () => {
     expect(getDataID({ id: 'abc' }, 'Synchronizer')).toBe('abc');
   });
@@ -153,6 +158,66 @@ describe('subscription client', () => {
     // The subscription is never failed, and the socket is opened again and again
     expect(error).not.toHaveBeenCalled();
     expect(sockets).toBeGreaterThan(2);
+  });
+
+  it('opens a new socket for the next subscription after the server ended the session (4401)', async () => {
+    vi.useFakeTimers();
+    const opened: SessionSocket[] = [];
+    // The first socket is closed by the server with 4401 once it is initialised, as for an ended session
+    class SessionSocket {
+      static CONNECTING = 0;
+
+      static OPEN = 1;
+
+      static CLOSING = 2;
+
+      static CLOSED = 3;
+
+      readyState = SessionSocket.CONNECTING;
+
+      protocol = 'graphql-transport-ws';
+
+      onopen: (() => void) | null = null;
+
+      onerror: ((event: Event) => void) | null = null;
+
+      onclose: ((event: CloseEvent) => void) | null = null;
+
+      onmessage: ((event: MessageEvent) => void) | null = null;
+
+      constructor() {
+        opened.push(this);
+        setTimeout(() => {
+          this.readyState = SessionSocket.OPEN;
+          this.onopen?.();
+        }, 0);
+      }
+
+      send(data: string) {
+        if (JSON.parse(data).type === 'connection_init' && opened.length === 1) {
+          setTimeout(() => {
+            this.readyState = SessionSocket.CLOSED;
+            this.onclose?.(new CloseEvent('close', { code: 4401, reason: 'Unauthorized' }));
+          }, 0);
+        }
+      }
+
+      close() {}
+    }
+    const client = createSubscriptionClient('ws://localhost/graphql', SessionSocket);
+    const firstError = vi.fn();
+    client.subscribe({ query: 'subscription { me { id } }' }, { next: () => {}, error: firstError, complete: () => {} });
+    await vi.advanceTimersByTimeAsync(30000);
+    // Fatal for the subscriptions of that socket, which is not reopened on its own
+    expect(firstError).toHaveBeenCalledOnce();
+    expect(opened).toHaveLength(1);
+
+    // Once logged in again, the next subscription connects with the same client
+    const unsubscribe = client.subscribe({ query: 'subscription { me { id } }' }, { next: () => {}, error: vi.fn(), complete: () => {} });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(opened).toHaveLength(2);
+    unsubscribe();
+    client.dispose();
   });
 });
 
