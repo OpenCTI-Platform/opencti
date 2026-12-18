@@ -524,9 +524,10 @@ export const testDescription = (stix: ReadonlyStix, filter: Filter, changeContex
   return testStringFilter(filter, value, changeContext);
 };
 
-// Dates of a Security Coverage Result, exported at the top level of its stix
+// Dates of a Security Coverage Result, exported at the top level of its stix.
+// A has-covered relationship exports its last result date as x_opencti_coverage_last_result (#20949).
 export const testCoverageLastResult = (stix: ReadonlyStix, filter: Filter, changeContext?: { filterKey: string; eventContext: FilterEventContext }) => {
-  return testDateFilter(filter, stix.coverage_last_result, changeContext);
+  return testDateFilter(filter, stix.coverage_last_result ?? stix.x_opencti_coverage_last_result, changeContext);
 };
 
 export const testCoverageValidFrom = (stix: ReadonlyStix, filter: Filter, changeContext?: { filterKey: string; eventContext: FilterEventContext }) => {

@@ -1224,4 +1224,27 @@ describe('Stix filter testers', () => {
       expect(tester(stixRecent, dateFilter('not_has_changed'), notChanged)).toEqual(true);
     });
   });
+
+  describe('by has-covered last result date (key=coverage_last_result)', () => {
+    const dateFilter = (operator: string, values: string[] = []) => ({ key: ['coverage_last_result'], mode: 'or', operator, values } as Filter);
+    // a has-covered relationship exports its last result date as x_opencti_coverage_last_result (#20949)
+    const hasCovered = { type: 'relationship', relationship_type: 'has-covered', x_opencti_coverage_last_result: '2026-12-15T10:00:00.000Z' };
+    const hasCoveredWithout = { type: 'relationship', relationship_type: 'has-covered' };
+
+    it('should compare the last result date of a has-covered', () => {
+      expect(testers.testCoverageLastResult(hasCovered, dateFilter('gt', ['2026-12-01T00:00:00.000Z']))).toEqual(true);
+      expect(testers.testCoverageLastResult(hasCovered, dateFilter('lt', ['2026-12-01T00:00:00.000Z']))).toEqual(false);
+      expect(testers.testCoverageLastResult(hasCoveredWithout, dateFilter('gt', ['2026-12-01T00:00:00.000Z']))).toEqual(false);
+    });
+
+    it('should test an empty last result date of a has-covered with nil', () => {
+      expect(testers.testCoverageLastResult(hasCoveredWithout, dateFilter('nil'))).toEqual(true);
+      expect(testers.testCoverageLastResult(hasCovered, dateFilter('nil'))).toEqual(false);
+    });
+
+    it('should test has_changed on the last result date of a has-covered', () => {
+      const changed = { filterKey: 'coverage_last_result', eventContext: { changedAttributes: ['coverage_last_result'] } };
+      expect(testers.testCoverageLastResult(hasCovered, dateFilter('has_changed'), changed)).toEqual(true);
+    });
+  });
 });
