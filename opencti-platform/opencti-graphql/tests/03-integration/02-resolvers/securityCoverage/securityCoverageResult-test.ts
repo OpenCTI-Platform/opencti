@@ -78,6 +78,7 @@ const EDIT_MUTATION = gql`
       name
       description
       confidence
+      coverage_last_result
       coverage_information {
         coverage_name
         coverage_score
@@ -188,6 +189,17 @@ describe('SecurityCoverageResult resolver', () => {
     expect(securityCoverageResultData.description).toEqual('Updated description');
     expect(securityCoverageResultData.confidence).toEqual(60);
     expect(securityCoverageResultData.coverage_information).toEqual([{ coverage_name: 'detection', coverage_score: 80 }]);
+  });
+
+  it('should update the last result date of a security coverage result', async () => {
+    // The update form of a manual result sends the last result date it shows
+    const scr = await queryAsAdmin({
+      query: EDIT_MUTATION,
+      variables: { id: createdScrId, input: { coverage_last_result: '2025-09-01T10:00:00.000Z' } },
+    });
+
+    expect(scr.errors).toBeUndefined();
+    expect(scr.data?.securityCoverageResultEdit.coverage_last_result.toISOString()).toEqual('2025-09-01T10:00:00.000Z');
   });
 
   it('should keep a coverage score of 0 and clear a list set to null', async () => {

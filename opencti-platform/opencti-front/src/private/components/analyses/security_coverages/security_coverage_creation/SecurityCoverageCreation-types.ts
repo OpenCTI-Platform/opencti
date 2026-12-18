@@ -24,6 +24,7 @@ export interface SecurityCoverageFormValues {
   objectMarking: { value: string }[];
   objectLabel: { value: string; label: string }[];
   coverage_information: CoverageInformation[];
+  coverage_last_result?: Date | null;
   periodicity?: string;
   duration?: string;
   type_affinity: 'ENDPOINT';

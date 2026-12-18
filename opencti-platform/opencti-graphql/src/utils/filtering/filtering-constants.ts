@@ -79,6 +79,9 @@ export const SSVC_EXPLOITATION_FILTER = 'x_opencti_ssvc_exploitation';
 export const SSVC_AUTOMATABLE_FILTER = 'x_opencti_ssvc_automatable';
 export const SSVC_TECHNICAL_IMPACT_FILTER = 'x_opencti_ssvc_technical_impact';
 export const CLOSING_REASON_FILTER = 'x_opencti_closing_reason';
+export const COVERAGE_LAST_RESULT_FILTER = 'coverage_last_result';
+export const COVERAGE_VALID_FROM_FILTER = 'coverage_valid_from';
+export const COVERAGE_VALID_TO_FILTER = 'coverage_valid_to';
 
 // special cases
 export const IDS_FILTER = 'ids';
@@ -115,6 +118,11 @@ export const LAST_PIR_SCORE_DATE_FILTER = 'last_pir_score_date';
 export const PIR_SCORE_SUBFILTER = 'score';
 export const LAST_PIR_SCORE_DATE_SUBFILTER = 'date';
 export const PIR_IDS_SUBFILTER = 'pir_ids';
+
+// for coverage information (has-covered relationships, security coverage results)
+export const COVERAGE_INFORMATION_FILTER = 'coverage_information';
+export const COVERAGE_NAME_SUBFILTER = 'coverage_name';
+export const COVERAGE_SCORE_SUBFILTER = 'coverage_score';
 
 // for Custom Fields (nested filter on custom_field_values)
 export const CUSTOM_FIELD_NAME_SUBFILTER = 'field_name';

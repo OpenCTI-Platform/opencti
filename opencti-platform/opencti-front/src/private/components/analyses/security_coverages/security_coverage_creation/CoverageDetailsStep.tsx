@@ -17,6 +17,7 @@ import { fieldSpacingContainerStyle } from 'src/utils/field';
 import ConfidenceField from 'src/private/components/common/form/ConfidenceField';
 import OpenVocabField from 'src/private/components/common/form/OpenVocabField';
 import SelectFieldFds, { SelectItem } from '../../../../../components/fields/SelectFieldFds';
+import DatePickerField from '../../../../../components/fields/DatePickerField';
 
 interface CoverageDetailsStepProps {
   values: SecurityCoverageFormValues;
@@ -108,6 +109,12 @@ const CoverageDetailsStep = ({
             component={CoverageInformationField}
             name="coverage_information"
             required
+          />
+          <Field
+            component={DatePickerField}
+            name="coverage_last_result"
+            label={t_i18n('Last result')}
+            style={fieldSpacingContainerStyle}
           />
           <Field
             component={TextField}

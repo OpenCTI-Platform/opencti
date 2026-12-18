@@ -4,7 +4,7 @@ import { generateInternalType, getParentTypes } from '../../../schema/schemaUtil
 import { ABSTRACT_INTERNAL_RELATIONSHIP, STIX_TYPE_RELATION, STIX_TYPE_SIGHTING } from '../../../schema/general';
 import { stixRefsExtractor } from '../../../schema/stixEmbeddedRelationship';
 import type { TesterFunction, FilterEventContext } from '../boolean-logic-engine';
-import { testBooleanFilter, testNumericFilter, testStringFilter, toValidArray } from '../boolean-logic-engine';
+import { testBooleanFilter, testDateFilter, testNumericFilter, testStringFilter, toValidArray } from '../boolean-logic-engine';
 import {
   ASSIGNEE_FILTER,
   AUTHORIZED_FILTER,
@@ -54,10 +54,16 @@ import {
   SSVC_AUTOMATABLE_FILTER,
   CLOSING_REASON_FILTER,
   SSVC_TECHNICAL_IMPACT_FILTER,
+  COVERAGE_INFORMATION_FILTER,
+  COVERAGE_NAME_SUBFILTER,
+  COVERAGE_SCORE_SUBFILTER,
+  COVERAGE_LAST_RESULT_FILTER,
+  COVERAGE_VALID_FROM_FILTER,
+  COVERAGE_VALID_TO_FILTER,
 } from '../filtering-constants';
-import type { Filter } from '../../../generated/graphql';
+import { type Filter, FilterOperator } from '../../../generated/graphql';
 import type { ReadonlyStix } from '../boolean-logic-engine';
-import type { StixObject } from '../../../types/stix-2-1-common';
+import type { StixCoverage, StixObject } from '../../../types/stix-2-1-common';
 import { STIX_RESOLUTION_MAP_PATHS } from '../filtering-resolution';
 import { extractStixRepresentative } from '../../../database/stix-representative';
 import { type AuthorizedMember, isUserInAuthorizedMember } from '../../access';
@@ -515,10 +521,67 @@ export const testPirScore = (stix: ReadonlyStix, filter: Filter, _changeContext?
   return stixValues.some((stixValue) => testNumericFilter(pirScoreFilter, stixValue));
 };
 
+type CoverageSubFilter = { key: string; values?: string[]; operator?: FilterOperator };
+
+// Operators applied to the whole coverage list, without sub-filter
+const COVERAGE_LIST_OPERATORS: string[] = [
+  FilterOperator.Nil,
+  FilterOperator.NotNil,
+  FilterOperator.HasChanged,
+  FilterOperator.NotHasChanged,
+];
+
+const testCoverageSubFilter = (coverage: StixCoverage, subFilter: CoverageSubFilter) => {
+  const subFilterLogic = { operator: subFilter.operator, values: subFilter.values ?? [] };
+  if (subFilter.key === COVERAGE_NAME_SUBFILTER) {
+    return testStringFilter(subFilterLogic, [coverage.name]);
+  }
+  if (subFilter.key === COVERAGE_SCORE_SUBFILTER) {
+    return testNumericFilter(subFilterLogic, coverage.score);
+  }
+  return false; // unknown sub-filter: never matches (the elastic filter rejects it)
+};
+
+/**
+ * COVERAGE INFORMATION (has-covered relationships, security coverage results)
+ * - stored as coverage_information, exported in stix as x_opencti_coverage (has-covered) or coverage (security coverage result)
+ * - generic nested filter: filter.values are sub-filters on coverage_name and coverage_score,
+ *   which must all match on the same coverage element, like the nested query of the elastic filter
+ */
+export const testCoverageInformation = (stix: ReadonlyStix, filter: Filter, changeContext?: { filterKey: string; eventContext: FilterEventContext }) => {
+  const coverages: StixCoverage[] = stix.x_opencti_coverage ?? stix.coverage ?? [];
+  const operator = filter.operator ?? FilterOperator.Eq;
+  if (COVERAGE_LIST_OPERATORS.includes(operator)) {
+    return testStringFilter({ operator, values: [] }, coverages.map((coverage) => coverage.name), changeContext);
+  }
+  if (operator !== FilterOperator.Eq) {
+    return false; // like the elastic filter, only eq and the list operators are supported
+  }
+  const subFilters = (filter.values as CoverageSubFilter[]).filter((subFilter) => (subFilter.values ?? []).length > 0);
+  if (subFilters.length === 0) {
+    return true; // like the elastic filter, an eq filter without any sub-filter value does not filter
+  }
+  return coverages.some((coverage) => subFilters.every((subFilter) => testCoverageSubFilter(coverage, subFilter)));
+};
+
 export const testDescription = (stix: ReadonlyStix, filter: Filter, changeContext?: { filterKey: string; eventContext: FilterEventContext }) => {
   const stixValue: string | null = stix.description ?? stix.extensions?.[STIX_EXT_OCTI_SCO]?.description ?? null;
   const value = stixValue ? [stixValue] : [];
   return testStringFilter(filter, value, changeContext);
+};
+
+// Dates of a Security Coverage Result, exported at the top level of its stix.
+// A has-covered relationship exports its last result date as x_opencti_coverage_last_result (#20949).
+export const testCoverageLastResult = (stix: ReadonlyStix, filter: Filter, changeContext?: { filterKey: string; eventContext: FilterEventContext }) => {
+  return testDateFilter(filter, stix.coverage_last_result ?? stix.x_opencti_coverage_last_result, changeContext);
+};
+
+export const testCoverageValidFrom = (stix: ReadonlyStix, filter: Filter, changeContext?: { filterKey: string; eventContext: FilterEventContext }) => {
+  return testDateFilter(filter, stix.coverage_valid_from, changeContext);
+};
+
+export const testCoverageValidTo = (stix: ReadonlyStix, filter: Filter, changeContext?: { filterKey: string; eventContext: FilterEventContext }) => {
+  return testDateFilter(filter, stix.coverage_valid_to, changeContext);
 };
 
 /**
@@ -560,10 +623,14 @@ const FILTER_KEY_TESTERS_MAP: Record<string, TesterFunction> = {
   [CVSS_BASE_SCORE_FILTER]: testCvssScore,
   [CVSS_BASE_SEVERITY_FILTER]: testCvssSeverity,
   [PIR_SCORE_FILTER]: testPirScore,
+  [COVERAGE_INFORMATION_FILTER]: testCoverageInformation,
   [DESCRIPTION_FILTER]: testDescription,
   [SSVC_EXPLOITATION_FILTER]: testSsvcExploitation,
   [SSVC_AUTOMATABLE_FILTER]: testSsvcAutomatable,
   [SSVC_TECHNICAL_IMPACT_FILTER]: testSsvcTechnicalImpact,
+  [COVERAGE_LAST_RESULT_FILTER]: testCoverageLastResult,
+  [COVERAGE_VALID_FROM_FILTER]: testCoverageValidFrom,
+  [COVERAGE_VALID_TO_FILTER]: testCoverageValidTo,
 
   // special keys (more complex behavior)
   [CONNECTED_TO_INSTANCE_FILTER]: testConnectedTo, // instance trigger, direct events

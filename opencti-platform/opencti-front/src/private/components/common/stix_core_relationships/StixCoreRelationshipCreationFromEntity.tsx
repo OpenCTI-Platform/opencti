@@ -478,6 +478,7 @@ export interface StixCoreRelationshipCreationFromEntityForm {
   objectMarking: FieldOption[];
   externalReferences: FieldOption[];
   coverage_information?: Array<CoverageInformation>;
+  coverage_last_result?: string;
 }
 
 export interface TargetEntity {
@@ -642,6 +643,7 @@ const StixCoreRelationshipCreationFromEntity: FunctionComponent<StixCoreRelation
           coverage_name: c.coverage_name,
           coverage_score: typeof c.coverage_score === 'string' ? parseInt(c.coverage_score, 10) : c.coverage_score,
         }))) : R.identity,
+        isCoverage ? R.assoc('coverage_last_result', formatDate(values.coverage_last_result)) : R.identity,
       )(values);
       try {
         await commit(finalValues);

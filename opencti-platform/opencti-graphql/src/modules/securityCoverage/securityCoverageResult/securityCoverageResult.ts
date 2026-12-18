@@ -2,7 +2,7 @@ import { type ModuleDefinition, registerDefinition } from '../../../schema/modul
 import { schemaAttributesDefinition } from '../../../schema/schema-attributes';
 import { ABSTRACT_STIX_DOMAIN_OBJECT } from '../../../schema/general';
 import { normalizeName } from '../../../schema/identifier';
-import { createdAt, creators, coverageInformation, updatedAt } from '../../../schema/attribute-definition';
+import { createdAt, creators, coverageInformation, coverageLastResult, updatedAt } from '../../../schema/attribute-definition';
 import { ENTITY_TYPE_SECURITY_COVERAGE } from '../securityCoverage-types';
 import { createdBy, objectLabel, objectMarking, objectOrganization } from '../../../schema/stixRefRelationship';
 import { ENTITY_TYPE_ATTACK_PATTERN } from '../../../schema/stixDomainObject';
@@ -51,9 +51,10 @@ const SECURITY_COVERAGE_RESULT_DEFINITION: ModuleDefinition<StoreEntitySecurityC
     { name: 'name', label: 'Name', type: 'string', format: 'short', mandatoryType: 'external', editDefault: false, multiple: false, upsert: true, isFilterable: false },
     { name: 'description', label: 'Description', type: 'string', format: 'text', mandatoryType: 'customizable', editDefault: true, multiple: false, upsert: true, isFilterable: true },
     { name: 'external_uri', label: 'External URI', type: 'string', format: 'short', mandatoryType: 'no', editDefault: true, multiple: false, upsert: true, isFilterable: true },
-    { name: 'coverage_last_result', label: 'Last coverage', type: 'date', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: false },
-    { name: 'coverage_valid_from', label: 'Valid coverage from', type: 'date', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: false },
-    { name: 'coverage_valid_to', label: 'Valid coverage to', type: 'date', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: false },
+    { name: 'coverage_valid_from', label: 'Valid coverage from', type: 'date', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: true },
+    { name: 'coverage_valid_to', label: 'Valid coverage to', type: 'date', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: true },
+    // A result stores its dates: they can be filtered on (the security coverage computes it from its results)
+    { ...coverageLastResult, isFilterable: true },
     coverageInformation,
     creators,
     createdAt,
@@ -101,5 +102,6 @@ const SECURITY_COVERAGE_RESULT_DEFINITION: ModuleDefinition<StoreEntitySecurityC
 };
 
 registerDefinition(SECURITY_COVERAGE_RESULT_DEFINITION);
-// The coverage information of a tested entity is carried by its has-covered relationship only
-schemaAttributesDefinition.registerAttributes(RELATION_HAS_COVERED, [coverageInformation]);
+// The coverage information and the last result date of a tested entity are carried by its has-covered relationship only.
+// The last result date can be filtered on in the has-covered lists (Result tab of a security coverage).
+schemaAttributesDefinition.registerAttributes(RELATION_HAS_COVERED, [coverageInformation, { ...coverageLastResult, isFilterable: true }]);

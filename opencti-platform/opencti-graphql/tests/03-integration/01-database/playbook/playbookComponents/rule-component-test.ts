@@ -7,6 +7,13 @@ import type { StixObject } from '../../../../../src/types/stix-2-1-common';
 import { addIndicator } from '../../../../../src/modules/indicator/indicator-domain';
 import { ENTITY_TYPE_INDICATOR } from '../../../../../src/modules/indicator/indicator-types';
 import { ENTITY_IPV4_ADDR } from '../../../../../src/schema/stixCyberObservable';
+import { addReport } from '../../../../../src/domain/report';
+import { addAttackPattern } from '../../../../../src/domain/attackPattern';
+import { addStixCoreRelationship } from '../../../../../src/domain/stixCoreRelationship';
+import { addSecurityCoverage, securityCoverageDelete } from '../../../../../src/modules/securityCoverage/securityCoverage-domain';
+import { addSecurityCoverageResult } from '../../../../../src/modules/securityCoverage/securityCoverageResult/securityCoverageResult-domain';
+import { ENTITY_TYPE_ATTACK_PATTERN, ENTITY_TYPE_CONTAINER_REPORT } from '../../../../../src/schema/stixDomainObject';
+import { RELATION_HAS_COVERED } from '../../../../../src/schema/stixCoreRelationship';
 import { testExecutor } from './playbook-components-test-utils';
 
 const PLAYBOOK_RULE_COMPONENT = PLAYBOOK_COMPONENTS.PLAYBOOK_RULE_COMPONENT;
@@ -84,6 +91,142 @@ describe('PLAYBOOK_RULE_COMPONENT', () => {
       const resultIds = result.bundle.objects.map((o) => o.id);
       expect(resultIds).toContain(indicator.id);
       expect(resultIds.filter((id) => id === observable.id)).toHaveLength(1);
+    });
+  });
+
+  // Security Coverage -- (object-covered) --> Report
+  // Security Coverage Result -- (result-of) --> Security Coverage
+  // Security Coverage Result -- (has-covered) --> Attack Pattern
+  describe('security coverage resolution', () => {
+    const adminContext = { ...testContext, user: ADMIN_USER };
+    const internalIdsToDelete: { id: string; type: string }[] = [];
+    const securityCoverageIdsToDelete: string[] = [];
+    let securityCoverage: StixObject;
+    let emptySecurityCoverage: StixObject;
+    let coveredReport: StixObject;
+    let emptyCoveredReport: StixObject;
+    let results: StixObject[];
+    let hasCoveredIds: string[];
+    let testedEntityIds: string[];
+
+    const createReport = async (name: string) => {
+      const report = await addReport(testContext, ADMIN_USER, { name, published: '2026-12-17T10:00:00.000Z' });
+      internalIdsToDelete.push({ id: report.internal_id, type: ENTITY_TYPE_CONTAINER_REPORT });
+      return report;
+    };
+
+    const createSecurityCoverage = async (name: string, coveredId: string) => {
+      // A security coverage is identified by its covered entity: each coverage gets its own report.
+      const created = await addSecurityCoverage(adminContext, ADMIN_USER, { name, objectCovered: coveredId, auto_enrichment_disable: true });
+      securityCoverageIdsToDelete.push(created.internal_id);
+      return created;
+    };
+
+    // Creates a result with one has-covered relationship to a new attack pattern.
+    const createTestedResult = async (securityCoverageId: string, name: string) => {
+      const result = await addSecurityCoverageResult(adminContext, ADMIN_USER, { name, resultOf: securityCoverageId });
+      const attackPattern = await addAttackPattern(testContext, ADMIN_USER, { name: `${name} tested attack pattern` });
+      internalIdsToDelete.push({ id: attackPattern.internal_id, type: ENTITY_TYPE_ATTACK_PATTERN });
+      const hasCovered = await addStixCoreRelationship(testContext, ADMIN_USER, {
+        fromId: result.internal_id,
+        toId: attackPattern.internal_id,
+        relationship_type: RELATION_HAS_COVERED,
+        coverage_information: [{ coverage_name: 'detection', coverage_score: 50 }],
+      });
+      return { result, attackPattern, hasCovered };
+    };
+
+    const runRule = async (main: StixObject, configuration: object) => {
+      return PLAYBOOK_RULE_COMPONENT.executor(testExecutor({ mainId: main.id, bundleObjects: [main], configuration }));
+    };
+
+    beforeAll(async () => {
+      const report = await createReport('Playbook rule covered report');
+      const emptyReport = await createReport('Playbook rule covered report without result');
+      const created = await createSecurityCoverage('Playbook rule security coverage', report.internal_id);
+      const emptyCreated = await createSecurityCoverage('Playbook rule security coverage without result', emptyReport.internal_id);
+      const tested = [
+        await createTestedResult(created.internal_id, 'Playbook rule result one'),
+        await createTestedResult(created.internal_id, 'Playbook rule result two'),
+      ];
+      securityCoverage = await stixLoadById(testContext, ADMIN_USER, created.internal_id) as StixObject;
+      emptySecurityCoverage = await stixLoadById(testContext, ADMIN_USER, emptyCreated.internal_id) as StixObject;
+      coveredReport = await stixLoadById(testContext, ADMIN_USER, report.internal_id) as StixObject;
+      emptyCoveredReport = await stixLoadById(testContext, ADMIN_USER, emptyReport.internal_id) as StixObject;
+      results = await Promise.all(tested.map(({ result }) => stixLoadById(testContext, ADMIN_USER, result.internal_id) as Promise<StixObject>));
+      hasCoveredIds = tested.map(({ hasCovered }) => hasCovered.standard_id);
+      testedEntityIds = tested.map(({ attackPattern }) => attackPattern.standard_id);
+    });
+
+    afterAll(async () => {
+      // Deleting a coverage deletes its results, and their has-covered relationships with them.
+      for (const securityCoverageId of securityCoverageIdsToDelete) {
+        await securityCoverageDelete(testContext, ADMIN_USER, securityCoverageId);
+      }
+      for (const { id, type } of internalIdsToDelete) {
+        await deleteElementById(testContext, ADMIN_USER, id, type);
+      }
+    });
+
+    describe('resolve_security_coverage', () => {
+      // A configuration saved without include_tested_entities is read as false.
+      it.each([
+        { label: 'without include_tested_entities', configuration: { rule: 'resolve_security_coverage', inferences: false } },
+        { label: 'with include_tested_entities false', configuration: { rule: 'resolve_security_coverage', inferences: false, include_tested_entities: false } },
+      ])('should add the covered entity and the results, $label', async ({ configuration }) => {
+        const result = await runRule(securityCoverage, configuration);
+
+        expect(result.output_port).toEqual('out');
+        const resultIds = result.bundle.objects.map((o) => o.id);
+        expect(resultIds).toContain(coveredReport.id);
+        results.forEach((securityCoverageResult) => {
+          expect(resultIds).toContain(securityCoverageResult.id);
+        });
+        [...hasCoveredIds, ...testedEntityIds].forEach((testedId) => {
+          expect(resultIds).not.toContain(testedId);
+        });
+        // the security coverage must not be added to the bundle a second time
+        expect(resultIds.filter((id) => id === securityCoverage.id)).toHaveLength(1);
+      });
+
+      it('should also add the has-covered relationships of the results and the tested entities with include_tested_entities', async () => {
+        const result = await runRule(securityCoverage, { rule: 'resolve_security_coverage', inferences: false, include_tested_entities: true });
+
+        expect(result.output_port).toEqual('out');
+        const resultIds = result.bundle.objects.map((o) => o.id);
+        [coveredReport.id, ...results.map((o) => o.id), ...hasCoveredIds, ...testedEntityIds].forEach((expectedId) => {
+          expect(resultIds).toContain(expectedId);
+        });
+        expect(resultIds).toHaveLength(new Set(resultIds).size);
+      });
+
+      it('should add only the covered entity of a security coverage without result', async () => {
+        const result = await runRule(emptySecurityCoverage, { rule: 'resolve_security_coverage', inferences: false, include_tested_entities: true });
+
+        expect(result.output_port).toEqual('out');
+        expect(result.bundle.objects.map((o) => o.id)).toEqual([emptySecurityCoverage.id, emptyCoveredReport.id]);
+      });
+
+      it.each([
+        { label: 'a report', main: () => coveredReport },
+        { label: 'a security coverage result', main: () => results[0] },
+      ])('should leave the bundle unmodified when the entity is $label', async ({ main }) => {
+        const result = await runRule(main(), { rule: 'resolve_security_coverage', inferences: false, include_tested_entities: true });
+
+        expect(result.output_port).toEqual('unmodified');
+        expect(result.bundle.objects).toHaveLength(1);
+      });
+    });
+
+    describe('resolve_neighbors', () => {
+      it('should add the has-covered relationships and the tested entities of a security coverage result', async () => {
+        const result = await runRule(results[0], { rule: 'resolve_neighbors', inferences: false });
+
+        expect(result.output_port).toEqual('out');
+        const resultIds = result.bundle.objects.map((o) => o.id);
+        expect(resultIds).toContain(hasCoveredIds[0]);
+        expect(resultIds).toContain(testedEntityIds[0]);
+      });
     });
   });
 });
