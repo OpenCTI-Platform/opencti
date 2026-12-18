@@ -75,4 +75,15 @@ describe('Kill chain phases import (registry)', () => {
     vi.mocked(importKillChainPhase).mockResolvedValueOnce({ status: 'failed', code: 'invalid', reason: 'phase_name: Invalid input', exists: false });
     await expect(family.importer!.apply(context, user, item(configuration), { ...computed, status: 'created' }, ConfigImportMode.Overwrite, plan)).rejects.toThrow('phase_name: Invalid input');
   });
+
+  it('adds a phase the import creates to the plan, and nothing else', async () => {
+    const created: ConfigPresetImportPlan = { created: new Set() };
+    vi.mocked(importKillChainPhase).mockResolvedValueOnce({ status: 'created', exists: false });
+    await family.importer!.compute(context, user, item(names), created, ConfigImportMode.Overwrite);
+    expect(created.created).toEqual(new Set([`killChainPhases/${phaseId}`]));
+    const other: ConfigPresetImportPlan = { created: new Set() };
+    vi.mocked(importKillChainPhase).mockResolvedValueOnce({ status: 'overwritten', exists: true });
+    await family.importer!.compute(context, user, item(names), other, ConfigImportMode.Overwrite);
+    expect(other.created.size).toBe(0);
+  });
 });

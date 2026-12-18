@@ -9503,6 +9503,7 @@ export enum EmailTemplateOrdering {
 
 export type EntitySetting = BasicObject & InternalObject & {
   __typename?: 'EntitySetting';
+  attributesConfigurationExport: Scalars['String']['output'];
   attributesDefinitions: Array<TypeAttribute>;
   attributes_configuration?: Maybe<Scalars['String']['output']>;
   availableSettings: Array<Scalars['String']['output']>;
@@ -9538,6 +9539,13 @@ export type EntitySettingFintelTemplatesArgs = {
   orderBy?: InputMaybe<FintelTemplateOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type EntitySettingAttributesConfigurationImport = {
+  __typename?: 'EntitySettingAttributesConfigurationImport';
+  entitySetting: EntitySetting;
+  reason?: Maybe<Scalars['String']['output']>;
+  status: Scalars['String']['output'];
 };
 
 export type EntitySettingConnection = {
@@ -18230,6 +18238,7 @@ export type Mutation = {
   emailTemplateDelete?: Maybe<Scalars['ID']['output']>;
   emailTemplateFieldPatch?: Maybe<EmailTemplate>;
   emailTemplateTestSend?: Maybe<Scalars['Boolean']['output']>;
+  entitySettingAttributesConfigurationImport: EntitySettingAttributesConfigurationImport;
   entitySettingsFieldPatch?: Maybe<Array<Maybe<EntitySetting>>>;
   eventAdd?: Maybe<Event>;
   eventContextClean?: Maybe<Event>;
@@ -19446,6 +19455,12 @@ export type MutationEmailTemplateFieldPatchArgs = {
 
 export type MutationEmailTemplateTestSendArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationEntitySettingAttributesConfigurationImportArgs = {
+  file: Scalars['Upload']['input'];
+  targetType: Scalars['String']['input'];
 };
 
 
@@ -42818,6 +42833,7 @@ export type ResolversTypes = ResolversObject<{
   EmailTemplateEdge: ResolverTypeWrapper<Omit<EmailTemplateEdge, 'node'> & { node: ResolversTypes['EmailTemplate'] }>;
   EmailTemplateOrdering: EmailTemplateOrdering;
   EntitySetting: ResolverTypeWrapper<BasicStoreEntityEntitySetting>;
+  EntitySettingAttributesConfigurationImport: ResolverTypeWrapper<Omit<EntitySettingAttributesConfigurationImport, 'entitySetting'> & { entitySetting: ResolversTypes['EntitySetting'] }>;
   EntitySettingConnection: ResolverTypeWrapper<Omit<EntitySettingConnection, 'edges'> & { edges: Array<ResolversTypes['EntitySettingEdge']> }>;
   EntitySettingEdge: ResolverTypeWrapper<Omit<EntitySettingEdge, 'node'> & { node: ResolversTypes['EntitySetting'] }>;
   EntitySettingsOrdering: EntitySettingsOrdering;
@@ -44067,6 +44083,7 @@ export type ResolversParentTypes = ResolversObject<{
   EmailTemplateConnection: Omit<EmailTemplateConnection, 'edges'> & { edges: Array<ResolversParentTypes['EmailTemplateEdge']> };
   EmailTemplateEdge: Omit<EmailTemplateEdge, 'node'> & { node: ResolversParentTypes['EmailTemplate'] };
   EntitySetting: BasicStoreEntityEntitySetting;
+  EntitySettingAttributesConfigurationImport: Omit<EntitySettingAttributesConfigurationImport, 'entitySetting'> & { entitySetting: ResolversParentTypes['EntitySetting'] };
   EntitySettingConnection: Omit<EntitySettingConnection, 'edges'> & { edges: Array<ResolversParentTypes['EntitySettingEdge']> };
   EntitySettingEdge: Omit<EntitySettingEdge, 'node'> & { node: ResolversParentTypes['EntitySetting'] };
   Event: BasicStoreEntityEvent;
@@ -48221,6 +48238,7 @@ export type EmailTemplateEdgeResolvers<ContextType = any, ParentType extends Res
 }>;
 
 export type EntitySettingResolvers<ContextType = any, ParentType extends ResolversParentTypes['EntitySetting'] = ResolversParentTypes['EntitySetting']> = ResolversObject<{
+  attributesConfigurationExport?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   attributesDefinitions?: Resolver<Array<ResolversTypes['TypeAttribute']>, ParentType, ContextType>;
   attributes_configuration?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   availableSettings?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
@@ -48248,6 +48266,12 @@ export type EntitySettingResolvers<ContextType = any, ParentType extends Resolve
   workflow_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   workflow_published_version_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
+export type EntitySettingAttributesConfigurationImportResolvers<ContextType = any, ParentType extends ResolversParentTypes['EntitySettingAttributesConfigurationImport'] = ResolversParentTypes['EntitySettingAttributesConfigurationImport']> = ResolversObject<{
+  entitySetting?: Resolver<ResolversTypes['EntitySetting'], ParentType, ContextType>;
+  reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
 export type EntitySettingConnectionResolvers<ContextType = any, ParentType extends ResolversParentTypes['EntitySettingConnection'] = ResolversParentTypes['EntitySettingConnection']> = ResolversObject<{
@@ -51413,6 +51437,7 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   emailTemplateDelete?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationEmailTemplateDeleteArgs, 'id'>>;
   emailTemplateFieldPatch?: Resolver<Maybe<ResolversTypes['EmailTemplate']>, ParentType, ContextType, RequireFields<MutationEmailTemplateFieldPatchArgs, 'id' | 'input'>>;
   emailTemplateTestSend?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType, RequireFields<MutationEmailTemplateTestSendArgs, 'id'>>;
+  entitySettingAttributesConfigurationImport?: Resolver<ResolversTypes['EntitySettingAttributesConfigurationImport'], ParentType, ContextType, RequireFields<MutationEntitySettingAttributesConfigurationImportArgs, 'file' | 'targetType'>>;
   entitySettingsFieldPatch?: Resolver<Maybe<Array<Maybe<ResolversTypes['EntitySetting']>>>, ParentType, ContextType, RequireFields<MutationEntitySettingsFieldPatchArgs, 'ids' | 'input'>>;
   eventAdd?: Resolver<Maybe<ResolversTypes['Event']>, ParentType, ContextType, RequireFields<MutationEventAddArgs, 'input'>>;
   eventContextClean?: Resolver<Maybe<ResolversTypes['Event']>, ParentType, ContextType, RequireFields<MutationEventContextCleanArgs, 'id'>>;
@@ -58008,6 +58033,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   EmailTemplateConnection?: EmailTemplateConnectionResolvers<ContextType>;
   EmailTemplateEdge?: EmailTemplateEdgeResolvers<ContextType>;
   EntitySetting?: EntitySettingResolvers<ContextType>;
+  EntitySettingAttributesConfigurationImport?: EntitySettingAttributesConfigurationImportResolvers<ContextType>;
   EntitySettingConnection?: EntitySettingConnectionResolvers<ContextType>;
   EntitySettingEdge?: EntitySettingEdgeResolvers<ContextType>;
   Event?: EventResolvers<ContextType>;
