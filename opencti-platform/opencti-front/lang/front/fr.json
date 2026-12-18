@@ -7298,5 +7298,16 @@
   "The attribute settings of this entity type exported as a JSON file": "Les paramètres des attributs de ce type d'entité exportés en fichier JSON",
   "Select the attribute settings of this entity type from a full configuration bundle (zip)": "Sélectionnez les paramètres des attributs de ce type d'entité depuis un bundle de configuration complet (zip)",
   "Attribute settings imported": "Paramètres des attributs importés",
-  "Attribute settings already up to date": "Paramètres des attributs déjà à jour"
+  "Attribute settings already up to date": "Paramètres des attributs déjà à jour",
+  "Debug logs": "Journaux de débogage",
+  "Log every event this playbook receives, with whether its entry matched and why, in the platform logs": "Journaliser chaque événement reçu par ce playbook, avec le résultat de son entrée et la raison, dans les journaux de la plateforme",
+  "Skipped events": "Événements ignorés",
+  "Open skipped events": "Ouvrir les événements ignorés",
+  "The entry does not listen to {eventType} events": "L'entrée n'écoute pas les événements {eventType}",
+  "The playbook cannot access this element": "Le playbook n'a pas accès à cet élément",
+  "Entry filter {key} ({operator}) was false": "Le filtre d'entrée {key} ({operator}) était faux",
+  "The entry filters were false": "Les filtres d'entrée étaient faux",
+  "The last 50 events of the playbook entity types that did not start it, kept 7 days": "Les 50 derniers événements des types d'entité du playbook qui ne l'ont pas démarré, conservés 7 jours",
+  "No event of the playbook entity types was skipped in the last 7 days": "Aucun événement des types d'entité du playbook n'a été ignoré ces 7 derniers jours",
+  "{count, plural, one {# skipped event} other {# skipped events}}": "{count, plural, one {# événement ignoré} other {# événements ignorés}}"
 }
