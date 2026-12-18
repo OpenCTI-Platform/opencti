@@ -839,6 +839,53 @@ describe('Drafts workspace resolver testing', () => {
     await queryAsAdmin({ query: DELETE_DRAFT_WORKSPACE_QUERY, variables: { id: updateLinkedDraftId } });
   });
 
+  it('should clean up an update_linked report when a delete_linked relation is restored', async () => {
+    await modifyAdminDraftContext('');
+    const draft = await queryAsAdmin({
+      query: CREATE_DRAFT_WORKSPACE_QUERY,
+      variables: { input: { name: 'deleteLinkedRestorationTestDraft' } },
+    });
+    const draftId = draft.data?.draftWorkspaceAdd.id;
+    expect(draftId).toBeDefined();
+    const liveReportIds: string[] = [];
+    try {
+      for (const name of ['Report retained by a draft deletion', 'Report with a draft deletion']) {
+        const result = await queryInitPlatformAsAdmin(CREATE_REPORT_QUERY, {
+          input: { name, description: 'Live description', published: '2020-02-26T00:51:35.000Z', confidence: 90 },
+        });
+        const reportId = result.data?.reportAdd.id;
+        expect(reportId).toBeDefined();
+        liveReportIds.push(reportId);
+      }
+      const [retainedId, deletedId] = liveReportIds;
+      const relation = await queryInitPlatformAsAdmin(CREATE_CORE_RELATIONSHIP_QUERY, {
+        input: { fromId: retainedId, toId: deletedId, relationship_type: 'related-to' },
+      });
+      expect(relation.data?.stixCoreRelationshipAdd.id).toBeDefined();
+      await modifyAdminDraftContext(draftId);
+      await queryInitPlatformAsAdmin(UPDATE_REPORT_QUERY, {
+        id: retainedId,
+        input: { key: 'description', value: 'Draft description' },
+      });
+      await queryInitPlatformAsAdmin(DELETE_REPORT_QUERY, { id: deletedId });
+      await queryInitPlatformAsAdmin(REMOVE_STIX_CORE_OBJECT_FROM_DRAFT_QUERY, { id: retainedId });
+      const linked = await queryInitPlatformAsAdmin(READ_REPORT_DRAFT_VERSION_QUERY, { id: retainedId });
+      expect(linked.data?.report.description).toBe('Live description');
+      expect(linked.data?.report.draftVersion?.draft_operation).toBe('update_linked');
+
+      await queryInitPlatformAsAdmin(REMOVE_STIX_CORE_OBJECT_FROM_DRAFT_QUERY, { id: deletedId });
+      const restored = await queryInitPlatformAsAdmin(READ_REPORT_DRAFT_VERSION_QUERY, { id: retainedId });
+      expect(restored.data?.report.description).toBe('Live description');
+      expect(restored.data?.report.draftVersion).toBeNull();
+    } finally {
+      await modifyAdminDraftContext('');
+      await queryAsAdmin({ query: DELETE_DRAFT_WORKSPACE_QUERY, variables: { id: draftId } });
+      for (const id of liveReportIds) {
+        await queryInitPlatformAsAdmin(DELETE_REPORT_QUERY, { id });
+      }
+    }
+  });
+
   // ---- Tests for draftWorkspaceEditField ----
   describe('draftWorkspaceEditField', () => {
     let fieldPatchDraftId = '';
