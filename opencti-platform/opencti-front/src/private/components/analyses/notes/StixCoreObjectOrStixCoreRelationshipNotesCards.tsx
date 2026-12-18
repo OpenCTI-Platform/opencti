@@ -1,5 +1,5 @@
 import { FunctionComponent, useRef, useState } from 'react';
-import { graphql, PreloadedQuery } from 'react-relay';
+import { graphql, PreloadedQuery, usePaginationFragment, usePreloadedQuery } from 'react-relay';
 import Typography from '@mui/material/Typography';
 import { FormikConfig, FormikHelpers } from 'formik/dist/types';
 import * as Yup from 'yup';
@@ -9,10 +9,10 @@ import Formik from '@components/common/custom_fields/CustomFieldsFormik';
 import CustomFieldValuesCreation from '@components/common/custom_fields/CustomFieldValuesCreation';
 import { getCustomFieldValues } from '../../../../utils/customFields';
 import Button from '@common/button/Button';
+import ShowMoreButton from '@common/button/ShowMoreButton';
 import { Stack, Box } from '@mui/material';
 import { NOTE_TYPE, noteCreationMutation, noteCreationUserMutation } from './NoteCreation';
 import { insertNode } from '../../../../utils/store';
-import usePreloadedFragment from '../../../../utils/hooks/usePreloadedFragment';
 import { useFormatter } from '../../../../components/i18n';
 import Security from '../../../../utils/Security';
 import useGranted, { KNOWLEDGE_KNPARTICIPATE, KNOWLEDGE_KNUPDATE } from '../../../../utils/hooks/useGranted';
@@ -29,10 +29,9 @@ import {
   StixCoreObjectOrStixCoreRelationshipNotesCardsQuery,
   StixCoreObjectOrStixCoreRelationshipNotesCardsQuery$variables,
 } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCardsQuery.graphql';
-import {
-  StixCoreObjectOrStixCoreRelationshipNotesCards_data$data,
-  StixCoreObjectOrStixCoreRelationshipNotesCards_data$key,
-} from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCards_data.graphql';
+import { StixCoreObjectOrStixCoreRelationshipNotesCards_data$key } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCards_data.graphql';
+import { StixCoreObjectOrStixCoreRelationshipNotesCardsPaginationQuery } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCardsPaginationQuery.graphql';
+import useShowMore, { SHOW_MORE_BATCHES, toShowMorePagination } from '../../../../utils/hooks/useShowMore';
 import SliderField from '../../../../components/fields/SliderField';
 import useDefaultValues from '../../../../utils/hooks/useDefaultValues';
 import { convertMarking } from '../../../../utils/edition';
@@ -47,6 +46,7 @@ import useMarkdownCreationFilesInput from '../../../../utils/markdown/useMarkdow
 export const stixCoreObjectOrStixCoreRelationshipNotesCardsQuery = graphql`
   query StixCoreObjectOrStixCoreRelationshipNotesCardsQuery(
     $count: Int!
+    $cursor: ID
     $orderBy: NotesOrdering
     $orderMode: OrderingMode
     $filters: FilterGroup
@@ -54,6 +54,7 @@ export const stixCoreObjectOrStixCoreRelationshipNotesCardsQuery = graphql`
     ...StixCoreObjectOrStixCoreRelationshipNotesCards_data
       @arguments(
         count: $count
+        cursor: $cursor
         orderBy: $orderBy
         orderMode: $orderMode
         filters: $filters
@@ -64,17 +65,25 @@ export const stixCoreObjectOrStixCoreRelationshipNotesCardsQuery = graphql`
 const stixCoreObjectOrStixCoreRelationshipNotesCardsFragment = graphql`
   fragment StixCoreObjectOrStixCoreRelationshipNotesCards_data on Query
   @argumentDefinitions(
-    count: { type: "Int", defaultValue: 25 }
+    count: { type: "Int", defaultValue: 7 }
+    cursor: { type: "ID" }
     orderBy: { type: "NotesOrdering" }
     orderMode: { type: "OrderingMode" }
     filters: { type: "FilterGroup" }
-  ) {
+  )
+  @refetchable(queryName: "StixCoreObjectOrStixCoreRelationshipNotesCardsPaginationQuery") {
     notes(
       first: $count
+      after: $cursor
       orderBy: $orderBy
       orderMode: $orderMode
       filters: $filters
     ) @connection(key: "Pagination_notes") {
+      pageInfo {
+        endCursor
+        hasNextPage
+        globalCount
+      }
       edges {
         node {
           id
@@ -131,15 +140,13 @@ interface StixCoreObjectOrStixCoreRelationshipNotesCardsProps {
 
 type HeaderProps = {
   id: string;
-  data: StixCoreObjectOrStixCoreRelationshipNotesCards_data$data;
 } & Pick<StixCoreObjectOrStixCoreRelationshipNotesCardsProps, 'paginationOptions' | 'title'>;
 
-const Header = ({ title, id, data, paginationOptions }: HeaderProps) => {
+const Header = ({ title, id, paginationOptions }: HeaderProps) => {
   const actions = (
     <Security needs={[KNOWLEDGE_KNPARTICIPATE]}>
       <AddNotes
         stixCoreObjectOrStixCoreRelationshipId={id}
-        stixCoreObjectOrStixCoreRelationshipNotes={data}
         paginationOptions={paginationOptions}
       />
     </Security>
@@ -340,16 +347,20 @@ const StixCoreObjectOrStixCoreRelationshipNotesCards: FunctionComponent<
   const { t_i18n } = useFormatter();
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const data = usePreloadedFragment<
-    StixCoreObjectOrStixCoreRelationshipNotesCardsQuery,
+  const queryData = usePreloadedQuery(stixCoreObjectOrStixCoreRelationshipNotesCardsQuery, queryRef);
+  const relayPagination = usePaginationFragment<
+    StixCoreObjectOrStixCoreRelationshipNotesCardsPaginationQuery,
     StixCoreObjectOrStixCoreRelationshipNotesCards_data$key
-  >({
-    queryDef: stixCoreObjectOrStixCoreRelationshipNotesCardsQuery,
-    fragmentDef: stixCoreObjectOrStixCoreRelationshipNotesCardsFragment,
-    queryRef,
-  });
+  >(stixCoreObjectOrStixCoreRelationshipNotesCardsFragment, queryData);
+  const { data } = relayPagination;
 
-  const notes = data?.notes?.edges ?? [];
+  const notes = (data.notes?.edges ?? []).flatMap((edge) => (edge?.node ? [edge.node] : []));
+  const { visibleCount, expanded, hiddenCount, toggle } = useShowMore({
+    pagination: toShowMorePagination(relayPagination),
+    loadedCount: notes.length,
+    globalCount: data.notes?.pageInfo.globalCount,
+    batches: SHOW_MORE_BATCHES,
+  });
 
   const scrollToBottom = () => {
     const element = containerRef.current;
@@ -429,14 +440,13 @@ const StixCoreObjectOrStixCoreRelationshipNotesCards: FunctionComponent<
   return (
     <div style={{ marginTop, marginBottom: 20 }} ref={containerRef}>
       <Header
-        data={data}
         id={id}
         paginationOptions={paginationOptions}
         title={title}
       />
 
       <Stack spacing={2}>
-        {notes.map(({ node }) => (
+        {notes.slice(0, visibleCount).map((node) => (
           <StixCoreObjectOrStixCoreRelationshipNoteCard
             key={node.id}
             data={node}
@@ -444,6 +454,13 @@ const StixCoreObjectOrStixCoreRelationshipNotesCards: FunctionComponent<
             paginationOptions={paginationOptions}
           />
         ))}
+
+        <ShowMoreButton
+          expanded={expanded}
+          onToggle={toggle}
+          hiddenCount={hiddenCount}
+          sx={{ display: 'flex', mx: 'auto' }}
+        />
 
         <Security needs={[KNOWLEDGE_KNPARTICIPATE]}>
           <CardAccordion

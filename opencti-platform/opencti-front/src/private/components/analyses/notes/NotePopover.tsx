@@ -19,7 +19,7 @@ import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import DeleteDialog from '../../../../components/DeleteDialog';
 import useDeletion from '../../../../utils/hooks/useDeletion';
 import IconButton from '../../../../components/common/button/IconButton';
-import { noteMutationRelationDelete } from './AddNotesLines';
+import { noteMutationRelationDelete } from './AddNotes';
 import { RecordSourceSelectorProxy } from 'relay-runtime';
 import { NotePopoverFragment$key } from './__generated__/NotePopoverFragment.graphql';
 

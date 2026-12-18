@@ -3,7 +3,7 @@ import { useFormatter } from '../../../../components/i18n';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import CardListSkeleton from '../../common/CardListSkeleton';
 import StixCoreRelationshipExternalReferencesLines, { stixCoreRelationshipExternalReferencesLinesQuery } from './StixCoreRelationshipExternalReferencesLines';
-import { EXTERNAL_REFERENCES_FIRST_BATCH } from './externalReferencesShowMore';
+import { SHOW_MORE_BATCHES } from '../../../../utils/hooks/useShowMore';
 import { StixCoreRelationshipExternalReferencesLinesQuery } from './__generated__/StixCoreRelationshipExternalReferencesLinesQuery.graphql';
 
 interface StixCoreRelationshipExternalReferencesProps {
@@ -15,7 +15,7 @@ const StixCoreRelationshipExternalReferences = ({ stixCoreRelationshipId }: Stix
   const { t_i18n } = useFormatter();
   const queryRef = useQueryLoading<StixCoreRelationshipExternalReferencesLinesQuery>(
     stixCoreRelationshipExternalReferencesLinesQuery,
-    { id: stixCoreRelationshipId, count: EXTERNAL_REFERENCES_FIRST_BATCH },
+    { id: stixCoreRelationshipId, count: SHOW_MORE_BATCHES.first },
   );
   const skeleton = <CardListSkeleton title={t_i18n('External references')} />;
   if (!queryRef) return skeleton;

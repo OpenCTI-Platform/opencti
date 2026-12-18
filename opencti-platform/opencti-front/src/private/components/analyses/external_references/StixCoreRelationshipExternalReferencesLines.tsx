@@ -2,7 +2,7 @@ import React from 'react';
 import { graphql, PreloadedQuery, usePaginationFragment, usePreloadedQuery } from 'react-relay';
 import { FIVE_SECONDS } from '../../../../utils/Time';
 import ExternalReferencesList from './ExternalReferencesList';
-import { toExternalReferencesPagination } from './useExternalReferencesShowMore';
+import { toShowMorePagination } from '../../../../utils/hooks/useShowMore';
 import { StixCoreRelationshipExternalReferencesLinesQuery } from './__generated__/StixCoreRelationshipExternalReferencesLinesQuery.graphql';
 import { StixCoreRelationshipExternalReferencesLinesPaginationQuery } from './__generated__/StixCoreRelationshipExternalReferencesLinesPaginationQuery.graphql';
 import { StixCoreRelationshipExternalReferencesLines_data$key } from './__generated__/StixCoreRelationshipExternalReferencesLines_data.graphql';
@@ -62,7 +62,7 @@ const StixCoreRelationshipExternalReferencesLines = ({
       objectId={stixCoreRelationshipId}
       edges={externalReferences?.edges ?? []}
       globalCount={externalReferences?.pageInfo.globalCount}
-      pagination={toExternalReferencesPagination(relayPagination)}
+      pagination={toShowMorePagination(relayPagination)}
       pollInterval={FIVE_SECONDS}
     />
   );

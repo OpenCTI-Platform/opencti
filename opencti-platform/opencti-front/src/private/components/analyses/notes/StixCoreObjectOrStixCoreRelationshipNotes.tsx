@@ -3,6 +3,7 @@ import Typography from '@mui/material/Typography';
 import { useFormatter } from '../../../../components/i18n';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import StixCoreObjectOrStixCoreRelationshipNotesCards, { stixCoreObjectOrStixCoreRelationshipNotesCardsQuery } from './StixCoreObjectOrStixCoreRelationshipNotesCards';
+import { SHOW_MORE_BATCHES } from '../../../../utils/hooks/useShowMore';
 import { NotesOrdering, OrderingMode, StixCoreObjectOrStixCoreRelationshipNotesCardsQuery } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCardsQuery.graphql';
 import { GqlFilterGroup } from '../../../../utils/filters/filtersUtils';
 import { useIsHiddenEntities } from '../../../../utils/hooks/useEntitySettings';
@@ -24,7 +25,7 @@ const StixCoreObjectOrStixCoreRelationshipNotes: FunctionComponent<StixCoreObjec
   const { t_i18n } = useFormatter();
   const hiddenNote = useIsHiddenEntities('Note');
   const paginationOptions = {
-    count: 200,
+    count: SHOW_MORE_BATCHES.first,
     orderBy: 'created' as NotesOrdering,
     orderMode: 'desc' as OrderingMode,
     filters: {
@@ -71,6 +72,7 @@ const StixCoreObjectOrStixCoreRelationshipNotes: FunctionComponent<StixCoreObjec
           )}
         >
           <StixCoreObjectOrStixCoreRelationshipNotesCards
+            key={stixCoreObjectOrStixCoreRelationshipId}
             id={stixCoreObjectOrStixCoreRelationshipId}
             queryRef={queryRef}
             marginTop={marginTop}
