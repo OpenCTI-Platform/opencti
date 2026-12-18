@@ -3,8 +3,8 @@
 // in place and in bulk. Every write is silent except one update event, which gives one history entry.
 // Entry points are gated by CROSS_TYPE_MERGE_FEATURE_FLAG.
 import type { AuthContext, AuthUser } from '../types/user';
-import type { BasicStoreBase, BasicStoreCommon, BasicStoreEntity, BasicStoreObject, BasicStoreRelation, BasicWorkflowStatus, StoreEntity } from '../types/store';
-import { isOrganizationUnrestricted, isUserHasCapability, KNOWLEDGE_KNUPDATE_KNMERGE, RULE_MANAGER_USER, SYSTEM_USER } from '../utils/access';
+import type { BasicStoreBase, BasicStoreEntity, BasicStoreObject, BasicStoreRelation, BasicWorkflowStatus, StoreEntity } from '../types/store';
+import { isOrganizationUnrestrictedForEntityType, isUserHasCapability, KNOWLEDGE_KNUPDATE_KNMERGE, RULE_MANAGER_USER, SYSTEM_USER } from '../utils/access';
 import { controlUserConfidenceAgainstElement } from '../utils/confidence-level';
 import { getDraftContext } from '../utils/draftContext';
 import { CROSS_TYPE_MERGE_FEATURE_FLAG, isFeatureEnabled, logApp } from '../config/conf';
@@ -254,7 +254,7 @@ export const refNoteOrganizations = (
   entityOrganizationIds: string[],
   target: { entity_type: string; organizationIds: string[] },
 ): string[] | undefined => {
-  if (isOrganizationUnrestricted(target as BasicStoreCommon)) {
+  if (isOrganizationUnrestrictedForEntityType(target.entity_type)) {
     return undefined;
   }
   const effective = unique(entityOrganizationIds).filter((id) => target.organizationIds.includes(id)).sort();
