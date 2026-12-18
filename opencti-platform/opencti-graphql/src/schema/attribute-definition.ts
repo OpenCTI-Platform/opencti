@@ -4,7 +4,7 @@ import { getDraftOperations } from '../modules/draftWorkspace/draftOperations';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../modules/draftWorkspace/draftWorkspace-types';
 import type { BasicStoreIdentifier } from '../types/store';
 import type { AuthorizedMembers } from '../utils/authorizedMembers';
-import { DefaultFormating, type Formating } from '../utils/humanize';
+import { DefaultFormating, type Formating, humanizeDate } from '../utils/humanize';
 import type { StixId, StixObject } from '../types/stix-2-1-common';
 import { TEST_MODE } from '../config/conf';
 import type { OpenCTIFile } from '../modules/internal/document/document-types';
@@ -56,7 +56,7 @@ type BasicDefinition = {
 };
 
 type GetRawIdsFn<T extends BasicStoreAttribute> = (item: T, getEntitiesMapFromCache:
-<Z extends BasicStoreIdentifier | StixObject>(type: string) => Promise<Map<string | StixId, Z>>) => Promise<{ id: string; source?: string }[]>;
+  <Z extends BasicStoreIdentifier | StixObject>(type: string) => Promise<ReadonlyMap<string | StixId, Z>>) => Promise<{ id: string; source?: string }[]>;
 
 type RepresentativeFn<T extends BasicStoreAttribute> = (item: T, dict: Record<string, string>, opts: Formating) => string;
 
@@ -74,7 +74,7 @@ export type BasicObjectDefinition<T extends BasicStoreAttribute = BasicStoreAttr
 };
 export type DateAttribute = { type: 'date' } & BasicDefinition;
 export type BooleanAttribute = { type: 'boolean' } & BasicDefinition;
-export type NumericAttribute = { type: 'numeric'; precision: 'integer' | 'long' | 'float'; scalable?: boolean } & BasicDefinition;
+export type NumericAttribute = { type: 'numeric'; precision: 'integer' | 'long' | 'float' | 'double'; scalable?: boolean } & BasicDefinition;
 export type IdAttribute = { type: 'string'; format: 'id'; entityTypes: string[]; attrRawIds?: GetRawIdsFn<string>; representative?: RepresentativeFn<string> } & BasicDefinition;
 export type TextAttribute = { type: 'string'; format: 'short' | 'text' } & BasicDefinition;
 export type EnumAttribute = { type: 'string'; format: 'enum'; values: string[] } & BasicDefinition;
@@ -82,11 +82,12 @@ export type VocabAttribute = { type: 'string'; format: 'vocabulary'; vocabularyC
 export type JsonAttribute = { type: 'string'; format: 'json'; attrRawIds?: GetRawIdsFn<string>; representative?: RepresentativeFn<string>; multiple: false; schemaDef?: Record<string, any> } & BasicDefinition;
 export type ObjectDefinition<T extends BasicStoreAttribute = BasicStoreAttribute> = { type: 'object'; attrRawIds?: GetRawIdsFn<T>; representative?: RepresentativeFn<T> } & BasicDefinition;
 export type FlatObjectAttribute<T extends BasicStoreAttribute> = { type: 'object'; format: 'flat' } & ObjectDefinition<T>;
+export type RawObjectAttribute<T extends BasicStoreAttribute> = { type: 'object'; format: 'raw' } & ObjectDefinition<T>;
 export type ObjectAttribute<T extends BasicStoreAttribute = BasicStoreAttribute> = { type: 'object'; format: 'standard' } & BasicObjectDefinition<T>;
 export type NestedObjectAttribute<T extends BasicStoreAttribute = BasicStoreAttribute> = { type: 'object'; format: 'nested' } & BasicObjectDefinition<T>;
 export type RefAttribute = { type: 'ref'; attrRawIds?: GetRawIdsFn<string>; databaseName: string; stixName: string; isRefExistingForTypes: Checker; datable?: boolean; toTypes: string[] } & BasicDefinition;
 export type StringAttribute = IdAttribute | TextAttribute | EnumAttribute | VocabAttribute | JsonAttribute;
-export type ComplexAttribute<T extends BasicStoreAttribute = BasicStoreAttribute> = FlatObjectAttribute<T> | ObjectAttribute<T> | NestedObjectAttribute<T>;
+export type ComplexAttribute<T extends BasicStoreAttribute = BasicStoreAttribute> = FlatObjectAttribute<T> | ObjectAttribute<T> | NestedObjectAttribute<T> | RawObjectAttribute<T>;
 export type ComplexAttributeWithMappings<T extends BasicStoreAttribute = BasicStoreAttribute> = ObjectAttribute<T> | NestedObjectAttribute<T>;
 
 export type AttributeDefinition<T extends BasicStoreAttribute = BasicStoreAttribute> = NumericAttribute | DateAttribute | BooleanAttribute
@@ -273,7 +274,7 @@ export const files: ObjectAttribute<OpenCTIFile> = {
   },
 };
 
-export const changes: NestedObjectAttribute = {
+export const history_changes: NestedObjectAttribute = {
   name: 'history_changes',
   label: 'Detail changes',
   type: 'object',
@@ -315,6 +316,27 @@ export const changes: NestedObjectAttribute = {
         { name: 'translated', label: 'Translated', type: 'string', format: 'text', editDefault: false, mandatoryType: 'external', multiple: false, upsert: false, isFilterable: false },
       ],
     },
+  ],
+};
+
+// Context of an ingestion health event: the messages of the failing checks, the status reported by the previous event (absent for the first one),
+// and since when the current status lasts. Not in context_data.message: the history replaces it with the whole activity message
+export const ingestion_health_changes: NestedObjectAttribute = {
+  name: 'ingestion_health_changes',
+  label: 'Ingestion health changes',
+  type: 'object',
+  format: 'nested',
+  mandatoryType: 'no',
+  editDefault: false,
+  multiple: false,
+  upsert: false,
+  isFilterable: false,
+  mappings: [
+    { name: 'message', label: 'Check messages', type: 'string', format: 'text', editDefault: false, mandatoryType: 'no', multiple: false, upsert: true, isFilterable: false },
+    { name: 'critical_messages', label: 'Critical check messages', type: 'string', format: 'text', editDefault: false, mandatoryType: 'no', multiple: true, upsert: true, isFilterable: false },
+    { name: 'advisory_messages', label: 'Advisory check messages', type: 'string', format: 'text', editDefault: false, mandatoryType: 'no', multiple: true, upsert: true, isFilterable: false },
+    { name: 'previous_status', label: 'Previous status', type: 'string', format: 'short', editDefault: false, mandatoryType: 'no', multiple: false, upsert: true, isFilterable: false },
+    { name: 'status_since', label: 'Status since', type: 'date', editDefault: false, mandatoryType: 'no', multiple: false, upsert: true, isFilterable: false },
   ],
 };
 
@@ -496,11 +518,16 @@ export const coverageInformation: NestedObjectAttribute = {
   multiple: true,
   upsert: true,
   upsert_force_replace: true,
-  isFilterable: false, // Filter will be done by a special key
+  isFilterable: true,
   mappings: [
-    { name: 'coverage_name', label: 'Coverage name', type: 'string', format: 'vocabulary', vocabularyCategory: 'coverage_ov', mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: false },
-    { name: 'coverage_score', label: 'Coverage score', type: 'numeric', mandatoryType: 'external', precision: 'float', upsert: true, editDefault: false, multiple: false, isFilterable: false },
+    { name: 'coverage_name', label: 'Coverage name', type: 'string', format: 'vocabulary', vocabularyCategory: 'coverage_ov', mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: true },
+    { name: 'coverage_score', label: 'Coverage score', type: 'numeric', mandatoryType: 'external', precision: 'float', upsert: true, editDefault: false, multiple: false, isFilterable: true },
   ],
+  representative: (item: any): string => {
+    const name = item.coverage_name ?? '-';
+    const score = item.coverage_score === null || item.coverage_score === undefined ? '-' : `${item.coverage_score}%`;
+    return `${name}: ${score}`;
+  },
 };
 
 export const opinionsMetrics: ObjectAttribute = {
@@ -690,4 +717,42 @@ export const identityClass: TextAttribute = {
   multiple: false,
   upsert: false,
   isFilterable: false,
+};
+
+// Value of a custom field entry, dates formatted as standard date attributes
+export const humanizeCustomFieldValue = (item: any, format: Formating = DefaultFormating): string => {
+  if (item.date_value) {
+    return humanizeDate(item.date_value, format);
+  }
+  const value = item.select_values ?? item.int_value ?? item.float_value ?? item.string_value ?? item.boolean_value ?? item.select_value;
+  return Array.isArray(value) ? value.join(', ') : `${value}`;
+};
+
+export const customFieldValues: NestedObjectAttribute = {
+  name: 'custom_field_values',
+  label: 'Custom field values',
+  type: 'object',
+  format: 'nested',
+  mandatoryType: 'no',
+  editDefault: false,
+  multiple: true,
+  upsert: true,
+  isFilterable: false,
+  mappings: [
+    { name: 'field_id', label: 'Field ID', type: 'string', format: 'short', mandatoryType: 'internal', upsert: false, editDefault: false, multiple: false, isFilterable: false },
+    { name: 'field_name', label: 'Field name', type: 'string', format: 'short', mandatoryType: 'internal', upsert: false, editDefault: false, multiple: false, isFilterable: false },
+    { name: 'int_value', label: 'Integer value', type: 'numeric', precision: 'integer', mandatoryType: 'no', upsert: false, editDefault: false, multiple: false, isFilterable: false },
+    { name: 'float_value', label: 'Decimal value', type: 'numeric', precision: 'double', mandatoryType: 'no', upsert: false, editDefault: false, multiple: false, isFilterable: false },
+    { name: 'string_value', label: 'String value', type: 'string', format: 'short', mandatoryType: 'no', upsert: false, editDefault: false, multiple: false, isFilterable: false },
+    { name: 'boolean_value', label: 'Boolean value', type: 'boolean', mandatoryType: 'no', upsert: false, editDefault: false, multiple: false, isFilterable: false },
+    { name: 'date_value', label: 'Date value', type: 'date', mandatoryType: 'no', upsert: false, editDefault: false, multiple: false, isFilterable: false },
+    { name: 'select_value', label: 'Select value', type: 'string', format: 'short', mandatoryType: 'no', upsert: false, editDefault: false, multiple: false, isFilterable: false },
+    { name: 'select_values', label: 'Select values', type: 'string', format: 'short', mandatoryType: 'no', upsert: false, editDefault: false, multiple: true, isFilterable: false },
+  ],
+  // The definition is resolved to display its label, the technical name is kept if it cannot be resolved (e.g. deleted)
+  attrRawIds: async (item: any, _) => (item.field_id ? [{ id: item.field_id }] : []),
+  representative: (item: any, translate, format = DefaultFormating): string => {
+    const fieldLabel = translate[item.field_id] ?? item.field_name;
+    return fieldLabel + ': ' + humanizeCustomFieldValue(item, format);
+  },
 };

@@ -108,8 +108,8 @@ const RootSystem = ({ systemId, queryRef }: RootSystemProps) => {
     );
   };
 
-  const handleChangeViewAs = (event: React.ChangeEvent<{ value: string }>) => {
-    setViewAs(event.target.value);
+  const handleChangeViewAs = (value: string) => {
+    setViewAs(value);
     saveView();
   };
 
@@ -166,6 +166,7 @@ const RootSystem = ({ systemId, queryRef }: RootSystemProps) => {
             <StixDomainObjectHeader
               entityType="System"
               stixDomainObject={system}
+              xtmCounterpartId={system.id}
               isOpenctiAlias={true}
               enableQuickSubscription={true}
               enableEnricher={true}

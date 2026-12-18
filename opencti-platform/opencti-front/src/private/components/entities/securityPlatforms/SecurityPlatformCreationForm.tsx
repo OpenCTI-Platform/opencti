@@ -1,4 +1,7 @@
-import { Field, Form, Formik } from 'formik';
+import { Field, Form } from 'formik';
+import Formik from '@components/common/custom_fields/CustomFieldsFormik';
+import CustomFieldValuesCreation from '@components/common/custom_fields/CustomFieldValuesCreation';
+import { getCustomFieldValues } from '../../../../utils/customFields';
 import Button from '@common/button/Button';
 import React, { FunctionComponent, useEffect, useState } from 'react';
 import { securityPlatformCreationMutation } from '@components/entities/securityPlatforms/SecurityPlatformCreation';
@@ -17,6 +20,7 @@ import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field
 import { useFormatter } from '../../../../components/i18n';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import { splitMultilines } from '../../../../utils/String';
 import { handleErrorInForm } from '../../../../relay/environment';
 import useDefaultValues from '../../../../utils/hooks/useDefaultValues';
@@ -38,7 +42,7 @@ interface SecurityPlatformCreationFormData {
 }
 
 interface SecurityPlatformCreationFormProps {
-  updater: (store: RecordSourceSelectorProxy, key: string) => void;
+  updater: (store: RecordSourceSelectorProxy, key: string, response: SecurityPlatformCreationMutation['response']['securityPlatformAdd']) => void;
   onReset?: () => void;
   onCompleted?: () => void;
   defaultCreatedBy?: FieldOption;
@@ -74,13 +78,13 @@ const SecurityPlatformCreationForm: FunctionComponent<SecurityPlatformCreationFo
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<SecurityPlatformCreationMutation>({
     commit,
-    relayUpdater: (store) => {
+    relayUpdater: (store, response) => {
       if (updater) {
-        updater(store, 'securityPlatformAdd');
+        updater(store, 'securityPlatformAdd', response?.securityPlatformAdd);
       }
     },
   });
@@ -99,6 +103,7 @@ const SecurityPlatformCreationForm: FunctionComponent<SecurityPlatformCreationFo
     const allNames = splitMultilines(values.name);
     const variables: SecurityPlatformCreationMutation$variables[] = allNames.map((name) => ({
       input: {
+        ...getCustomFieldValues(values),
         ...buildCreationFilesInput(),
         name,
         description: values.description,
@@ -138,6 +143,7 @@ const SecurityPlatformCreationForm: FunctionComponent<SecurityPlatformCreationFo
 
   return (
     <Formik<SecurityPlatformCreationFormData>
+      entityType={SECURITY_PLATFORM_TYPE}
       initialValues={initialValues}
       validationSchema={securityPlatformValidator}
       validateOnChange={false}
@@ -177,12 +183,12 @@ const SecurityPlatformCreationForm: FunctionComponent<SecurityPlatformCreationFo
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field
               component={BulkTextField}
-              variant="standard"
+              variant="outlined"
               name="name"
               label={t_i18n('Name')}
               required={(mandatoryAttributes.includes('name'))}
@@ -231,6 +237,7 @@ const SecurityPlatformCreationForm: FunctionComponent<SecurityPlatformCreationFo
               style={fieldSpacingContainerStyle}
               setFieldValue={setFieldValue}
             />
+            <CustomFieldValuesCreation />
             <FormButtonContainer>
               <Button
                 variant="secondary"

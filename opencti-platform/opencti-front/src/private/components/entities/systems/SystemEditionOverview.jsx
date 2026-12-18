@@ -17,8 +17,11 @@ import CommitMessage from '../../common/form/CommitMessage';
 import { adaptFieldValue } from '../../../../utils/String';
 import { useDynamicSchemaEditionValidation, useIsMandatoryAttribute, yupShapeConditionalRequired } from '../../../../utils/hooks/useEntitySettings';
 import useFormEditor from '../../../../utils/hooks/useFormEditor';
+import CustomFieldValuesEdition from '@components/common/custom_fields/CustomFieldValuesEdition';
 import { fieldSpacingContainerStyle } from '../../../../utils/field';
 import AlertConfidenceForEntity from '../../../../components/AlertConfidenceForEntity';
+import TextareaField from '../../../../components/TextareaField';
+import SystemFields, { SYSTEM_FIELD_NAMES } from './SystemFields';
 
 const systemMutationFieldPatch = graphql`
   mutation SystemEditionOverviewFieldPatchMutation(
@@ -91,6 +94,13 @@ const SystemEditionOverviewComponent = (props) => {
     confidence: Yup.number().nullable(),
     contact_information: Yup.string().nullable(),
     x_opencti_reliability: Yup.string().nullable(),
+    x_opencti_system_category: Yup.string().nullable(),
+    x_opencti_system_subcategory: Yup.string().nullable(),
+    x_opencti_internet_facing: Yup.string().nullable(),
+    x_opencti_criticality: Yup.string().nullable(),
+    x_opencti_environment: Yup.string().nullable(),
+    x_opencti_owner: Yup.string().nullable(),
+    x_opencti_platform: Yup.string().nullable(),
     references: Yup.array(),
     x_opencti_workflow_id: Yup.object(),
     createdBy: Yup.object().nullable(),
@@ -166,6 +176,7 @@ const SystemEditionOverviewComponent = (props) => {
       'description',
       'contact_information',
       'x_opencti_reliability',
+      ...SYSTEM_FIELD_NAMES,
       'createdBy',
       'objectMarking',
       'confidence',
@@ -193,7 +204,7 @@ const SystemEditionOverviewComponent = (props) => {
           <AlertConfidenceForEntity entity={system} />
           <Field
             component={TextField}
-            variant="standard"
+            variant="outlined"
             name="name"
             disabled={external}
             label={t_i18n('Name')}
@@ -230,15 +241,12 @@ const SystemEditionOverviewComponent = (props) => {
             variant="edit"
           />
           <Field
-            component={TextField}
-            variant="standard"
+            component={TextareaField}
             name="contact_information"
             label={t_i18n('Contact information')}
             required={(mandatoryAttributes.includes('contact_information'))}
-            fullWidth={true}
-            multiline={true}
             rows="4"
-            style={{ marginTop: 20 }}
+            className="mt-5"
             onFocus={editor.changeFocus}
             onSubmit={handleSubmitField}
             helperText={
@@ -257,6 +265,13 @@ const SystemEditionOverviewComponent = (props) => {
             editContext={context}
             variant="edit"
             containerStyle={fieldSpacingContainerStyle}
+          />
+          <SystemFields
+            mandatoryAttributes={mandatoryAttributes}
+            setFieldValue={setFieldValue}
+            onFocus={editor.changeFocus}
+            onSubmit={handleSubmitField}
+            editContext={context}
           />
           {system.workflowEnabled && (
             <StatusField
@@ -291,6 +306,13 @@ const SystemEditionOverviewComponent = (props) => {
             setFieldValue={setFieldValue}
             onChange={editor.changeMarking}
           />
+          <CustomFieldValuesEdition
+            entityType={system.entity_type}
+            entityId={system.id}
+            values={system.customFieldValues ?? []}
+            fieldPatch={editor.fieldPatch}
+            enableReferences={enableReferences}
+          />
           {enableReferences && (
             <CommitMessage
               submitForm={submitForm}
@@ -311,12 +333,20 @@ export default createFragmentContainer(SystemEditionOverviewComponent, {
   system: graphql`
       fragment SystemEditionOverview_system on System {
         id
+        ...CustomFieldValuesEdition_values @relay(mask: false)
         name
         description
         confidence
         entity_type
         contact_information
         x_opencti_reliability
+        x_opencti_system_category
+        x_opencti_system_subcategory
+        x_opencti_internet_facing
+        x_opencti_criticality
+        x_opencti_environment
+        x_opencti_owner
+        x_opencti_platform
         createdBy {
           ... on Identity {
             id

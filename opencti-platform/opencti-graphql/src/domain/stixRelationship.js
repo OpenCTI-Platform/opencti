@@ -1,7 +1,7 @@
 import * as R from 'ramda';
 import { GraphQLError } from 'graphql';
 import { ApolloServerErrorCode } from '@apollo/server/errors';
-import { deleteElementById, distributionRelations, timeSeriesRelations } from '../database/middleware';
+import { deleteElementById, distributionRelations, timeSeriesBreakdownRelations, timeSeriesRelations } from '../database/middleware';
 import { ABSTRACT_STIX_RELATIONSHIP } from '../schema/general';
 import { buildRelationsFilter, pageRelationsConnection, storeLoadById } from '../database/middleware-loader';
 import { isEmptyField, READ_INDEX_INFERRED_RELATIONSHIPS, READ_RELATIONSHIPS_INDICES } from '../database/utils';
@@ -33,18 +33,22 @@ export const stixRelationshipDelete = async (context, user, stixRelationshipId) 
   return stixRelationshipId;
 };
 
-const buildRelationshipTypes = (relationshipTypes) => {
+// An empty list gets the default type; a list with a type outside the allowed kind is refused.
+export const validateRelationshipTypes = (relationshipTypes, isAllowed, defaultType) => {
   if (isEmptyField(relationshipTypes)) {
-    return [ABSTRACT_STIX_RELATIONSHIP];
+    return [defaultType];
   }
-
-  const isValidRelationshipTypes = relationshipTypes.every((type) => isStixRelationship(type));
-
+  const isValidRelationshipTypes = relationshipTypes.every((type) => isAllowed(type));
   if (!isValidRelationshipTypes) {
     const options = { types: relationshipTypes, extensions: { code: ApolloServerErrorCode.BAD_USER_INPUT } };
-    throw new GraphQLError('Invalid argument: relationship_type is not a stix-relationship', options);
+    // the kind named is the one the caller expects (stix-relationship, stix-core-relationship, stix-ref-relationship)
+    throw new GraphQLError(`Invalid argument: relationship_type is not a ${defaultType}`, options);
   }
   return relationshipTypes;
+};
+
+const buildRelationshipTypes = (relationshipTypes) => {
+  return validateRelationshipTypes(relationshipTypes, isStixRelationship, ABSTRACT_STIX_RELATIONSHIP);
 };
 
 // region stats
@@ -77,9 +81,17 @@ export const stixRelationshipsMultiTimeSeries = async (context, user, args) => {
   }
   return Promise.all(args.timeSeriesParameters.map(async (timeSeriesParameter) => {
     const filters = addDynamicFromAndToToFilters(timeSeriesParameter);
-    const fullArgs = { ...timeSeriesParameter, filters };
-    return { data: timeSeriesRelations(context, user, { ...args, relationship_type, ...fullArgs }) };
+    // A parameter type is validated like the global one, and replaces it only when given
+    const parameterTypes = isEmptyField(timeSeriesParameter.relationship_type) ? relationship_type : buildRelationshipTypes(timeSeriesParameter.relationship_type);
+    const fullArgs = { ...timeSeriesParameter, filters, relationship_type: parameterTypes };
+    return { data: timeSeriesRelations(context, user, { ...args, ...fullArgs }) };
   }));
+};
+export const stixRelationshipsTimeSeriesBreakdown = async (context, user, args) => {
+  const relationshipTypes = buildRelationshipTypes(args.relationship_type);
+  // The dynamic source and target restrict the relationships as they do for stixRelationshipsMultiTimeSeries
+  const filters = addDynamicFromAndToToFilters(args);
+  return timeSeriesBreakdownRelations(context, user, relationshipTypes, { ...args, filters });
 };
 // endregion
 

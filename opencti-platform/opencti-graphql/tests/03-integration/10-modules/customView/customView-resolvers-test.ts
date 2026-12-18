@@ -760,11 +760,168 @@ describe('CustomView resolvers', () => {
           const created = await redisGetTelemetry(TELEMETRY_GAUGE_CUSTOM_VIEW_CREATED);
           const enabled = await redisGetTelemetry(TELEMETRY_GAUGE_CUSTOM_VIEW_ENABLED);
           return created === 5 && enabled === 1;
-        }, 1000, 5, true, 'Custom view telemetry gauges were not updated in time');
+        }, 3000, { message: 'Custom view telemetry gauges were not updated in time' });
 
         expect(await redisGetTelemetry(TELEMETRY_GAUGE_CUSTOM_VIEW_CREATED)).toBe(5);
         expect(await redisGetTelemetry(TELEMETRY_GAUGE_CUSTOM_VIEW_ENABLED)).toBe(1);
       });
+    });
+  });
+});
+
+describe('CustomView and dashboard variables', () => {
+  const VARIABLES = [{ id: '11111111-1111-4111-8111-111111111111', name: 'Type', type: 'entityType', restriction: { mode: 'none' }, defaultValue: 'Malware' }];
+  const withVariables = (manifest: string | undefined) => toB64({ ...fromB64<Record<string, unknown>>(manifest), variables: VARIABLES, presets: [] });
+  const readStoredManifest = async (id: string) => {
+    const result = await queryAsAdminWithSuccess({ query: READ_CUSTOM_VIEW_QUERY, variables: { id } });
+    return fromB64(result.data.customView.manifest);
+  };
+  const createdIds: string[] = [];
+
+  afterAll(async () => {
+    for (let i = 0; i < createdIds.length; i += 1) {
+      await queryAsAdminWithSuccess({ query: DELETE_CUSTOM_VIEW_QUERY, variables: { id: createdIds[i] } });
+    }
+    // Creations count in the telemetry gauges checked by the next run
+    await redisClearTelemetryGauge(TELEMETRY_GAUGE_CUSTOM_VIEW_CREATED);
+    await redisClearTelemetryGauge(TELEMETRY_GAUGE_CUSTOM_VIEW_ENABLED);
+  });
+
+  it('should never store dashboard variables in a custom view manifest', async () => {
+    const created = await queryAsAdminWithSuccess({
+      query: CREATE_CUSTOM_VIEW_QUERY,
+      variables: { input: { name: 'Custom view with variables', manifest: withVariables(DASHBOARD_MANIFEST), targetEntityType: ENTITY_TYPE_INTRUSION_SET } },
+    });
+    const customViewId = created.data.customViewAdd.id;
+    createdIds.push(customViewId);
+    expect(await readStoredManifest(customViewId)).not.toHaveProperty('variables');
+
+    await queryAsAdminWithSuccess({ query: EDIT_CUSTOM_VIEW_QUERY, variables: { id: customViewId, input: [{ key: 'manifest', value: [withVariables(DASHBOARD_MANIFEST)] }] } });
+    const edited = await readStoredManifest(customViewId);
+    expect(edited).not.toHaveProperty('variables');
+    expect(edited).not.toHaveProperty('presets');
+
+    await queryAsAdminWithSuccess({
+      query: IMPORT_WIDGET_CUSTOM_VIEW_QUERY,
+      variables: { id: customViewId, input: { file: createUploadFile('./tests/03-integration/10-modules/customView/data/', 'custom-view-widget.json'), manifest: withVariables(DASHBOARD_MANIFEST) } },
+    });
+    const withImportedWidget = await readStoredManifest(customViewId);
+    expect(Object.keys(withImportedWidget.widgets).length).toBeGreaterThan(Object.keys(fromB64(DASHBOARD_MANIFEST).widgets).length);
+    expect(withImportedWidget).not.toHaveProperty('variables');
+
+    const duplicated = await queryAsAdminWithSuccess({
+      query: DUPLICATE_CUSTOM_VIEW_QUERY,
+      variables: { input: { name: 'Duplicated custom view with variables', manifest: withVariables(DASHBOARD_MANIFEST), targetEntityType: ENTITY_TYPE_INTRUSION_SET } },
+    });
+    createdIds.push(duplicated.data.customViewDuplicate.id);
+    expect(await readStoredManifest(duplicated.data.customViewDuplicate.id)).not.toHaveProperty('variables');
+
+    const imported = await queryAsAdminWithSuccess({
+      query: IMPORT_CUSTOM_VIEW_QUERY,
+      variables: { targetEntityType: ENTITY_TYPE_INTRUSION_SET, file: createUploadFile('./tests/data/dashboard-variables/', 'dashboard-import-unused-variables.json') },
+    });
+    createdIds.push(imported.data.customViewConfigurationImport.id);
+    expect(await readStoredManifest(imported.data.customViewConfigurationImport.id)).not.toHaveProperty('variables');
+  });
+
+  it('should refuse a widget using dashboard variables on every way into a custom view', async () => {
+    // The refused widgets are named: by their title, else by their id
+    const TOKEN_ERROR = 'A widget using dashboard variables cannot be used in a custom view: token';
+    const tokenWidget = { dataSelection: [{ filters: { mode: 'and', filters: [{ key: ['entity_type'], values: [`$var:${VARIABLES[0].id}`] }], filterGroups: [] } }] };
+    const parsed = fromB64(DASHBOARD_MANIFEST);
+    const tokenManifest = toB64({ ...parsed, widgets: { ...parsed.widgets, token: tokenWidget } });
+    await queryAsAdminWithError({
+      query: CREATE_CUSTOM_VIEW_QUERY,
+      variables: { input: { name: 'Custom view with a token', manifest: tokenManifest, targetEntityType: ENTITY_TYPE_INTRUSION_SET } },
+    }, TOKEN_ERROR, 'FUNCTIONAL_ERROR');
+    await queryAsAdminWithError({
+      query: DUPLICATE_CUSTOM_VIEW_QUERY,
+      variables: { input: { name: 'Duplicated custom view with a token', manifest: tokenManifest, targetEntityType: ENTITY_TYPE_INTRUSION_SET } },
+    }, TOKEN_ERROR, 'FUNCTIONAL_ERROR');
+    await queryAsAdminWithError({
+      query: IMPORT_CUSTOM_VIEW_QUERY,
+      variables: { targetEntityType: ENTITY_TYPE_INTRUSION_SET, file: createUploadFile('./tests/data/dashboard-variables/', 'dashboard-import-valid-variables.json') },
+    }, 'A widget using dashboard variables cannot be used in a custom view: variable widget', 'FUNCTIONAL_ERROR');
+    const created = await queryAsAdminWithSuccess({
+      query: CREATE_CUSTOM_VIEW_QUERY,
+      variables: { input: { name: 'Custom view edited with a token', manifest: DASHBOARD_MANIFEST, targetEntityType: ENTITY_TYPE_INTRUSION_SET } },
+    });
+    const customViewId = created.data.customViewAdd.id;
+    createdIds.push(customViewId);
+    const before = await readStoredManifest(customViewId);
+    await queryAsAdminWithError({
+      query: EDIT_CUSTOM_VIEW_QUERY,
+      variables: { id: customViewId, input: [{ key: 'manifest', value: [tokenManifest] }] },
+    }, TOKEN_ERROR, 'FUNCTIONAL_ERROR');
+    expect(await readStoredManifest(customViewId)).toEqual(before);
+  });
+
+  it('should refuse to import a widget using dashboard variables', async () => {
+    const created = await queryAsAdminWithSuccess({
+      query: CREATE_CUSTOM_VIEW_QUERY,
+      variables: { input: { name: 'Custom view refusing variables', manifest: DASHBOARD_MANIFEST, targetEntityType: ENTITY_TYPE_INTRUSION_SET } },
+    });
+    const customViewId = created.data.customViewAdd.id;
+    createdIds.push(customViewId);
+    const before = await readStoredManifest(customViewId);
+    await queryAsAdminWithError({
+      query: IMPORT_WIDGET_CUSTOM_VIEW_QUERY,
+      variables: { id: customViewId, input: { file: createUploadFile('./tests/data/dashboard-variables/', 'widget-with-variable-token.json'), manifest: DASHBOARD_MANIFEST } },
+    }, 'A widget using dashboard variables cannot be imported into a custom view', 'FUNCTIONAL_ERROR');
+    expect(await readStoredManifest(customViewId)).toEqual(before);
+  });
+});
+
+// The file import is not the bundle import: it stays as it is, and its refusals are errors (a bundle item fails with a reason instead)
+describe('CustomView file import', () => {
+  const DATA_DIR = './tests/03-integration/10-modules/customView/data/';
+  const createdIds: string[] = [];
+
+  afterAll(async () => {
+    for (let i = 0; i < createdIds.length; i += 1) {
+      await queryAsAdminWithSuccess({ query: DELETE_CUSTOM_VIEW_QUERY, variables: { id: createdIds[i] } });
+    }
+    // Creations count in the telemetry gauges checked by the next run
+    await redisClearTelemetryGauge(TELEMETRY_GAUGE_CUSTOM_VIEW_CREATED);
+    await redisClearTelemetryGauge(TELEMETRY_GAUGE_CUSTOM_VIEW_ENABLED);
+  });
+
+  it('takes the entity type given by the user over the one of the file, and creates the view neither enabled nor the default', async () => {
+    const result = await queryAsAdminWithSuccess({
+      query: IMPORT_CUSTOM_VIEW_QUERY,
+      variables: { targetEntityType: ENTITY_TYPE_INTRUSION_SET, file: createUploadFile(DATA_DIR, 'custom-view-with-type.json') },
+    });
+    createdIds.push(result.data.customViewConfigurationImport.id);
+    expect(result.data.customViewConfigurationImport).toMatchObject({ name: 'A view to import', targetEntityType: ENTITY_TYPE_INTRUSION_SET, enabled: false, default: false });
+  });
+
+  it('falls back on the entity type of the file when the user gives a blank one', async () => {
+    const result = await queryAsAdminWithSuccess({
+      query: IMPORT_CUSTOM_VIEW_QUERY,
+      variables: { targetEntityType: '  ', file: createUploadFile(DATA_DIR, 'custom-view-with-type.json') },
+    });
+    createdIds.push(result.data.customViewConfigurationImport.id);
+    expect(result.data.customViewConfigurationImport).toMatchObject({ targetEntityType: 'Malware', enabled: false, default: false });
+  });
+
+  it('fails when neither the user nor the file gives an entity type', async () => {
+    await queryAsAdminWithError({
+      query: IMPORT_CUSTOM_VIEW_QUERY,
+      variables: { targetEntityType: '  ', file: createUploadFile(DATA_DIR, 'custom-view.json') },
+    }, 'Missing target entity type for custom view import', 'FUNCTIONAL_ERROR');
+  });
+
+  it('fails for an entity type that cannot have custom views', async () => {
+    await queryAsAdminWithError({
+      query: IMPORT_CUSTOM_VIEW_QUERY,
+      variables: { targetEntityType: ENTITY_TYPE_CONTAINER_FEEDBACK, file: createUploadFile(DATA_DIR, 'custom-view.json') },
+    }, 'Custom views cannot be created for given entity type', 'FUNCTIONAL_ERROR');
+  });
+
+  it('is forbidden to a simple participant', async () => {
+    await queryAsUserIsExpectedForbidden(USER_PARTICIPATE, {
+      query: IMPORT_CUSTOM_VIEW_QUERY,
+      variables: { targetEntityType: ENTITY_TYPE_INTRUSION_SET, file: createUploadFile(DATA_DIR, 'custom-view.json') },
     });
   });
 });

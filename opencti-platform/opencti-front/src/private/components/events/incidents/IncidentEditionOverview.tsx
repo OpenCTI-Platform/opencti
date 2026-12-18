@@ -3,7 +3,7 @@ import { graphql, useFragment } from 'react-relay';
 import { Field, Form, Formik } from 'formik';
 import * as Yup from 'yup';
 import { FormikConfig } from 'formik/dist/types';
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import { useFormatter } from '../../../../components/i18n';
 import TextField from '../../../../components/TextField';
 import { SubscriptionFocus } from '../../../../components/Subscription';
@@ -21,6 +21,7 @@ import ObjectAssigneeField from '../../common/form/ObjectAssigneeField';
 import { IncidentEditionOverview_incident$key } from './__generated__/IncidentEditionOverview_incident.graphql';
 import { useDynamicSchemaCreationValidation, useIsMandatoryAttribute, yupShapeConditionalRequired } from '../../../../utils/hooks/useEntitySettings';
 import useFormEditor, { GenericData } from '../../../../utils/hooks/useFormEditor';
+import CustomFieldValuesEdition from '@components/common/custom_fields/CustomFieldValuesEdition';
 import ObjectParticipantField from '../../common/form/ObjectParticipantField';
 import { GenericContext } from '../../common/model/GenericContextModel';
 import AlertConfidenceForEntity from '../../../../components/AlertConfidenceForEntity';
@@ -91,6 +92,7 @@ const incidentMutationRelationDelete = graphql`
 const incidentEditionOverviewFragment = graphql`
   fragment IncidentEditionOverview_incident on Incident {
     id
+    ...CustomFieldValuesEdition_values @relay(mask: false)
     name
     confidence
     x_opencti_score
@@ -275,7 +277,7 @@ const IncidentEditionOverviewComponent: FunctionComponent<
           <AlertConfidenceForEntity entity={incident} />
           <Field
             component={TextField}
-            variant="standard"
+            variant="outlined"
             name="name"
             label={t_i18n('Name')}
             required={(mandatoryAttributes.includes('name'))}
@@ -296,25 +298,26 @@ const IncidentEditionOverviewComponent: FunctionComponent<
             editContext={context}
             variant="edit"
           />
-          <Field
-            component={TextField}
-            variant="standard"
-            name="x_opencti_score"
-            required={(mandatoryAttributes.includes('x_opencti_score'))}
-            label={t_i18n('Score')}
-            type="number"
-            fullWidth={true}
-            disabled={isInferred}
-            style={{ marginTop: 20 }}
-            onFocus={editor.changeFocus}
-            onSubmit={(name: string, value: string | null) => handleSubmitField(name, (value === '' ? null : value))}
-            helperText={(
-              <SubscriptionFocus
-                context={context}
-                fieldName="x_opencti_score"
-              />
-            )}
-          />
+          {/* A `style` on the field is unplaceable and sends it back to MUI. */}
+          <div style={{ marginTop: 20 }}>
+            <Field
+              component={TextField}
+              name="x_opencti_score"
+              required={(mandatoryAttributes.includes('x_opencti_score'))}
+              label={t_i18n('Score')}
+              type="number"
+              fullWidth={true}
+              disabled={isInferred}
+              onFocus={editor.changeFocus}
+              onSubmit={(name: string, value: string | null) => handleSubmitField(name, (value === '' ? null : value))}
+              helperText={(
+                <SubscriptionFocus
+                  context={context}
+                  fieldName="x_opencti_score"
+                />
+              )}
+            />
+          </div>
           <OpenVocabField
             label={t_i18n('Incident type')}
             type="incident-type-ov"
@@ -410,6 +413,15 @@ const IncidentEditionOverviewComponent: FunctionComponent<
             setFieldValue={setFieldValue}
             onChange={editor.changeMarking}
           />
+          {!isInferred && (
+            <CustomFieldValuesEdition
+              entityType={incident.entity_type}
+              entityId={incident.id}
+              values={incident.customFieldValues ?? []}
+              fieldPatch={editor.fieldPatch}
+              enableReferences={enableReferences}
+            />
+          )}
           {enableReferences && (
             <CommitMessage
               submitForm={submitForm}

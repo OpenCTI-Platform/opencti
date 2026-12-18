@@ -2,7 +2,7 @@ import React, { ReactNode } from 'react';
 import { graphql, PreloadedQuery, usePreloadedQuery } from 'react-relay';
 import { useFormatter } from '../../../../components/i18n';
 import LocationMiniMapTargets from '../location/LocationMiniMapTargets';
-import { computeLevel } from '../../../../utils/Number';
+import { computeLogLevel } from '../../../../utils/Number';
 import WidgetContainer from '../../../../components/dashboard/WidgetContainer';
 import WidgetNoData from '../../../../components/dashboard/WidgetNoData';
 import useDashboardViz from '../../../../components/dashboard/useDashboardViz';
@@ -122,7 +122,7 @@ const StixRelationshipsMapComponent = ({
     .filter((n) => n.entity?.entity_type === 'Country')
     .map((x) => ({
       ...x.entity,
-      level: computeLevel(
+      level: computeLogLevel(
         x.value ?? 0,
         max,
         min + 1,
@@ -188,7 +188,7 @@ const StixRelationshipsMap = ({
   refreshRate = null,
 }: StixRelationshipsMapProps) => {
   const { t_i18n } = useFormatter();
-  const { resolvedDataSelection, isMissingHostEntity, isMissingSavedFilters, isPreviewMode, queryRef } = useDashboardViz<StixRelationshipsMapStixRelationshipsDistributionQuery>({
+  const { resolvedDataSelection, renderGuards, isPreviewMode, queryRef } = useDashboardViz<StixRelationshipsMapStixRelationshipsDistributionQuery>({
     perspective: 'relationships',
     dataSelection,
     host,
@@ -208,8 +208,7 @@ const StixRelationshipsMap = ({
       showPreviewTag={isPreviewMode}
     >
       <WidgetRenderContent
-        isMissingHostEntity={isMissingHostEntity}
-        isMissingSavedFilters={isMissingSavedFilters}
+        {...renderGuards}
         queryRef={queryRef}
         host={host}
       >

@@ -55,6 +55,11 @@ export const AuditLinesQuery = graphql`
     $orderBy: LogsOrdering
     $orderMode: OrderingMode
     $filters: FilterGroup
+    $tz: String
+    $locale: String
+    $unit_system: String
+    $date_format: DateFormat
+    $time_format: TimeFormat
   ) {
     ...AuditLines_data
       @arguments(

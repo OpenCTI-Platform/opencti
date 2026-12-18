@@ -6,6 +6,7 @@ import { ApplicationError, environment } from '../../relay/environment';
 export interface VocabularyDefinition {
   key: string;
   description: string;
+  closed: boolean;
   entity_types: string[];
   fields: {
     key: string;
@@ -19,6 +20,7 @@ export const vocabCategoriesQuery = graphql`
     vocabularyCategories {
       key
       description
+      closed
       entity_types
       fields {
         key
@@ -40,8 +42,10 @@ export const vocabFragment = graphql`
     builtIn
     order
     is_hidden
+    color
     category {
       key
+      closed
       entity_types
       fields {
         key
@@ -65,9 +69,13 @@ const useVocabularyCategory = () => {
   );
   const vocabularyCategories = () => data.vocabularyCategories.map(({ key }) => key);
   const categories = vocabularyCategories();
-  const typeToCategory = (type: string): VocabularyCategory => {
+  // The category a type names, hyphenated or not (malware-type-ov, malware_type_ov), or undefined when the platform has none
+  const findCategory = (type: string): VocabularyCategory | undefined => {
     const formattedType = type.toLowerCase().replaceAll('-', '_');
-    const value = categories.find((v) => v === formattedType);
+    return categories.find((v) => v === formattedType);
+  };
+  const typeToCategory = (type: string): VocabularyCategory => {
+    const value = findCategory(type);
     if (!value) {
       throw new ApplicationError(`Invalid vocabulary category ${type}`);
     }
@@ -86,6 +94,9 @@ const useVocabularyCategory = () => {
   const isVocabularyField = (entityType: string | undefined, field: string): boolean => {
     return fieldToCategory(entityType, field) !== undefined;
   };
+  const isClosedCategory = (category: VocabularyCategory): boolean => {
+    return data.vocabularyCategories.find(({ key }) => key === category)?.closed ?? false;
+  };
 
   const allFields = data.vocabularyCategories.flatMap((vc) => vc.fields);
 
@@ -94,7 +105,9 @@ const useVocabularyCategory = () => {
     fields: allFields.map(({ key }) => key),
     getFieldDefinition: (f: string) => allFields.find(({ key }) => f === key),
     isVocabularyField,
+    isClosedCategory,
     fieldToCategory,
+    findCategory,
     typeToCategory,
     categoriesOptions: categories.map((cat) => ({ value: cat, label: cat })),
   };

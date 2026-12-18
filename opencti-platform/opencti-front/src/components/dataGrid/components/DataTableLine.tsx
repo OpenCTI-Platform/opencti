@@ -1,7 +1,8 @@
 import React, { CSSProperties, useMemo } from 'react';
-import { Skeleton, Checkbox, IconButton, Box } from '@mui/material';
+import { Skeleton, Box } from '@mui/material';
+import { Checkbox, IconButton } from '@filigran/design-system';
 import { KeyboardArrowRightOutlined } from '@mui/icons-material';
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import { useNavigate } from 'react-router';
 import type { DataTableCellProps, DataTableLineProps } from '../dataTableTypes';
 import { DataTableVariant } from '../dataTableTypes';
@@ -10,6 +11,7 @@ import { getMainRepresentative } from '../../../utils/defaultRepresentatives';
 import { SELECT_COLUMN_SIZE } from './DataTableHeader';
 import { useDataTableContext } from './DataTableContext';
 import { shouldOpenInNewTabMouseEvent } from 'src/utils/domEvent';
+import { useDataTableExtraColumnsContext } from '../extraColumns/DataTableExtraColumnsContext';
 
 const cellContainerStyle = (theme: Theme) => ({
   display: 'flex',
@@ -53,9 +55,22 @@ export const DataTableLinesDummy = ({ number = 10 }: { number?: number }) => (
   </>
 );
 
+/**
+ * Lines shown before the table is built (e.g. while the columns of a list are loading): unlike DataTableLinesDummy,
+ * they do not need the context of the table, so they can be rendered outside of it.
+ */
+export const DataTableLinesPlaceholder = ({ number = 10 }: { number?: number }) => (
+  <div data-testid="datatable-lines-placeholder">
+    {Array(Math.min(number, 25)).fill(0).map((_, idx) => (
+      <Skeleton key={idx} variant="text" height={35} />
+    ))}
+  </div>
+);
+
 const DataTableCell = ({
   cell,
   data,
+  isPending = false,
 }: DataTableCellProps) => {
   const theme = useTheme<Theme>();
   const { useDataCellHelpers, tableWidthState: [tableWidth] } = useDataTableContext();
@@ -73,6 +88,7 @@ const DataTableCell = ({
 
   return (
     <div
+      role="gridcell"
       key={`${cell.id}_${data.id}`}
       style={{
         ...cellContainerStyle(theme),
@@ -80,7 +96,9 @@ const DataTableCell = ({
       }}
     >
       <div style={cellStyle}>
-        {cell.render?.(data, helpers) ?? (<div>-</div>)}
+        {isPending
+          ? <Skeleton variant="text" width="60%" />
+          : cell.render?.(data, helpers) ?? (<div>-</div>)}
       </div>
     </div>
   );
@@ -122,7 +140,13 @@ const DataTableLine = ({
     formatter: { t_i18n },
   } = useDataTableContext();
 
-  const data = useLineData(row);
+  const lineData = useLineData(row);
+  // The columns the query of the list does not fetch, once loaded by the table.
+  const extraColumns = useDataTableExtraColumnsContext()[lineData.id];
+  const data = useMemo(
+    () => (extraColumns ? { ...lineData, ...extraColumns.values } : lineData),
+    [lineData, extraColumns],
+  );
 
   // Memoize link to avoid recomputations
   let link = useMemo(() => getComputeLink(data), [data]);
@@ -141,8 +165,13 @@ const DataTableLine = ({
     }
   };
 
+  // A row's own action menus mount their drawers and dialogs inside this
+  // subtree but render through a portal, and React bubbles their clicks back
+  // here. Only a click physically inside the row is a row click.
+  const isRowTarget = (event: React.MouseEvent) => event.currentTarget.contains(event.target as Node);
+
   const handleNavigate = (event: React.MouseEvent) => {
-    if (!navigable || !link) return;
+    if (!navigable || !link || !isRowTarget(event)) return;
     event.preventDefault();
     event.stopPropagation();
 
@@ -154,7 +183,7 @@ const DataTableLine = ({
   };
 
   const handleRowClick = (event: React.MouseEvent) => {
-    if (!clickable) return;
+    if (!clickable || !isRowTarget(event)) return;
     event.preventDefault();
     event.stopPropagation();
 
@@ -180,13 +209,15 @@ const DataTableLine = ({
   );
 
   return (
-    <Box sx={{
-      '&:hover > a': {
-        backgroundColor: theme.palette.mode === 'dark'
-          ? 'rgba(255, 255, 255, .1)'
-          : 'rgba(0, 0, 0, .1)',
-      },
-    }}
+    <Box
+      role="row"
+      sx={{
+        '&:hover > a': {
+          backgroundColor: theme.palette.mode === 'dark'
+            ? 'rgba(255, 255, 255, .1)'
+            : 'rgba(0, 0, 0, .1)',
+        },
+      }}
     >
       <a
         style={linkStyle}
@@ -207,15 +238,9 @@ const DataTableLine = ({
           >
             {startsWithAction && (
               <Checkbox
+                aria-label={t_i18n('Select line')}
                 onClick={handleSelectLine}
-                sx={{
-                  marginRight: 1,
-                  flex: '0 0 auto',
-                  paddingLeft: 0,
-                  '&:hover': {
-                    background: 'transparent',
-                  },
-                }}
+                className="mx-2"
                 checked={
                   (selectAll
                     && !((data.id || 'id') in (deSelectedElements || {})))
@@ -236,6 +261,7 @@ const DataTableLine = ({
             key={column.id}
             cell={column}
             data={data}
+            isPending={!!column.onDemandField && !extraColumns?.fields.has(column.onDemandField)}
           />
         ))}
 
@@ -250,9 +276,13 @@ const DataTableLine = ({
           >
             {actions && actions(data)}
             {endsWithNavigate && (
-              <IconButton aria-label={t_i18n('Open link')} onClick={() => (link ? navigate(link) : undefined)}>
-                <KeyboardArrowRightOutlined />
-              </IconButton>
+              <IconButton
+                variant="default"
+                priority="tertiary"
+                aria-label={t_i18n('Open link')}
+                onClick={() => (link ? navigate(link) : undefined)}
+                icon={<KeyboardArrowRightOutlined />}
+              />
             )}
           </div>
         )}

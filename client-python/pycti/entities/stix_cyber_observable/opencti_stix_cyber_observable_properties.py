@@ -137,6 +137,17 @@ SCO_PROPERTIES = """
                         mimetype
                         version
                     }
+                    objectMarking {
+                        id
+                        standard_id
+                        entity_type
+                        definition_type
+                        definition
+                        created
+                        modified
+                        x_opencti_order
+                        x_opencti_color
+                    }
                 }
             }
         }
@@ -245,6 +256,7 @@ SCO_PROPERTIES = """
         vendor
         version
         x_opencti_product
+        x_opencti_purl
     }
     ... on Url {
         value
@@ -417,6 +429,17 @@ SCO_PROPERTIES_WITH_FILES = """
                             metaData {
                                 mimetype
                                 version
+                            }
+                            objectMarking {
+                                id
+                                standard_id
+                                entity_type
+                                definition_type
+                                definition
+                                created
+                                modified
+                                x_opencti_order
+                                x_opencti_color
                             }
                         }
                     }
@@ -592,6 +615,7 @@ SCO_PROPERTIES_WITH_FILES = """
         vendor
         version
         x_opencti_product
+        x_opencti_purl
     }
     ... on Url {
         value

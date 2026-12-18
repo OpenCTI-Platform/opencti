@@ -1,5 +1,6 @@
 import * as R from 'ramda';
-import { CUSTOM_FIELDS_FEATURE_FLAG } from '../../config/conf';
+import { CROSS_TYPE_MERGE_FEATURE_FLAG } from '../../config/conf';
+
 import {
   aliases,
   type AttributeDefinition,
@@ -7,6 +8,7 @@ import {
   authorizedMembersActivationDate,
   confidence,
   created,
+  customFieldValues,
   entityLocationType,
   files,
   iAliasedIds,
@@ -45,7 +47,7 @@ import {
 } from '../../schema/stixDomainObject';
 import { ENTITY_TYPE_PIR } from '../pir/pir-types';
 import { ENTITY_TYPE_STATUS } from '../../schema/internalObject';
-import { X_WORKFLOW_ID } from '../../schema/identifier';
+import { X_CLOSING_REASON, X_WORKFLOW_ID } from '../../schema/identifier';
 import { DefaultFormating } from '../../utils/humanize';
 import type { BasicWorkflowStatus } from '../../types/store';
 
@@ -70,6 +72,35 @@ export const workflowId: IdAttribute = {
   },
 };
 
+const closingReason: AttributeDefinition = {
+  name: X_CLOSING_REASON,
+  label: 'Closing reason',
+  type: 'string',
+  format: 'vocabulary',
+  vocabularyCategory: 'closing_reason_ov',
+  mandatoryType: 'no',
+  editDefault: false,
+  multiple: false,
+  upsert: false,
+  isFilterable: true,
+};
+
+// Alias ids an entity had under its previous type, kept after a change of type (opencti#3571).
+// i_aliases_ids is regenerated with the new type, so the old ones would be lost.
+const iRedirectIds: AttributeDefinition = {
+  name: 'i_redirect_ids',
+  label: 'Redirected ids',
+  type: 'string',
+  format: 'short', // Not ID as alias is not really an entity
+  update: false,
+  mandatoryType: 'no',
+  editDefault: false,
+  multiple: true,
+  upsert: false,
+  isFilterable: false,
+  featureFlag: CROSS_TYPE_MERGE_FEATURE_FLAG,
+};
+
 const stixDomainObjectAttributes: Array<AttributeDefinition<any>> = [
   created,
   modified,
@@ -80,6 +111,8 @@ const stixDomainObjectAttributes: Array<AttributeDefinition<any>> = [
   files,
   { name: 'x_opencti_graph_data', label: 'Graph data', type: 'string', format: 'text', mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: false },
   workflowId,
+  closingReason,
+  iRedirectIds,
   {
     name: 'pir_information',
     label: 'PIR information',
@@ -96,6 +129,7 @@ const stixDomainObjectAttributes: Array<AttributeDefinition<any>> = [
       { name: 'last_pir_score_date', label: 'Last score evolution', type: 'date', editDefault: false, mandatoryType: 'no', multiple: false, upsert: true, isFilterable: true },
     ],
   },
+  customFieldValues,
 ];
 schemaAttributesDefinition.registerAttributes(ABSTRACT_STIX_DOMAIN_OBJECT, stixDomainObjectAttributes);
 
@@ -155,6 +189,8 @@ const stixDomainObjectsAttributes: { [k: string]: Array<AttributeDefinition<any>
     { name: 'first_observed', label: 'First observed', type: 'date', mandatoryType: 'external', editDefault: true, multiple: false, upsert: true, isFilterable: true },
     { name: 'last_observed', label: 'Last observed', type: 'date', mandatoryType: 'external', editDefault: true, multiple: false, upsert: true, isFilterable: true },
     { name: 'number_observed', label: 'Number observed', type: 'numeric', precision: 'integer', mandatoryType: 'external', editDefault: true, multiple: false, upsert: true, isFilterable: true },
+    { name: 'number_seen', label: 'Number seen', type: 'numeric', precision: 'integer', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: true },
+    { name: 'max_distinct_count', label: 'Max distinct count', type: 'numeric', precision: 'integer', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: true },
     { name: 'content', label: 'Content', type: 'string', format: 'short', mandatoryType: 'no', editDefault: true, multiple: false, upsert: true, isFilterable: true },
     { name: 'content_mapping', label: 'Content mapping', type: 'string', format: 'text', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: false },
   ],
@@ -201,6 +237,14 @@ const stixDomainObjectsAttributes: { [k: string]: Array<AttributeDefinition<any>
     xOpenctiAliases,
     iAliasedIds,
     xOpenctiReliability,
+    // Asset fields, aligned on the OpenAEV asset model (category, subcategory, exposure, criticality) and the XTM One asset (environment, owner)
+    { name: 'x_opencti_system_category', label: 'System category', type: 'string', format: 'vocabulary', vocabularyCategory: 'system_category_ov', mandatoryType: 'customizable', editDefault: true, multiple: false, upsert: true, isFilterable: true },
+    { name: 'x_opencti_system_subcategory', label: 'System subcategory', type: 'string', format: 'vocabulary', vocabularyCategory: 'system_subcategory_ov', mandatoryType: 'customizable', editDefault: true, multiple: false, upsert: true, isFilterable: true },
+    { name: 'x_opencti_internet_facing', label: 'Internet facing', type: 'string', format: 'vocabulary', vocabularyCategory: 'system_internet_facing_ov', mandatoryType: 'customizable', editDefault: true, multiple: false, upsert: true, isFilterable: true },
+    { name: 'x_opencti_criticality', label: 'Criticality', type: 'string', format: 'vocabulary', vocabularyCategory: 'system_criticality_ov', mandatoryType: 'customizable', editDefault: true, multiple: false, upsert: true, isFilterable: true },
+    { name: 'x_opencti_environment', label: 'Environment', type: 'string', format: 'vocabulary', vocabularyCategory: 'system_environment_ov', mandatoryType: 'customizable', editDefault: true, multiple: false, upsert: true, isFilterable: true },
+    { name: 'x_opencti_owner', label: 'Asset owner', type: 'string', format: 'short', mandatoryType: 'customizable', editDefault: true, multiple: false, upsert: true, isFilterable: true },
+    { name: 'x_opencti_platform', label: 'Platform', type: 'string', format: 'vocabulary', vocabularyCategory: 'system_platform_ov', mandatoryType: 'customizable', editDefault: true, multiple: false, upsert: true, isFilterable: true },
   ],
   [ENTITY_TYPE_INFRASTRUCTURE]: [
     aliases,
@@ -298,29 +342,3 @@ const stixDomainObjectsAttributes: { [k: string]: Array<AttributeDefinition<any>
   ],
 };
 R.forEachObjIndexed((value, key) => schemaAttributesDefinition.registerAttributes(key as string, value), stixDomainObjectsAttributes);
-
-// Custom field values — registered once at boot, content is dynamic (no restart needed)
-schemaAttributesDefinition.registerAttributes(ABSTRACT_STIX_DOMAIN_OBJECT, [
-  {
-    name: 'custom_field_values',
-    label: 'Custom field values',
-    type: 'object',
-    format: 'nested',
-    mandatoryType: 'no',
-    editDefault: false,
-    multiple: true,
-    upsert: true,
-    isFilterable: false,
-    featureFlag: CUSTOM_FIELDS_FEATURE_FLAG,
-    mappings: [
-      { name: 'field_id', label: 'Field ID', type: 'string', format: 'short', mandatoryType: 'internal', upsert: false, editDefault: false, multiple: false, isFilterable: false },
-      { name: 'field_name', label: 'Field name', type: 'string', format: 'short', mandatoryType: 'internal', upsert: false, editDefault: false, multiple: false, isFilterable: false },
-      { name: 'int_value', label: 'Integer value', type: 'numeric', precision: 'integer', mandatoryType: 'no', upsert: false, editDefault: false, multiple: false, isFilterable: false },
-      { name: 'string_value', label: 'String value', type: 'string', format: 'short', mandatoryType: 'no', upsert: false, editDefault: false, multiple: false, isFilterable: false },
-      { name: 'boolean_value', label: 'Boolean value', type: 'boolean', mandatoryType: 'no', upsert: false, editDefault: false, multiple: false, isFilterable: false },
-      { name: 'date_value', label: 'Date value', type: 'date', mandatoryType: 'no', upsert: false, editDefault: false, multiple: false, isFilterable: false },
-      { name: 'select_value', label: 'Select value', type: 'string', format: 'short', mandatoryType: 'no', upsert: false, editDefault: false, multiple: false, isFilterable: false },
-      { name: 'select_values', label: 'Select values', type: 'string', format: 'short', mandatoryType: 'no', upsert: false, editDefault: false, multiple: true, isFilterable: false },
-    ],
-  },
-]);

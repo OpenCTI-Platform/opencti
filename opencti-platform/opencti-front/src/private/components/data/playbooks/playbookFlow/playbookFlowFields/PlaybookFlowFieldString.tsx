@@ -22,6 +22,7 @@ interface PlaybookFlowFieldStringProps {
   label: string;
   multiline?: boolean;
   rows?: number;
+  required?: boolean;
 }
 
 const PlaybookFlowFieldString = ({
@@ -29,17 +30,19 @@ const PlaybookFlowFieldString = ({
   label,
   multiline,
   rows,
+  required = false,
 }: PlaybookFlowFieldStringProps) => {
   return (
     <Field
       fullWidth
       name={name}
       label={label}
-      variant="standard"
+      variant="outlined"
       component={TextField}
       style={fieldSpacingContainerStyle}
       multiline={multiline}
       rows={rows}
+      required={required}
     />
   );
 };

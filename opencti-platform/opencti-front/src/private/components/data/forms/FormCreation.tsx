@@ -1,5 +1,6 @@
 import Button from '@common/button/Button';
 import { FormCreationQuery } from '@components/data/forms/__generated__/FormCreationQuery.graphql';
+import type { FormCreationMutation$data } from '@components/data/forms/__generated__/FormCreationMutation.graphql';
 import { FormLinesPaginationQuery$variables } from '@components/data/forms/__generated__/FormLinesPaginationQuery.graphql';
 import { Field, Form, Formik } from 'formik';
 import { FormikHelpers } from 'formik/dist/types';
@@ -15,7 +16,8 @@ import { commitMutation, handleError } from '../../../../relay/environment';
 import { insertNode } from '../../../../utils/store';
 import { FormAddInput, FormBuilderData, FormFieldAttribute } from './Form.d';
 import FormSchemaEditor from './FormSchemaEditor';
-import { convertFormBuilderDataToSchema, normalizeDraftAuthorizedMembersDefaults } from './FormUtils';
+import { convertFormBuilderDataToSchema, formatFormSchemaMappingError, normalizeDraftAuthorizedMembersDefaults, validateFormSchemaMappings } from './FormUtils';
+import TextareaField from '../../../../components/TextareaField';
 
 const formCreationMutation = graphql`
   mutation FormCreationMutation($input: FormAddInput!) {
@@ -34,6 +36,8 @@ const formCreationMutation = graphql`
 interface FormCreationProps {
   queryRef: PreloadedQuery<FormCreationQuery>;
   handleClose: () => void;
+  // Called with the id of the created form, once the creation drawer has closed.
+  onCreated?: (id: string) => void;
   paginationOptions: FormLinesPaginationQuery$variables;
   formData?: { id: string; name: string; description?: string; form_schema?: string; active?: boolean }; // For duplication
 }
@@ -64,6 +68,7 @@ export const formCreationQuery = graphql`
 const FormCreation: FunctionComponent<FormCreationProps> = ({
   queryRef,
   handleClose,
+  onCreated,
   paginationOptions,
   formData,
 }) => {
@@ -172,19 +177,9 @@ const FormCreation: FunctionComponent<FormCreationProps> = ({
       return;
     }
 
-    // Validate that mainEntityParseFieldMapping is set when fieldMode is parsed
-    if (formBuilderData.mainEntityFieldMode === 'parsed' && !formBuilderData.mainEntityParseFieldMapping) {
-      setFieldError('form_schema', t_i18n('Map parsed values to attribute is required when using parsed mode'));
-      setSubmitting(false);
-      return;
-    }
-
-    // Validate additionalEntities parseFieldMapping
-    const missingMappings = formBuilderData.additionalEntities
-      .filter((entity) => entity.fieldMode === 'parsed' && !entity.parseFieldMapping)
-      .map((entity) => entity.label);
-    if (missingMappings.length > 0) {
-      setFieldError('form_schema', t_i18n('Map parsed values to attribute is required for: ') + missingMappings.join(', '));
+    const mappingError = validateFormSchemaMappings(formBuilderData);
+    if (mappingError) {
+      setFieldError('form_schema', formatFormSchemaMappingError(mappingError, t_i18n));
       setSubmitting(false);
       return;
     }
@@ -208,9 +203,11 @@ const FormCreation: FunctionComponent<FormCreationProps> = ({
       },
       optimisticUpdater: undefined,
       optimisticResponse: undefined,
-      onCompleted: () => {
+      onCompleted: (response?: FormCreationMutation$data | null) => {
         setSubmitting(false);
         handleClose();
+        const createdId = response?.formAdd?.id;
+        if (createdId) onCreated?.(createdId);
       },
       onError: (error: Error) => {
         handleError(error);
@@ -232,20 +229,17 @@ const FormCreation: FunctionComponent<FormCreationProps> = ({
           <Form>
             <Field
               component={TextField}
-              variant="standard"
+              variant="outlined"
               name="name"
               label={t_i18n('Name')}
               fullWidth={true}
             />
             <Field
-              component={TextField}
-              variant="standard"
+              component={TextareaField}
               name="description"
               label={t_i18n('Description')}
-              fullWidth={true}
-              multiline={true}
               rows={3}
-              style={{ marginTop: 20 }}
+              className="mt-5"
             />
             <Field
               component={SwitchField}

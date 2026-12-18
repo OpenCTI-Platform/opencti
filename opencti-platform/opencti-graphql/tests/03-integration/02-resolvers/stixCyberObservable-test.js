@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
 import { queryAsAdminWithSuccess, queryAsAdmin } from '../../utils/testQueryHelper';
+import { isRuntimeSortEnable } from '../../../src/database/engine';
 
 const LIST_QUERY = `
   query stixCyberObservables(
@@ -238,6 +239,48 @@ describe('StixCyberObservable resolver standard behavior', () => {
     `;
     await queryAsAdminWithSuccess({ query: DELETE_STIX, variables: { id: internalId } });
   });
+  it('should stixCyberObservable creation return the indicator created with it', async () => {
+    const CREATE_WITH_INDICATOR_QUERY = gql`
+      mutation StixCyberObservableAddWithIndicator($createIndicator: Boolean, $DomainName: DomainNameAddInput) {
+        stixCyberObservableAdd(type: "Domain-Name", createIndicator: $createIndicator, DomainName: $DomainName) {
+          id
+          createdIndicator {
+            id
+            entity_type
+            pattern
+          }
+        }
+      }
+    `;
+    const variables = { createIndicator: true, DomainName: { value: 'created-indicator-test.com' } };
+    const created = await queryAsAdminWithSuccess({ query: CREATE_WITH_INDICATOR_QUERY, variables });
+    const { id: observableId, createdIndicator } = created.data.stixCyberObservableAdd;
+    expect(createdIndicator).not.toBeNull();
+    expect(createdIndicator.entity_type).toEqual('Indicator');
+    expect(createdIndicator.pattern).toEqual("[domain-name:value = 'created-indicator-test.com']");
+
+    // Created again (upsert): the same indicator is returned
+    const upserted = await queryAsAdminWithSuccess({ query: CREATE_WITH_INDICATOR_QUERY, variables });
+    expect(upserted.data.stixCyberObservableAdd.id).toEqual(observableId);
+    expect(upserted.data.stixCyberObservableAdd.createdIndicator.id).toEqual(createdIndicator.id);
+
+    // Without createIndicator, no indicator is given
+    const withoutIndicator = await queryAsAdminWithSuccess({
+      query: CREATE_WITH_INDICATOR_QUERY,
+      variables: { ...variables, createIndicator: false },
+    });
+    expect(withoutIndicator.data.stixCyberObservableAdd.createdIndicator).toBeNull();
+
+    // Cleanup: delete the indicator and the observable
+    await queryAsAdminWithSuccess({
+      query: gql`mutation indicatorDelete($id: ID!) { indicatorDelete(id: $id) }`,
+      variables: { id: createdIndicator.id },
+    });
+    await queryAsAdminWithSuccess({
+      query: gql`mutation stixCyberObservableDelete($id: ID!) { stixCyberObservableEdit(id: $id) { delete } }`,
+      variables: { id: observableId },
+    });
+  });
 
   it('should stixCyberObservable network traffic created', async () => {
     // Create the stixCyberObservable
@@ -333,13 +376,19 @@ describe('StixCyberObservable resolver standard behavior', () => {
     const queryResult = await queryAsAdmin({ query: gql(LIST_QUERY), variables: { first: 10 } });
     expect(queryResult.data.stixCyberObservables.edges.length).toEqual(6);
   });
-  it('should list stixCyberObservables orderBy observable_value', async () => {
+  it('should list stixCyberObservables orderBy observable_value, or refuse it without runtime sorting', async () => {
     const queryResult = await queryAsAdmin({
       query: LIST_QUERY,
       variables: { first: 10, orderBy: 'observable_value', orderMode: 'desc' },
     });
-    expect(queryResult.data.stixCyberObservables).not.toBeNull();
-    expect(queryResult.data.stixCyberObservables.edges.length).toEqual(6);
+    if (isRuntimeSortEnable()) {
+      // Elasticsearch: the sort works
+      expect(queryResult.data.stixCyberObservables).not.toBeNull();
+      expect(queryResult.data.stixCyberObservables.edges.length).toEqual(6);
+    } else {
+      // OpenSearch: the API refuses this sort with an explicit error
+      expect(queryResult.errors?.[0].message).toBe('Runtime mapping is only possible with elastic >=7.12');
+    }
   });
   it('should update stixCyberObservable', async () => {
     const queryResult = await queryAsAdmin({
@@ -676,6 +725,197 @@ describe('StixCyberObservable resolver promote to indicator behavior', () => {
     });
     // Verify is no longer found
     const queryResult = await queryAsAdminWithSuccess({ query: READ_QUERY, variables: { id: stixCyberObservableInternalId } });
+    expect(queryResult.data.stixCyberObservable).toBeNull();
+  });
+});
+
+describe('Network Traffic deduplication on import', () => {
+  // Same shape as the pycti import of a STIX bundle: refs are given by their bundle ids
+  const ipv4BundleId = 'ipv4-addr--041e5d33-1ef7-455f-a5e7-4ed863a9c95d';
+  const networkTrafficBundleId = 'network-traffic--0d1dcaf5-ccde-4aff-b9e5-f1e70698042f';
+  const otherNetworkTrafficBundleId = 'network-traffic--d2c21f07-e9d9-4fdd-af8e-9bb1b9501c81';
+  // STIX 2.1 deterministic ids, computed outside the platform
+  const ipv4StandardId = 'ipv4-addr--efb3cb24-5b02-57b0-adb6-64563650dafa';
+  const networkTrafficStandardId = 'network-traffic--2cc6d858-8854-576e-bad1-46d121fa8497';
+  let ipv4InternalId;
+  let networkTrafficInternalId;
+
+  const ADD_QUERY = gql`
+    mutation NetworkTrafficDeduplicationAdd(
+      $type: String!,
+      $stix_id: StixId,
+      $update: Boolean,
+      $x_opencti_score: Int,
+      $IPv4Addr: IPv4AddrAddInput,
+      $NetworkTraffic: NetworkTrafficAddInput
+    ) {
+      stixCyberObservableAdd(type: $type, stix_id: $stix_id, update: $update, x_opencti_score: $x_opencti_score, IPv4Addr: $IPv4Addr, NetworkTraffic: $NetworkTraffic) {
+        id
+        standard_id
+        x_opencti_stix_ids
+        x_opencti_score
+      }
+    }
+  `;
+
+  const EDIT_QUERY = gql`
+    mutation NetworkTrafficDeduplicationEdit($id: ID!, $input: [EditInput]!) {
+      stixCyberObservableEdit(id: $id) {
+        fieldPatch(input: $input) {
+          id
+          standard_id
+          x_opencti_stix_ids
+        }
+      }
+    }
+  `;
+
+  const DELETE_QUERY = gql`
+    mutation NetworkTrafficDeduplicationDelete($id: ID!) {
+      stixCyberObservableEdit(id: $id) {
+        delete
+      }
+    }
+  `;
+
+  const importNetworkTraffic = async (stixId, score) => {
+    const result = await queryAsAdminWithSuccess({
+      query: ADD_QUERY,
+      variables: { type: 'Network-Traffic', stix_id: stixId, update: true, x_opencti_score: score, NetworkTraffic: { networkDst: ipv4BundleId, protocols: ['tcp'] } },
+    });
+    return result.data.stixCyberObservableAdd;
+  };
+
+  it('should create the referenced IPv4 with its bundle id', async () => {
+    const result = await queryAsAdminWithSuccess({
+      query: ADD_QUERY,
+      variables: { type: 'IPv4-Addr', stix_id: ipv4BundleId, IPv4Addr: { value: '198.51.100.77' } },
+    });
+    const ipv4 = result.data.stixCyberObservableAdd;
+    expect(ipv4.standard_id).toEqual(ipv4StandardId);
+    expect(ipv4.x_opencti_stix_ids).toEqual([ipv4BundleId]);
+    ipv4InternalId = ipv4.id;
+  });
+
+  it('should create the network traffic with its STIX 2.1 id and only its bundle id as other id', async () => {
+    const networkTraffic = await importNetworkTraffic(networkTrafficBundleId, 50);
+    expect(networkTraffic.standard_id).toEqual(networkTrafficStandardId);
+    expect(networkTraffic.x_opencti_stix_ids).toEqual([networkTrafficBundleId]);
+    networkTrafficInternalId = networkTraffic.id;
+  });
+
+  it('should resolve the same traffic from another bundle after the referenced IPv4 changed', async () => {
+    await queryAsAdminWithSuccess({ query: EDIT_QUERY, variables: { id: ipv4InternalId, input: [{ key: 'x_opencti_score', value: [70] }] } });
+    const networkTraffic = await importNetworkTraffic(otherNetworkTrafficBundleId, 50);
+    expect(networkTraffic.id).toEqual(networkTrafficInternalId);
+    expect(networkTraffic.standard_id).toEqual(networkTrafficStandardId);
+    expect(networkTraffic.x_opencti_stix_ids).toEqual(expect.arrayContaining([networkTrafficBundleId, otherNetworkTrafficBundleId]));
+  });
+
+  it('should keep the standard id when the traffic is upserted with a non contributing change', async () => {
+    const networkTraffic = await importNetworkTraffic(networkTrafficStandardId, 80);
+    expect(networkTraffic.id).toEqual(networkTrafficInternalId);
+    expect(networkTraffic.standard_id).toEqual(networkTrafficStandardId);
+    expect(networkTraffic.x_opencti_score).toEqual(80);
+    expect(networkTraffic.x_opencti_stix_ids).toEqual(expect.arrayContaining([networkTrafficBundleId, otherNetworkTrafficBundleId]));
+  });
+
+  it('should keep the previous ids when a contributing field is added', async () => {
+    const result = await queryAsAdminWithSuccess({
+      query: EDIT_QUERY,
+      variables: { id: networkTrafficInternalId, input: [{ key: 'end', value: ['2026-11-18T12:00:00.000Z'] }] },
+    });
+    const networkTraffic = result.data.stixCyberObservableEdit.fieldPatch;
+    expect(networkTraffic.standard_id).not.toEqual(networkTrafficStandardId);
+    expect(networkTraffic.x_opencti_stix_ids).toEqual(expect.arrayContaining([networkTrafficStandardId, networkTrafficBundleId, otherNetworkTrafficBundleId]));
+  });
+
+  it('should resolve the first bundle again after the contributing field update', async () => {
+    const networkTraffic = await importNetworkTraffic(networkTrafficBundleId, 80);
+    expect(networkTraffic.id).toEqual(networkTrafficInternalId);
+  });
+
+  it('should delete the network traffic and the IPv4', async () => {
+    await queryAsAdminWithSuccess({ query: DELETE_QUERY, variables: { id: networkTrafficInternalId } });
+    await queryAsAdminWithSuccess({ query: DELETE_QUERY, variables: { id: ipv4InternalId } });
+    const queryResult = await queryAsAdmin({ query: READ_QUERY, variables: { id: networkTrafficInternalId } });
+    expect(queryResult.data.stixCyberObservable).toBeNull();
+  });
+});
+
+describe('Software PURL', () => {
+  const PURL = 'pkg:npm/lodash@4.17.21';
+  let softwareInternalId;
+  let softwareStandardId;
+
+  const SOFTWARE_ADD_QUERY = gql`
+    mutation SoftwarePurlAdd($type: String!, $Software: SoftwareAddInput) {
+      stixCyberObservableAdd(type: $type, Software: $Software) {
+        id
+        standard_id
+        ... on Software {
+          name
+          x_opencti_purl
+        }
+      }
+    }
+  `;
+  const SOFTWARE_DELETE_QUERY = gql`
+    mutation SoftwarePurlDelete($id: ID!) {
+      stixCyberObservableEdit(id: $id) {
+        delete
+      }
+    }
+  `;
+
+  it('should create a software with a purl', async () => {
+    const result = await queryAsAdminWithSuccess({
+      query: SOFTWARE_ADD_QUERY,
+      variables: { type: 'Software', Software: { name: 'lodash-purl-test', vendor: 'lodash', version: '4.17.21', x_opencti_purl: PURL } },
+    });
+    const software = result.data.stixCyberObservableAdd;
+    expect(software.x_opencti_purl).toEqual(PURL);
+    softwareInternalId = software.id;
+    softwareStandardId = software.standard_id;
+  });
+
+  it('should keep the purl out of the deterministic id', async () => {
+    // Same contributing fields, another purl: the upsert resolves the same software
+    const result = await queryAsAdminWithSuccess({
+      query: SOFTWARE_ADD_QUERY,
+      variables: { type: 'Software', Software: { name: 'lodash-purl-test', vendor: 'lodash', version: '4.17.21', x_opencti_purl: 'pkg:npm/lodash@4.17.21?repository_url=example' } },
+    });
+    expect(result.data.stixCyberObservableAdd.id).toEqual(softwareInternalId);
+    expect(result.data.stixCyberObservableAdd.standard_id).toEqual(softwareStandardId);
+  });
+
+  it('should export the purl as a custom property of the OpenCTI extension', async () => {
+    const queryResult = await queryAsAdminWithSuccess({ query: READ_QUERY, variables: { id: softwareInternalId } });
+    const stix = JSON.parse(queryResult.data.stixCyberObservable.toStix);
+    const extension = Object.values(stix.extensions).find((ext) => ext.extension_type === 'property-extension' && ext.purl !== undefined);
+    expect(extension).toBeDefined();
+    expect(extension.purl).toMatch(/^pkg:npm\/lodash@4\.17\.21/);
+  });
+
+  it('should filter softwares by purl', async () => {
+    const queryResult = await queryAsAdminWithSuccess({
+      query: LIST_QUERY,
+      variables: {
+        first: 10,
+        filters: {
+          mode: 'and',
+          filters: [{ key: 'x_opencti_purl', values: ['pkg:npm/lodash@4.17.21?repository_url=example'] }],
+          filterGroups: [],
+        },
+      },
+    });
+    const ids = queryResult.data.stixCyberObservables.edges.map((edge) => edge.node.id);
+    expect(ids).toEqual([softwareInternalId]);
+  });
+
+  it('should delete the software', async () => {
+    await queryAsAdminWithSuccess({ query: SOFTWARE_DELETE_QUERY, variables: { id: softwareInternalId } });
+    const queryResult = await queryAsAdmin({ query: READ_QUERY, variables: { id: softwareInternalId } });
     expect(queryResult.data.stixCyberObservable).toBeNull();
   });
 });

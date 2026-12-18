@@ -4,7 +4,7 @@ import { useAppData } from '../../../utils/hooks/useAppData';
 import { DataTableLinesDummy } from './DataTableLine';
 import DataTableBody from './DataTableBody';
 import { buildMetricsColumns, defaultColumnsMap } from '../dataTableUtils';
-import { DataTableColumn, DataTableProps, DataTableVariant, LocalStorageColumns } from '../dataTableTypes';
+import { ColumnsSort, DataTableColumn, DataTableColumns, DataTableProps, DataTableVariant, LocalStorageColumns } from '../dataTableTypes';
 import DataTableHeaders from './DataTableHeaders';
 import { DataTableProvider } from './DataTableContext';
 import {
@@ -18,9 +18,22 @@ import {
 import { getDefaultFilterObject } from '../../../utils/filters/filtersUtils';
 import { ICON_COLUMN_SIZE, SELECT_COLUMN_SIZE } from './DataTableHeader';
 import callbackResizeObserver from '../../../utils/resizeObservers';
+import useDataTableColumnsEnabled from '../useDataTableColumnsEnabled';
+import useDebounceCallback from '../../../utils/hooks/useDebounceCallback';
+import {
+  browserListColumnConfig,
+  computeVisibleWidthRatio,
+  isSameListColumnConfig,
+  ListColumnConfig,
+  resolveStoredColumnsConfig,
+  toListColumnConfig,
+} from '../dataTableColumnsConfig';
 
 type DataTableComponentProps = Pick<DataTableProps,
   | 'dataColumns'
+  | 'availableColumns'
+  | 'columnsScopeLabel'
+  | 'defaultView'
   | 'settingsMessagesBannerHeight'
   | 'filtersComponent'
   | 'hideHeaders'
@@ -54,8 +67,14 @@ type DataTableComponentProps = Pick<DataTableProps,
   | 'searchTerm'
 >;
 
+// How long the columns of a list wait for the next change before they are saved (a column is resized in many small steps).
+const COLUMNS_SAVE_DELAY = 800;
+
 const DataTableComponent = ({
   dataColumns,
+  availableColumns,
+  columnsScopeLabel,
+  defaultView,
   resolvePath,
   storageKey,
   initialValues,
@@ -89,6 +108,7 @@ const DataTableComponent = ({
   enableInfiniteScroll = false,
 }: DataTableComponentProps) => {
   const { metricsDefinition } = useAppData();
+  const isColumnsEnabled = useDataTableColumnsEnabled();
 
   const defaultComputeLink = useDataTableComputeLink();
   const columnsLocalStorage = useDataTableLocalStorage<LocalStorageColumns>(`${storageKey}_columns`, {}, true);
@@ -96,9 +116,22 @@ const DataTableComponent = ({
 
   const paginationLocalStorage = useDataTablePaginationLocalStorage(storageKey, initialValues, variant !== DataTableVariant.default);
   const {
-    viewStorage: { pageSize: viewStoragePageSize },
+    viewStorage: { pageSize: viewStoragePageSize, sortBy: storedSortBy, orderAsc: storedOrderAsc },
     helpers,
   } = paginationLocalStorage;
+
+  // The sort of the view opens the list on a browser that has not chosen another one (a link with a sort, or a sort chosen
+  // before, is not the default one of the list and is kept). The URL cannot tell a link from the others: the storage of the
+  // list writes its sort in it as soon as one of its parameters is not the default one (a page size, a filter, a search).
+  useEffect(() => {
+    const viewSort = defaultView?.sort;
+    // A sort on an attribute that is no longer a sortable column (removed, renamed) is ignored: it would make the list query fail.
+    if (!viewSort?.sortBy || !columnsCatalog[viewSort.sortBy]?.isSortable) return;
+    const isListDefaultSort = storedSortBy === initialValues?.sortBy && storedOrderAsc === initialValues?.orderAsc;
+    if (isListDefaultSort && (viewSort.sortBy !== storedSortBy || viewSort.orderAsc !== storedOrderAsc)) {
+      helpers.handleSort(viewSort.sortBy, !!viewSort.orderAsc);
+    }
+  }, []);
 
   const getMetricsColumns = () => {
     if (!data || !metricsDefinition || !Array.isArray(data)) return {};
@@ -123,7 +156,69 @@ const DataTableComponent = ({
 
   const metricsColumns = getMetricsColumns();
 
-  const buildColumns = (withLocalStorage = true) => {
+  // The columns of the list the user can choose: the default ones, and the attributes of the entity type that can be added.
+  const hasColumnsCatalog = isColumnsEnabled && !!availableColumns;
+  const defaultColumnIds = Object.keys(dataColumns);
+  // The column that identifies a line, which the panel cannot hide: the name when the list has one, else its first column.
+  const lockedColumnId = defaultColumnIds.includes('name') ? 'name' : defaultColumnIds[0];
+  // Every column that can be displayed, completed with its registered definition (label, rendering...).
+  const columnsCatalog = useMemo(() => Object.fromEntries(
+    Object.entries({ ...availableColumns, ...dataColumns })
+      .map(([id, column]) => [id, { ...defaultColumnsMap.get(id), ...column }]),
+  ), [availableColumns, dataColumns]);
+  // The configuration currently displayed: it is the reference when the columns are rebuilt, as the browser storage is only updated afterwards.
+  const currentConfig = useRef<ListColumnConfig[] | undefined>(undefined);
+  // The columns kept for the list are for the first display only (see resolveStoredColumnsConfig).
+  const isFirstDisplay = useRef(true);
+
+  const getDefaultPercentWidth = (key: string) => {
+    const column = columnsCatalog[key] ?? {};
+    return column.percentWidth ?? defaultColumnsMap.get(key)?.percentWidth ?? metricsColumns[key]?.percentWidth ?? 10;
+  };
+
+  // The columns of a list with a catalog: the configuration kept for the list (in any order, added attributes included)
+  // over the default columns.
+  const buildCatalogColumns = (withStoredConfig: boolean): DataTableColumns => {
+    const extendedColumnsMap = new Map(defaultColumnsMap);
+    Object.entries(metricsColumns).forEach(([key, value]) => {
+      extendedColumnsMap.set(key, value);
+    });
+    const storedConfig = withStoredConfig
+      ? resolveStoredColumnsConfig({
+          current: currentConfig.current,
+          isFirstDisplay: isFirstDisplay.current,
+          getFirstDisplay: () => defaultView?.columns ?? browserListColumnConfig(localStorageColumns),
+        })
+      : undefined;
+    // An attribute that no longer exists (e.g. a deleted custom field) is ignored,
+    // and a default column the configuration does not know yet is displayed at the end.
+    const configuredColumns: (ListColumnConfig | { id: string })[] = storedConfig
+      ? [
+          ...storedConfig.filter(({ id }) => !!columnsCatalog[id]),
+          ...defaultColumnIds.filter((id) => !storedConfig.some((c) => c.id === id)).map((id) => ({ id })),
+        ]
+      : defaultColumnIds.map((id) => ({ id }));
+    return [
+      ...(!disableLineSelection ? [{ id: 'select', visible: true } as DataTableColumn] : []),
+      ...(icon ? [{ id: 'icon', visible: true } as DataTableColumn] : []),
+      ...configuredColumns.map((config, index) => {
+        const { id: key } = config;
+        const stored = 'visible' in config ? config : undefined;
+        return R.mergeDeepRight((extendedColumnsMap.get(key) ?? {}) as DataTableColumn, {
+          ...columnsCatalog[key],
+          id: key,
+          order: index,
+          // The locked column identifies a line: the panel cannot hide it, so a configuration that hid it is overridden.
+          visible: key === lockedColumnId ? true : (stored?.visible ?? true),
+          percentWidth: stored?.percentWidth ?? getDefaultPercentWidth(key),
+        }) as DataTableColumn;
+      }),
+      ...((disableNavigation || actions) ? [] : [{ id: 'navigate', visible: true } as DataTableColumn]),
+    ];
+  };
+
+  const buildColumns = (withLocalStorage = true): DataTableColumns => {
+    if (hasColumnsCatalog) return buildCatalogColumns(withLocalStorage);
     const allDataColumns = { ...dataColumns, ...metricsColumns };
 
     const dataColumnsKeys = Object.keys(allDataColumns);
@@ -170,9 +265,13 @@ const DataTableComponent = ({
   useEffect(() => {
     const updatedColumns = buildColumns();
     setColumns(updatedColumns);
-  }, [dataColumns]);
+  }, [dataColumns, availableColumns]);
+
+  const defaultConfig = useMemo(() => (hasColumnsCatalog ? toListColumnConfig(buildColumns(false)) : []), [dataColumns, availableColumns]);
+  const isColumnsCustomized = hasColumnsCatalog && !isSameListColumnConfig(toListColumnConfig(columns), defaultConfig);
 
   useEffect(() => {
+    currentConfig.current = toListColumnConfig(columns);
     setLocalStorageColumns((curr) => {
       return columns.reduce((acc, c) => {
         acc[c.id] = {
@@ -185,6 +284,43 @@ const DataTableComponent = ({
       }, {} as LocalStorageColumns);
     });
   }, [columns]);
+
+  const getColumnsConfig = (selection: { id: string; visible: boolean; percentWidth?: number }[]): ListColumnConfig[] => selection
+    .filter(({ id }) => !!columnsCatalog[id])
+    .map(({ id, visible, percentWidth }) => ({
+      id,
+      visible,
+      percentWidth: percentWidth ?? columns.find((c) => c.id === id)?.percentWidth ?? getDefaultPercentWidth(id),
+    }));
+
+  // The columns and the sort are kept in the private view of the list. A column resized many times in a row is saved once.
+  const saveSoon = useDebounceCallback((config: ListColumnConfig[], sort: ColumnsSort) => defaultView?.save(config, sort), COLUMNS_SAVE_DELAY);
+  const onApplyColumns = (
+    selection: { id: string; visible: boolean; percentWidth?: number }[],
+    sort: ColumnsSort,
+    { delaySave = false }: { delaySave?: boolean } = {},
+  ) => {
+    const config = getColumnsConfig(selection);
+    currentConfig.current = config;
+    setColumns(buildColumns());
+    if (delaySave) {
+      saveSoon(config, sort);
+    } else {
+      saveSoon.cancel();
+      defaultView?.save(config, sort);
+    }
+  };
+
+  const resetColumns = () => {
+    isFirstDisplay.current = false;
+    currentConfig.current = undefined;
+    setColumns(buildColumns(false));
+  };
+  const onResetColumns = () => {
+    saveSoon.cancel();
+    resetColumns();
+    defaultView?.reset();
+  };
 
   const startsWithAction = useMemo(() => columns.at(0)?.id === 'select', [columns]);
   const startsWithIcon = useMemo(() => {
@@ -211,8 +347,10 @@ const DataTableComponent = ({
     return page ? (page - 1) * currentPageSize : 0;
   }, [page, currentPageSize]);
 
-  const tableWidthState = useState(0);
-  const [tableWidth, setTableWidth] = tableWidthState;
+  const [tableWidth, setTableWidth] = useState(0);
+  // With the columns of the user, visible columns fill the table width, even when some columns are hidden.
+  const visibleWidthRatio = useMemo(() => (hasColumnsCatalog ? computeVisibleWidthRatio(columns) : 1), [columns, hasColumnsCatalog]);
+  const [visibleWidth, setVisibleWidth] = useState(0);
   const tableRef = useRef<HTMLDivElement | null>(null);
 
   const endActionsWidth = actionsColumnWidth ?? SELECT_COLUMN_SIZE;
@@ -238,6 +376,7 @@ const DataTableComponent = ({
         if ((el.clientWidth - offset) !== tableWidth) {
           setTableWidth(el.clientWidth - offset);
         }
+        setVisibleWidth(el.clientWidth);
       };
       resize(tableRef.current);
       observer = callbackResizeObserver(tableRef.current, resize);
@@ -255,7 +394,15 @@ const DataTableComponent = ({
         availableFilterKeys,
         initialValues,
         setColumns,
-        resetColumns: () => setColumns(buildColumns(false)),
+        resetColumns,
+        columnsCatalog,
+        defaultColumnIds,
+        lockedColumnId,
+        isColumnsCustomized,
+        hasColumnsCatalog,
+        onApplyColumns,
+        onResetColumns,
+        columnsScopeLabel,
         resolvePath,
         redirectionModeEnabled,
         useLineData,
@@ -267,7 +414,14 @@ const DataTableComponent = ({
         useDataTableColumnsLocalStorage: columnsLocalStorage,
         useDataTablePaginationLocalStorage: paginationLocalStorage,
         onAddFilter: (id) => helpers.handleAddFilterWithEmptyValue(getDefaultFilterObject(id)),
-        onSort: onSort ?? helpers.handleSort,
+        onSort: (sortBy: string, orderAsc: boolean) => {
+          (onSort ?? helpers.handleSort)(sortBy, orderAsc);
+          // The sort is kept in the view too, with the columns displayed
+          if (hasColumnsCatalog) {
+            saveSoon.cancel();
+            defaultView?.save(currentConfig.current ?? toListColumnConfig(columns), { sortBy, orderAsc });
+          }
+        },
         formatter: useDataTableFormatter(),
         variant,
         rootRef,
@@ -283,7 +437,8 @@ const DataTableComponent = ({
         disableLineSelection,
         page,
         setPage,
-        tableWidthState,
+        tableWidthState: [Math.round(tableWidth * visibleWidthRatio), setTableWidth],
+        visibleWidth,
         startsWithAction,
         startsWithIcon,
         startColumnWidth,
@@ -295,6 +450,7 @@ const DataTableComponent = ({
     >
       {filtersComponent && <div>{filtersComponent}</div>}
       <div
+        role="grid"
         className="datatable-container"
         style={{ width: '100%', overflow: 'auto hidden' }}
         ref={tableRef}

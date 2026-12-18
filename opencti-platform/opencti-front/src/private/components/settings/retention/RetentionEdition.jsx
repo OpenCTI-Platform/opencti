@@ -7,7 +7,6 @@ import Tooltip from '@mui/material/Tooltip';
 import { InformationOutline } from 'mdi-material-ui';
 import Button from '@common/button/Button';
 import Box from '@mui/material/Box';
-import MenuItem from '@mui/material/MenuItem';
 import Alert from '@mui/material/Alert';
 import { useFormatter } from '../../../../components/i18n';
 import { commitMutation, MESSAGING$ } from '../../../../relay/environment';
@@ -23,7 +22,7 @@ import {
 import FilterIconButton from '../../../../components/FilterIconButton';
 import Drawer from '../../common/drawer/Drawer';
 import useFiltersState from '../../../../utils/filters/useFiltersState';
-import SelectField from '../../../../components/fields/SelectField';
+import SelectFieldFds, { SelectItem } from '../../../../components/fields/SelectFieldFds';
 import { fieldSpacingContainerStyle } from '../../../../utils/field';
 import { useTheme } from '@mui/material/styles';
 import SwitchField from '../../../../components/fields/SwitchField';
@@ -57,6 +56,7 @@ const RetentionEditionContainer = (props) => {
   const [filters, helpers] = useFiltersState(deserializeFilterGroupForFrontend(props.retentionRule?.filters ?? undefined));
   const [verified, setVerified] = useState(false);
   const availableFilterKeys = useAvailableFilterKeysForEntityTypes(['Stix-Core-Object', 'stix-core-relationship']);
+  const availableFilterKeysDrafts = useAvailableFilterKeysForEntityTypes(['DraftWorkspace']);
 
   const retentionValidation = Yup.object().shape({
     name: Yup.string().required(t_i18n('This field is required')),
@@ -123,7 +123,7 @@ const RetentionEditionContainer = (props) => {
           <Form>
             <Field
               component={TextField}
-              variant="standard"
+              variant="outlined"
               name="name"
               label={t_i18n('Name')}
               onChange={() => setVerified(false)}
@@ -131,21 +131,21 @@ const RetentionEditionContainer = (props) => {
               mandatory
             />
             <Field
-              component={SelectField}
-              variant="standard"
+              component={SelectFieldFds}
+              variant="outlined"
               name="retention_unit"
               label={t_i18n('Unit')}
               fullWidth={true}
               containerstyle={fieldSpacingContainerStyle}
               onChange={() => setVerified(false)}
             >
-              <MenuItem value="minutes">{t_i18n('minutes')}</MenuItem>
-              <MenuItem value="hours">{t_i18n('hours')}</MenuItem>
-              <MenuItem value="days">{t_i18n('days')}</MenuItem>
+              <SelectItem value="minutes">{t_i18n('minutes')}</SelectItem>
+              <SelectItem value="hours">{t_i18n('hours')}</SelectItem>
+              <SelectItem value="days">{t_i18n('days')}</SelectItem>
             </Field>
             <Field
               component={TextField}
-              variant="standard"
+              variant="outlined"
               name="max_retention"
               label={t_i18n('Maximum retention')}
               onChange={() => setVerified(false)}
@@ -156,7 +156,9 @@ const RetentionEditionContainer = (props) => {
                   endAdornment: (
                     <InputAdornment position="end">
                       <Tooltip
-                        title={t_i18n(
+                        title={retentionRule.scope === 'draft' ? t_i18n(
+                          'All objects matching the filters that have been created prior to this amount of units will be deleted',
+                        ) : t_i18n(
                           'All objects matching the filters that have not been updated since this amount of units will be deleted',
                         )}
                       >
@@ -199,7 +201,7 @@ const RetentionEditionContainer = (props) => {
                 </Alert>
               )
             }
-            {retentionRule.scope === 'knowledge'
+            {(retentionRule.scope === 'knowledge' || retentionRule.scope === 'draft')
               && (
                 <>
                   <Box
@@ -212,16 +214,18 @@ const RetentionEditionContainer = (props) => {
                     }}
                   >
                     <Filters
-                      availableFilterKeys={availableFilterKeys}
+                      availableFilterKeys={retentionRule.scope === 'draft' ? availableFilterKeysDrafts : availableFilterKeys}
                       helpers={helpers}
-                      searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship'] }}
+                      searchContext={{ entityTypes: retentionRule.scope === 'draft' ? ['DraftWorkspace'] : ['Stix-Core-Object', 'stix-core-relationship'] }}
                     />
                   </Box>
                   <FilterIconButton
                     filters={filters}
                     helpers={helpers}
+                    availableFilterKeys={retentionRule.scope === 'draft' ? availableFilterKeysDrafts : availableFilterKeys}
                     redirection
-                    searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship'] }}
+                    entityTypes={retentionRule.scope === 'draft' ? ['DraftWorkspace'] : ['Stix-Core-Object', 'stix-core-relationship']}
+                    searchContext={{ entityTypes: retentionRule.scope === 'draft' ? ['DraftWorkspace'] : ['Stix-Core-Object', 'stix-core-relationship'] }}
                   />
                 </>
               )

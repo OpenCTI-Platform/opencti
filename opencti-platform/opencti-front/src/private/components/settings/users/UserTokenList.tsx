@@ -1,31 +1,36 @@
 import { Delete } from '@mui/icons-material';
-import { IconButton, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip } from '@mui/material';
-import makeStyles from '@mui/styles/makeStyles';
+import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip } from '@mui/material';
+import { IconButton, Paper } from '@filigran/design-system';
+// MIXED FILE, declared as such: the <Paper> tag is the library's, but `TableContainer
+// component=` has to stay MUI's Paper — a component passed to MUI as a prop receives MUI props
+// (`variant`, `sx`) that the library Paper does not understand.
+import MuiPaper from '@mui/material/Paper';
+import { styled } from '@mui/material/styles';
 import React, { useState } from 'react';
 import { createFragmentContainer, graphql } from 'react-relay';
 import { RecordProxy, RecordSourceSelectorProxy } from 'relay-runtime';
-import { Theme } from '../../../../components/Theme';
 import { useFormatter } from '../../../../components/i18n';
 import { commitMutation, MESSAGING$ } from '../../../../relay/environment';
+import useGranted, { SETTINGS_SETACCESSES } from '../../../../utils/hooks/useGranted';
 import TokenDeleteDialog from '../../profile/api_tokens/TokenDeleteDialog';
 import UserTokenCreationDrawer from './UserTokenCreationDrawer';
 import { UserTokenList_node$data } from './__generated__/UserTokenList_node.graphql';
 
-const useStyles = makeStyles<Theme>((theme) => ({
-  empty: {
-    textAlign: 'center',
-    padding: 20,
-    color: theme.palette.text?.secondary,
-  },
-  warning: {
-    color: '#faa05a',
-    fontWeight: 'bold',
-  },
-  error: {
-    color: '#f44336',
-    fontWeight: 'bold',
-  },
+const Empty = styled('div')(({ theme }) => ({
+  textAlign: 'center',
+  padding: 20,
+  color: theme.palette.text?.secondary,
 }));
+
+const WarningLabel = styled('span')({
+  color: '#faa05a',
+  fontWeight: 'bold',
+});
+
+const ErrorLabel = styled('span')({
+  color: '#f44336',
+  fontWeight: 'bold',
+});
 
 const userTokenListRevokeMutation = graphql`
   mutation UserTokenListAdminRevokeMutation($userId: ID!, $id: ID!) {
@@ -40,9 +45,11 @@ interface UserTokenListProps {
 }
 
 export const UserTokenList: React.FC<UserTokenListProps> = ({ openDrawer = false, onCloseDrawer, node }) => {
-  const classes = useStyles();
   const { t_i18n, nsdt } = useFormatter();
   const [deletingToken, setDeletingToken] = useState<{ id: string; name: string } | null>(null);
+  // Generating or revoking another user's token requires SETTINGS_SETACCESSES on the
+  // backend. Organization administrators can see the tokens but not manage them.
+  const canManageTokens = useGranted([SETTINGS_SETACCESSES]);
 
   const tokens = node.api_tokens || [];
   const now = new Date();
@@ -54,10 +61,10 @@ export const UserTokenList: React.FC<UserTokenListProps> = ({ openDrawer = false
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
     if (diffDays < 0) {
-      return <span className={classes.error}>{t_i18n('Expired')}</span>;
+      return <ErrorLabel>{t_i18n('Expired')}</ErrorLabel>;
     }
     if (diffDays <= 7) {
-      return <span className={classes.warning}>{t_i18n('Expires soon')}</span>;
+      return <WarningLabel>{t_i18n('Expires soon')}</WarningLabel>;
     }
     return null;
   };
@@ -107,13 +114,13 @@ export const UserTokenList: React.FC<UserTokenListProps> = ({ openDrawer = false
   return (
     <div>
       {tokens.length === 0 ? (
-        <Paper variant="outlined">
-          <div className={classes.empty}>
+        <Paper padding={0}>
+          <Empty>
             {t_i18n('No tokens found.')}
-          </div>
+          </Empty>
         </Paper>
       ) : (
-        <TableContainer component={Paper} variant="outlined" sx={{ border: 'none' }}>
+        <TableContainer component={MuiPaper} variant="outlined" sx={{ border: 'none' }}>
           <Table
             size="small"
             aria-label="token list"
@@ -128,7 +135,7 @@ export const UserTokenList: React.FC<UserTokenListProps> = ({ openDrawer = false
                 <TableCell>{t_i18n('Name')}</TableCell>
                 <TableCell>{t_i18n('Last Used')}</TableCell>
                 <TableCell>{t_i18n('Expires At')}</TableCell>
-                <TableCell align="right">{t_i18n('Actions')}</TableCell>
+                {canManageTokens && <TableCell align="right">{t_i18n('Actions')}</TableCell>}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -143,17 +150,20 @@ export const UserTokenList: React.FC<UserTokenListProps> = ({ openDrawer = false
                     {' '}
                     {getExpirationStatus(token.expires_at)}
                   </TableCell>
-                  <TableCell align="right">
-                    <Tooltip title={t_i18n('Revoke')}>
-                      <IconButton
-                        color="primary"
-                        onClick={() => handleOpenDelete({ id: token.id, name: token.name || '' })}
-                        size="small"
-                      >
-                        <Delete fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                  </TableCell>
+                  {canManageTokens && (
+                    <TableCell align="right">
+                      <Tooltip title={t_i18n('Revoke')}>
+                        <IconButton
+                          variant="default"
+                          priority="tertiary"
+                          size="sm"
+                          aria-label={t_i18n('Revoke')}
+                          onClick={() => handleOpenDelete({ id: token.id, name: token.name || '' })}
+                          icon={<Delete fontSize="small" />}
+                        />
+                      </Tooltip>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
@@ -161,18 +171,22 @@ export const UserTokenList: React.FC<UserTokenListProps> = ({ openDrawer = false
         </TableContainer>
       )}
 
-      <TokenDeleteDialog
-        token={deletingToken}
-        open={deletingToken !== null}
-        onClose={handleCloseDelete}
-        onDelete={submitDelete}
-      />
+      {canManageTokens && (
+        <>
+          <TokenDeleteDialog
+            token={deletingToken}
+            open={deletingToken !== null}
+            onClose={handleCloseDelete}
+            onDelete={submitDelete}
+          />
 
-      <UserTokenCreationDrawer
-        userId={node.id}
-        open={openDrawer}
-        onClose={onCloseDrawer}
-      />
+          <UserTokenCreationDrawer
+            userId={node.id}
+            open={openDrawer}
+            onClose={onCloseDrawer}
+          />
+        </>
+      )}
     </div>
   );
 };

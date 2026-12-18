@@ -10,14 +10,16 @@ import { useFormatter } from '../../../../components/i18n';
 import useGranted, { INGESTION_SETINGESTIONS } from '../../../../utils/hooks/useGranted';
 import Security from '../../../../utils/Security';
 import Card from '../../../../components/common/card/Card';
+import { paperBorder } from '../paperSurface';
 
 export interface BuiltInIntegrationCardProps {
   definition: BuiltInIntegrationDefinition;
   deploymentCount: number;
   onClickCreate: () => void;
+  onImported?: () => void;
 }
 
-const BuiltInIntegrationCard = ({ definition, deploymentCount, onClickCreate }: BuiltInIntegrationCardProps) => {
+const BuiltInIntegrationCard = ({ definition, deploymentCount, onClickCreate, onImported }: BuiltInIntegrationCardProps) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme();
   const Icon = definition.icon;
@@ -31,7 +33,7 @@ const BuiltInIntegrationCard = ({ definition, deploymentCount, onClickCreate }: 
       sx={{
         height: '100%',
         '& .MuiCard-root': {
-          border: `1px solid ${alpha(theme.palette.text.primary, 0.08)}`,
+          border: `1px solid ${paperBorder(theme)}`,
           transition: 'transform 0.3s ease-in-out, border-color 0.3s ease-in-out, box-shadow 0.3s ease-in-out',
         },
         '&:hover .MuiCard-root': {
@@ -53,7 +55,14 @@ const BuiltInIntegrationCard = ({ definition, deploymentCount, onClickCreate }: 
           cursor: canCreate ? 'pointer' : undefined,
         }}
       >
-        <Stack direction="row" gap={1.5} alignItems="flex-start" sx={{ width: '100%' }}>
+        <Stack
+          direction="row"
+          sx={{
+            gap: 1.5,
+            alignItems: 'flex-start',
+            width: '100%',
+          }}
+        >
           <Box
             sx={{
               height: 56,
@@ -132,21 +141,28 @@ const BuiltInIntegrationCard = ({ definition, deploymentCount, onClickCreate }: 
           />
           <Security needs={[INGESTION_SETINGESTIONS]}>
             {/* The whole card triggers the creation: the secondary actions
-                (configuration import) must not bubble up to it. */}
+                (configuration import) must not bubble up to it, nor the events
+                of their dialogs, or the card shows as focused behind them. */}
             <Stack
               direction="row"
-              alignItems="center"
               onClick={(event) => event.stopPropagation()}
-              sx={{ marginLeft: 'auto', flexShrink: 0 }}
+              onFocus={(event) => event.stopPropagation()}
+              onMouseDown={(event) => event.stopPropagation()}
+              onTouchStart={(event) => event.stopPropagation()}
+              sx={{
+                alignItems: 'center',
+                marginLeft: 'auto',
+                flexShrink: 0,
+              }}
             >
               {isImportableBuiltInKind(definition.kind) && (
                 <>
-                  <BuiltInIntegrationImport kind={definition.kind} />
+                  <BuiltInIntegrationImport kind={definition.kind} onBundleImported={onImported} />
                   <BuiltInIntegrationHubButton kind={definition.kind} />
                 </>
               )}
               <Button
-                size="small"
+                size="default"
                 onClick={onClickCreate}
                 sx={{ marginLeft: 1 }}
               >

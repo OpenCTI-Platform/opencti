@@ -2,15 +2,17 @@ import { ImportMode, useImportFilesContext } from '@components/common/files/impo
 import { DescriptionOutlined, RouteOutlined, UploadFileOutlined } from '@mui/icons-material';
 import { Box, CardContent } from '@mui/material';
 import Typography from '@mui/material/Typography';
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import React from 'react';
 import Card from '../../../../../components/common/card/Card';
 import { useFormatter } from '../../../../../components/i18n';
 import { Theme } from '../../../../../components/Theme';
+import useImportAccess from '../../../../../utils/hooks/useImportAccess';
 
 const ImportFilesToggleMode = () => {
   const theme = useTheme<Theme>();
   const { t_i18n } = useFormatter();
+  const { canSubmitForms } = useImportAccess();
   const { setActiveStep, importMode, setImportMode, entityId, isForcedImportToDraft } = useImportFilesContext();
 
   const modes: { mode: ImportMode; title: string; description: string; icon: React.ReactElement }[] = [
@@ -31,8 +33,8 @@ const ImportFilesToggleMode = () => {
     });
   }
 
-  // Add form mode only when entityId is not defined (global usage)
-  if (!entityId) {
+  // Add form mode only when entityId is not defined (global usage) and the user can submit a form
+  if (!entityId && canSubmitForms) {
     modes.push({
       mode: 'form',
       title: t_i18n('Import using a Form'),
@@ -57,12 +59,14 @@ const ImportFilesToggleMode = () => {
       {modes.map(({ mode, title, description, icon }) => (
         <Card
           aria-label={title}
-          variant="outlined"
           onClick={() => onSelectMode(mode)}
           key={mode}
           sx={{
             minWidth: 0,
             textAlign: 'center',
+            // The action area's hover overlay washed the token out.
+            '&:hover': { backgroundColor: 'var(--bg-elevation-default-layer-0)' },
+            '&:hover .MuiCardActionArea-focusHighlight': { opacity: 0 },
             ...(importMode === mode
               ? { borderColor: theme.palette.primary.main }
               : {}),

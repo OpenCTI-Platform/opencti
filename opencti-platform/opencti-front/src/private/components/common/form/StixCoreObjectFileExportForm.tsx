@@ -6,27 +6,25 @@ import FiligranIcon from '@components/common/FiligranIcon';
 import ObjectMarkingField from '@components/common/form/ObjectMarkingField';
 import { BUILT_IN_FROM_TEMPLATE, BUILT_IN_HTML_TO_PDF } from '@components/common/stix_core_objects/StixCoreObjectFileExport';
 import { AbcOutlined, DataObjectOutlined, HtmlOutlined, NumbersOutlined } from '@mui/icons-material';
-import { Stack } from '@mui/material';
+import GenerateExportTitle from '@components/common/GenerateExportTitle';
 import CardContent from '@mui/material/CardContent';
 import DialogActions from '@mui/material/DialogActions';
-import Grid from '@mui/material/Grid2';
-import MenuItem from '@mui/material/MenuItem';
+import Grid from '@mui/material/Grid';
 import Step from '@mui/material/Step';
 import StepButton from '@mui/material/StepButton';
 import StepLabel from '@mui/material/StepLabel';
 import Stepper from '@mui/material/Stepper';
-import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { LogoXtmOneIcon } from 'filigran-icon';
 import { Field, Form, Formik } from 'formik';
 import { FormikConfig } from 'formik/dist/types';
-import { FileExportOutline, FilePdfBox, InformationOutline, LanguageMarkdownOutline } from 'mdi-material-ui';
+import { FileExportOutline, FilePdfBox, LanguageMarkdownOutline } from 'mdi-material-ui';
 import React, { useEffect, useRef, useState } from 'react';
 import * as Yup from 'yup';
-import AutocompleteField from '../../../../components/AutocompleteField';
+import ComboboxField from '../../../../components/ComboboxField';
 import Alert from '../../../../components/Alert';
 import Card from '../../../../components/common/card/Card';
-import SelectField from '../../../../components/fields/SelectField';
+import SelectFieldFds, { SelectItem } from '../../../../components/fields/SelectFieldFds';
 import SwitchField from '../../../../components/fields/SwitchField';
 import { useFormatter } from '../../../../components/i18n';
 import TextField from '../../../../components/TextField';
@@ -62,6 +60,8 @@ export interface StixCoreObjectFileExportFormInputs {
   type: string | null;
   fileToExport: FileOption | null;
   template: TemplateOption | null;
+  exportAsFintel: boolean;
+  removeEmptySections: boolean;
   exportFileName: string | null;
   contentMaxMarkings: FieldOption[];
   fileMarkings: FieldOption[];
@@ -131,6 +131,7 @@ const StixCoreObjectFileExportForm = ({
   const isEnterpriseEdition = useEnterpriseEdition();
   const { enabled, configured } = useAI();
   const lastAppliedPageDefaultsSource = useRef<string | null>(null);
+  const wasFintelPdf = useRef(false);
   const [stepIndex, setStepIndex] = useState(defaultValues?.format ? 1 : 0);
   const [selectedContentMaxMarkingsIds, setSelectedContentMaxMarkingsIds] = useState<string[]>([]);
   const isBuiltInConnector = (connector?: string) => [BUILT_IN_FROM_TEMPLATE.value, BUILT_IN_HTML_TO_PDF.value].includes(connector ?? '');
@@ -140,6 +141,15 @@ const StixCoreObjectFileExportForm = ({
       lastAppliedPageDefaultsSource.current = null;
     }
   }, [isOpen]);
+
+  // Focus the connector field once step 2 mounts (clicking a format Card in
+  // step 1 sets stepIndex synchronously, so unlike a Dialog's own open
+  // transition there's no animated mount to race here).
+  useEffect(() => {
+    if (isOpen && stepIndex === 1) {
+      document.getElementById('stix-core-object-file-export-connector-input')?.focus();
+    }
+  }, [isOpen, stepIndex]);
 
   const handleSelectedContentMaxMarkingsChange = (
     values: FieldOption[] | undefined,
@@ -158,13 +168,14 @@ const StixCoreObjectFileExportForm = ({
       is: (val: ConnectorOption | null) => !isBuiltInConnector(val?.value),
       then: (schema) => schema.required(t_i18n('This field is required')),
     }),
-    template: Yup.object().nullable().when('connector', {
-      is: (val: ConnectorOption | null) => val?.value === BUILT_IN_FROM_TEMPLATE.value,
+    template: Yup.object().nullable().when(['connector', 'exportAsFintel'], {
+      is: (val: ConnectorOption | null, exportAsFintel: boolean) => val?.value === BUILT_IN_FROM_TEMPLATE.value
+        || (val?.value === BUILT_IN_HTML_TO_PDF.value && exportAsFintel),
       then: (schema) => schema.required(t_i18n('This field is required')),
     }),
     fintelDesigns: Yup.object().nullable(),
-    fileToExport: Yup.object().nullable().when('connector', {
-      is: (val: ConnectorOption | null) => val?.value === BUILT_IN_HTML_TO_PDF.value,
+    fileToExport: Yup.object().nullable().when(['connector', 'exportAsFintel'], {
+      is: (val: ConnectorOption | null, exportAsFintel: boolean) => val?.value === BUILT_IN_HTML_TO_PDF.value && !exportAsFintel,
       then: (schema) => schema.required(t_i18n('This field is required')),
     }),
     exportFileName: Yup.string().nullable().when('connector', {
@@ -179,6 +190,8 @@ const StixCoreObjectFileExportForm = ({
     [selectedDefaultTemplate] = templates ?? [];
   }
   const defaultFileToExport = fileOptions?.find((f) => f.value === defaultValues?.fileToExport);
+  // A preset file means we're converting a specific existing file, not generating a fresh one.
+  const hasPresetFileToExport = !!defaultValues?.fileToExport;
   let defaultFormat = '';
   if (defaultValues?.format) {
     defaultFormat = defaultValues.format;
@@ -189,6 +202,8 @@ const StixCoreObjectFileExportForm = ({
     connector: connectors.find((c) => c.value === defaultValues?.connector) ?? null,
     format: defaultFormat,
     type: null,
+    exportAsFintel: (templates?.length ?? 0) > 0 && !hasPresetFileToExport,
+    removeEmptySections: false,
     template: selectedDefaultTemplate ?? null,
     fileToExport: defaultFileToExport ?? null,
     exportFileName: null,
@@ -200,12 +215,21 @@ const StixCoreObjectFileExportForm = ({
       ?? defaultFileMarkings
       ?? [],
   };
+  // Built-in connectors self-manage their format (see the forcing effects below), so gating them here would lock users out of switching back.
   const isConnectorValid = (option: ConnectorOption, selectedFormat: string) => {
-    if (!selectedFormat) return true;
+    if (!selectedFormat || isBuiltInConnector(option.value)) return true;
     const connector = connectors.find((c) => c.value === option.value);
     return !!connector?.connectorScope?.includes(selectedFormat);
   };
-  const selectFormat = (setFieldValue: (field: string, value: string) => void, scope: string) => {
+  const selectFormat = (
+    setFieldValue: (field: string, value: string | null) => void,
+    scope: string,
+    currentConnector: ConnectorOption | null,
+  ) => {
+    // Drop an incompatible connector in the same update, otherwise its format-forcing effect (e.g. HTML-to-PDF) reverts the chosen format.
+    if (currentConnector && !currentConnector.connectorScope?.includes(scope)) {
+      setFieldValue('connector', null);
+    }
     setFieldValue('format', scope);
     if (scope === 'ai') {
       handleOpenAskAi();
@@ -213,7 +237,7 @@ const StixCoreObjectFileExportForm = ({
       setStepIndex(1);
     }
   };
-  const isContainer = ['Report', 'Case-Incident', 'Case-RFI'].includes(instanceType ?? 'Unknown');
+  const isContainer = ['Report', 'Case-Incident', 'Case-Rfi'].includes(instanceType ?? 'Unknown');
   return (
     <Formik<StixCoreObjectFileExportFormInputs>
       enableReinitialize={true}
@@ -222,6 +246,29 @@ const StixCoreObjectFileExportForm = ({
       onSubmit={onSubmit}
     >
       {({ submitForm, handleReset, isSubmitting, setFieldValue, values }) => {
+        const isFintelPdf = values.connector?.value === BUILT_IN_HTML_TO_PDF.value && values.exportAsFintel;
+        const isTemplateGeneratedExport = values.connector?.value === BUILT_IN_FROM_TEMPLATE.value || isFintelPdf;
+
+        useEffect(() => {
+          if (values.connector?.value === BUILT_IN_HTML_TO_PDF.value) {
+            setFieldValue('exportAsFintel', (templates?.length ?? 0) > 0 && !hasPresetFileToExport);
+          }
+        }, [values.connector?.value]);
+
+        // Generating FINTEL from a template only ever produces HTML; PDF is reserved for the toggle on HTML content files to PDF.
+        useEffect(() => {
+          if (values.connector?.value === BUILT_IN_FROM_TEMPLATE.value && values.format !== 'text/html') {
+            setFieldValue('format', 'text/html');
+          }
+        }, [values.connector?.value, values.format]);
+
+        // Symmetric to the effect above: the HTML-to-PDF connector only ever produces PDF.
+        useEffect(() => {
+          if (values.connector?.value === BUILT_IN_HTML_TO_PDF.value && values.format !== 'application/pdf') {
+            setFieldValue('format', 'application/pdf');
+          }
+        }, [values.connector?.value, values.format]);
+
         useEffect(() => {
           if (values.connector !== null) {
             const connector = connectors.find((c) => c.value === values.connector?.value);
@@ -239,23 +286,44 @@ const StixCoreObjectFileExportForm = ({
           }
         }, [values.format, connectors, values.connector, setFieldValue]);
 
+        // Reset dependent fields on mode changes; wasFintelPdf restores markings when leaving FINTEL mode.
         useEffect(() => {
           const connector = values.connector?.value;
           if (connector !== BUILT_IN_HTML_TO_PDF.value) setFieldValue('fileToExport', null);
           if (connector !== BUILT_IN_FROM_TEMPLATE.value) setFieldValue('template', null);
+          if (isFintelPdf) {
+            wasFintelPdf.current = true;
+            lastAppliedPageDefaultsSource.current = null;
+            setFieldValue('fileToExport', { value: 'generatedFile', label: t_i18n('Generated file'), fileMarkings: [] });
+            setFieldValue('exportFileName', null);
+            setFieldValue('fileMarkings', []);
+            setFieldValue('contentMaxMarkings', []);
+            setFieldValue('template', selectedDefaultTemplate);
+            setFieldValue('includeCoverPage', true);
+            setFieldValue('includeBackPage', true);
+            return;
+          }
+          if (wasFintelPdf.current) {
+            wasFintelPdf.current = false;
+            setFieldValue('fileMarkings', initialValues.fileMarkings);
+            setFieldValue('contentMaxMarkings', []);
+          }
           if (!isBuiltInConnector(connector)) {
             setFieldValue('exportFileName', null);
           }
-          if (connector === BUILT_IN_HTML_TO_PDF.value && values.fileToExport === null) {
-            setFieldValue('fileToExport', (fileOptions ?? [])[0] ?? null);
+          if (connector === BUILT_IN_HTML_TO_PDF.value && (values.fileToExport === null || values.fileToExport.value === 'generatedFile')) {
+            // Turning off the fintel toggle keeps the same connector; just fall back to a real file to export.
+            setFieldValue('fileToExport', defaultFileToExport ?? (fileOptions ?? [])[0] ?? null);
+            setFieldValue('fileMarkings', initialValues.fileMarkings);
+            setFieldValue('contentMaxMarkings', []);
           }
           if (connector === BUILT_IN_FROM_TEMPLATE.value && values.template === null) {
             setFieldValue('template', (templates ?? [])[0] ?? null);
           }
-        }, [values.connector]);
+        }, [values.connector, isFintelPdf]);
 
         useEffect(() => {
-          if (values.template || values.fileToExport) {
+          if (!isFintelPdf && (values.template || (values.fileToExport && values.fileToExport.value !== 'generatedFile'))) {
             const selectedEntityName = values.connector?.value === BUILT_IN_HTML_TO_PDF.value
               ? (values.fileToExport?.value === 'mappableContent'
                   ? scoName
@@ -267,7 +335,7 @@ const StixCoreObjectFileExportForm = ({
               utcIsoDate: nowUTC(),
             }));
           }
-        }, [values.template, values.fileToExport, values.fileMarkings, scoName, setFieldValue]);
+        }, [isFintelPdf, values.template, values.fileToExport, values.fileMarkings, scoName, setFieldValue]);
 
         useEffect(() => {
           setSelectedContentMaxMarkingsIds((values.contentMaxMarkings ?? []).map(({ value }) => value));
@@ -275,15 +343,16 @@ const StixCoreObjectFileExportForm = ({
 
         useEffect(() => {
           const defaults = values.template;
-          if (!defaults) return;
+          if (!defaults || isFintelPdf) return;
           const sourceKey = `template:${defaults.value}`;
           if (lastAppliedPageDefaultsSource.current === sourceKey) return;
           lastAppliedPageDefaultsSource.current = sourceKey;
           setFieldValue('includeCoverPage', defaults.include_cover_page_by_default ?? true);
           setFieldValue('includeBackPage', defaults.include_back_page_by_default ?? true);
-        }, [setFieldValue, values.template?.value]);
+        }, [isFintelPdf, setFieldValue, values.template?.value]);
 
         useEffect(() => {
+          if (isFintelPdf) return;
           if (values.connector?.value !== BUILT_IN_HTML_TO_PDF.value) return;
           if (!values.fileToExport?.value.startsWith('fromTemplate/')) return;
           const originTemplateId = values.fileToExport.fintelTemplateId;
@@ -295,36 +364,25 @@ const StixCoreObjectFileExportForm = ({
           lastAppliedPageDefaultsSource.current = sourceKey;
           setFieldValue('includeCoverPage', originTemplate.include_cover_page_by_default ?? true);
           setFieldValue('includeBackPage', originTemplate.include_back_page_by_default ?? true);
-        }, [setFieldValue, templates, values.connector?.value, values.fileToExport?.value, values.fileToExport?.fintelTemplateId]);
+        }, [isFintelPdf, setFieldValue, templates, values.connector?.value, values.fileToExport?.value, values.fileToExport?.fintelTemplateId]);
 
         const shouldDisplayFintelDesign = (
-          (values.connector?.value === BUILT_IN_FROM_TEMPLATE.value && values.format === 'application/pdf')
+          isFintelPdf
           || (values.connector?.value === BUILT_IN_HTML_TO_PDF.value && values.fileToExport?.value.startsWith('fromTemplate/'))
         );
-        const shouldDisplayPageOptions = (
-          values.connector?.value === BUILT_IN_HTML_TO_PDF.value
-          || (values.connector?.value === BUILT_IN_FROM_TEMPLATE.value && values.format === 'application/pdf')
-        );
+        const shouldDisplayPageOptions = values.connector?.value === BUILT_IN_HTML_TO_PDF.value;
 
         return (
 
           <Dialog
             open={isOpen}
             onClose={() => {
+              if (isSubmitting) return;
               handleReset();
               onClose();
             }}
             data-testid="StixCoreObjectFileExportDialog"
-            title={(
-              <Stack direction="row" alignItems="center" gap={1}>
-                <Typography variant="h2" sx={{ margin: '0px!important' }}>
-                  {t_i18n('Generate an export')}
-                </Typography>
-                <Tooltip title={t_i18n('Your max shareable markings will be applied to the content max markings')}>
-                  <InformationOutline fontSize="small" color="primary" />
-                </Tooltip>
-              </Stack>
-            )}
+            title={<GenerateExportTitle />}
             size="large"
           >
             <Form>
@@ -351,13 +409,13 @@ const StixCoreObjectFileExportForm = ({
                 <Grid
                   container={true}
                   spacing={3}
-                  style={{ marginTop: 0, marginBottom: 0 }}
+                  style={{ marginTop: 24, marginBottom: 0 }}
                 >
                   {connectorScopes.map((scope) => (
                     <Grid key={scope} size={{ xs: 4 }}>
                       <Card
                         aria-label={t_i18n(scope)}
-                        onClick={() => selectFormat(setFieldValue, scope)}
+                        onClick={() => selectFormat(setFieldValue, scope, values.connector)}
                         variant="outlined"
                         sx={{
                           textAlign: 'center',
@@ -389,7 +447,7 @@ const StixCoreObjectFileExportForm = ({
                       <Card
                         aria-label={t_i18n('Ask AI')}
                         variant="outlined"
-                        onClick={() => (isEnterpriseEdition && (enabled && configured) ? selectFormat(setFieldValue, 'ai') : null)}
+                        onClick={() => (isEnterpriseEdition && (enabled && configured) ? selectFormat(setFieldValue, 'ai', values.connector) : null)}
                         sx={{
                           textAlign: 'center',
                           height: 150,
@@ -428,54 +486,47 @@ const StixCoreObjectFileExportForm = ({
               {stepIndex === 1 && (
                 <>
                   <Field
-                    component={AutocompleteField}
+                    component={ComboboxField}
                     name="connector"
+                    id="stix-core-object-file-export-connector-input"
                     disabled={!values.format}
-                    fullWidth={true}
                     style={fieldSpacingContainerStyle}
                     options={connectors}
-                    getOptionDisabled={(option: ConnectorOption) => !isConnectorValid(option, values.format)}
-                    renderOption={(
-                      props: React.HTMLAttributes<HTMLLIElement>,
-                      option: FieldOption,
-                    ) => <li {...props}>{option.label}</li>}
-                    textfieldprops={{ label: t_i18n('Connector') }}
-                    optionLength={80}
-                    autoFocus
+                    isOptionDisabled={(option: ConnectorOption) => !isConnectorValid(option, values.format)}
+                    renderOption={(option: FieldOption) => option.label}
+                    label={t_i18n('Connector')}
                   />
                   {values.connector && (
                     <>
-                      {values.connector.value === BUILT_IN_FROM_TEMPLATE.value && (
+                      {values.connector.value === BUILT_IN_HTML_TO_PDF.value && (templates?.length ?? 0) > 0 && (
                         <Field
-                          component={AutocompleteField}
+                          component={SwitchField}
+                          type="checkbox"
+                          name="exportAsFintel"
+                          label={t_i18n('Export as fintel')}
+                          containerstyle={fieldSpacingContainerStyle}
+                        />
+                      )}
+                      {isTemplateGeneratedExport && (
+                        <Field
+                          component={ComboboxField}
                           name="template"
-                          fullWidth={true}
                           style={fieldSpacingContainerStyle}
                           options={templates}
-                          renderOption={(
-                            props: React.HTMLAttributes<HTMLLIElement>,
-                            option: FieldOption,
-                          ) => <li {...props}>{option.label}</li>}
-                          textfieldprops={{ label: t_i18n('Template') }}
-                          optionLength={80}
+                          renderOption={(option: FieldOption) => option.label}
+                          label={t_i18n('Template')}
                         />
                       )}
                       {values.connector.value === BUILT_IN_HTML_TO_PDF.value && (
                         <Field
-                          component={AutocompleteField}
+                          component={ComboboxField}
                           name="fileToExport"
-                          fullWidth={true}
+                          disabled={isFintelPdf}
                           style={fieldSpacingContainerStyle}
-                          options={fileOptions}
-                          renderOption={(
-                            props: React.HTMLAttributes<HTMLLIElement>,
-                            option: FieldOption,
-                          ) => <li {...props}>{option.label}</li>}
-                          textfieldprops={{
-                            label: t_i18n('File to export'),
-                            helperText: t_i18n('A FINTEL export will contain extra information like markings and creation date'),
-                          }}
-                          optionLength={80}
+                          options={isFintelPdf ? [values.fileToExport].filter(Boolean) : fileOptions}
+                          renderOption={(option: FieldOption) => option.label}
+                          label={t_i18n('File to export')}
+                          helperText={t_i18n('A FINTEL export will contain extra information like markings and creation date')}
                         />
                       )}
                       {shouldDisplayFintelDesign && (
@@ -487,32 +538,32 @@ const StixCoreObjectFileExportForm = ({
                       )}
                       {!isBuiltInConnector(values.connector.value) && (
                         <Field
-                          component={SelectField}
-                          variant="standard"
+                          component={SelectFieldFds}
+                          variant="outlined"
                           name="type"
                           aria-label="TYPE"
                           label={t_i18n('Export type')}
                           fullWidth={true}
                           containerstyle={fieldSpacingContainerStyle}
                         >
-                          <MenuItem value="simple">
+                          <SelectItem value="simple">
                             {t_i18n('Simple export (just the entity)')}
-                          </MenuItem>
-                          <MenuItem value="full">
+                          </SelectItem>
+                          <SelectItem value="full">
                             {t_i18n('Full export (entity and first neighbours)')}
-                          </MenuItem>
+                          </SelectItem>
                         </Field>
                       )}
                       {isBuiltInConnector(values.connector.value) && (
                         <Field
                           component={TextField}
-                          variant="standard"
+                          variant="outlined"
                           name="exportFileName"
                           label={t_i18n('Export file name')}
-                          style={fieldSpacingContainerStyle}
+                          className="mt-5"
                         />
                       )}
-                      {values.connector.value !== BUILT_IN_HTML_TO_PDF.value && (
+                      {(values.connector.value !== BUILT_IN_HTML_TO_PDF.value || isFintelPdf) && (
                         <ObjectMarkingField
                           name="contentMaxMarkings"
                           label={t_i18n(CONTENT_MAX_MARKINGS_TITLE)}
@@ -567,6 +618,15 @@ const StixCoreObjectFileExportForm = ({
                           )}
                         </>
                       )}
+                      {isTemplateGeneratedExport && (
+                        <Field
+                          component={SwitchField}
+                          type="checkbox"
+                          name="removeEmptySections"
+                          label={t_i18n('Remove empty sections')}
+                          containerstyle={{ marginTop: 10 }}
+                        />
+                      )}
                     </>
                   )}
                 </>
@@ -585,6 +645,8 @@ const StixCoreObjectFileExportForm = ({
                 </Button>
                 <Button
                   onClick={submitForm}
+                  loading={isSubmitting}
+                  aria-label={t_i18n('Create')}
                   disabled={isSubmitting || stepIndex === 0}
                 >
                   {t_i18n('Create')}

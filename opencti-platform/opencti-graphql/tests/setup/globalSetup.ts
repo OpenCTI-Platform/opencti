@@ -11,8 +11,14 @@ import { createRedisClient } from '../../src/database/redis';
 import { logApp, environment } from '../../src/config/conf';
 import cacheManager from '../../src/manager/cacheManager';
 import { initDefaultNotifiers } from '../../src/modules/notifier/notifier-domain';
-import { initializeInternalQueues } from '../../src/database/rabbitmq';
-import { executionContext } from '../../src/utils/access';
+import { initLockedUserEmailTemplate } from '../../src/modules/emailTemplate/emailTemplate-domain';
+import { initializeInternalQueues } from '../../src/modules/connector/connector-rabbitmq';
+import { executionContext, SYSTEM_USER } from '../../src/utils/access';
+import { getSettingsFromDatabase } from '../../src/domain/settings';
+import { patchAttribute } from '../../src/database/middleware';
+import { ENTITY_TYPE_SETTINGS } from '../../src/schema/internalObject';
+import { resetCacheForEntity } from '../../src/database/cache';
+import type { BasicStoreSettings } from '../../src/types/settings';
 import { initializeData } from '../../src/database/data-initialization';
 import { startModules } from '../../src/managers';
 import { deleteAllBucketContent } from '../../src/database/file-storage';
@@ -21,7 +27,7 @@ import { initLockFork } from '../../src/lock/master-lock';
 import { ADMIN_USER, createTestUsers, isPlatformAlive, testContext } from '../utils/testQuery';
 import { initializeStreamStack } from '../../src/database/stream/stream-handler';
 import { initializeAuthenticationProviders } from '../../src/modules/authenticationProvider/providers';
-import { initializeAdminUser } from '../../src/domain/user';
+import { initializeAdminUser } from '../../src/modules/user/user-domain';
 import { checkSystemDependencies } from '../../src/boot-utils';
 
 /**
@@ -47,8 +53,14 @@ const initializePlatform = async () => {
   await initializeBucket();
   await initializeSchema();
   await initializeData(context, true);
+  // A new platform starts with the API Basic authentication disabled: the test HTTP clients still log in with it
+  const settings = await getSettingsFromDatabase(context) as unknown as BasicStoreSettings;
+  await patchAttribute(context, SYSTEM_USER, settings.id, ENTITY_TYPE_SETTINGS, { api_basic_auth_enabled: true });
+  resetCacheForEntity(ENTITY_TYPE_SETTINGS);
   await initializeAdminUser(context);
   await initDefaultNotifiers(context);
+  // As platformInit: the built-in template of the local authentication lockout emails
+  await initLockedUserEmailTemplate(context);
   await initializeAuthenticationProviders(context);
   logApp.info(`[vitest-global-setup] Platform initialized in ${new Date().getTime() - stopTime} ms`);
 };

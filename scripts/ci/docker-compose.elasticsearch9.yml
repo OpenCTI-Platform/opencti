@@ -1,0 +1,5 @@
+# Merged over docker-compose.yml (COMPOSE_FILE) by the backend tests matrix to run against Elasticsearch 9.
+# The service keeps its name and its settings: only the image changes.
+services:
+  elasticsearch:
+    image: elasticsearch:9.5.7@sha256:5de5288b464c7bc4445637979d505255fc673fa45ad938ba846badc866c4464d

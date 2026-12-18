@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
-import { ButtonGroup, ClickAwayListener, DialogActions, Grow, MenuItem, MenuList, Paper, Popper, Tooltip } from '@mui/material';
+import React, { useState } from 'react';
+import { ButtonGroup, DialogActions, Tooltip } from '@mui/material';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@filigran/design-system';
 import Button from '@common/button/Button';
 import Dialog from '@common/dialog/Dialog';
 import CircleIcon from '@mui/icons-material/Circle';
@@ -38,17 +39,9 @@ const PublishButton = ({
   disabled,
 }: PublishButtonProps) => {
   const { t_i18n } = useFormatter();
-  const anchorRef = useRef<HTMLDivElement>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
-
-  const handleToggle = () => setDropdownOpen((prev) => !prev);
-
-  const handleClose = (event: Event) => {
-    if (anchorRef.current?.contains(event.target as HTMLElement)) return;
-    setDropdownOpen(false);
-  };
 
   const handleResetClick = () => {
     setDropdownOpen(false);
@@ -76,7 +69,7 @@ const PublishButton = ({
 
   const { hasUnpublishedChanges, validationErrors } = validationStatus;
 
-  let mainButtonTooltip: string;
+  let mainButtonTooltip: React.ReactNode;
   let mainButtonIcon: React.ReactNode;
   let mainButtonDisabled: boolean;
   let mainButtonOnClick: (() => void) | undefined;
@@ -87,7 +80,16 @@ const PublishButton = ({
     mainButtonDisabled = true;
     mainButtonOnClick = undefined;
   } else if (hasUnpublishedChanges && validationErrors.length > 0) {
-    mainButtonTooltip = t_i18n('Click to see validation errors');
+    mainButtonTooltip = (
+      <>
+        {t_i18n('Click to see validation errors')}
+        <ul data-testid="workflow-publish-errors" style={{ margin: '4px 0 0', paddingLeft: 16 }}>
+          {validationErrors.map((error, index) => (
+            <li key={`${error.type}-${index}`}>{error.message}</li>
+          ))}
+        </ul>
+      </>
+    );
     mainButtonIcon = <CircleIcon color="error" />;
     mainButtonDisabled = disabled ?? false;
     mainButtonOnClick = onPublish;
@@ -101,8 +103,9 @@ const PublishButton = ({
   return (
     <>
       <Tooltip title={mainButtonTooltip} placement="top">
-        <ButtonGroup ref={anchorRef} sx={{ display: 'flex' }}>
+        <ButtonGroup sx={{ display: 'flex', backgroundColor: 'background.paper', borderRadius: '4px' }}>
           <Button
+            data-testid="workflow-publish-button"
             startIcon={mainButtonIcon}
             variant="secondary"
             onClick={mainButtonOnClick}
@@ -111,47 +114,28 @@ const PublishButton = ({
           >
             {!hasUnpublishedChanges && validationErrors.length === 0 ? t_i18n('Published') : t_i18n('Publish')}
           </Button>
-          <Button
-            variant="secondary"
-            onClick={handleToggle}
-            sx={{ minWidth: '32px', px: 0, borderRadius: '0 4px 4px 0' }}
-            aria-controls={dropdownOpen ? 'workflow-action-menu' : undefined}
-            aria-expanded={dropdownOpen ? 'true' : undefined}
-            aria-label={t_i18n('More workflow options')}
-            aria-haspopup="menu"
-          >
-            <ArrowDropDownIcon fontSize="small" />
-          </Button>
+          <Menu open={dropdownOpen} onOpenChange={setDropdownOpen}>
+            <MenuTrigger asChild>
+              <Button
+                data-testid="workflow-publish-dropdown-toggle"
+                variant="secondary"
+                sx={{ minWidth: '32px', px: 0, borderRadius: '0 4px 4px 0' }}
+                aria-label={t_i18n('More workflow options')}
+              >
+                <ArrowDropDownIcon fontSize="small" />
+              </Button>
+            </MenuTrigger>
+            <MenuContent align="end">
+              <MenuItem data-testid="workflow-restore-published-menu-item" onSelect={handleRestoreClick} disabled={!hasUnpublishedChanges || !hasPublishedVersion}>
+                {t_i18n('Restore published version')}
+              </MenuItem>
+              <MenuItem data-testid="workflow-reset-menu-item" onSelect={handleResetClick}>
+                {t_i18n('Reset workflow')}
+              </MenuItem>
+            </MenuContent>
+          </Menu>
         </ButtonGroup>
       </Tooltip>
-      <Popper
-        sx={{ zIndex: 1 }}
-        open={dropdownOpen}
-        anchorEl={anchorRef.current}
-        role={undefined}
-        transition
-        disablePortal
-      >
-        {({ TransitionProps, placement }) => (
-          <Grow
-            {...TransitionProps}
-            style={{ transformOrigin: placement === 'bottom' ? 'center top' : 'center bottom' }}
-          >
-            <Paper>
-              <ClickAwayListener onClickAway={handleClose}>
-                <MenuList id="workflow-action-menu" autoFocusItem>
-                  <MenuItem onClick={handleRestoreClick} disabled={!hasUnpublishedChanges || !hasPublishedVersion}>
-                    {t_i18n('Restore published version')}
-                  </MenuItem>
-                  <MenuItem onClick={handleResetClick}>
-                    {t_i18n('Reset workflow')}
-                  </MenuItem>
-                </MenuList>
-              </ClickAwayListener>
-            </Paper>
-          </Grow>
-        )}
-      </Popper>
       <Dialog
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
@@ -163,7 +147,7 @@ const PublishButton = ({
           <Button variant="secondary" onClick={() => setConfirmOpen(false)}>
             {t_i18n('Cancel')}
           </Button>
-          <Button intent="destructive" onClick={handleConfirmReset}>
+          <Button data-testid="workflow-reset-confirm-button" intent="destructive" onClick={handleConfirmReset}>
             {t_i18n('Reset')}
           </Button>
         </DialogActions>

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { getBase64ImageFromURL } from '../Image';
-import { resolvePdfMakeEmbeddedImages } from './htmlToPdf';
+import { resolvePdfMakeEmbeddedImages, resolvePdfPageGeometry } from './htmlToPdf';
 
 vi.mock('../Image', () => ({
   getBase64ImageFromURL: vi.fn(),
@@ -13,6 +13,20 @@ describe('resolvePdfMakeEmbeddedImages', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe('resolvePdfPageGeometry', () => {
+    it('returns A4 portrait dimensions', () => {
+      const result = resolvePdfPageGeometry('A4', 'portrait');
+      expect(result.pageWidth).toBe(595.28);
+      expect(result.pageHeight).toBe(841.89);
+    });
+
+    it('returns A3 landscape dimensions with swapped width/height', () => {
+      const result = resolvePdfPageGeometry('A3', 'landscape');
+      expect(result.pageWidth).toBe(1190.55);
+      expect(result.pageHeight).toBe(841.89);
+    });
   });
 
   it('returns an empty object when images is undefined', async () => {
@@ -56,6 +70,36 @@ describe('resolvePdfMakeEmbeddedImages', () => {
 
     expect(mockGetBase64ImageFromURL).toHaveBeenCalledWith(
       'https://example.com/embedded/my%20file%20(1).png',
+    );
+  });
+
+  it('does not double-encode a file name the markdown upload already encoded', async () => {
+    mockGetBase64ImageFromURL.mockResolvedValue('data:image/png;base64,xyz');
+
+    await resolvePdfMakeEmbeddedImages({ img: 'embedded/capture%20%C3%A9cran.png' }, BASE_URL);
+
+    expect(mockGetBase64ImageFromURL).toHaveBeenCalledWith(
+      'https://example.com/embedded/capture%20%C3%A9cran.png',
+    );
+  });
+
+  it('keeps a literal percent sequence of the stored name encoded once', async () => {
+    mockGetBase64ImageFromURL.mockResolvedValue('data:image/png;base64,xyz');
+
+    await resolvePdfMakeEmbeddedImages({ img: 'embedded/a%2522b.png' }, BASE_URL);
+
+    expect(mockGetBase64ImageFromURL).toHaveBeenCalledWith(
+      'https://example.com/embedded/a%2522b.png',
+    );
+  });
+
+  it('encodes a file name that is not valid percent-encoding', async () => {
+    mockGetBase64ImageFromURL.mockResolvedValue('data:image/png;base64,xyz');
+
+    await resolvePdfMakeEmbeddedImages({ img: 'embedded/100%.png' }, BASE_URL);
+
+    expect(mockGetBase64ImageFromURL).toHaveBeenCalledWith(
+      'https://example.com/embedded/100%25.png',
     );
   });
 

@@ -17,7 +17,8 @@ import {
 import { ENTITY_PERSONA, ENTITY_PROCESS, ENTITY_SSH_KEY, ENTITY_USER_ACCOUNT } from '../../schema/stixCyberObservable';
 import { ENTITY_TYPE_EVENT } from '../event/event-types';
 import { ENTITY_TYPE_CHANNEL } from '../channel/channel-types';
-import type { StixObject } from '../../types/stix-2-1-common';
+import type { StixObject, StixOpenctiExtension } from '../../types/stix-2-1-common';
+import { STIX_EXT_OCTI } from '../../types/stix-2-1-extensions';
 import type { VocabularyCategory } from '../../generated/graphql';
 import { ENTITY_TYPE_CONTAINER_CASE_RFI } from '../case/case-rfi/case-rfi-types';
 import { ENTITY_TYPE_CONTAINER_CASE_RFT } from '../case/case-rft/case-rft-types';
@@ -29,13 +30,20 @@ import { ENTITY_TYPE_INDICATOR } from '../indicator/indicator-types';
 import { ENTITY_TYPE_IDENTITY_SECURITY_PLATFORM } from '../securityPlatform/securityPlatform-types';
 import { ENTITY_TYPE_SECURITY_COVERAGE } from '../securityCoverage/securityCoverage-types';
 import { RELATION_HAS_COVERED } from '../../schema/stixCoreRelationship';
+import { schemaTypesDefinition } from '../../schema/schema-types';
+import { ABSTRACT_STIX_DOMAIN_OBJECT } from '../../schema/general';
 
 import { ENTITY_TYPE_CONTAINER_GROUPING } from '../grouping/grouping-types';
 
 export const ENTITY_TYPE_VOCABULARY = 'Vocabulary';
 
-interface VocabularyDefinition {
+export interface VocabularyDefinition {
   description?: string;
+  // A closed vocabulary only accepts its default values (see openVocabularies)
+  closed?: boolean;
+  // The category whose entries this category's entries belong to: each entry names its parent entry in parent_name,
+  // and a rename of the parent entry is carried to its children
+  parent?: VocabularyCategory;
   entity_types: string[];
   fields: {
     key: string;
@@ -52,6 +60,64 @@ export const vocabularyDefinitions: Record<VocabularyCategory, VocabularyDefinit
     entity_types: [ENTITY_USER_ACCOUNT],
     fields: [{
       key: 'account_type',
+      required: false,
+      multiple: false,
+    }],
+  },
+  // Asset fields of System, aligned on the OpenAEV asset taxonomy so a System maps to an OpenAEV or XTM One asset
+  system_category_ov: {
+    description: 'The category of an asset (level 1 of the OpenAEV asset taxonomy).',
+    entity_types: [ENTITY_TYPE_IDENTITY_SYSTEM],
+    fields: [{
+      key: 'x_opencti_system_category',
+      required: false,
+      multiple: false,
+    }],
+  },
+  system_criticality_ov: {
+    description: 'The business criticality of an asset, on the OpenAEV scale.',
+    closed: true,
+    entity_types: [ENTITY_TYPE_IDENTITY_SYSTEM],
+    fields: [{
+      key: 'x_opencti_criticality',
+      required: false,
+      multiple: false,
+    }],
+  },
+  system_environment_ov: {
+    description: 'The environment an asset runs in.',
+    entity_types: [ENTITY_TYPE_IDENTITY_SYSTEM],
+    fields: [{
+      key: 'x_opencti_environment',
+      required: false,
+      multiple: false,
+    }],
+  },
+  system_internet_facing_ov: {
+    description: 'Whether an asset is reachable from the internet.',
+    closed: true,
+    entity_types: [ENTITY_TYPE_IDENTITY_SYSTEM],
+    fields: [{
+      key: 'x_opencti_internet_facing',
+      required: false,
+      multiple: false,
+    }],
+  },
+  system_platform_ov: {
+    description: 'The operating system or platform of an asset (OpenAEV endpoint platforms).',
+    entity_types: [ENTITY_TYPE_IDENTITY_SYSTEM],
+    fields: [{
+      key: 'x_opencti_platform',
+      required: false,
+      multiple: false,
+    }],
+  },
+  system_subcategory_ov: {
+    description: 'The subcategory of an asset (level 2 of the OpenAEV asset taxonomy); each value names its category in parent_name.',
+    parent: 'system_category_ov' as VocabularyCategory,
+    entity_types: [ENTITY_TYPE_IDENTITY_SYSTEM],
+    fields: [{
+      key: 'x_opencti_system_subcategory',
       required: false,
       multiple: false,
     }],
@@ -115,6 +181,18 @@ export const vocabularyDefinitions: Record<VocabularyCategory, VocabularyDefinit
       key: 'channel_types',
       required: false,
       multiple: true,
+    }],
+  },
+  closing_reason_ov: {
+    description: 'Reasons given when a workflow transition closes an entity',
+    // Resolved lazily: modules register their domain object types after this file is evaluated
+    get entity_types() {
+      return schemaTypesDefinition.get(ABSTRACT_STIX_DOMAIN_OBJECT);
+    },
+    fields: [{
+      key: 'x_opencti_closing_reason',
+      required: false,
+      multiple: false,
     }],
   },
   collection_layers_ov: {
@@ -245,6 +323,7 @@ export const vocabularyDefinitions: Record<VocabularyCategory, VocabularyDefinit
   // O
   opinion_ov: {
     description: 'This enumeration captures a degree of agreement with the information in a STIX Object. It is an ordered enumeration, with the earlier terms representing disagreement, the middle term neutral, and the later terms representing agreement',
+    closed: true,
     entity_types: [ENTITY_TYPE_CONTAINER_OPINION],
     fields: [{
       key: 'opinion',
@@ -496,7 +575,11 @@ export interface BasicStoreEntityVocabulary extends BasicStoreEntity {
   name: string;
   description: string;
   category: VocabularyCategory;
+  order?: number;
+  is_hidden?: boolean;
   builtIn?: boolean;
+  // The name of the parent entry, in the parent category of this entry's category
+  parent_name?: string;
 }
 
 export interface StoreEntityVocabulary extends StoreEntity {
@@ -504,14 +587,23 @@ export interface StoreEntityVocabulary extends StoreEntity {
   description: string;
   category: VocabularyCategory;
   builtIn?: boolean;
+  parent_name?: string;
 }
 
 // region Stix type
+export interface StixVocabularyExtension extends StixOpenctiExtension {
+  // The name of the parent entry: it must reach a synchronized platform, else its subcategories lose their category
+  parent_name?: string;
+}
+
 export interface StixVocabulary extends StixObject {
   name: string;
   aliases: string[];
   description?: string;
   category: VocabularyCategory;
+  extensions: {
+    [STIX_EXT_OCTI]: StixVocabularyExtension;
+  };
 }
 
 // endregion

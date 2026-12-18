@@ -22,6 +22,7 @@ import base64
 import concurrent.futures
 import copy
 import datetime
+import functools
 import json
 import os
 import queue
@@ -49,18 +50,35 @@ from fastapi.responses import JSONResponse
 from filigran_sseclient import SSEClient
 from jwt import PyJWKSet
 from pika.exceptions import NackError, UnroutableError
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from pycti.api.opencti_api_client import OpenCTIApiClient
+from pycti.connector import opencti_connector_build
+from pycti.connector.opencti_callback_executor import (
+    CallbackExecutor,
+    CallbackResult,
+    ErrorCollector,
+    _ConnectorRunError,
+)
 from pycti.connector.opencti_connector import OpenCTIConnector
 from pycti.connector.opencti_metric_handler import OpenCTIMetricHandler
 from pycti.utils.opencti_stix2_splitter import OpenCTIStix2Splitter
+from pycti.utils.opencti_tls import (
+    get_tls_reject_unauthorized,
+    log_tls_verification_disabled,
+)
 
 TRUTHY: List[str] = ["yes", "true", "True"]
 """List of string values considered as boolean True."""
 
 FALSY: List[str] = ["no", "false", "False"]
 """List of string values considered as boolean False."""
+
+BOOLEAN_TRUE_VALUES = frozenset({"true", "yes", "on", "1"})
+"""Values (compared case-insensitively) parsed as True for a boolean setting."""
+
+BOOLEAN_FALSE_VALUES = frozenset({"false", "no", "off", "0"})
+"""Values (compared case-insensitively) parsed as False for a boolean setting."""
 
 app = FastAPI()
 
@@ -95,6 +113,46 @@ def start_loop(loop) -> None:
     loop.run_forever()
 
 
+def parse_boolean_config(env_var: str, value, strict: bool = True):
+    """Parse the value of a boolean configuration setting.
+
+    Accepts real booleans, the integers 0 and 1, and the strings ``true``,
+    ``false``, ``yes``, ``no``, ``on``, ``off``, ``1`` and ``0`` in any case,
+    surrounding whitespace ignored.
+
+    :param env_var: Name of the setting, used in the error message
+    :type env_var: str
+    :param value: The raw value read from the environment or the YAML config
+    :type value: any
+    :param strict: If False, return an unrecognised value unchanged instead of
+        raising (for settings that take a boolean or a string, such as a TLS
+        verification flag that may also hold a CA bundle path)
+    :type strict: bool
+
+    :return: The parsed boolean, or the value itself when not strict and not
+        a recognised boolean
+    :rtype: bool or any
+
+    :raises ValueError: If strict and the value is not a recognised boolean
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return value == 1
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in BOOLEAN_TRUE_VALUES:
+            return True
+        if normalized in BOOLEAN_FALSE_VALUES:
+            return False
+    if not strict:
+        return value
+    raise ValueError(
+        f"The configuration {env_var} expects a boolean "
+        "(true/false, yes/no, on/off, 1/0), got " + repr(value)
+    )
+
+
 def get_config_variable(
     env_var: str,
     yaml_path: List,
@@ -102,6 +160,7 @@ def get_config_variable(
     isNumber: Optional[bool] = False,
     default=None,
     required=False,
+    isBoolean: Optional[bool] = None,
 ) -> Union[bool, int, None, str]:
     """Retrieve a configuration variable from environment or YAML config.
 
@@ -110,8 +169,15 @@ def get_config_variable(
     2. YAML configuration file
     3. Default value (lowest priority)
 
-    Boolean string values ("yes", "true", "True", "no", "false", "False")
-    are automatically converted to Python bool.
+    A setting is parsed as a boolean when ``isBoolean`` is True, or when
+    ``isBoolean`` is left to None, ``isNumber`` is False and ``default`` is a
+    bool. A boolean setting accepts true/false, yes/no, on/off and 1/0 in any
+    case (see :func:`parse_boolean_config`); any other value raises a
+    ValueError naming the setting, instead of being returned as a string that
+    would always be truthy.
+
+    For any other setting, the strings "yes", "true", "True", "no", "false"
+    and "False" are still converted to Python bool, as before.
 
     :param env_var: Name of the environment variable to check
     :type env_var: str
@@ -125,11 +191,15 @@ def get_config_variable(
     :type default: any
     :param required: If True and no value found, raise ValueError
     :type required: bool
+    :param isBoolean: True to parse the value as a boolean, False to never do
+        so, None (default) to infer it from a bool ``default``
+    :type isBoolean: bool or None
 
     :return: The configuration value as bool, int, str, or None
     :rtype: Union[bool, int, None, str]
 
-    :raises ValueError: If required=True and no value is found
+    :raises ValueError: If required=True and no value is found, or if a boolean
+        setting holds a value that is not a recognised boolean
 
     Example:
         >>> get_config_variable("OPENCTI_URL", ["opencti", "url"], config)
@@ -143,13 +213,25 @@ def get_config_variable(
 
     if os.getenv(env_var) is not None:
         result = os.getenv(env_var)
-    elif yaml_path is not None:
-        if yaml_path[0] in config and yaml_path[1] in config[yaml_path[0]]:
-            result = config[yaml_path[0]][yaml_path[1]]
-        else:
-            return default
+    elif (
+        yaml_path is not None
+        and yaml_path[0] in config
+        and yaml_path[1] in config[yaml_path[0]]
+    ):
+        result = config[yaml_path[0]][yaml_path[1]]
     else:
+        if required and default is None:
+            raise ValueError("The configuration " + env_var + " is required")
         return default
+
+    if isBoolean is None:
+        isBoolean = not isNumber and isinstance(default, bool)
+    if isBoolean:
+        if result is None or (isinstance(result, str) and len(result.strip()) == 0):
+            if required and default is None:
+                raise ValueError("The configuration " + env_var + " is required")
+            return default
+        return parse_boolean_config(env_var, result)
 
     if result in TRUTHY:
         return True
@@ -405,6 +487,7 @@ def create_mq_ssl_context(config: Dict) -> ssl.SSLContext:
         - MQ_USE_SSL_CERT: Client certificate for mutual TLS
         - MQ_USE_SSL_KEY: Client private key for mutual TLS
         - MQ_USE_SSL_REJECT_UNAUTHORIZED: Whether to verify server certificate
+          (default: OPENCTI_TLS_REJECT_UNAUTHORIZED)
         - MQ_USE_SSL_PASSPHRASE: Optional passphrase for private key
 
     :param config: Configuration dictionary containing MQ SSL settings
@@ -423,7 +506,7 @@ def create_mq_ssl_context(config: Dict) -> ssl.SSLContext:
         ["mq", "use_ssl_reject_unauthorized"],
         config,
         False,
-        False,
+        get_tls_reject_unauthorized(config),
     )
     use_ssl_passphrase = get_config_variable(
         "MQ_USE_SSL_PASSPHRASE", ["mq", "use_ssl_passphrase"], config
@@ -656,7 +739,9 @@ class ListenQueue(threading.Thread):
                 opencti_entity = do_read(id=entity_id, withFiles=True)
                 if opencti_entity is None:
                     raise ValueError(
-                        "Unable to read/access the entity, please check the connector permissions"
+                        f"Entity {entity_id} not found or not accessible: it may have "
+                        "been deleted since the message was queued, or be outside the "
+                        "connector's permissions"
                     )
                 event_data["enrichment_entity"] = opencti_entity
                 # Handle action vs playbook behavior
@@ -739,25 +824,56 @@ class ListenQueue(threading.Thread):
             if "configuration" in json_data:
                 event_data["configuration"] = json_data["configuration"]
             # Send the enriched to the callback
-            message = self.callback(event_data)
+            result = self._run_callback(event_data)
+            if result.raised:
+                self._close_work_in_error(work_id, result.error_message)
+                return
             if work_id:
-                self.helper.api.work.to_processed(work_id, message)
+                self.helper.api.work.to_processed(work_id, result.value)
             self._set_draft_id("")
 
         except Exception as e:  # pylint: disable=broad-except
+            # A failure outside the callback: not a connector error, not reported with the ping
             self.helper.metric.inc("error_count")
             self.helper.connector_logger.error(
                 "Error in message processing, reporting error to API"
             )
-            self._set_draft_id("")
-            if work_id:
-                try:
-                    self.helper.api.work.to_processed(work_id, str(e), True)
-                except Exception:  # pylint: disable=broad-except
-                    self.helper.metric.inc("error_count")
-                    self.helper.connector_logger.error(
-                        "Failing reporting the processing"
-                    )
+            self._close_work_in_error(work_id, str(e))
+
+    def _run_callback(self, event_data: Dict) -> CallbackResult:
+        """Run the callback, an exception it raises reported with the next ping.
+
+        The exception is logged and counted by the executor, and returned as an
+        error message: the work is closed in error and the next message processed.
+
+        :param event_data: The event data passed to the callback
+        :type event_data: Dict
+        :return: The message the callback returned, or the message of its exception
+        :rtype: CallbackResult
+        """
+        return CallbackExecutor(
+            ConnectorInfoErrorCollector(self.helper.connector_info),
+            self.helper.connector_logger,
+            self.helper.metric,
+            reset_on_each_run=False,
+            return_message_on_success=True,
+        ).execute(functools.partial(self.callback, event_data))
+
+    def _close_work_in_error(self, work_id: Optional[str], message: str) -> None:
+        """Close the work of the message in error with the given message.
+
+        :param work_id: The work of the message, None when it was not read yet
+        :type work_id: str or None
+        :param message: The error message
+        :type message: str
+        """
+        self._set_draft_id("")
+        if work_id:
+            try:
+                self.helper.api.work.to_processed(work_id, message, True)
+            except Exception:  # pylint: disable=broad-except
+                self.helper.metric.inc("error_count")
+                self.helper.connector_logger.error("Failing reporting the processing")
 
     def is_token_valid(self, token):
         """
@@ -1031,7 +1147,7 @@ class PingAlive(threading.Thread):
         self.set_state = set_state
         self.exit_event = threading.Event()
         self.metric = metric
-        self.connector_info = connector_info
+        self.connector_info: ConnectorInfo = connector_info
 
     def ping(self) -> None:
         """Execute the ping loop to maintain connector heartbeat.
@@ -1050,6 +1166,7 @@ class PingAlive(threading.Thread):
             try:
                 self.connector_logger.debug("PingAlive running.")
                 initial_state = self.get_state()
+                sent_errors = self.connector_info.errors_snapshot()
                 connector_info = self.connector_info.all_details
                 self.connector_logger.debug(
                     "PingAlive ConnectorInfo", {"connector_info": connector_info}
@@ -1057,6 +1174,8 @@ class PingAlive(threading.Thread):
                 result = self.api.connector.ping(
                     self.connector_id, initial_state, connector_info
                 )
+                if self.connector_info.clear_errors_after_ping:
+                    self.connector_info.clear_sent_errors(sent_errors)
                 remote_state = (
                     json.loads(result["connector_state"])
                     if result["connector_state"] is not None
@@ -1064,9 +1183,9 @@ class PingAlive(threading.Thread):
                     else None
                 )
                 if initial_state != remote_state:
-                    self.set_state(result["connector_state"])
+                    self.set_state(remote_state)
                     self.connector_logger.info(
-                        "Connector state has been remotely reset",
+                        "Connector state has been remotely updated",
                         {"state": self.get_state()},
                     )
 
@@ -1567,6 +1686,11 @@ class BatchCallbackWrapper:
             self.batch_callback.set_heartbeat_queue(q)
 
 
+# WARNING level: a stream callback exception above it, or without criticity, stops the stream
+# and its event is not acknowledged, so that transient ERRORs (rate limit, timeout...) are retried
+STREAM_CALLBACK_RE_RAISE_ABOVE_CRITICITY = 30
+
+
 class ListenStream(threading.Thread):
     """Thread class for consuming events from OpenCTI SSE stream.
 
@@ -1650,6 +1774,18 @@ class ListenStream(threading.Thread):
         self.recover_iso_date = recover_iso_date
         self.with_inferences = with_inferences
         self.exit_event = threading.Event()
+        # Reported, then raised again above the WARNING level: the stream stops as before. At or
+        # below it, the exception is logged and counted, the event is acknowledged and the stream goes on
+        self._callback_executor = CallbackExecutor(
+            ConnectorInfoErrorCollector(helper.connector_info),
+            helper.connector_logger,
+            helper.metric,
+            reset_on_each_run=False,
+            raise_exceptions=True,
+            re_raise_above_criticity=STREAM_CALLBACK_RE_RAISE_ABOVE_CRITICITY,
+            # A stream callback is not meant to return anything, not even a message
+            return_message_on_success=False,
+        )
 
     def run(self) -> None:  # pylint: disable=too-many-branches
         """Execute the stream listening loop.
@@ -1775,7 +1911,14 @@ class ListenStream(threading.Thread):
                             state["start_from"] = str(msg.id)
                             self.helper.set_state(state)
                     else:
-                        self.callback(msg)
+                        try:
+                            self._callback_executor.execute(
+                                functools.partial(self.callback, msg)
+                            )
+                        except Exception:
+                            # The process stops right after: the next ping would never send the error
+                            self.helper.force_ping()
+                            raise
                         # Skip state update if callback manages its own state
                         if not getattr(self.callback, "manages_state", False):
                             state = self.helper.get_state()
@@ -1805,6 +1948,42 @@ class ListenStream(threading.Thread):
             self.callback.stop()
 
 
+CONNECTOR_ERRORS_MAX_COUNT = 20
+
+
+def _sanitize_connector_error(error, logger=None) -> Optional[Dict]:
+    # A malformed error is dropped: it must never make the ping mutation fail
+    try:
+        return _ConnectorRunError.model_validate(error).to_graphql_dict()
+    except ValidationError as e:
+        # A connector bug: without this warning, the error would silently never reach the platform
+        if logger is not None:
+            logger.warning(
+                "Malformed error ignored on ping",
+                {"received": repr(error), "reason": str(e)},
+            )
+        return None
+
+
+def _sanitize_connector_errors(errors, logger=None) -> List[Dict]:
+    try:
+        sanitized = [
+            sanitized_error
+            for sanitized_error in (
+                _sanitize_connector_error(error, logger) for error in errors
+            )
+            if sanitized_error is not None
+        ]
+    except Exception:  # pylint: disable=broad-except
+        return []
+    # The platform merges errors by code, the last report wins: a repeated code takes a single slot
+    last_error_by_code = {error["code"]: error for error in sanitized}
+    deduplicated = sorted(
+        last_error_by_code.values(), key=lambda error: error["criticity"], reverse=True
+    )
+    return deduplicated[:CONNECTOR_ERRORS_MAX_COUNT]
+
+
 class ConnectorInfo:
     """Container for connector runtime information and status.
 
@@ -1823,6 +2002,10 @@ class ConnectorInfo:
     :type next_run_datetime: datetime or None
     :param last_run_datetime: Datetime of the last connector run
     :type last_run_datetime: datetime or None
+    :param errors: List of errors reported to the platform, each a dict with
+        ``code`` (str), ``message`` (str) and ``criticity`` (int, higher is
+        more critical)
+    :type errors: list or None
 
     Example:
         >>> info = ConnectorInfo(run_and_terminate=False, queue_threshold=500.0)
@@ -1839,6 +2022,8 @@ class ConnectorInfo:
         queue_messages_size: float = 0.0,
         next_run_datetime: datetime = None,
         last_run_datetime: datetime = None,
+        errors: Optional[List[Dict]] = None,
+        logger=None,
     ):
         """Initialize ConnectorInfo with runtime parameters.
 
@@ -1854,6 +2039,9 @@ class ConnectorInfo:
         :type next_run_datetime: datetime or None
         :param last_run_datetime: Last run time
         :type last_run_datetime: datetime or None
+        :param errors: Errors to report (dicts with code, message, criticity)
+        :type errors: list or None
+        :param logger: Connector logger, used to warn about an error that add_error ignores
         """
         self._run_and_terminate = run_and_terminate
         self._buffering = buffering
@@ -1861,6 +2049,13 @@ class ConnectorInfo:
         self._queue_messages_size = queue_messages_size
         self._next_run_datetime = next_run_datetime
         self._last_run_datetime = last_run_datetime
+        self._errors: List[Dict] = list(errors) if errors else []
+        # Until errors are reported, none are sent: a restarted process must not clear the previous one's
+        self._errors_reported = errors is not None
+        # Errors are added by the connector's threads while the ping thread reads and clears them
+        self._errors_lock = threading.Lock()
+        self._clear_errors_after_ping = False
+        self.logger = logger
 
     @property
     def all_details(self):
@@ -1869,7 +2064,7 @@ class ConnectorInfo:
         :return: Dictionary containing all connector status information
         :rtype: dict
         """
-        return {
+        details = {
             "run_and_terminate": self._run_and_terminate,
             "buffering": self._buffering,
             "queue_threshold": self._queue_threshold,
@@ -1877,6 +2072,72 @@ class ConnectorInfo:
             "next_run_datetime": self._next_run_datetime,
             "last_run_datetime": self._last_run_datetime,
         }
+        # An explicit list, even empty, replaces the errors stored by the platform
+        with self._errors_lock:
+            if self._errors_reported:
+                details["errors"] = _sanitize_connector_errors(
+                    self._errors, self.logger
+                )
+        return details
+
+    @property
+    def clear_errors_after_ping(self) -> bool:
+        """Whether the errors are cleared once a ping has sent them.
+
+        Set by the connectors that listen to a queue or a stream: they have no
+        run to clear their errors before, each error is sent by one ping only.
+
+        :return: Whether a successful ping clears the errors it sent
+        :rtype: bool
+        """
+        return self._clear_errors_after_ping
+
+    @clear_errors_after_ping.setter
+    def clear_errors_after_ping(self, value: bool) -> None:
+        """Set whether the errors are cleared once a ping has sent them.
+
+        :param value: Whether a successful ping clears the errors it sent
+        :type value: bool
+        """
+        self._clear_errors_after_ping = value
+
+    def errors_snapshot(self) -> List[Dict]:
+        """Get the errors a ping is about to send, to pass to clear_sent_errors once sent.
+
+        Taken before all_details: an error added in between is sent, but kept
+        for the next ping instead of being cleared.
+
+        :return: The errors currently stored
+        :rtype: list
+        """
+        with self._errors_lock:
+            try:
+                return list(self._errors)
+            except TypeError:
+                return []
+
+    def clear_sent_errors(self, sent_errors: List[Dict]) -> None:
+        """Remove the errors a successful ping sent.
+
+        Called by the ping only when clear_errors_after_ping is set. The errors
+        added since the snapshot are kept. Once no error is left, the next pings
+        send no error list at all, so the platform keeps the errors it stored
+        instead of replacing them with an empty list.
+
+        :param sent_errors: The errors_snapshot taken before the ping
+        :type sent_errors: list
+        """
+        # By identity: the same error reported twice is two entries, only the sent one goes
+        sent_ids = {id(error) for error in sent_errors}
+        with self._errors_lock:
+            try:
+                self._errors = [
+                    error for error in self._errors if id(error) not in sent_ids
+                ]
+            except TypeError:
+                self._errors = []
+            if not self._errors:
+                self._errors_reported = False
 
     @property
     def run_and_terminate(self) -> bool:
@@ -1986,6 +2247,85 @@ class ConnectorInfo:
         """
         self._last_run_datetime = value
 
+    @property
+    def errors(self) -> List[Dict]:
+        """Get the errors reported to the platform.
+
+        :return: List of dicts with ``code``, ``message`` and ``criticity``
+        :rtype: list
+        """
+        return self._errors
+
+    @errors.setter
+    def errors(self, value: Optional[List[Dict]]) -> None:
+        """Replace the errors reported to the platform.
+
+        :param value: List of dicts with ``code``, ``message`` and ``criticity``
+        :type value: list or None
+        """
+        with self._errors_lock:
+            self._errors = list(value) if value else []
+            self._errors_reported = True
+
+    def add_error(
+        self,
+        code: str,
+        message: str,
+        criticity: int,
+    ) -> None:
+        """Add an error, sent on every ping until the errors are cleared.
+
+        A scheduled connector's errors are cleared before each run. A
+        connector that listens to a queue or a stream (clear_errors_after_ping)
+        has its errors cleared once a ping has sent them. An invalid
+        error is ignored with a warning, never raised. When sent, code and
+        message are truncated, a repeated code keeps its last report, and only
+        the most critical errors are kept.
+
+        :param code: Error code
+        :type code: str
+        :param message: Human readable error message
+        :type message: str
+        :param criticity: Criticity level, higher is more critical
+        :type criticity: int
+        """
+        try:
+            error = _ConnectorRunError.model_validate(
+                {"code": code, "message": message, "criticity": criticity}
+            )
+        except ValidationError as e:
+            if self.logger is not None:
+                self.logger.warning(
+                    "Malformed error ignored by add_error",
+                    {"received": repr((code, message, criticity)), "reason": str(e)},
+                )
+            return
+        with self._errors_lock:
+            self._errors.append(error.model_dump())
+            self._errors_reported = True
+
+    def clear_errors(self) -> None:
+        """Remove all reported errors."""
+        with self._errors_lock:
+            self._errors = []
+            self._errors_reported = True
+
+
+class ConnectorInfoErrorCollector(ErrorCollector):
+    """Stores the errors in a ConnectorInfo, which sends them with the ping."""
+
+    def __init__(self, connector_info: ConnectorInfo):
+        self._connector_info = connector_info
+
+    def add_errors(self, errors: List[_ConnectorRunError]) -> None:
+        # One by one under the lock of add_error: the ping thread may be clearing the errors meanwhile.
+        # No error, no change: a run without errors must not turn on the sending of an empty list
+        for error in errors:
+            self._connector_info.add_error(error.code, error.message, error.criticity)
+
+    def reset(self) -> None:
+        self._connector_info.clear_errors()
+
 
 class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
     """Main helper class for developing OpenCTI connectors.
@@ -2066,8 +2406,19 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
             config,
             default=None,
         )
-        self.opencti_ssl_verify = get_config_variable(
-            "OPENCTI_SSL_VERIFY", ["opencti", "ssl_verify"], config, False, False
+        # ssl_verify takes a boolean or a CA bundle path: parse the boolean
+        # spellings, keep any other string as a path
+        self.opencti_ssl_verify = parse_boolean_config(
+            "OPENCTI_SSL_VERIFY",
+            get_config_variable(
+                "OPENCTI_SSL_VERIFY",
+                ["opencti", "ssl_verify"],
+                config,
+                False,
+                get_tls_reject_unauthorized(config),
+                isBoolean=False,
+            ),
+            strict=False,
         )
         self.opencti_json_logging = get_config_variable(
             "OPENCTI_JSON_LOGGING", ["opencti", "json_logging"], config, False, True
@@ -2251,7 +2602,9 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
         self.s3_secret_key = get_config_variable(
             "S3_SECRET_KEY", ["s3", "secret_key"], config
         )
-        self.s3_use_ssl = get_config_variable("S3_USE_SSL", ["s3", "use_ssl"], config)
+        self.s3_use_ssl = get_config_variable(
+            "S3_USE_SSL", ["s3", "use_ssl"], config, isBoolean=True
+        )
         self.s3_bucket_region = get_config_variable(
             "S3_BUCKET_REGION", ["s3", "bucket_region"], config
         )
@@ -2335,56 +2688,9 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
                 }
             )
             if len(groups) > 0:
-                user_email = normalize_email_prefix(
-                    self.connect_name.lower() + "@connector.octi.filigran.io"
+                self.opencti_token = self._service_account_token(
+                    temp_api, groups[0]["id"]
                 )
-                # Resolve user
-                user = temp_api.user.read(
-                    filters={
-                        "mode": "and",
-                        "filters": [{"key": "user_email", "values": [user_email]}],
-                        "filterGroups": [],
-                    },
-                    include_tokens=True,
-                )
-                token_name = "Connector auto generated token"
-                if user is None:
-                    # Create user
-                    user = temp_api.user.create(
-                        name="[C] " + self.connect_name,
-                        user_email=user_email,
-                        user_confidence_level={
-                            "max_confidence": self.connect_auto_create_service_account_confidence_level,
-                            "overrides": [],
-                        },
-                        groups=[groups[0]["id"]],
-                        user_service_account=True,
-                    )
-                    token = temp_api.user.create_token(
-                        user_id=user["id"], token_name=token_name
-                    )
-                    # Create a token
-                    user["api_tokens"] = [token]
-                if user is not None:
-                    # Renew the token (deleting by name + recreating)
-                    # Find the existing one and delete if exists
-                    existing_token = next(
-                        (
-                            item
-                            for item in user["api_tokens"]
-                            if item["name"] == token_name
-                        ),
-                        None,
-                    )
-                    if existing_token is not None:
-                        temp_api.user.remove_token(
-                            user_id=user["id"], token_id=existing_token["id"]
-                        )
-                    # Create new one
-                    token = temp_api.user.create_token(
-                        user_id=user["id"], token_name=token_name
-                    )
-                    self.opencti_token = token["plaintext_token"]
 
         # - Classic API that will be directly attached to the connector rights
         self.api = OpenCTIApiClient(
@@ -2408,6 +2714,8 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
             bundle_send_to_queue=self.bundle_send_to_queue,
         )
         self.connector_logger = self.api.logger_class(self.connect_name)
+        self.connector_info.logger = self.connector_logger
+        log_tls_verification_disabled(self.connector_logger, config)
         # For retro compatibility
         self.log_debug = self.connector_logger.debug
         self.log_info = self.connector_logger.info
@@ -2421,6 +2729,24 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
             metrics_namespace,
             metrics_subsystem,
             metrics_port,
+        )
+        # Read from the build manifest/stamp only, so the reported values match the running image
+        self.connect_version, self.connect_slug, build_source = (
+            opencti_connector_build.resolve()
+        )
+        self.connector_logger.debug(
+            "Connector build metadata resolved",
+            {
+                "version": self.connect_version,
+                "slug": self.connect_slug,
+                "source": build_source,
+            },
+        )
+        self.metric.set_info(
+            connector_id=self.connect_id,
+            connector_name=self.connect_name,
+            connector_type=self.connect_type,
+            connector_scope=self.connect_scope,
         )
         # Register the connector in OpenCTI
         self.connector = OpenCTIConnector(
@@ -2439,6 +2765,8 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
                 else None
             ),
             xtm_one_intent=self.connect_xtm_one_intent,
+            version=self.connect_version,
+            slug=self.connect_slug,
         )
         connector_configuration = self.api.connector.register(self.connector)
         self.connector_logger.info(
@@ -2550,6 +2878,49 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
 
         # self.listen_stream = None
         self.listen_queue = None
+
+    def _service_account_token(self, api: OpenCTIApiClient, group_id: str) -> str:
+        """Return a fresh token of the connector service account, creating it if needed.
+
+        The user is looked up by its connector email and created in `group_id`
+        when missing. Its auto generated token is then renewed: the previous one,
+        if any, is removed and a new one is created, so a single token exists.
+
+        :param api: API client of the admin token given to the connector
+        :param group_id: id of the Connectors group
+        :return: plaintext token of the service account
+        """
+
+        token_name = "Connector auto generated token"
+        user_email = normalize_email_prefix(
+            self.connect_name.lower() + "@connector.octi.filigran.io"
+        )
+        user = api.user.read(
+            filters={
+                "mode": "and",
+                "filters": [{"key": "user_email", "values": [user_email]}],
+                "filterGroups": [],
+            },
+            include_tokens=True,
+        )
+        if user is None:
+            user = api.user.create(
+                name="[C] " + self.connect_name,
+                user_email=user_email,
+                user_confidence_level={
+                    "max_confidence": self.connect_auto_create_service_account_confidence_level,
+                    "overrides": [],
+                },
+                groups=[group_id],
+                user_service_account=True,
+            )
+        else:
+            # Remove the previous auto generated token, found by name
+            for item in user.get("api_tokens") or []:
+                if item.get("name") == token_name:
+                    api.user.remove_token(user_id=user["id"], token_id=item["id"])
+        token = api.user.create_token(user_id=user["id"], token_name=token_name)
+        return token["plaintext_token"]
 
     def _init_s3_config(self, backend_s3_config: Dict) -> None:
         """Initialize S3 config using backend values with local overrides.
@@ -2906,6 +3277,7 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
         """
         try:
             initial_state = self.get_state()
+            sent_errors = self.connector_info.errors_snapshot()
             connector_info = self.connector_info.all_details
             self.connector_logger.debug(
                 "ForcePing ConnectorInfo", {"connector_info": connector_info}
@@ -2913,6 +3285,8 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
             result = self.api.connector.ping(
                 self.connector_id, initial_state, connector_info
             )
+            if self.connector_info.clear_errors_after_ping:
+                self.connector_info.clear_sent_errors(sent_errors)
             remote_state = (
                 json.loads(result["connector_state"])
                 if result["connector_state"] is not None
@@ -3062,7 +3436,7 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
             sys.excepthook(*sys.exc_info())
 
     def schedule_iso(
-        self, message_callback: Callable[[], None], duration_period: str
+        self, message_callback: Callable[[], Optional[List[Dict]]], duration_period: str
     ) -> None:
         """Schedule connector execution using ISO 8601 duration format.
 
@@ -3091,10 +3465,35 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
             )
             sys.excepthook(*sys.exc_info())
 
+    def _run_and_collect_errors(
+        self, message_callback: Callable[[], Optional[List[Dict]]]
+    ) -> bool:
+        """Run the connector and collect its errors.
+
+        :return: True when the run returned or raised no blocking error (criticity 40 or more)
+        :rtype: bool
+        """
+        succeeded = (
+            CallbackExecutor(
+                ConnectorInfoErrorCollector(self.connector_info),
+                self.connector_logger,
+                self.metric,
+            )
+            .execute(message_callback)
+            .succeeded
+        )
+        # Logged here, not by the executor, to include the errors the connector added with add_error
+        if self.connector_info.errors:
+            self.connector_logger.info(
+                "Errors reported by the connector run",
+                {"errors": self.connector_info.errors},
+            )
+        return succeeded
+
     def _schedule_process(
         self,
         scheduler: sched.scheduler,
-        message_callback: Callable[[], None],
+        message_callback: Callable[[], Optional[List[Dict]]],
         duration_period: Union[int, float],
     ) -> None:
         """Execute scheduled connector process if queue is not buffering.
@@ -3105,7 +3504,7 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
         :param scheduler: Scheduler containing tasks to be started
         :type scheduler: sched.scheduler
         :param message_callback: The connector process callback function
-        :type message_callback: Callable[[], None]
+        :type message_callback: Callable[[], Optional[List[Dict]]]
         :param duration_period: The connector's interval in seconds
         :type duration_period: Union[int, float]
         """
@@ -3114,10 +3513,9 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
             check_connector_buffering = self.check_connector_buffering()
 
             if not check_connector_buffering:
-                # Start running the connector
-                message_callback()
-                # Lets you know what is the last run of the connector datetime
-                self.last_run_datetime()
+                # Start running the connector, then let you know its datetime if it succeeded
+                if self._run_and_collect_errors(message_callback):
+                    self.last_run_datetime()
 
         except Exception as err:
             self.metric.inc("error_count")
@@ -3139,7 +3537,9 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
             )
 
     def schedule_process(
-        self, message_callback: Callable[[], None], duration_period: Union[int, float]
+        self,
+        message_callback: Callable[[], Optional[List[Dict]]],
+        duration_period: Union[int, float],
     ) -> None:
         """Schedule the execution of a connector process.
 
@@ -3147,8 +3547,15 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
         the process will run once and terminate. Otherwise, it schedules
         the next run based on the interval.
 
+        Errors returned by the callback, or added with ``connector_info.add_error``,
+        are reported to the platform with the ping. So is an exception the callback
+        raises: each one (each exception of an ``ExceptionGroup``) with its ``code``
+        and ``criticity`` attributes, or ``other.unknown`` and 50 when it has none.
+        ``last_run_datetime`` is only updated after a run that returned or raised
+        no blocking error, of criticity 40 or more.
+
         :param message_callback: The connector process callback function
-        :type message_callback: Callable[[], None]
+        :type message_callback: Callable[[], Optional[List[Dict]]]
         :param duration_period: The connector's interval in seconds
         :type duration_period: Union[int, float]
         """
@@ -3160,22 +3567,27 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
                 self.connector_info.run_and_terminate = True
                 check_connector_buffering = self.check_connector_buffering()
 
+                # A run skipped by buffering keeps updating last_run_datetime, as before
+                run_succeeded = True
                 if not check_connector_buffering:
                     # Start running the connector
-                    message_callback()
+                    run_succeeded = self._run_and_collect_errors(message_callback)
 
-                # Lets you know what is the last run of the connector datetime
-                self.last_run_datetime()
+                # Lets you know what is the last run of the connector datetime, if it succeeded
+                if run_succeeded:
+                    self.last_run_datetime()
                 self.connector_logger.info("Closing run and terminate")
                 self.force_ping()
                 sys.exit(0)
             else:
                 # Start running the connector
-                message_callback()
+                run_succeeded = self._run_and_collect_errors(message_callback)
+
                 # Set queue_threshold and queue_messages_size for the first run
                 self.check_connector_buffering()
-                # Lets you know what is the last run of the connector datetime
-                self.last_run_datetime()
+                # Lets you know what is the last run of the connector datetime, if it succeeded
+                if run_succeeded:
+                    self.last_run_datetime()
                 # Lets you know what the next run of the scheduler will be
                 self.next_run_datetime(duration_period)
 
@@ -3218,6 +3630,8 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
             event data dict and should return a status message string.
         :type message_callback: Callable[[Dict], str]
         """
+        # No run to clear the errors before: each ping reports the errors since the previous one
+        self.connector_info.clear_errors_after_ping = True
         self.listen_queue = ListenQueue(
             self,
             self.opencti_token,
@@ -3326,6 +3740,8 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
         url = url.rstrip("/") + "/stream"
         if live_stream_id is not None:
             url = url + "/" + live_stream_id
+        # No run to clear the errors before: each ping reports the errors since the previous one
+        self.connector_info.clear_errors_after_ping = True
         self.listen_stream = ListenStream(
             self,
             message_callback,

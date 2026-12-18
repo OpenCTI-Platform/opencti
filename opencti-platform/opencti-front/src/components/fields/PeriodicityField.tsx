@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Box, TextField, MenuItem, InputLabel } from '@mui/material';
-import { useTheme } from '@mui/styles';
 import { Field, FieldProps } from 'formik';
+import { useTheme } from '@mui/material/styles';
+import type { Theme } from '../Theme';
 import { useFormatter } from '../i18n';
 import { isEmptyField } from '../../utils/utils';
-import type { Theme } from '../Theme';
+import { Input } from '@filigran/design-system';
 
 interface PeriodicityFieldProps {
   name: string;
@@ -13,6 +14,7 @@ interface PeriodicityFieldProps {
   helperText?: string;
   handleOnChange?: (value: string | null) => void;
   setFieldValue?: (field: string, value: unknown, shouldValidate?: boolean) => void;
+  required?: boolean;
 }
 
 // Parse ISO 8601 duration string to extract value and unit
@@ -46,6 +48,7 @@ const PeriodicityField: React.FC<PeriodicityFieldProps> = ({
   helperText,
   handleOnChange,
   setFieldValue,
+  required = false,
 }) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
@@ -97,31 +100,41 @@ const PeriodicityField: React.FC<PeriodicityFieldProps> = ({
 
           return (
             <>
-              <InputLabel variant="standard" shrink>
+              <InputLabel variant="outlined" shrink required={required}>
                 {label || t_i18n('Periodicity')}
               </InputLabel>
-              <Box display="flex" gap={1} alignItems="flex-end">
-                <TextField
-                  type="number"
-                  variant="standard"
-                  value={value}
-                  onChange={handleValueChange}
-                  inputProps={{ min: 0 }}
-                  style={{ flex: 1 }}
-                  fullWidth
-                />
+              <Box
+                sx={{
+                  display: 'flex',
+                  gap: 1,
+                  alignItems: 'flex-end',
+                }}
+              >
+                <Box style={{ flex: 1 }}>
+                  <Input
+                    type="number"
+                    isTypeNumber
+                    min={0}
+                    value={String(value ?? '')}
+                    onChange={handleValueChange}
+                  />
+                </Box>
                 <TextField
                   select
-                  variant="standard"
+                  variant="outlined"
                   value={unit}
                   onChange={handleUnitChange}
                   style={{ flex: 1 }}
                   fullWidth
-                  SelectProps={{
-                    MenuProps: {
-                      PaperProps: {
-                        style: {
-                          maxHeight: 200,
+                  slotProps={{
+                    select: {
+                      MenuProps: {
+                        slotProps: {
+                          paper: {
+                            style: {
+                              maxHeight: 200,
+                            },
+                          },
                         },
                       },
                     },
@@ -134,7 +147,10 @@ const PeriodicityField: React.FC<PeriodicityFieldProps> = ({
                 </TextField>
               </Box>
               {helperText && (
-                <Box mt={1}>
+                <Box sx={{
+                  mt: 1,
+                }}
+                >
                   <small style={{ color: theme.palette.common.lightGrey }}>{helperText}</small>
                 </Box>
               )}

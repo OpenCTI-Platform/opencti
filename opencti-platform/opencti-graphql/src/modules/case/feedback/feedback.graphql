@@ -22,7 +22,7 @@ type Feedback implements BasicObject & StixObject & StixCoreObject & StixDomainO
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -160,7 +160,9 @@ type Feedback implements BasicObject & StixObject & StixCoreObject & StixDomainO
   status: Status
   workflowEnabled: Boolean
   workflowInstance: WorkflowInstance
+  x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
+  customFieldValues: [CustomFieldValue!]
   # Cases
   name: String!
   description: String
@@ -246,6 +248,7 @@ input FeedbackAddInput {
   update: Boolean
   rating: Int
   upsertOperations: [EditInput!]
+  customFieldValues: [CustomFieldValueAddInput!]
 }
 
 type Mutation {

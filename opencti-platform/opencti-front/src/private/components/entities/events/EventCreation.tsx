@@ -1,5 +1,8 @@
 import React, { FunctionComponent, useEffect, useState } from 'react';
-import { Field, Form, Formik } from 'formik';
+import { Field, Form } from 'formik';
+import Formik from '@components/common/custom_fields/CustomFieldsFormik';
+import CustomFieldValuesCreation from '@components/common/custom_fields/CustomFieldValuesCreation';
+import { getCustomFieldValues } from '../../../../utils/customFields';
 import Drawer, { DrawerControlledDialProps } from '@components/common/drawer/Drawer';
 import Button from '@common/button/Button';
 import * as Yup from 'yup';
@@ -28,6 +31,7 @@ import CustomFileUploader from '../../common/files/CustomFileUploader';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import CreateEntityControlledDial from '../../../../components/CreateEntityControlledDial';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import { splitMultilines } from '../../../../utils/String';
 import BulkTextModal from '../../../../components/fields/BulkTextField/BulkTextModal';
 import ProgressBar from '../../../../components/ProgressBar';
@@ -127,7 +131,7 @@ export const EventCreationForm: FunctionComponent<EventFormProps> = ({
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<EventCreationMutation>({
     commit,
@@ -151,6 +155,7 @@ export const EventCreationForm: FunctionComponent<EventFormProps> = ({
     const allNames = splitMultilines(values.name);
     const variables: EventCreationMutation$variables[] = allNames.map((name) => {
       const input: EventCreationMutation$variables['input'] = {
+        ...getCustomFieldValues(values),
         ...buildCreationFilesInput(values.file ? [values.file] : []),
         name,
         description: values.description,
@@ -199,6 +204,7 @@ export const EventCreationForm: FunctionComponent<EventFormProps> = ({
 
   return (
     <Formik<EventAddInput>
+      entityType={EVENT_TYPE}
       initialValues={initialValues}
       validationSchema={eventValidator}
       validateOnChange={false}
@@ -231,12 +237,12 @@ export const EventCreationForm: FunctionComponent<EventFormProps> = ({
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field
               component={BulkTextField}
-              variant="standard"
+              variant="outlined"
               name="name"
               label={t_i18n('Name')}
               required={(mandatoryAttributes.includes('name'))}
@@ -271,7 +277,7 @@ export const EventCreationForm: FunctionComponent<EventFormProps> = ({
               textFieldProps={{
                 label: t_i18n('Start date'),
                 required: (mandatoryAttributes.includes('start_time')),
-                variant: 'standard',
+                variant: 'outlined',
                 fullWidth: true,
                 style: { ...fieldSpacingContainerStyle },
               }}
@@ -282,7 +288,7 @@ export const EventCreationForm: FunctionComponent<EventFormProps> = ({
               textFieldProps={{
                 label: t_i18n('End date'),
                 required: (mandatoryAttributes.includes('stop_time')),
-                variant: 'standard',
+                variant: 'outlined',
                 fullWidth: true,
                 style: { ...fieldSpacingContainerStyle },
               }}
@@ -291,16 +297,17 @@ export const EventCreationForm: FunctionComponent<EventFormProps> = ({
               entityType="Event"
               containerStyle={fieldSpacingContainerStyle}
             />
-            <Field
-              component={TextField}
-              variant="standard"
-              name="x_opencti_score"
-              required={(mandatoryAttributes.includes('x_opencti_score'))}
-              label={t_i18n('Score')}
-              fullWidth={true}
-              type="number"
-              style={fieldSpacingContainerStyle}
-            />
+            {/* A `style` on the field is unplaceable and sends it back to MUI. */}
+            <div style={fieldSpacingContainerStyle}>
+              <Field
+                component={TextField}
+                name="x_opencti_score"
+                required={(mandatoryAttributes.includes('x_opencti_score'))}
+                label={t_i18n('Score')}
+                fullWidth={true}
+                type="number"
+              />
+            </div>
             <CreatedByField
               name="createdBy"
               required={(mandatoryAttributes.includes('createdBy'))}
@@ -337,6 +344,7 @@ export const EventCreationForm: FunctionComponent<EventFormProps> = ({
                 : undefined
               }
             />
+            <CustomFieldValuesCreation />
             <FormButtonContainer>
               <Button
                 variant="secondary"

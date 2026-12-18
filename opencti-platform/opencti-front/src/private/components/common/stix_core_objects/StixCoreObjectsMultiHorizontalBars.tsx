@@ -434,11 +434,11 @@ const StixCoreObjectsMultiHorizontalBarsComponent = ({
 
       return {
         x:
-        selection.attribute?.endsWith('_id')
-          ? getMainRepresentative(n.entity, t_i18n('Restricted'))
-          : selection.attribute === 'entity_type'
-            ? t_i18n(`entity_${n.label}`)
-            : n.label,
+          selection.attribute?.endsWith('_id')
+            ? getMainRepresentative(n.entity, t_i18n('Restricted'))
+            : selection.attribute === 'entity_type'
+              ? t_i18n(`entity_${n.label}`)
+              : n.label,
         y: n.value,
         fillColor: color,
       };
@@ -529,7 +529,7 @@ const stixCoreObjectsMultiHorizontalBars = ({
   host,
 }: StixCoreObjectsMultiHorizontalBarsProps) => {
   const { t_i18n } = useFormatter();
-  const { resolvedDataSelection, isMissingHostEntity, isMissingSavedFilters, isPreviewMode, queryRef } = useDashboardViz<StixCoreObjectsMultiHorizontalBarsDistributionQuery>({
+  const { resolvedDataSelection, renderGuards, isPreviewMode, queryRef } = useDashboardViz<StixCoreObjectsMultiHorizontalBarsDistributionQuery>({
     perspective: 'entities',
     dataSelection,
     host,
@@ -549,8 +549,7 @@ const stixCoreObjectsMultiHorizontalBars = ({
       showPreviewTag={isPreviewMode}
     >
       <WidgetRenderContent
-        isMissingHostEntity={isMissingHostEntity}
-        isMissingSavedFilters={isMissingSavedFilters}
+        {...renderGuards}
         queryRef={queryRef}
         host={host}
       >

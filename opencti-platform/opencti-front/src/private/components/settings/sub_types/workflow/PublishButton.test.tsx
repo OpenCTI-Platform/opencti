@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ThemeProvider, createTheme, ThemeOptions } from '@mui/material/styles';
+import { createTheme, ThemeOptions, ThemeProvider } from '@mui/material/styles';
 import PublishButton from './PublishButton';
 import ThemeDark from '../../../../../components/ThemeDark';
 
@@ -111,6 +111,49 @@ describe('PublishButton', () => {
 
       await user.click(screen.getByRole('button', { name: /Publish/i }));
       expect(mockOnPublish).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Request access errors', () => {
+    const requestAccessErrors = [
+      { type: 'REQUEST_ACCESS_OUTCOME_COUNT', message: 'Request access workflow must have exactly one Approved state, but found 0', path: null },
+      { type: 'MISSING_REQUEST_ACCESS_SHARE_ACTION', message: "Approved state 'approved' must have a shareRequestedEntities action on enter", path: null },
+    ];
+
+    it('PublishButton lists REQUEST_ACCESS_* errors with their messages', async () => {
+      const user = userEvent.setup();
+      renderWithTheme(
+        <PublishButton
+          validationStatus={{ hasUnpublishedChanges: true, validationErrors: requestAccessErrors }}
+          onPublish={mockOnPublish}
+          onReset={mockOnReset}
+          onRestore={mockOnRestore}
+          hasPublishedVersion={true}
+        />,
+      );
+
+      await user.hover(screen.getByRole('button', { name: /Publish/i }));
+
+      const list = await screen.findByTestId('workflow-publish-errors');
+      expect(list).toHaveTextContent('Request access workflow must have exactly one Approved state, but found 0');
+      expect(list).toHaveTextContent("Approved state 'approved' must have a shareRequestedEntities action on enter");
+    });
+
+    it('lists no errors when the workflow is valid', async () => {
+      const user = userEvent.setup();
+      renderWithTheme(
+        <PublishButton
+          validationStatus={{ hasUnpublishedChanges: true, validationErrors: [] }}
+          onPublish={mockOnPublish}
+          onReset={mockOnReset}
+          onRestore={mockOnRestore}
+          hasPublishedVersion={true}
+        />,
+      );
+
+      await user.hover(screen.getByRole('button', { name: /Publish/i }));
+      await screen.findByText('Click to publish this workflow version');
+      expect(screen.queryByTestId('workflow-publish-errors')).toBeNull();
     });
   });
 
@@ -260,6 +303,40 @@ describe('PublishButton', () => {
       await user.click(screen.getByRole('button', { name: /More workflow options/i }));
       const restoreItem = screen.getByRole('menuitem', { name: /Restore published version/i });
       expect(restoreItem).toHaveAttribute('aria-disabled', 'true');
+    });
+  });
+
+  describe('Escape', () => {
+    const openDropdown = async () => {
+      const user = userEvent.setup();
+      renderWithTheme(
+        <PublishButton
+          validationStatus={{ hasUnpublishedChanges: true, validationErrors: [] }}
+          onPublish={mockOnPublish}
+          onReset={mockOnReset}
+          onRestore={mockOnRestore}
+          hasPublishedVersion={true}
+        />,
+      );
+      const toggle = screen.getByRole('button', { name: /More workflow options/i });
+      await user.click(toggle);
+      return { user, toggle };
+    };
+
+    it('closes the dropdown on Escape and marks the key handled, so full screen stays open', async () => {
+      const onKeyDown = vi.fn();
+      document.addEventListener('keydown', onKeyDown);
+      const { user } = await openDropdown();
+      await user.keyboard('{Escape}');
+      document.removeEventListener('keydown', onKeyDown);
+      expect(screen.queryByRole('menuitem', { name: /Reset workflow/i })).not.toBeInTheDocument();
+      expect(onKeyDown.mock.calls[0][0].defaultPrevented).toBe(true);
+    });
+
+    it('gives the focus back to the button that opened the menu', async () => {
+      const { user, toggle } = await openDropdown();
+      await user.keyboard('{Escape}');
+      expect(toggle).toHaveFocus();
     });
   });
 });

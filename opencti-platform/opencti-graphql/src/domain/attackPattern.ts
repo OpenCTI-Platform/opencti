@@ -9,6 +9,7 @@ import { RELATION_DETECTS, RELATION_MITIGATES, RELATION_SUBTECHNIQUE_OF } from '
 import { ENTITY_TYPE_KILL_CHAIN_PHASE } from '../schema/stixMetaObject';
 import { RELATION_KILL_CHAIN_PHASE } from '../schema/stixRefRelationship';
 import {
+  batchEntitiesThroughRelations,
   type EntityOptions,
   findEntitiesIdsWithRelations,
   fullEntitiesList,
@@ -18,7 +19,7 @@ import {
   storeLoadById,
 } from '../database/middleware-loader';
 import type { AuthContext, AuthUser } from '../types/user';
-import type { BasicStoreCommon, BasicStoreRelation } from '../types/store';
+import type { BasicStoreCommon, BasicStoreEntity, BasicStoreRelation } from '../types/store';
 import { type AttackPatternAddInput, FilterMode } from '../generated/graphql';
 
 export const findById = (context: AuthContext, user: AuthUser, attackPatternId: string) => {
@@ -59,8 +60,16 @@ export const batchIsSubAttackPattern = async (context: AuthContext, user: AuthUs
   });
 };
 
+export const batchSubAttackPatterns = async (context: AuthContext, user: AuthUser, attackPatternsIds: string[]) => {
+  return batchEntitiesThroughRelations<BasicStoreEntity>(context, user, attackPatternsIds, RELATION_SUBTECHNIQUE_OF, ENTITY_TYPE_ATTACK_PATTERN);
+};
+
 export const coursesOfActionPaginated = async (context: AuthContext, user: AuthUser, attackPatternId: string, args: EntityOptions<BasicStoreCommon>) => {
   return pageRegardingEntitiesConnection(context, user, attackPatternId, RELATION_MITIGATES, ENTITY_TYPE_COURSE_OF_ACTION, true, args);
+};
+
+export const batchCoursesOfAction = async (context: AuthContext, user: AuthUser, attackPatternsIds: string[]) => {
+  return batchEntitiesThroughRelations<BasicStoreEntity>(context, user, attackPatternsIds, RELATION_MITIGATES, ENTITY_TYPE_COURSE_OF_ACTION);
 };
 
 export const dataComponentsPaginated = async (context: AuthContext, user: AuthUser, attackPatternId: string, args: EntityOptions<BasicStoreCommon>) => {
@@ -85,7 +94,7 @@ export const getAttackPatternsMatrix = async (context: AuthContext, user: AuthUs
 
   const subTechniqueIds = new Set(subTechniquesRelations.map((s) => s.fromId));
   // This map regroups sub attack patterns by the parent attack pattern
-  const subTechniquesByParentId = new Map<string, { attack_pattern_id: string; name: string; description?: string }[]>();
+  const subTechniquesByParentId = new Map<string, { attack_pattern_id: string; name: string; description?: string; x_mitre_id?: string }[]>();
   const searchTextPartsByParentId = new Map<string, string[]>();
   for (const s of subTechniquesRelations) {
     const subAP = allAttackPatternsById.get(s.fromId);
@@ -94,7 +103,7 @@ export const getAttackPatternsMatrix = async (context: AuthContext, user: AuthUs
         subTechniquesByParentId.set(s.toId, []);
         searchTextPartsByParentId.set(s.toId, []);
       }
-      subTechniquesByParentId.get(s.toId)!.push({ attack_pattern_id: subAP.id, name: subAP.name, description: subAP.description });
+      subTechniquesByParentId.get(s.toId)!.push({ attack_pattern_id: subAP.id, name: subAP.name, description: subAP.description, x_mitre_id: subAP.x_mitre_id });
       searchTextPartsByParentId.get(s.toId)!.push(`${subAP.x_mitre_id} ${subAP.name} ${subAP.description}`);
     }
   }

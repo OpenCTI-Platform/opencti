@@ -57,7 +57,12 @@ const LoginPage: FunctionComponent<LoginPageProps> = ({ settings }) => {
 
   return (
     <LoginLayout settings={settings}>
-      <Stack gap={1} sx={{ width: 500 }}>
+      <Stack
+        sx={{
+          gap: 1,
+          width: 500,
+        }}
+      >
         <ConsentMessage
           value={checked}
           data={settings}
@@ -72,7 +77,12 @@ const LoginPage: FunctionComponent<LoginPageProps> = ({ settings }) => {
 
         {providers.length === 0 && (
           <Card>
-            <Typography textAlign="center" variant="body2">
+            <Typography
+              variant="body2"
+              sx={{
+                textAlign: 'center',
+              }}
+            >
               {t_i18n('No authentication provider available')}
             </Typography>
           </Card>
@@ -81,9 +91,9 @@ const LoginPage: FunctionComponent<LoginPageProps> = ({ settings }) => {
         {!!loginMessage && (
           <Typography
             ref={loginMessageRef}
-            textAlign="center"
             variant="body2"
             sx={{
+              textAlign: 'center',
               maxHeight: loginMessageMaxHeight,
               overflowY: isLoginMessageOverflowing ? 'auto' : undefined,
             }}
@@ -94,9 +104,8 @@ const LoginPage: FunctionComponent<LoginPageProps> = ({ settings }) => {
           </Typography>
         )}
 
-        {consentOk
-          && providers.filter((p) => p.type === 'FORM').length > 0
-          && (showLoginForm || !!resetPwdStep || !!forcePasswordChange)
+        {/* The session of an expired password is already open: its change needs neither the consent nor the login form */}
+        {(!!forcePasswordChange || (consentOk && hasAuthForm && (showLoginForm || !!resetPwdStep)))
           && (
             <Card
               sx={{
@@ -104,7 +113,7 @@ const LoginPage: FunctionComponent<LoginPageProps> = ({ settings }) => {
                 flexDirection: 'column',
               }}
             >
-              <div style={{ minHeight: 170 }}>
+              <div>
                 {!!resetPwdStep && (
                   <ResetPassword
                     policies={{
@@ -115,6 +124,7 @@ const LoginPage: FunctionComponent<LoginPageProps> = ({ settings }) => {
                       minWords: settings.password_policy_min_words,
                       minLowercase: settings.password_policy_min_lowercase,
                       minUppercase: settings.password_policy_min_uppercase,
+                      historyCount: settings.password_policy_history_count,
                     }}
                   />
                 )}
@@ -128,6 +138,7 @@ const LoginPage: FunctionComponent<LoginPageProps> = ({ settings }) => {
                       minWords: settings.password_policy_min_words,
                       minLowercase: settings.password_policy_min_lowercase,
                       minUppercase: settings.password_policy_min_uppercase,
+                      historyCount: settings.password_policy_history_count,
                     }}
                   />
                 )}

@@ -7,7 +7,7 @@ import { ADMIN_USER, testContext } from '../../../utils/testQuery';
 import { queryAsAdmin } from '../../../utils/testQueryHelper';
 import { now } from '../../../../src/utils/format';
 import { findTaxiiIngestionById as findIngestionById, patchTaxiiIngestion } from '../../../../src/modules/ingestion/ingestion-taxii-domain';
-import { findById as findUserById } from '../../../../src/domain/user';
+import { findById as findUserById } from '../../../../src/modules/user/user-domain';
 import { getClientBase, redisDeleteIngestionLogHistory, redisPushIngestionLog } from '../../../../src/database/redis';
 
 const DELETE_USER_QUERY = gql`
@@ -512,8 +512,8 @@ describe('TAXII ingestion resolver — ingestion logs', () => {
     }
   });
 
-  it('should delete the TAXII ingestion used for logs tests', async () => {
-    await redisDeleteIngestionLogHistory(taxiiLogsIngestionId);
+  it('should delete the TAXII ingestion used for logs tests and its log history', async () => {
+    await redisPushIngestionLog(taxiiLogsIngestionId, { level: 'info', type: 'taxii', identifier: taxiiLogsIngestionName, message: 'before-delete' });
     const result = await queryAsAdminWithSuccess({
       query: gql`
         mutation deleteTaxiiIngesterForLogs($id: ID!) {
@@ -523,5 +523,6 @@ describe('TAXII ingestion resolver — ingestion logs', () => {
       variables: { id: taxiiLogsIngestionId },
     });
     expect(result.data?.ingestionTaxiiDelete).toEqual(taxiiLogsIngestionId);
+    expect(await getClientBase().exists(`ingestion-log-${taxiiLogsIngestionId}-history`)).toBe(0);
   });
 });

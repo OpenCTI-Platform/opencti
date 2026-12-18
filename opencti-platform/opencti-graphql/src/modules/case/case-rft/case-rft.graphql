@@ -22,7 +22,7 @@ type CaseRft implements BasicObject & StixObject & StixCoreObject & StixDomainOb
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -100,6 +100,7 @@ type CaseRft implements BasicObject & StixObject & StixCoreObject & StixDomainOb
   objectParticipant: [Participant!]
   avatar: OpenCtiFile
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
+  customFieldValues: [CustomFieldValue!]
   filesFromTemplate(
     first: Int
     prefixMimeType: String
@@ -161,6 +162,7 @@ type CaseRft implements BasicObject & StixObject & StixCoreObject & StixDomainOb
   status: Status
   workflowEnabled: Boolean
   workflowInstance: WorkflowInstance
+  x_opencti_closing_reason: String
   # Cases
   name: String!
   description: String
@@ -255,6 +257,7 @@ input CaseRftAddInput {
   caseTemplates: [String!]
   authorized_members: [MemberAccessInput!]
   upsertOperations: [EditInput!]
+  customFieldValues: [CustomFieldValueAddInput!]
 }
 
 type Mutation {

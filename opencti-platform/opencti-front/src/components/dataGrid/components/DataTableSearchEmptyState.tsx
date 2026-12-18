@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import Box from '@mui/material/Box';
 import { DoNotDisturbOnOutlined, OpenInNew } from '@mui/icons-material';
 import { useFormatter } from '../../i18n';
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import type { Theme } from '../../Theme';
 import { Typography } from '@mui/material';
 
@@ -40,7 +40,7 @@ const DataTableSearchEmptyState = ({ rawSearchTerm }: DataTableSearchEmptyStateP
                   <Link
                     target="_blank"
                     rel="noopener noreferrer"
-                    to="https://docs.opencti.io/latest/usage/search/#search-syntax"
+                    to="https://filigran.io/docs/opencti/use/explore/search/"
                   >
                     {t_i18n('our documentation')}
                     <OpenInNew sx={{ fontSize: 14, pl: '2px', verticalAlign: 'middle', pb: '2px' }} />

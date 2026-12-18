@@ -64,12 +64,12 @@ const StixCoreObjectsMultiHeatMapComponent = ({
     return {
       name: selection.label ?? 'Number of entities',
       data:
-          s?.data
-            ?.filter((entry): entry is { date: string; value: number } => Boolean(entry))
-            .map((entry) => ({
-              x: new Date(entry.date),
-              y: entry.value,
-            })) ?? [],
+        s?.data
+          ?.filter((entry): entry is { date: string; value: number } => Boolean(entry))
+          .map((entry) => ({
+            x: new Date(entry.date),
+            y: entry.value,
+          })) ?? [],
     };
   });
 
@@ -133,7 +133,7 @@ const StixCoreObjectsMultiHeatMap = ({
 }: StixCoreObjectsMultiHeatMapProps) => {
   const { t_i18n } = useFormatter();
   const [chart, setChart] = useState<ApexCharts>();
-  const { resolvedDataSelection, isMissingHostEntity, isMissingSavedFilters, isPreviewMode, queryRef } = useDashboardViz<StixCoreObjectsMultiHeatMapTimeSeriesQuery>({
+  const { resolvedDataSelection, renderGuards, isPreviewMode, queryRef } = useDashboardViz<StixCoreObjectsMultiHeatMapTimeSeriesQuery>({
     perspective: 'entities',
     dataSelection,
     host,
@@ -155,8 +155,7 @@ const StixCoreObjectsMultiHeatMap = ({
       showPreviewTag={isPreviewMode}
     >
       <WidgetRenderContent
-        isMissingHostEntity={isMissingHostEntity}
-        isMissingSavedFilters={isMissingSavedFilters}
+        {...renderGuards}
         queryRef={queryRef}
         host={host}
       >

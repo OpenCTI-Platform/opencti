@@ -1,3 +1,5 @@
+import { PassThrough, Readable } from 'node:stream';
+import FormData from 'form-data';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // ── Mocks ──────────────────────────────────────────────────────────────────
@@ -40,6 +42,7 @@ vi.mock('../../../src/config/conf', () => ({
   DEV_MODE: false,
   TEST_MODE: false,
   ENABLED_UI: false,
+  INGESTION_HEALTH_FEATURE_FLAG: 'INGESTION_HEALTH',
   OPENCTI_SESSION: 'opencti_session',
   AUTH_PAYLOAD_BODY_SIZE: undefined,
   getBaseUrl: vi.fn(() => 'http://localhost:4000'),
@@ -101,12 +104,13 @@ vi.mock('../../../src/modules/settings/licensing', () => ({
   getEnterpriseEditionInfo: vi.fn(),
 }));
 
-vi.mock('../../../src/domain/user', () => ({
+vi.mock('../../../src/modules/user/user-domain', () => ({
   issueAuthenticationJWT: vi.fn(),
 }));
 
 vi.mock('../../../src/domain/xtm-auth', () => ({
   issueXtmJwt: vi.fn(() => Promise.resolve('jwt-token-123')),
+  getXtmOneIdentity: vi.fn(),
 }));
 
 // Only `setCookieError` is stubbed here. `isBrowserSessionRequest` must stay
@@ -145,7 +149,7 @@ vi.mock('../../../src/utils/http-client', () => ({
     if (error && typeof error === 'object' && 'response' in error) {
       const e = error as any;
       if (e.response) {
-        return { status: e.response.status, data: e.response.data, headers: {}, message: e.message };
+        return { status: e.response.status, data: e.response.data, headers: e.response.headers ?? {}, message: e.message };
       }
     }
     return null;
@@ -155,18 +159,34 @@ vi.mock('../../../src/utils/http-client', () => ({
 // ── Imports (after mocks) ──────────────────────────────────────────────────
 
 import { createAuthenticatedContext } from '../../../src/http/httpAuthenticatedContext';
+import { logApp } from '../../../src/config/conf';
 import { getEntityFromCache } from '../../../src/database/cache';
 import { getEnterpriseEditionActivePem, getEnterpriseEditionInfo } from '../../../src/modules/settings/licensing';
+import { getXtmOneIdentity } from '../../../src/domain/xtm-auth';
+import xtmOneClient from '../../../src/modules/xtm/one/xtm-one-client';
 import {
+  deleteChatbotMessageFeedback,
   deleteChatbotSession,
+  getChatbotArtifact,
+  getChatbotConfig,
+  getChatbotConversationEvents,
   getChatbotFileDownload,
   getChatbotPendingApprovals,
+  getChatbotPrompts,
+  getChatbotQuota,
   getChatbotSessions,
+  getLegacyChatbotProxy,
+  postAgentMessage,
   postAgentMessageStream,
+  postChatbotArtifactDownload,
+  postChatbotMessage,
   postChatbotMessageApprove,
+  postChatbotMessageFeedback,
   postChatbotMessageSteer,
+  postChatbotUpload,
 } from '../../../src/http/httpChatbotProxy';
 import { checkDraftInContext } from '../../../src/http/httpServer-draft';
+import { DraftLockedError } from '../../../src/config/errors';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -189,9 +209,11 @@ const buildRes = () => {
   res.send = vi.fn().mockReturnValue(res);
   res.sendStatus = vi.fn().mockReturnValue(res);
   res.setHeader = vi.fn().mockReturnValue(res);
+  res.removeHeader = vi.fn();
   res.set = vi.fn().mockReturnValue(res);
   res.write = vi.fn().mockReturnValue(res);
   res.end = vi.fn().mockReturnValue(res);
+  res.destroy = vi.fn().mockReturnValue(res);
   return res;
 };
 
@@ -203,6 +225,12 @@ const setupAuthenticatedContext = (overrides: Record<string, unknown> = {}) => {
   vi.mocked(getEntityFromCache).mockResolvedValue({ filigran_chatbot_ai_cgu_status: 'enabled' } as any);
   vi.mocked(getEnterpriseEditionActivePem).mockReturnValue({ pem: 'pem-data' } as any);
   vi.mocked(getEnterpriseEditionInfo).mockReturnValue({ license_validated: true } as any);
+};
+
+/** OpenCTI has no Enterprise Edition license of its own. */
+const withoutOwnLicense = () => {
+  vi.mocked(getEnterpriseEditionActivePem).mockReturnValue({ pem: undefined } as any);
+  vi.mocked(getEnterpriseEditionInfo).mockReturnValue({ license_validated: false, license_source: 'OPENCTI_LICENSE' } as any);
 };
 
 // ── Tests ──────────────────────────────────────────────────────────────────
@@ -242,6 +270,31 @@ describe('httpChatbotProxy: postAgentMessageStream', () => {
 
     expect(res.status).toHaveBeenCalledWith(400);
     expect(res.json).toHaveBeenCalledWith({ error: 'Chatbot is not enabled' });
+  });
+
+  it('should return 400 when the platform is not in Enterprise Edition', async () => {
+    withoutOwnLicense();
+
+    const req = buildReq({ agent_slug: 'test-agent', content: 'hello' });
+    await postAgentMessageStream(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Chatbot is not enabled' });
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('should accept the Enterprise Edition granted by a verified XTM license, without an OpenCTI license', async () => {
+    withoutOwnLicense();
+    vi.mocked(getEnterpriseEditionInfo).mockReturnValue({ license_validated: true, license_source: 'XTM_ONE_LICENSE' } as any);
+    const fakeStream = { pipe: vi.fn(), on: vi.fn(), destroy: vi.fn() };
+    mockPost.mockResolvedValue({ data: fakeStream });
+
+    const req = buildReq({ agent_slug: 'test-agent', content: 'hello' });
+    (req as any).on = vi.fn();
+    await postAgentMessageStream(req, res);
+
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(fakeStream.pipe).toHaveBeenCalledWith(res);
   });
 
   it('should return 400 when agent_slug is missing', async () => {
@@ -351,7 +404,7 @@ describe('httpChatbotProxy: postAgentMessageStream', () => {
     expect(res.end).toHaveBeenCalled();
   });
 
-  it('should fall back to error message when HTTP response has no detail', async () => {
+  it('should send a generic message when HTTP response has no detail', async () => {
     const httpError = new Error('Server error') as any;
     httpError.response = { status: 500, data: {} };
     mockPost.mockRejectedValue(httpError);
@@ -362,9 +415,29 @@ describe('httpChatbotProxy: postAgentMessageStream', () => {
 
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.write).toHaveBeenCalledWith(
+      expect.stringContaining('The request to XTM One failed'),
+    );
+    expect(res.write).not.toHaveBeenCalledWith(
       expect.stringContaining('Server error'),
     );
     expect(res.end).toHaveBeenCalled();
+  });
+
+  it('should not forward the detail of an upstream 5xx', async () => {
+    const httpError = new Error('Request failed with status code 502') as any;
+    httpError.response = { status: 502, data: { detail: 'connect ECONNREFUSED 10.0.0.5:5432' } };
+    mockPost.mockRejectedValue(httpError);
+
+    const req = buildReq({ agent_slug: 'test-agent', content: 'hello' });
+
+    await postAgentMessageStream(req, res);
+
+    expect(res.write).toHaveBeenCalledWith(
+      expect.stringContaining('The request to XTM One failed'),
+    );
+    expect(res.write).not.toHaveBeenCalledWith(
+      expect.stringContaining('ECONNREFUSED'),
+    );
   });
 
   it('should return 503 when a non-HTTP error is thrown', async () => {
@@ -658,7 +731,7 @@ describe('httpChatbotProxy: postAgentMessageStream', () => {
     // a cached response (or a fresh agent run) computed for another draft
     // could be replayed across draft authorization boundaries.
     setupAuthenticatedContext({ draft_context: 'forged-draft-id' });
-    vi.mocked(checkDraftInContext).mockRejectedValue(new Error('Could not find draft workspace'));
+    vi.mocked(checkDraftInContext).mockRejectedValue(DraftLockedError('Could not find draft workspace'));
     mockRedisGetXtmAgentResponse.mockResolvedValue({
       content: '<p>This MUST NEVER be replayed</p>',
       cached_at: '2026-05-28T10:00:00.000Z',
@@ -852,7 +925,7 @@ describe('httpChatbotProxy: getChatbotFileDownload', () => {
     // without this guard a draft-scoped file could be downloaded across draft
     // authorization boundaries.
     setupAuthenticatedContext({ draft_context: 'forged-draft-id' });
-    vi.mocked(checkDraftInContext).mockRejectedValue(new Error('Could not find draft workspace'));
+    vi.mocked(checkDraftInContext).mockRejectedValue(DraftLockedError('Could not find draft workspace'));
 
     await getChatbotFileDownload(buildDownloadReq(VALID_FILE_ID), res);
 
@@ -902,7 +975,6 @@ describe('httpChatbotProxy: getChatbotFileDownload', () => {
     const [url, opts] = mockGet.mock.calls[0];
     expect(url).toBe(`/api/v1/chat/files/${VALID_FILE_ID}/download`);
     expect(opts.timeout).toBe(0);
-    expect(opts.decompress).toBe(false);
 
     expect(res.setHeader).toHaveBeenCalledWith('content-type', 'text/csv');
     expect(res.setHeader).toHaveBeenCalledWith('content-disposition', 'attachment; filename="iocs.csv"');
@@ -948,6 +1020,292 @@ describe('httpChatbotProxy: getChatbotFileDownload', () => {
   });
 });
 
+describe('httpChatbotProxy: getChatbotArtifact', () => {
+  const DECK_ID = '22222222-2222-4222-8222-222222222222';
+  let res: ReturnType<typeof buildRes>;
+
+  const buildArtifactReq = (kind: string, artifactId: string) => ({ params: { kind, artifactId }, headers: {} } as any);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupAuthenticatedContext();
+    vi.mocked(checkDraftInContext).mockResolvedValue(undefined);
+    res = buildRes();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should return 403 when user is not authenticated', async () => {
+    vi.mocked(createAuthenticatedContext).mockResolvedValue({ user: null } as any);
+
+    await getChatbotArtifact(buildArtifactReq('presentation', DECK_ID), res);
+
+    expect(res.sendStatus).toHaveBeenCalledWith(403);
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('should refuse an unknown kind or a non-UUID id without calling XTM One', async () => {
+    await getChatbotArtifact(buildArtifactReq('spreadsheet', DECK_ID), res);
+    await getChatbotArtifact(buildArtifactReq('report', '../../settings'), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Invalid artifact' });
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('should forward the descriptor XTM One answers', async () => {
+    const descriptor = { kind: 'presentation', id: DECK_ID, title: 'Weekly threats', downloads: ['pdf'] };
+    mockGet.mockResolvedValue({ status: 200, data: descriptor });
+
+    await getChatbotArtifact(buildArtifactReq('presentation', DECK_ID), res);
+
+    expect(mockGet).toHaveBeenCalledWith(`/api/v1/platform/chat/artifacts/presentation/${DECK_ID}`, expect.any(Object));
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(descriptor);
+  });
+
+  it('should propagate a 404 from XTM One with its detail', async () => {
+    const httpError = new Error('Request failed with status code 404') as any;
+    httpError.response = { status: 404, data: { detail: 'Not found' } };
+    mockGet.mockRejectedValue(httpError);
+
+    await getChatbotArtifact(buildArtifactReq('video', DECK_ID), res);
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Not found' });
+    // A refusal XTM One explains is not a platform failure.
+    expect(logApp.warn).toHaveBeenCalledWith('Error in chatbot artifact read', expect.objectContaining({ status: 404 }));
+    expect(logApp.error).not.toHaveBeenCalled();
+  });
+
+  it('should cancel the upstream read and answer nothing when the browser leaves', async () => {
+    const browser = new AbortController();
+    setupAuthenticatedContext({ requestAbortSignal: browser.signal });
+    mockGet.mockImplementation((_url: string, opts: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+      opts.signal.addEventListener('abort', () => reject(new Error('canceled')));
+    }));
+
+    const pending = getChatbotArtifact(buildArtifactReq('video', DECK_ID), res);
+    await vi.waitFor(() => expect(mockGet).toHaveBeenCalled());
+    browser.abort();
+    await pending;
+
+    expect(res.status).not.toHaveBeenCalled();
+    expect(res.json).not.toHaveBeenCalled();
+    expect(logApp.error).not.toHaveBeenCalled();
+  });
+});
+
+describe('httpChatbotProxy: postChatbotArtifactDownload', () => {
+  const REPORT_ID = '33333333-3333-4333-8333-333333333333';
+  let res: ReturnType<typeof buildRes>;
+
+  const buildDownloadReq = (kind: string, artifactId: string, body?: Record<string, unknown>) => ({
+    params: { kind, artifactId },
+    body,
+    headers: {},
+  } as any);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupAuthenticatedContext();
+    vi.mocked(checkDraftInContext).mockResolvedValue(undefined);
+    res = buildRes();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should refuse an invalid kind, id or format without calling XTM One', async () => {
+    await postChatbotArtifactDownload(buildDownloadReq('report', REPORT_ID, {}), res);
+    await postChatbotArtifactDownload(buildDownloadReq('report', REPORT_ID, { format: '../pdf' }), res);
+    await postChatbotArtifactDownload(buildDownloadReq('file', REPORT_ID, { format: 'pdf' }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Invalid artifact download' });
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('should reject with 400 when the draft context fails validation, without calling XTM One', async () => {
+    setupAuthenticatedContext({ draft_context: 'forged-draft-id' });
+    vi.mocked(checkDraftInContext).mockRejectedValue(DraftLockedError('Could not find draft workspace'));
+
+    await postChatbotArtifactDownload(buildDownloadReq('report', REPORT_ID, { format: 'pdf' }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Could not find draft workspace' });
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('should stream the file with its content headers only', async () => {
+    const fakeStream = { pipe: vi.fn(), on: vi.fn(), destroy: vi.fn() };
+    mockPost.mockResolvedValue({
+      data: fakeStream,
+      headers: {
+        'content-type': 'application/pdf',
+        'content-disposition': 'attachment; filename="Q3 readout.pdf"',
+        'content-length': '2048',
+        'x-should-not-forward': 'secret',
+      },
+    });
+
+    const req = buildDownloadReq('report', REPORT_ID, { format: 'pdf' });
+    await postChatbotArtifactDownload(req, res);
+
+    const [url, body, opts] = mockPost.mock.calls[0];
+    expect(url).toBe(`/api/v1/platform/chat/artifacts/report/${REPORT_ID}/download`);
+    expect(body).toEqual({ format: 'pdf' });
+    expect(opts.timeout).toBe(0);
+    expect(res.setHeader).toHaveBeenCalledWith('content-type', 'application/pdf');
+    expect(res.setHeader).toHaveBeenCalledWith('content-disposition', 'attachment; filename="Q3 readout.pdf"');
+    expect(res.setHeader).toHaveBeenCalledWith('content-length', '2048');
+    expect(res.setHeader).not.toHaveBeenCalledWith('x-should-not-forward', 'secret');
+    expect(fakeStream.pipe).toHaveBeenCalledWith(res);
+  });
+
+  it('should cancel the export and answer nothing when the browser leaves while XTM One works', async () => {
+    const browser = new AbortController();
+    setupAuthenticatedContext({ requestAbortSignal: browser.signal });
+    mockPost.mockImplementation((_url: string, _body: unknown, opts: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+      opts.signal.addEventListener('abort', () => reject(new Error('canceled')));
+    }));
+
+    const pending = postChatbotArtifactDownload(buildDownloadReq('presentation', REPORT_ID, { format: 'pptx' }), res);
+    await vi.waitFor(() => expect(mockPost).toHaveBeenCalled());
+    browser.abort();
+    await pending;
+
+    expect(res.status).not.toHaveBeenCalled();
+    expect(res.json).not.toHaveBeenCalled();
+    expect(logApp.error).not.toHaveBeenCalled();
+  });
+
+  it('should tear the upstream stream down quietly when the browser leaves mid-download', async () => {
+    const browser = new AbortController();
+    setupAuthenticatedContext({ requestAbortSignal: browser.signal });
+    const upstream = new PassThrough();
+    vi.spyOn(upstream, 'pipe').mockReturnValue(res);
+    // What the http client does to an open response stream when its signal aborts.
+    mockPost.mockImplementation(async (_url: string, _body: unknown, opts: { signal: AbortSignal }) => {
+      opts.signal.addEventListener('abort', () => {
+        upstream.emit('error', new Error('canceled'));
+        upstream.destroy();
+      });
+      return { data: upstream, headers: { 'content-type': 'video/mp4' } };
+    });
+
+    await postChatbotArtifactDownload(buildDownloadReq('video', REPORT_ID, { format: 'mp4' }), res);
+    expect(upstream.pipe).toHaveBeenCalledWith(res);
+    browser.abort();
+
+    expect(upstream.destroyed).toBe(true);
+    expect(logApp.error).not.toHaveBeenCalled();
+    expect(res.status).not.toHaveBeenCalled();
+    expect(res.end).not.toHaveBeenCalled();
+    expect(res.destroy).not.toHaveBeenCalled();
+  });
+
+  it('should break the response, not end it, when XTM One fails mid-download', async () => {
+    const upstream = new PassThrough();
+    vi.spyOn(upstream, 'pipe').mockReturnValue(res);
+    mockPost.mockResolvedValue({ data: upstream, headers: { 'content-type': 'video/mp4' } });
+
+    await postChatbotArtifactDownload(buildDownloadReq('video', REPORT_ID, { format: 'mp4' }), res);
+    res.headersSent = true;
+    upstream.emit('error', new Error('socket hang up'));
+
+    // A cleanly ended chunked response would read as a complete, truncated file.
+    expect(res.destroy).toHaveBeenCalled();
+    expect(res.end).not.toHaveBeenCalled();
+    expect(logApp.error).toHaveBeenCalledWith('Stream error in chatbot artifact download proxy', expect.any(Object));
+  });
+
+  it('should answer a plain JSON error, without the file headers, when XTM One fails before the first byte', async () => {
+    const upstream = new PassThrough();
+    vi.spyOn(upstream, 'pipe').mockReturnValue(res);
+    mockPost.mockResolvedValue({
+      data: upstream,
+      headers: { 'content-type': 'application/pdf', 'content-encoding': 'br', 'content-length': '4096' },
+    });
+
+    await postChatbotArtifactDownload(buildDownloadReq('report', REPORT_ID, { format: 'pdf' }), res);
+    upstream.emit('error', new Error('socket hang up'));
+
+    for (const header of ['content-type', 'content-disposition', 'content-length', 'content-encoding', 'cache-control']) {
+      expect(res.removeHeader).toHaveBeenCalledWith(header);
+    }
+    expect(res.status).toHaveBeenCalledWith(500);
+    // The cause of the stream failure stays in the logs.
+    expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ status: 'error', error: 'An unexpected error occurred' }));
+    expect(res.destroy).not.toHaveBeenCalled();
+  });
+
+  it('should propagate the upstream status and detail, read from a stream body', async () => {
+    const httpError = new Error('Request failed with status code 409') as any;
+    httpError.response = {
+      status: 409,
+      data: Object.assign((async function* body() {
+        yield Buffer.from(JSON.stringify({ detail: 'This video has no finished render yet.' }));
+      })(), { pipe: vi.fn() }),
+    };
+    mockPost.mockRejectedValue(httpError);
+
+    await postChatbotArtifactDownload(buildDownloadReq('video', REPORT_ID, { format: 'mp4' }), res);
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith({ error: 'This video has no finished render yet.' });
+    expect(logApp.warn).toHaveBeenCalledWith('Error in chatbot artifact download proxy', expect.objectContaining({ status: 409 }));
+    expect(logApp.error).not.toHaveBeenCalled();
+  });
+
+  it('should keep the generic message when an error body is too large to be a detail', async () => {
+    const httpError = new Error('Request failed with status code 502') as any;
+    httpError.response = { status: 502, headers: {}, data: Readable.from([Buffer.alloc(65 * 1024, 'x')]) };
+    mockPost.mockRejectedValue(httpError);
+
+    await postChatbotArtifactDownload(buildDownloadReq('report', REPORT_ID, { format: 'pdf' }), res);
+
+    expect(res.status).toHaveBeenCalledWith(502);
+    expect(res.json).toHaveBeenCalledWith({ error: 'The request to XTM One failed' });
+  });
+
+  it('should stop reading an error body and answer nothing when the browser leaves meanwhile', async () => {
+    const browser = new AbortController();
+    setupAuthenticatedContext({ requestAbortSignal: browser.signal });
+    const errorBody = new PassThrough();
+    const httpError = new Error('Request failed with status code 409') as any;
+    httpError.response = { status: 409, headers: {}, data: errorBody };
+    mockPost.mockImplementation(async (_url: string, _body: unknown, opts: { signal: AbortSignal }) => {
+      opts.signal.addEventListener('abort', () => errorBody.destroy(new Error('canceled')));
+      throw httpError;
+    });
+    errorBody.write('{"detail": "This video');
+
+    const pending = postChatbotArtifactDownload(buildDownloadReq('video', REPORT_ID, { format: 'mp4' }), res);
+    // The first chunk is consumed: the handler is now waiting for the rest of the body.
+    await vi.waitFor(() => expect(errorBody.readableLength).toBe(0));
+    browser.abort();
+    await vi.waitFor(() => expect(errorBody.destroyed).toBe(true));
+    await pending;
+
+    expect(res.status).not.toHaveBeenCalled();
+    expect(res.json).not.toHaveBeenCalled();
+  });
+
+  it('should return 503 when XTM One cannot be reached', async () => {
+    mockPost.mockRejectedValue(new Error('Network failure'));
+
+    await postChatbotArtifactDownload(buildDownloadReq('presentation', REPORT_ID, { format: 'pptx' }), res);
+
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(res.json).toHaveBeenCalledWith({ error: 'XTM One is unreachable' });
+    expect(logApp.error).toHaveBeenCalledWith('Error in chatbot artifact download proxy', expect.any(Object));
+  });
+});
+
 describe('httpChatbotProxy: getChatbotSessions', () => {
   let res: ReturnType<typeof buildRes>;
 
@@ -984,7 +1342,7 @@ describe('httpChatbotProxy: getChatbotSessions', () => {
     expect(res.json).toHaveBeenCalledWith(sessions);
   });
 
-  it('should surface the upstream detail and status on HTTP error', async () => {
+  it('should keep the upstream status and hide the detail of a 5xx', async () => {
     const httpError = new Error('Request failed with status code 502') as any;
     httpError.response = { status: 502, data: { detail: 'Chat history unavailable' } };
     mockGet.mockRejectedValue(httpError);
@@ -992,7 +1350,8 @@ describe('httpChatbotProxy: getChatbotSessions', () => {
     await getChatbotSessions(buildReq(), res);
 
     expect(res.status).toHaveBeenCalledWith(502);
-    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'Chat history unavailable' });
+    // The detail of a 5xx can name internal components: only the status is forwarded.
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'The request to XTM One failed' });
   });
 
   it('should fall back to the error message and 503 when no HTTP response is available', async () => {
@@ -1001,7 +1360,7 @@ describe('httpChatbotProxy: getChatbotSessions', () => {
     await getChatbotSessions(buildReq(), res);
 
     expect(res.status).toHaveBeenCalledWith(503);
-    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'Network failure' });
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'An unexpected error occurred' });
   });
 });
 
@@ -1079,7 +1438,50 @@ describe('httpChatbotProxy: deleteChatbotSession', () => {
     await deleteChatbotSession(buildDeleteReq(VALID_CONVERSATION_ID), res);
 
     expect(res.status).toHaveBeenCalledWith(503);
-    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'Network failure' });
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'An unexpected error occurred' });
+  });
+});
+
+describe('httpChatbotProxy: postChatbotUpload', () => {
+  const VALID_CONVERSATION_ID = '44444444-4444-4444-4444-444444444444';
+  let res: ReturnType<typeof buildRes>;
+
+  // A real multipart body piped through the handler, so busboy parses the
+  // conversation_id field exactly as it would for a browser upload.
+  const buildUploadReq = (conversationId: string) => {
+    const form = new FormData();
+    form.append('conversation_id', conversationId);
+    form.append('file', Buffer.from('report content'), { filename: 'report.txt', contentType: 'text/plain' });
+    return Object.assign(Readable.from([form.getBuffer()]), { headers: form.getHeaders() }) as any;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupAuthenticatedContext();
+    res = buildRes();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should return 400 for a non-UUID conversation id without calling XTM One', async () => {
+    await postChatbotUpload(buildUploadReq('../../../admin/anything'), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Invalid conversation id' });
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('should upload the file to the conversation and return its file id', async () => {
+    mockPost.mockResolvedValue({ status: 200, data: { file_id: 'file-1' } });
+
+    await postChatbotUpload(buildUploadReq(VALID_CONVERSATION_ID), res);
+
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    const [url] = mockPost.mock.calls[0];
+    expect(url).toBe(`/api/v1/chat/conversations/${VALID_CONVERSATION_ID}/upload?create_message=false`);
+    expect(res.json).toHaveBeenCalledWith({ file_ids: ['file-1'] });
   });
 });
 
@@ -1139,13 +1541,33 @@ describe('httpChatbotProxy: postChatbotMessageSteer', () => {
     expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'No response is currently being generated' });
   });
 
+  it('should forward the panel id in X-Chat-Client-Id so XTM One does not relay the turn back to it', async () => {
+    mockPost.mockResolvedValue({ status: 202, data: { message_id: 'm-1' } });
+    const req = buildReq({ conversation_id: 'c-1', content: 'steer' });
+    req.headers['x-chat-client-id'] = 'panel-42_a';
+
+    await postChatbotMessageSteer(req, res);
+
+    expect(mockPost.mock.calls[0][2].headers).toEqual({ 'X-Chat-Client-Id': 'panel-42_a' });
+  });
+
+  it('should drop a malformed X-Chat-Client-Id instead of forwarding it', async () => {
+    mockPost.mockResolvedValue({ status: 202, data: { message_id: 'm-1' } });
+    const req = buildReq({ conversation_id: 'c-1', content: 'steer' });
+    req.headers['x-chat-client-id'] = 'bad id\r\nX-Other: 1';
+
+    await postChatbotMessageSteer(req, res);
+
+    expect(mockPost.mock.calls[0][2].headers).toEqual({});
+  });
+
   it('should fall back to the error message and 503 when no HTTP response is available', async () => {
     mockPost.mockRejectedValue(new Error('Network failure'));
 
     await postChatbotMessageSteer(buildReq({ conversation_id: 'c-1', content: 'steer' }), res);
 
     expect(res.status).toHaveBeenCalledWith(503);
-    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'Network failure' });
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'An unexpected error occurred' });
   });
 });
 
@@ -1273,7 +1695,7 @@ describe('httpChatbotProxy: postChatbotMessageApprove', () => {
     await postChatbotMessageApprove(buildSessionReq(APPROVAL_BODY), res);
 
     expect(res.status).toHaveBeenCalledWith(503);
-    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'Network failure' });
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'An unexpected error occurred' });
   });
 });
 
@@ -1378,6 +1800,560 @@ describe('httpChatbotProxy: getChatbotPendingApprovals', () => {
     await getChatbotPendingApprovals(buildPendingReq(VALID_CONVERSATION_ID), res);
 
     expect(res.status).toHaveBeenCalledWith(503);
-    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'Network failure' });
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'An unexpected error occurred' });
+  });
+});
+
+describe('httpChatbotProxy: getChatbotPrompts', () => {
+  let res: ReturnType<typeof buildRes>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupAuthenticatedContext();
+    res = buildRes();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should return 403 when user is not authenticated', async () => {
+    vi.mocked(createAuthenticatedContext).mockResolvedValue({ user: null } as any);
+
+    await getChatbotPrompts(buildReq(), res);
+
+    expect(res.sendStatus).toHaveBeenCalledWith(403);
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('should forward the upstream status and body on success', async () => {
+    const prompts = {
+      prompts: [{ id: 'p-1', title: 'Weekly recap', content: 'Summarize this week in threat intel', description: null }],
+    };
+    mockGet.mockResolvedValue({ status: 200, data: prompts });
+
+    await getChatbotPrompts(buildReq(), res);
+
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    const [url, opts] = mockGet.mock.calls[0];
+    expect(url).toBe('/api/v1/platform/chat/prompts');
+    expect(opts.timeout).toBeGreaterThan(0);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(prompts);
+  });
+
+  it('should surface the upstream detail and status on HTTP error', async () => {
+    const httpError = new Error('Request failed with status code 404') as any;
+    httpError.response = { status: 404, data: { detail: 'Not Found' } };
+    mockGet.mockRejectedValue(httpError);
+
+    await getChatbotPrompts(buildReq(), res);
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'Not Found' });
+  });
+
+  it('should fall back to the error message and 503 when no HTTP response is available', async () => {
+    mockGet.mockRejectedValue(new Error('Network failure'));
+
+    await getChatbotPrompts(buildReq(), res);
+
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'An unexpected error occurred' });
+  });
+});
+
+describe('httpChatbotProxy: getChatbotQuota', () => {
+  let res: ReturnType<typeof buildRes>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupAuthenticatedContext();
+    res = buildRes();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should return 403 when user is not authenticated', async () => {
+    vi.mocked(createAuthenticatedContext).mockResolvedValue({ user: null } as any);
+
+    await getChatbotQuota(buildReq(), res);
+
+    expect(res.sendStatus).toHaveBeenCalledWith(403);
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('should forward the upstream status and body on success', async () => {
+    const quota = { used: 12, limit: 100, period: 'day', scope: 'user' };
+    mockGet.mockResolvedValue({ status: 200, data: quota });
+
+    await getChatbotQuota(buildReq(), res);
+
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    const [url, opts] = mockGet.mock.calls[0];
+    expect(url).toBe('/api/v1/platform/chat/quota');
+    expect(opts.timeout).toBeGreaterThan(0);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(quota);
+  });
+
+  it('should forward a null quota as is so the widget hides the indicator', async () => {
+    mockGet.mockResolvedValue({ status: 200, data: null });
+
+    await getChatbotQuota(buildReq(), res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(null);
+  });
+
+  it('should keep the upstream status and hide the detail of a 5xx', async () => {
+    const httpError = new Error('Request failed with status code 502') as any;
+    httpError.response = { status: 502, data: { detail: 'Quota unavailable' } };
+    mockGet.mockRejectedValue(httpError);
+
+    await getChatbotQuota(buildReq(), res);
+
+    expect(res.status).toHaveBeenCalledWith(502);
+    // The detail of a 5xx can name internal components: only the status is forwarded.
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'The request to XTM One failed' });
+  });
+
+  it('should fall back to the error message and 503 when no HTTP response is available', async () => {
+    mockGet.mockRejectedValue(new Error('Network failure'));
+
+    await getChatbotQuota(buildReq(), res);
+
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'An unexpected error occurred' });
+  });
+});
+
+describe('httpChatbotProxy: postChatbotMessageFeedback', () => {
+  const VALID_CONVERSATION_ID = '55555555-5555-5555-5555-555555555555';
+  const VALID_MESSAGE_ID = '66666666-6666-6666-6666-666666666666';
+  const FEEDBACK_URL = `/api/v1/platform/chat/conversations/${VALID_CONVERSATION_ID}/messages/${VALID_MESSAGE_ID}/feedback`;
+  let res: ReturnType<typeof buildRes>;
+
+  const buildFeedbackReq = (conversationId: string, messageId: string, body?: Record<string, unknown>) => ({
+    params: { conversationId, messageId },
+    body,
+    headers: {},
+  } as any);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupAuthenticatedContext();
+    res = buildRes();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should return 403 when user is not authenticated', async () => {
+    vi.mocked(createAuthenticatedContext).mockResolvedValue({ user: null } as any);
+
+    await postChatbotMessageFeedback(buildFeedbackReq(VALID_CONVERSATION_ID, VALID_MESSAGE_ID, { rating: 'positive' }), res);
+
+    expect(res.sendStatus).toHaveBeenCalledWith(403);
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('should return 400 for a non-UUID conversation id without calling XTM One', async () => {
+    await postChatbotMessageFeedback(buildFeedbackReq('../other-tenant', VALID_MESSAGE_ID, { rating: 'positive' }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Invalid conversation id' });
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('should return 400 for a non-UUID message id without calling XTM One', async () => {
+    await postChatbotMessageFeedback(buildFeedbackReq(VALID_CONVERSATION_ID, 'm-1/../../admin', { rating: 'positive' }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Invalid message id' });
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('should return 400 when the body is missing', async () => {
+    await postChatbotMessageFeedback(buildFeedbackReq(VALID_CONVERSATION_ID, VALID_MESSAGE_ID, undefined), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Request body is missing' });
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('should forward the body and the upstream status on success', async () => {
+    const body = { rating: 'negative', comment: 'Cited the wrong intrusion set' };
+    mockPost.mockResolvedValue({ status: 200, data: body });
+
+    await postChatbotMessageFeedback(buildFeedbackReq(VALID_CONVERSATION_ID, VALID_MESSAGE_ID, body), res);
+
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    const [url, sentBody, opts] = mockPost.mock.calls[0];
+    expect(url).toBe(FEEDBACK_URL);
+    expect(sentBody).toEqual(body);
+    expect(opts.timeout).toBeGreaterThan(0);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(body);
+  });
+
+  it('should surface the upstream detail and status on HTTP error', async () => {
+    const httpError = new Error('Request failed with status code 404') as any;
+    httpError.response = { status: 404, data: { detail: 'Message not found' } };
+    mockPost.mockRejectedValue(httpError);
+
+    await postChatbotMessageFeedback(buildFeedbackReq(VALID_CONVERSATION_ID, VALID_MESSAGE_ID, { rating: 'positive' }), res);
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'Message not found' });
+  });
+
+  it('should fall back to the error message and 503 when no HTTP response is available', async () => {
+    mockPost.mockRejectedValue(new Error('Network failure'));
+
+    await postChatbotMessageFeedback(buildFeedbackReq(VALID_CONVERSATION_ID, VALID_MESSAGE_ID, { rating: 'positive' }), res);
+
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'An unexpected error occurred' });
+  });
+});
+
+describe('httpChatbotProxy: deleteChatbotMessageFeedback', () => {
+  const VALID_CONVERSATION_ID = '77777777-7777-7777-7777-777777777777';
+  const VALID_MESSAGE_ID = '88888888-8888-8888-8888-888888888888';
+  let res: ReturnType<typeof buildRes>;
+
+  const buildFeedbackReq = (conversationId: string, messageId: string) => ({
+    params: { conversationId, messageId },
+    headers: {},
+  } as any);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupAuthenticatedContext();
+    res = buildRes();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should return 403 when user is not authenticated', async () => {
+    vi.mocked(createAuthenticatedContext).mockResolvedValue({ user: null } as any);
+
+    await deleteChatbotMessageFeedback(buildFeedbackReq(VALID_CONVERSATION_ID, VALID_MESSAGE_ID), res);
+
+    expect(res.sendStatus).toHaveBeenCalledWith(403);
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it('should return 400 for a non-UUID conversation id without calling XTM One', async () => {
+    await deleteChatbotMessageFeedback(buildFeedbackReq('not-a-uuid', VALID_MESSAGE_ID), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Invalid conversation id' });
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it('should return 400 for a non-UUID message id without calling XTM One', async () => {
+    await deleteChatbotMessageFeedback(buildFeedbackReq(VALID_CONVERSATION_ID, ''), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Invalid message id' });
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it('should forward an upstream 204 with an empty body', async () => {
+    mockDelete.mockResolvedValue({ status: 204, data: '' });
+
+    await deleteChatbotMessageFeedback(buildFeedbackReq(VALID_CONVERSATION_ID, VALID_MESSAGE_ID), res);
+
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+    const [url, opts] = mockDelete.mock.calls[0];
+    expect(url).toBe(`/api/v1/platform/chat/conversations/${VALID_CONVERSATION_ID}/messages/${VALID_MESSAGE_ID}/feedback`);
+    expect(opts.timeout).toBeGreaterThan(0);
+    expect(res.status).toHaveBeenCalledWith(204);
+    expect(res.end).toHaveBeenCalled();
+    expect(res.json).not.toHaveBeenCalled();
+    expect(res.sendStatus).not.toHaveBeenCalled();
+  });
+
+  it('should surface the upstream detail and status on HTTP error', async () => {
+    const httpError = new Error('Request failed with status code 404') as any;
+    httpError.response = { status: 404, data: { detail: 'Message not found' } };
+    mockDelete.mockRejectedValue(httpError);
+
+    await deleteChatbotMessageFeedback(buildFeedbackReq(VALID_CONVERSATION_ID, VALID_MESSAGE_ID), res);
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'Message not found' });
+  });
+
+  it('should fall back to the error message and 503 when no HTTP response is available', async () => {
+    mockDelete.mockRejectedValue(new Error('Network failure'));
+
+    await deleteChatbotMessageFeedback(buildFeedbackReq(VALID_CONVERSATION_ID, VALID_MESSAGE_ID), res);
+
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'An unexpected error occurred' });
+  });
+});
+
+describe('httpChatbotProxy: getChatbotConfig', () => {
+  let res: ReturnType<typeof buildRes>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupAuthenticatedContext();
+    res = buildRes();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should hand the browser the identity XTM One publishes, not the URL OpenCTI reaches it on', async () => {
+    vi.mocked(getXtmOneIdentity).mockResolvedValue('http://localhost:8090');
+
+    await getChatbotConfig(buildReq(), res);
+
+    expect(res.json).toHaveBeenCalledWith({ xtm_one_url: 'http://localhost:8090', xtm_one_configured: true });
+  });
+
+  it('should serve no URL, without reading XTM One, when XTM One is not configured', async () => {
+    vi.mocked(xtmOneClient.isConfigured).mockReturnValue(false);
+
+    await getChatbotConfig(buildReq(), res);
+
+    expect(res.json).toHaveBeenCalledWith({ xtm_one_url: null, xtm_one_configured: false });
+    expect(getXtmOneIdentity).not.toHaveBeenCalled();
+  });
+
+  it('should return 403 when user is not authenticated', async () => {
+    vi.mocked(createAuthenticatedContext).mockResolvedValue({ user: null } as any);
+
+    await getChatbotConfig(buildReq(), res);
+
+    expect(res.sendStatus).toHaveBeenCalledWith(403);
+    expect(getXtmOneIdentity).not.toHaveBeenCalled();
+  });
+});
+
+describe('httpChatbotProxy: getChatbotConversationEvents', () => {
+  let res: ReturnType<typeof buildRes>;
+  const CONVERSATION_ID = '11111111-2222-3333-4444-555555555555';
+
+  const buildEventsReq = (query: Record<string, unknown> = { client_id: 'panel-1' }, overrides: Record<string, unknown> = {}) => {
+    const req = buildSessionReq(undefined, { params: { conversationId: CONVERSATION_ID }, query, ...overrides });
+    req.on = vi.fn();
+    return req;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupAuthenticatedContext({ user_with_session: true });
+    res = buildRes();
+    res.flushHeaders = vi.fn();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should pipe the XTM One event stream unbuffered with the client id', async () => {
+    const fakeStream = { pipe: vi.fn(), on: vi.fn(), destroy: vi.fn() };
+    mockGet.mockResolvedValue({ status: 200, data: fakeStream, headers: {} });
+    const req = buildEventsReq();
+
+    await getChatbotConversationEvents(req, res);
+
+    const [url, opts] = mockGet.mock.calls[0];
+    expect(url).toBe(`/api/v1/platform/chat/conversations/${CONVERSATION_ID}/events`);
+    expect(opts).toEqual({ timeout: 0, params: { client_id: 'panel-1' } });
+    expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'text/event-stream');
+    expect(res.setHeader).toHaveBeenCalledWith('X-Accel-Buffering', 'no');
+    expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-cache, no-transform');
+    expect(res.flushHeaders).toHaveBeenCalled();
+    expect(fakeStream.pipe).toHaveBeenCalledWith(res);
+  });
+
+  it('should close the upstream stream when the browser goes away', async () => {
+    const fakeStream = { pipe: vi.fn(), on: vi.fn(), destroy: vi.fn() };
+    mockGet.mockResolvedValue({ status: 200, data: fakeStream, headers: {} });
+    const req = buildEventsReq();
+
+    await getChatbotConversationEvents(req, res);
+
+    const closeHandler = req.on.mock.calls.find((call: unknown[]) => call[0] === 'close')[1];
+    closeHandler();
+    expect(fakeStream.destroy).toHaveBeenCalled();
+  });
+
+  it('should open the stream without client_id when the panel names none', async () => {
+    const fakeStream = { pipe: vi.fn(), on: vi.fn(), destroy: vi.fn() };
+    mockGet.mockResolvedValue({ status: 200, data: fakeStream, headers: {} });
+
+    await getChatbotConversationEvents(buildEventsReq({}), res);
+
+    expect(mockGet.mock.calls[0][1]).toEqual({ timeout: 0, params: undefined });
+  });
+
+  it('should refuse an invalid conversation id without calling XTM One', async () => {
+    await getChatbotConversationEvents(buildEventsReq({ client_id: 'panel-1' }, { params: { conversationId: '../admin' } }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Invalid conversation id' });
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('should refuse a malformed client id without calling XTM One', async () => {
+    await getChatbotConversationEvents(buildEventsReq({ client_id: 'a&b=c' }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Invalid client id' });
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('should refuse a request without a browser session', async () => {
+    setupAuthenticatedContext({ user_with_session: false });
+
+    await getChatbotConversationEvents(buildEventsReq({ client_id: 'panel-1' }, { session: undefined, headers: { authorization: 'Bearer token' } }), res);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('should keep the upstream status of a refusal so the chatbot stops retrying', async () => {
+    const httpError = new Error('Request failed with status code 404') as any;
+    httpError.response = { status: 404, data: Readable.from([Buffer.from(JSON.stringify({ detail: 'Conversation not found' }))]) };
+    mockGet.mockRejectedValue(httpError);
+
+    await getChatbotConversationEvents(buildEventsReq(), res);
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'Conversation not found' });
+    expect(res.setHeader).not.toHaveBeenCalledWith('Content-Type', 'text/event-stream');
+  });
+
+  it('should answer 503 when XTM One cannot be reached', async () => {
+    mockGet.mockRejectedValue(new Error('Network failure'));
+
+    await getChatbotConversationEvents(buildEventsReq(), res);
+
+    expect(res.status).toHaveBeenCalledWith(503);
+  });
+});
+
+describe('httpChatbotProxy: X-Chat-Client-Id on the chat send', () => {
+  let res: ReturnType<typeof buildRes>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupAuthenticatedContext();
+    res = buildRes();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should forward the panel id on the message stream request', async () => {
+    const fakeStream = { pipe: vi.fn(), on: vi.fn(), destroy: vi.fn() };
+    mockPost.mockResolvedValue({ data: fakeStream, headers: {} });
+    const req = buildReq({ content: 'hello' });
+    req.headers['x-chat-client-id'] = 'panel-7';
+    req.on = vi.fn();
+
+    await postChatbotMessage(req, res);
+
+    const { getHttpClient } = await import('../../../src/utils/http-client');
+    const clientOptions = vi.mocked(getHttpClient).mock.calls.at(-1)?.[0];
+    expect(clientOptions?.headers?.['X-Chat-Client-Id']).toBe('panel-7');
+  });
+});
+
+// The front end calls the chatbot from the platform origin: no other origin reads its answers.
+describe('httpChatbotProxy: cross-origin header of the chat streams', () => {
+  let res: ReturnType<typeof buildRes>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupAuthenticatedContext();
+    mockRedisGetXtmAgentResponse.mockResolvedValue(null);
+    mockRedisSetXtmAgentResponse.mockResolvedValue(undefined);
+    vi.mocked(checkDraftInContext).mockResolvedValue(undefined);
+    res = buildRes();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should not let other origins read the chat stream', async () => {
+    // Given
+    const fakeStream = { pipe: vi.fn(), on: vi.fn(), destroy: vi.fn() };
+    mockPost.mockResolvedValue({ data: fakeStream, headers: { 'access-control-allow-origin': '*' } });
+    const req = buildReq({ content: 'hello' });
+    (req as any).on = vi.fn();
+
+    // When
+    await postChatbotMessage(req, res);
+
+    // Then
+    expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'text/event-stream');
+    expect(res.setHeader).not.toHaveBeenCalledWith('Access-Control-Allow-Origin', expect.anything());
+    expect(res.setHeader).not.toHaveBeenCalledWith('access-control-allow-origin', expect.anything());
+    expect(fakeStream.pipe).toHaveBeenCalledWith(res);
+  });
+
+  it('should not let other origins read the legacy chat stream', async () => {
+    // Given
+    const fakeStream = { pipe: vi.fn(), on: vi.fn(), destroy: vi.fn() };
+    mockPost.mockResolvedValue({ data: fakeStream, headers: { 'access-control-allow-origin': '*' } });
+    const req = buildReq({ question: 'hello' });
+    (req as any).on = vi.fn();
+
+    // When
+    await getLegacyChatbotProxy(req, res);
+
+    // Then
+    expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'text/event-stream');
+    expect(res.setHeader).not.toHaveBeenCalledWith('Access-Control-Allow-Origin', expect.anything());
+    expect(res.setHeader).not.toHaveBeenCalledWith('access-control-allow-origin', expect.anything());
+    expect(fakeStream.pipe).toHaveBeenCalledWith(res);
+  });
+
+  it('should not let other origins read the agent stream', async () => {
+    // Given
+    const fakeStream = { pipe: vi.fn(), on: vi.fn(), destroy: vi.fn() };
+    mockPost.mockResolvedValue({ data: fakeStream, headers: { 'access-control-allow-origin': '*' } });
+    const req = buildReq({ agent_slug: 'test-agent', content: 'hello' });
+    (req as any).on = vi.fn();
+
+    // When
+    await postAgentMessageStream(req, res);
+
+    // Then
+    expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'text/event-stream');
+    expect(res.setHeader).not.toHaveBeenCalledWith('Access-Control-Allow-Origin', expect.anything());
+    expect(res.setHeader).not.toHaveBeenCalledWith('access-control-allow-origin', expect.anything());
+    expect(fakeStream.pipe).toHaveBeenCalledWith(res);
+  });
+
+  it('should not let other origins read the agent answer', async () => {
+    // Given
+    mockPost.mockResolvedValue({ data: { content: 'hi' }, headers: { 'access-control-allow-origin': '*' } });
+    const req = buildReq({ agent_slug: 'test-agent', content: 'hello' });
+
+    // When
+    await postAgentMessage(req, res);
+
+    // Then
+    expect(res.json).toHaveBeenCalledWith({ content: 'hi', status: 'success' });
+    expect(res.setHeader).not.toHaveBeenCalledWith('Access-Control-Allow-Origin', expect.anything());
+    expect(res.setHeader).not.toHaveBeenCalledWith('access-control-allow-origin', expect.anything());
   });
 });

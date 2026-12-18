@@ -1,5 +1,8 @@
 import React, { FunctionComponent, useEffect, useState } from 'react';
-import { Field, Form, Formik } from 'formik';
+import { Field, Form } from 'formik';
+import Formik from '@components/common/custom_fields/CustomFieldsFormik';
+import CustomFieldValuesCreation from '@components/common/custom_fields/CustomFieldValuesCreation';
+import { getCustomFieldValues } from '../../../../utils/customFields';
 import Button from '@common/button/Button';
 import * as Yup from 'yup';
 import { graphql } from 'react-relay';
@@ -25,6 +28,7 @@ import { ThreatActorGroupCreationMutation, ThreatActorGroupCreationMutation$vari
 import CustomFileUploader from '../../common/files/CustomFileUploader';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import useMarkdownCreationFilesInput from '../../../../utils/markdown/useMarkdownCreationFilesInput';
 import BulkTextModalButton from '../../../../components/fields/BulkTextField/BulkTextModalButton';
 import { splitMultilines } from '../../../../utils/String';
@@ -122,7 +126,7 @@ export const ThreatActorGroupCreationForm: FunctionComponent<
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<ThreatActorGroupCreationMutation>({
     commit,
@@ -146,6 +150,7 @@ export const ThreatActorGroupCreationForm: FunctionComponent<
     const allNames = splitMultilines(values.name);
     const variables: ThreatActorGroupCreationMutation$variables[] = allNames.map((name) => ({
       input: {
+        ...getCustomFieldValues(values),
         ...buildCreationFilesInput(values.file ? [values.file] : []),
         name,
         description: values.description,
@@ -189,6 +194,7 @@ export const ThreatActorGroupCreationForm: FunctionComponent<
 
   return (
     <Formik<ThreatActorGroupAddInput>
+      entityType={THREAT_ACTOR_GROUP_TYPE}
       initialValues={initialValues}
       validationSchema={threatActorGroupValidator}
       validateOnChange={true}
@@ -221,7 +227,7 @@ export const ThreatActorGroupCreationForm: FunctionComponent<
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field
@@ -267,13 +273,13 @@ export const ThreatActorGroupCreationForm: FunctionComponent<
             />
             <Field
               component={TextField}
-              variant="standard"
+              variant="outlined"
               name="x_opencti_score"
               required={(mandatoryAttributes.includes('x_opencti_score'))}
               label={t_i18n('Score')}
               fullWidth={true}
               type="number"
-              style={fieldSpacingContainerStyle}
+              className="mt-5"
             />
             <CreatedByField
               name="createdBy"
@@ -311,6 +317,7 @@ export const ThreatActorGroupCreationForm: FunctionComponent<
                 : undefined
               }
             />
+            <CustomFieldValuesCreation />
             <FormButtonContainer>
               <Button
                 variant="secondary"

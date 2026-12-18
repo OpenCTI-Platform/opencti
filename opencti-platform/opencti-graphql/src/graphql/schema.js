@@ -26,7 +26,6 @@ import stixCoreRelationshipResolvers from '../resolvers/stixCoreRelationship';
 import stixSightingRelationshipResolvers from '../resolvers/stixSightingRelationship';
 import identityResolvers from '../resolvers/identity';
 import individualResolvers from '../resolvers/individual';
-import userResolvers from '../resolvers/user';
 import sectorResolvers from '../resolvers/sector';
 import systemResolvers from '../resolvers/system';
 import locationResolvers from '../resolvers/location';
@@ -72,6 +71,8 @@ import filterKeysSchemaResolver from '../resolvers/filterKeysSchema';
 import basicObjectResolvers from '../resolvers/basicObject';
 import { FunctionalError } from '../config/errors';
 import { makeFeatureFlagDirectiveTransformer } from './featureFlagDirective';
+import { makeFilterArgsValidationTransformer } from './filterArgsValidation';
+import { addDataTableOrderingValues } from '../modules/dataTableView/dataTableView-ordering';
 
 const schemaTypeDefs = [globalTypeDefs];
 
@@ -194,7 +195,6 @@ const schemaResolvers = [
   internalObjectResolvers,
   settingsResolvers,
   groupResolvers,
-  userResolvers,
   connectorResolvers,
   // STIX OBJECT ENTITIES
   basicObjectResolvers,
@@ -276,7 +276,11 @@ const createSchema = () => {
     resolvers,
     inheritResolversFromInterfaces: true,
   });
+  // The lists can be sorted by every attribute of their entities (see dataTableView-ordering).
+  schema = addDataTableOrderingValues(schema);
   schema = constraintDirectiveDocumentation()(schema);
+  // the filter check is applied first so that it runs inside the auth check: a user without the capability gets Forbidden
+  schema = makeFilterArgsValidationTransformer()(schema);
   schema = rateLimitDirectiveTransformer(authDirectiveTransformer(schema));
   schema = makeFeatureFlagDirectiveTransformer()(schema);
   return schema;

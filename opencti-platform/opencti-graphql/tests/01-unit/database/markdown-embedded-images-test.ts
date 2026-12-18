@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   encodeEmbeddedStoragePathForMarkdownUrl,
   collectDataUriImagesFromMarkdown,
+  collectEmbeddedStoragePathsFromMarkdownFields,
   extractMarkdownImageReferences,
   findRemovedEmbeddedStoragePathsFromMarkdownFields,
+  isEmbeddedStoragePathContained,
   parseDataUriImage,
   rewriteMarkdownImageUrls,
 } from '../../../src/database/markdown-embedded-images';
@@ -186,5 +188,108 @@ describe('markdown-embedded-images utility', () => {
     });
 
     expect(removed).toEqual(['embedded/Report/r-1/remove.png']);
+  });
+
+  it('should collect markdown fields nested anywhere in the payload', () => {
+    const payload = {
+      entity_type: 'Report',
+      objectLabel: [
+        { value: 'label-1', description: '![nested](embedded/Report/r-1/nested.png)' },
+      ],
+      extensions: {
+        'extension-definition--x': {
+          deep: { content: '![deep](embedded/Report/r-1/deep.png)' },
+        },
+      },
+    };
+
+    const collected = collectEmbeddedStoragePathsFromMarkdownFields(payload, {
+      entityType: 'Report',
+      entityId: 'r-1',
+    });
+
+    expect([...collected].sort()).toEqual([
+      'embedded/Report/r-1/deep.png',
+      'embedded/Report/r-1/nested.png',
+    ]);
+  });
+
+  it('should collect every entry of a markdown field holding an array of strings', () => {
+    const payload = {
+      description: [
+        '![one](embedded/Report/r-1/one.png)',
+        42,
+        '![two](embedded/Report/r-1/two.png)',
+      ],
+    };
+
+    const collected = collectEmbeddedStoragePathsFromMarkdownFields(payload, {
+      entityType: 'Report',
+      entityId: 'r-1',
+    });
+
+    expect([...collected].sort()).toEqual([
+      'embedded/Report/r-1/one.png',
+      'embedded/Report/r-1/two.png',
+    ]);
+  });
+
+  it('should not recurse into the value of a markdown field', () => {
+    const payload = {
+      description: { description: '![ignored](embedded/Report/r-1/ignored.png)' },
+    };
+
+    const collected = collectEmbeddedStoragePathsFromMarkdownFields(payload, {
+      entityType: 'Report',
+      entityId: 'r-1',
+    });
+
+    expect([...collected]).toEqual([]);
+  });
+
+  it('should terminate on a payload containing a cycle', () => {
+    const payload: Record<string, unknown> = {
+      description: '![keep](embedded/Report/r-1/keep.png)',
+    };
+    payload.self = payload;
+
+    const collected = collectEmbeddedStoragePathsFromMarkdownFields(payload, {
+      entityType: 'Report',
+      entityId: 'r-1',
+    });
+
+    expect([...collected]).toEqual(['embedded/Report/r-1/keep.png']);
+  });
+});
+
+describe('isEmbeddedStoragePathContained', () => {
+  const options = { entityType: 'Report', entityId: 'r1' };
+
+  it('should accept a path under the entity prefix', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/a.png', options)).toBe(true);
+  });
+
+  it('should reject a path under another entity id', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r2/a.png', options)).toBe(false);
+  });
+
+  it('should reject a path under another entity type', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Malware/r1/a.png', options)).toBe(false);
+  });
+
+  it('should reject a path containing parent directory segments', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/../r2/a.png', options)).toBe(false);
+  });
+
+  it('should accept a file name containing consecutive dots', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/shot..v2.png', options)).toBe(true);
+  });
+
+  it('should reject a path with a parent segment using a backslash separator', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/..\\r2/a.png', options)).toBe(false);
+  });
+
+  it('should accept any embedded path when no entity context is given', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/a.png', {})).toBe(true);
   });
 });

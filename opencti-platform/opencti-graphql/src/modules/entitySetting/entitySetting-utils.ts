@@ -24,7 +24,7 @@ import type { AttributeConfiguration, BasicStoreEntityEntitySetting } from './en
 import { ENTITY_TYPE_ENTITY_SETTING } from './entitySetting-types';
 import { getEntitiesListFromCache } from '../../database/cache';
 import { MEMBER_ACCESS_CREATOR, SYSTEM_USER } from '../../utils/access';
-import type { AuthContext } from '../../types/user';
+import type { AuthContext, AuthUser } from '../../types/user';
 import { isStixCoreRelationship } from '../../schema/stixCoreRelationship';
 import { isStixCyberObservable } from '../../schema/stixCyberObservable';
 import { ENTITY_TYPE_CONTAINER_CASE } from '../case/case-types';
@@ -33,11 +33,13 @@ import { isBooleanAttribute, isNumericAttribute, schemaAttributesDefinition } fr
 import { isEmptyField } from '../../database/utils';
 import type { MandatoryType } from '../../schema/attribute-definition';
 import { schemaRelationsRefDefinition } from '../../schema/schema-relationsRef';
+import { schemaOverviewLayoutCustomization } from '../../schema/schema-overviewLayoutCustomization';
 import { ENTITY_TYPE_EXTERNAL_REFERENCE } from '../../schema/stixMetaObject';
 import { ENTITY_TYPE_CONTAINER_CASE_RFI } from '../case/case-rfi/case-rfi-types';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../draftWorkspace/draftWorkspace-types';
 import { ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL } from '../threatActorIndividual/threatActorIndividual-types';
 import { ENTITY_TYPE_VULNERABILITY } from '../vulnerability/vulnerability-types';
+import { fillCustomFieldsDefaultValues } from '../customField/custom-field-validator';
 
 export type typeAvailableSetting = boolean | string;
 
@@ -186,7 +188,7 @@ const getStaticDefaultValues = (input: any, entitySetting: BasicStoreEntityEntit
   return staticDefaultValues;
 };
 
-export const fillDefaultValues = (user: any, input: any, entitySetting: any) => {
+export const fillDefaultValues = (user: AuthUser, input: any, entitySetting: any) => {
   const attributesConfiguration = getAttributesConfiguration(entitySetting);
   const filledValues = new Map();
   const staticDefaultValues = getStaticDefaultValues(input, entitySetting);
@@ -234,4 +236,32 @@ export const fillDefaultValues = (user: any, input: any, entitySetting: any) => 
   }
 
   return { ...input, ...Object.fromEntries(staticDefaultValues), ...Object.fromEntries(filledValues) };
+};
+
+export const fillDefaultCustomFieldValues = async (context: AuthContext, user: AuthUser, input: any, entitySetting: any) => {
+  // Fill custom fields default values
+  if (entitySetting?.target_type) {
+    const customFieldsWithDefaultValues = await fillCustomFieldsDefaultValues(context, user, input, entitySetting.target_type);
+    if (customFieldsWithDefaultValues) {
+      return { ...input, custom_field_values: customFieldsWithDefaultValues };
+    }
+  }
+  return input;
+};
+
+type OverviewWidget = { key: string; width: number };
+
+// Two overview layouts hold the same widgets, in the same order and at the same width: the labels are not compared, they are the ones of the platform
+export const sameOverviewLayout = (a: OverviewWidget[], b: OverviewWidget[]) => {
+  return a.length === b.length && a.every((widget, index) => widget.key === b[index].key && widget.width === b[index].width);
+};
+
+// The layout the platform gives the entity type when nothing is stored
+export const defaultOverviewLayout = (type: string) => schemaOverviewLayoutCustomization.get(type) ?? [];
+
+// Whether the entity type has a layout of its own: one is stored, and it is not the default one
+export const isOverviewLayoutCustomized = (entitySetting: BasicStoreEntityEntitySetting) => {
+  const stored = (entitySetting.overview_layout_customization ?? []).filter(Boolean);
+  const defaults = defaultOverviewLayout(entitySetting.target_type);
+  return defaults.length > 0 && stored.length > 0 && !sameOverviewLayout(stored, defaults);
 };

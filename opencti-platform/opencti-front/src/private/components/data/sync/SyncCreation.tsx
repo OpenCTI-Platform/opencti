@@ -6,12 +6,10 @@ import AccordionDetails from '@mui/material/AccordionDetails';
 import * as Yup from 'yup';
 import { graphql } from 'react-relay';
 import * as R from 'ramda';
-import MenuItem from '@mui/material/MenuItem';
 import Alert from '@mui/material/Alert';
 import AlertTitle from '@mui/material/AlertTitle';
 import Tooltip from '@mui/material/Tooltip';
 import { InformationOutline } from 'mdi-material-ui';
-import Grid from '@mui/material/Grid';
 import Drawer, { DrawerControlledDialProps } from '../../common/drawer/Drawer';
 import { useFormatter } from '../../../../components/i18n';
 import { fetchQuery, handleErrorInForm, MESSAGING$ } from '../../../../relay/environment';
@@ -19,13 +17,9 @@ import TextField from '../../../../components/TextField';
 import SwitchField from '../../../../components/fields/SwitchField';
 import DateTimePickerField from '../../../../components/DateTimePickerField';
 import { dayStartDate } from '../../../../utils/Time';
-import SelectField from '../../../../components/fields/SelectField';
 import { insertNode } from '../../../../utils/store';
-import FilterIconButton from '../../../../components/FilterIconButton';
-import EnrichedTooltip from '../../../../components/EnrichedTooltip';
-import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field';
+import { FieldOption } from '../../../../utils/field';
 import { Accordion, AccordionSummary } from '../../../../components/Accordion';
-import { deserializeFilterGroupForFrontend } from '../../../../utils/filters/filtersUtils';
 import PasswordTextField from '../../../../components/PasswordTextField';
 import CreateEntityControlledDial from '../../../../components/CreateEntityControlledDial';
 import IngestionCreationUserHandling from '../../../../private/components/data/IngestionCreationUserHandling';
@@ -33,14 +27,18 @@ import { PaginationOptions } from '../../../../components/list_lines';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import { FormikConfig, FormikHelpers } from 'formik/dist/types';
 import { SyncCreationCheckMutation$data } from '@components/data/sync/__generated__/SyncCreationCheckMutation.graphql';
+import type { SyncCreationMutation$data } from '@components/data/sync/__generated__/SyncCreationMutation.graphql';
 import { SyncCreationStreamCollectionQuery$data } from '@components/data/sync/__generated__/SyncCreationStreamCollectionQuery.graphql';
 import { RelayError } from '../../../../relay/relayTypes';
 import FormButtonContainer from '@common/form/FormButtonContainer';
 import { SyncImportQuery$data } from '../__generated__/SyncImportQuery.graphql';
+import RemoteStreamField from './RemoteStreamField';
+import { RemoteStreamOption } from './remoteStreamOptions';
 
 const syncCreationMutation = graphql`
   mutation SyncCreationMutation($input: SynchronizerAddInput!) {
     synchronizerAdd(input: $input) {
+      id
       ...SyncLine_node
     }
   }
@@ -100,14 +98,7 @@ interface SynchronizerAddInput {
   automatic_user?: boolean;
   confidence_level?: string;
 }
-type StreamOption = {
-  value: string;
-  label: string;
-  id: string;
-  name: string;
-  description?: string | null;
-  filters?: string | null;
-};
+type StreamOption = RemoteStreamOption;
 
 const CreateSynchronizerControlledDial = (props: DrawerControlledDialProps) => (
   <CreateEntityControlledDial
@@ -119,6 +110,8 @@ const CreateSynchronizerControlledDial = (props: DrawerControlledDialProps) => (
 interface SyncCreationProps {
   paginationOptions?: PaginationOptions;
   handleClose?: () => void;
+  // Called with the id of the created feed, once the creation drawer has closed.
+  onCreated?: (id: string) => void;
   ingestionSynchronizerData?: SyncImportQuery$data['synchronizerAddInputFromImport'];
   triggerButton?: boolean;
   open?: boolean;
@@ -131,6 +124,7 @@ interface SyncCreationProps {
 const SyncCreation: FunctionComponent<SyncCreationProps> = ({
   paginationOptions,
   handleClose,
+  onCreated,
   ingestionSynchronizerData,
   triggerButton = false,
   open = false,
@@ -195,11 +189,13 @@ const SyncCreation: FunctionComponent<SyncCreationProps> = ({
         handleErrorInForm(error, setErrors);
         setSubmitting(false);
       },
-      onCompleted: () => {
+      onCompleted: (response) => {
         setSubmitting(false);
         setVerified(false);
         setStreams([]);
         resetForm();
+        const createdId = (response as SyncCreationMutation$data).synchronizerAdd?.id;
+        if (createdId) onCreated?.(createdId);
       },
     });
   };
@@ -208,7 +204,7 @@ const SyncCreation: FunctionComponent<SyncCreationProps> = ({
     setErrors: FormikHelpers<SynchronizerAddInput>['setErrors'],
     currentErrors: FormikErrors<SynchronizerAddInput>,
   ) => {
-    const args = { uri: values.uri, token: values.token, ssl_verify: values.ssl_verify ?? false };
+    const args = { uri: values.uri, token: values.token, ssl_verify: values.ssl_verify ?? true };
     fetchQuery(syncStreamCollectionQuery, args)
       .toPromise()
       .then((result) => {
@@ -261,7 +257,7 @@ const SyncCreation: FunctionComponent<SyncCreationProps> = ({
             stream_id: ingestionSynchronizerData?.stream_id || '',
             no_dependencies: ingestionSynchronizerData?.no_dependencies ?? false,
             listen_deletion: ingestionSynchronizerData?.listen_deletion ?? true,
-            ssl_verify: ingestionSynchronizerData?.ssl_verify ?? false,
+            ssl_verify: ingestionSynchronizerData?.ssl_verify ?? true,
             synchronized: ingestionSynchronizerData?.synchronized ?? false,
             user_id: '',
             automatic_user: true,
@@ -283,7 +279,7 @@ const SyncCreation: FunctionComponent<SyncCreationProps> = ({
               <Form>
                 <Field
                   component={TextField}
-                  variant="standard"
+                  variant="outlined"
                   name="name"
                   label={t_i18n('Name')}
                   fullWidth={true}
@@ -295,81 +291,43 @@ const SyncCreation: FunctionComponent<SyncCreationProps> = ({
                   style={{ position: 'relative',
                     marginTop: 20, width: '100%',
                     overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
+                  // The fields inside are full width, so their 4px focus ring has
+                  // no room inside a message box MUI scrolls: it was cut off left
+                  // and right, leaving two horizontal lines.
+                  sx={{ '& .MuiAlert-message': { overflow: 'visible' } }}
                 >
-                  <AlertTitle>{t_i18n('Remote OpenCTI configuration')}</AlertTitle>
-                  <Tooltip
-                    title={t_i18n(
-                      'You need to configure a valid remote OpenCTI. Token is optional to consume public streams',
-                    )}
-                  >
-                    <InformationOutline
-                      fontSize="small"
-                      color="primary"
-                      style={{ position: 'absolute', top: 10, right: 18 }}
-                    />
-                  </Tooltip>
+                  <AlertTitle sx={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    {t_i18n('Remote OpenCTI configuration')}
+                    <Tooltip
+                      title={t_i18n(
+                        'You need to configure a valid remote OpenCTI. Token is optional to consume public streams',
+                      )}
+                    >
+                      <InformationOutline fontSize="small" color="primary" />
+                    </Tooltip>
+                  </AlertTitle>
                   <Field
                     component={TextField}
-                    variant="standard"
+                    variant="outlined"
                     name="uri"
                     label={t_i18n('Remote OpenCTI URL')}
                     fullWidth={true}
                     disabled={streams.length > 0}
-                    style={fieldSpacingContainerStyle}
+                    className="mt-5"
                   />
                   <PasswordTextField
+                    className="mt-4"
                     name="token"
                     label={t_i18n('Remote OpenCTI token')}
                     disabled={streams.length > 0}
                   />
                   {streams.length > 0 && (
-                    <Field
-                      component={SelectField}
-                      variant="standard"
+                    <RemoteStreamField
                       name="stream_id"
                       label={t_i18n('Remote OpenCTI stream ID')}
-                      inputProps={{ name: 'stream_id', id: 'stream_id' }}
-                      containerstyle={fieldSpacingContainerStyle}
-                      renderValue={(value: string | undefined) => streams.filter((stream) => stream.value === value).at(0)?.name}
-                    >
-                      {streams.map(
-                        ({ value, label, name, description, filters }) => {
-                          const streamsFilters = deserializeFilterGroupForFrontend(filters);
-                          return (
-                            <EnrichedTooltip
-                              key={value}
-                              value={value}
-                              style={{ overflow: 'hidden' }}
-                              title={(
-                                <Grid
-                                  container
-                                  spacing={1}
-                                  style={{ overflow: 'hidden' }}
-                                >
-                                  <Grid key={name} item xs={12}>
-                                    <Typography>{name}</Typography>
-                                  </Grid>
-                                  <Grid key={description} item xs={12}>
-                                    <Typography>{description}</Typography>
-                                  </Grid>
-                                  <Grid key={filters} item xs={12}>
-                                    <FilterIconButton
-                                      filters={streamsFilters}
-                                      variant="small"
-                                    />
-                                  </Grid>
-                                </Grid>
-                              )}
-                              placement="bottom-start"
-                            >
-                              <MenuItem key={value} value={value}>
-                                {label}
-                              </MenuItem>
-                            </EnrichedTooltip>
-                          );
-                        },
-                      )}
-                    </Field>
+                      streams={streams}
+                      required
+                    />
                   )}
                   <div style={{
                     width: '100%',
@@ -416,7 +374,7 @@ const SyncCreation: FunctionComponent<SyncCreationProps> = ({
                   name="current_state_date"
                   textFieldProps={{
                     label: t_i18n('Starting synchronization (empty = from start)'),
-                    variant: 'standard',
+                    variant: 'outlined',
                     fullWidth: true,
                     style: { marginTop: 20 },
                   }}
@@ -464,7 +422,7 @@ const SyncCreation: FunctionComponent<SyncCreationProps> = ({
                         'Use this option if you want to prevent any built in relations resolutions (references like createdBy will still be auto resolved)',
                       )}
                     </div>
-                    <hr style={{ marginTop: 20, marginBottom: 20 }} />
+                    <hr style={{ marginTop: 20, marginBottom: 20, border: 'none', borderTop: '1px solid var(--border-elevation-subtle)' }} />
                     <Field
                       component={SwitchField}
                       type="checkbox"

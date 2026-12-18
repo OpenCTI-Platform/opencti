@@ -1,3 +1,4 @@
+import jsonCanonicalize from 'canonicalize';
 import { extractEntityRepresentativeName } from './entity-representative';
 import { isStixObject } from '../schema/stixCoreObject';
 import { ENTITY_HASHED_OBSERVABLE_STIX_FILE } from '../schema/stixCyberObservable';
@@ -7,7 +8,7 @@ import { isStoreRelationPir } from '../schema/internalRelationship';
 import { schemaAttributesDefinition } from '../schema/schema-attributes';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import type { Change, ChangeValue } from '../types/event';
-import { type AttributeDefinition, files } from '../schema/attribute-definition';
+import { type AttributeDefinition, customFieldValues, files, humanizeCustomFieldValue } from '../schema/attribute-definition';
 import { DefaultFormating, type Formating, humanizeDate } from '../utils/humanize';
 import { internalFindByIdsMapped } from './middleware-loader';
 import type { AuthContext, AuthUser } from '../types/user';
@@ -22,6 +23,33 @@ export const RESTRICTED_VALUE = 'Restricted';
 export const UNTRANSLATED_VALUE = 'Untranslated';
 const MAX_TRANSLATE_LENGTH = 50;
 const MAX_OPERATIONS_FOR_MESSAGE = 3;
+const HTML_ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': '\'', '&apos;': '\'', '&nbsp;': ' ' };
+
+// A history message is one line of markdown where every value sits in an inline code span.
+// Values coming from text or rich text attributes (Content is HTML, Description is markdown)
+// must be reduced to plain text: no markup, no line break, no backtick (each would break the span).
+export const toHistoryPlainText = (value: string): string => {
+  return value
+    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ') // drop script and style blocks with their content
+    .replace(/<\/?[a-z][^>]*>/gi, ' ') // drop html tags
+    .replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (entity) => HTML_ENTITIES[entity] ?? entity)
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') // markdown links and images keep their text
+    .replace(/^[ \t]*(#{1,6}|>|[-*+]|\d+\.)[ \t]+/gm, '') // markdown headings, quotes and list markers at a line start
+    .replace(/(\*\*|~~)/g, '') // markdown bold and strikethrough (underscores kept: identifiers use them)
+    .replace(/`+/g, '\'')
+    .replace(/\s+/g, ' ')
+    .trim();
+};
+
+// Truncate on a word boundary with an ellipsis, never in the middle of a word when a boundary is close.
+export const truncateHistoryValue = (value: string, maxLength = MAX_TRANSLATE_LENGTH): string => {
+  if (value.length <= maxLength) return value;
+  const cut = value.slice(0, maxLength);
+  const lastSpace = cut.lastIndexOf(' ');
+  const endsOnWord = value.charAt(maxLength) === ' ';
+  const base = !endsOnWord && lastSpace > maxLength * 0.6 ? cut.slice(0, lastSpace) : cut;
+  return `${base.replace(/[\s,;:.-]+$/, '')}…`;
+};
 
 const buildMapFromCacheContext = (context: AuthContext, user: AuthUser) => {
   return async (type: string) => {
@@ -156,6 +184,22 @@ const humanizeHistoryChanges = (resolvedMap: Record<string, string>, changes: Ch
   return humanizeHistoryChanges;
 };
 
+// All custom fields are stored in one multiple attribute: in the message, each custom field is
+// displayed as a standard single value attribute, replaced by its new value (nothing if removed).
+const humanizeCustomFieldValuesChange = (resolvedMap: Record<string, string>, change: Change, format: Formating) => {
+  const added = (change.changes_added ?? []).map((v) => JSON.parse(v.raw));
+  const removed = (change.changes_removed ?? []).map((v) => JSON.parse(v.raw));
+  const fieldIds = [...new Set([...added, ...removed].map((v) => v.field_id))];
+  return fieldIds.map((fieldId) => {
+    const addedValue = added.find((v) => v.field_id === fieldId);
+    const { field_name } = addedValue ?? removed.find((v) => v.field_id === fieldId);
+    return {
+      field: resolvedMap[fieldId] ?? field_name,
+      values: addedValue ? [humanizeCustomFieldValue(addedValue, format)] : [],
+    };
+  });
+};
+
 export const generateMessageFromChanges = (resolvedMap: Record<string, string>,
   changes: Change[], format: Formating = DefaultFormating): string => {
   const sliceChanges = changes.slice(0, MAX_OPERATIONS_FOR_MESSAGE);
@@ -174,12 +218,23 @@ export const generateMessageFromChanges = (resolvedMap: Record<string, string>,
       const values = isTooMuch ? vals.slice(0, 3) : (vals ?? []);
       if (noValueToEmpty && values.length === 0) return `\`${EMPTY_VALUE}\``;
       return values.map((v) => {
-        const val = v.length > MAX_TRANSLATE_LENGTH ? v.slice(0, MAX_TRANSLATE_LENGTH) + '...' : v;
+        const val = truncateHistoryValue(toHistoryPlainText(String(v ?? '')));
         return `\`${isEmptyField(val) ? EMPTY_VALUE : val}\``;
       }).join(', ') + (isTooMuch ? ', ...' : '');
     };
     const human = humanizeHistoryChange(resolvedMap, attribute, historyChange, format);
-    if (attribute?.multiple) {
+    if (attribute?.name === customFieldValues.name) {
+      const fieldChanges = humanizeCustomFieldValuesChange(resolvedMap, historyChange, format);
+      for (let fieldIndex = 0; fieldIndex < fieldChanges.length; fieldIndex += 1) {
+        const { field: fieldLabel, values } = fieldChanges[fieldIndex];
+        const message = convertChange(values, true);
+        if (actions['replaces']) {
+          actions['replaces'].push({ message, field: fieldLabel });
+        } else {
+          actions['replaces'] = [{ message, field: fieldLabel }];
+        }
+      }
+    } else if (attribute?.multiple) {
       if ((human.changes_added ?? []).length > 0) {
         const message = convertChange(human.changes_added);
         if (actions['adds']) {
@@ -206,10 +261,11 @@ export const generateMessageFromChanges = (resolvedMap: Record<string, string>,
     }
   }
   let newMessage = Object.entries(actions).map(([action, elems]) => {
-    return `${action} ${elems.map((e) => `${e.message} in \`${e.field}\``).join(' - ')}`;
+    return `${action} ${elems.map((e) => `${e.message} in \`${toHistoryPlainText(String(e.field ?? ''))}\``).join(' - ')}`;
   }).join(' | ');
   if (changes.length > MAX_OPERATIONS_FOR_MESSAGE) {
-    newMessage += ' and ' + (changes.length - MAX_OPERATIONS_FOR_MESSAGE) + ' more operations';
+    const more = changes.length - MAX_OPERATIONS_FOR_MESSAGE;
+    newMessage += ` and ${more} more operation${more > 1 ? 's' : ''}`;
   }
   return newMessage;
 };
@@ -334,13 +390,18 @@ export const buildChanges = async (context: AuthContext, user: AuthUser,
     if (isMultiple) {
       let added: ChangeValue[] = [];
       let removed: ChangeValue[] = [];
+      // Stored objects can come back with another key order (updates are applied by a painless script),
+      // so objects are compared on their canonical JSON instead of their raw JSON.
+      const compareKey = (item: ChangeValue) => (attribute.type === 'object' ? jsonCanonicalize(JSON.parse(item.raw)) : item.raw);
+      const previousRawSet = new Set(previous.map(compareKey));
       if (operation === UPDATE_OPERATION_ADD) {
-        added = valueArray.filter((valueItem) => !previous.find((previousItem) => previousItem.raw === valueItem.raw));
+        added = valueArray.filter((valueItem) => !previousRawSet.has(compareKey(valueItem)));
       } else if (operation === UPDATE_OPERATION_REMOVE) {
-        removed = valueArray.filter((valueItem) => previous.find((previousItem) => previousItem.raw === valueItem.raw));
+        removed = valueArray.filter((valueItem) => previousRawSet.has(compareKey(valueItem)));
       } else { // Replace
-        removed = previous.filter((previousItem) => !valueArray.find((valueItem) => previousItem.raw === valueItem.raw));
-        added = valueArray.filter((valueItem) => !previous.find((previousItem) => previousItem.raw === valueItem.raw));
+        const valueRawSet = new Set(valueArray.map(compareKey));
+        removed = previous.filter((previousItem) => !valueRawSet.has(compareKey(previousItem)));
+        added = valueArray.filter((valueItem) => !previousRawSet.has(compareKey(valueItem)));
       }
       if (added.length > 0 || removed.length > 0) {
         changes.push({

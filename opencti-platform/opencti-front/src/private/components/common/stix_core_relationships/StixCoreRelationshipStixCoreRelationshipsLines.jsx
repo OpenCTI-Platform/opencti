@@ -1,11 +1,9 @@
 import React, { Component } from 'react';
 import * as PropTypes from 'prop-types';
 import { graphql, createPaginationContainer } from 'react-relay';
-import withStyles from '@mui/styles/withStyles';
 import List from '@mui/material/List';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
-import { compose } from 'ramda';
 import { Link } from 'react-router';
 import Tooltip from '@mui/material/Tooltip';
 import * as R from 'ramda';
@@ -21,29 +19,9 @@ import Security from '../../../../utils/Security';
 import { KNOWLEDGE_KNUPDATE } from '../../../../utils/hooks/useGranted';
 import Card from '../../../../components/common/card/Card';
 
-const styles = (theme) => ({
-  list: {
-    padding: 0,
-  },
-  avatar: {
-    width: 24,
-    height: 24,
-    backgroundColor: theme.palette.primary.main,
-  },
-  avatarDisabled: {
-    width: 24,
-    height: 24,
-  },
-  placeholder: {
-    display: 'inline-block',
-    height: '1em',
-    backgroundColor: theme.palette.grey[700],
-  },
-});
-
 class StixCoreRelationshipStixCoreRelationshipsLinesContainer extends Component {
   render() {
-    const { t, classes, entityId, data, paginationOptions } = this.props;
+    const { t, entityId, data, paginationOptions } = this.props;
     return (
       <div style={{ height: '100%' }}>
         <Card
@@ -55,14 +33,12 @@ class StixCoreRelationshipStixCoreRelationshipsLinesContainer extends Component 
             >
               <StixCoreRelationshipCreationFromRelation
                 entityId={entityId}
-                paddingRight={true}
-                variant="inLine"
                 paginationOptions={paginationOptions}
               />
             </Security>
           )}
         >
-          <List classes={{ root: classes.list }}>
+          <List sx={{ padding: 0 }}>
             {data.stixCoreRelationships.edges.map(
               (stixCoreRelationshipEdge) => {
                 const stixCoreRelationship = stixCoreRelationshipEdge.node;
@@ -119,6 +95,8 @@ class StixCoreRelationshipStixCoreRelationshipsLinesContainer extends Component 
                             : remoteNode.name
                         }
                         secondary={t(`entity_${remoteNode.entity_type}`)}
+                        // Long names (hashes, urls...) are cut with an ellipsis instead of overflowing the card
+                        slotProps={{ primary: { noWrap: true } }}
                       />
                     </ListItemButton>
                   </ListItem>
@@ -137,7 +115,6 @@ StixCoreRelationshipStixCoreRelationshipsLinesContainer.propTypes = {
   paginationOptions: PropTypes.object,
   data: PropTypes.object,
   limit: PropTypes.number,
-  classes: PropTypes.object,
   t: PropTypes.func,
   fld: PropTypes.func,
 };
@@ -160,6 +137,195 @@ export const stixCoreRelationshipStixCoreRelationshipsLinesQuery = graphql`
         orderBy: $orderBy
         orderMode: $orderMode
       )
+  }
+`;
+
+// The fields a line reads. The relationship creation from a relationship spreads
+// it too, so a created relationship lands in the list with all of them.
+export const stixCoreRelationshipStixCoreRelationshipsLinesNodeFragment = graphql`
+  fragment StixCoreRelationshipStixCoreRelationshipsLines_node on StixCoreRelationship {
+    id
+    is_inferred
+    x_opencti_inferences {
+      rule {
+        id
+        name
+      }
+    }
+    from {
+      ... on StixDomainObject {
+        id
+        entity_type
+        parent_types
+        ... on AttackPattern {
+          name
+        }
+        ... on Opinion {
+          opinion
+        }
+        ... on Report {
+          name
+        }
+        ... on Grouping {
+          name
+          description
+        }
+        ... on Note {
+          attribute_abstract
+          content
+        }
+        ... on Campaign {
+          name
+        }
+        ... on CourseOfAction {
+          name
+        }
+        ... on Individual {
+          name
+        }
+        ... on Organization {
+          name
+        }
+        ... on Sector {
+          name
+        }
+        ... on System {
+          name
+        }
+        ... on Indicator {
+          name
+        }
+        ... on Infrastructure {
+          name
+        }
+        ... on IntrusionSet {
+          name
+        }
+        ... on Position {
+          name
+        }
+        ... on City {
+          name
+        }
+        ... on AdministrativeArea {
+          name
+        }
+        ... on Country {
+          name
+        }
+        ... on Region {
+          name
+        }
+        ... on Malware {
+          name
+        }
+        ... on ThreatActor {
+          name
+        }
+        ... on Tool {
+          name
+        }
+        ... on Vulnerability {
+          name
+        }
+        ... on Incident {
+          name
+        }
+      }
+      ... on StixCyberObservable {
+        id
+        entity_type
+        parent_types
+        observable_value
+      }
+    }
+    to {
+      ... on StixDomainObject {
+        id
+        entity_type
+        parent_types
+        ... on AttackPattern {
+          name
+        }
+        ... on Opinion {
+          opinion
+        }
+        ... on Report {
+          name
+        }
+        ... on Grouping {
+          name
+          description
+        }
+        ... on Note {
+          attribute_abstract
+          content
+        }
+        ... on Campaign {
+          name
+        }
+        ... on CourseOfAction {
+          name
+        }
+        ... on Individual {
+          name
+        }
+        ... on Organization {
+          name
+        }
+        ... on Sector {
+          name
+        }
+        ... on System {
+          name
+        }
+        ... on Indicator {
+          name
+        }
+        ... on Infrastructure {
+          name
+        }
+        ... on IntrusionSet {
+          name
+        }
+        ... on Position {
+          name
+        }
+        ... on City {
+          name
+        }
+        ... on AdministrativeArea {
+          name
+        }
+        ... on Country {
+          name
+        }
+        ... on Region {
+          name
+        }
+        ... on Malware {
+          name
+        }
+        ... on ThreatActor {
+          name
+        }
+        ... on Tool {
+          name
+        }
+        ... on Vulnerability {
+          name
+        }
+        ... on Incident {
+          name
+        }
+      }
+      ... on StixCyberObservable {
+        id
+        entity_type
+        parent_types
+        observable_value
+      }
+    }
   }
 `;
 
@@ -189,188 +355,7 @@ const StixCoreRelationshipStixCoreRelationshipsLines = createPaginationContainer
           ) @connection(key: "Pagination_stixCoreRelationships") {
             edges {
               node {
-                id
-                is_inferred
-                x_opencti_inferences {
-                  rule {
-                    id
-                    name
-                  }
-                }
-                from {
-                  ... on StixDomainObject {
-                    id
-                    entity_type
-                    parent_types
-                    ... on AttackPattern {
-                      name
-                    }
-                    ... on Opinion {
-                      opinion
-                    }
-                    ... on Report {
-                      name
-                    }
-                    ... on Grouping {
-                      name
-                      description
-                    }
-                    ... on Note {
-                      attribute_abstract
-                      content
-                    }
-                    ... on Campaign {
-                      name
-                    }
-                    ... on CourseOfAction {
-                      name
-                    }
-                    ... on Individual {
-                      name
-                    }
-                    ... on Organization {
-                      name
-                    }
-                    ... on Sector {
-                      name
-                    }
-                    ... on System {
-                      name
-                    }
-                    ... on Indicator {
-                      name
-                    }
-                    ... on Infrastructure {
-                      name
-                    }
-                    ... on IntrusionSet {
-                      name
-                    }
-                    ... on Position {
-                      name
-                    }
-                    ... on City {
-                      name
-                    }
-                    ... on AdministrativeArea {
-                      name
-                    }
-                    ... on Country {
-                      name
-                    }
-                    ... on Region {
-                      name
-                    }
-                    ... on Malware {
-                      name
-                    }
-                    ... on ThreatActor {
-                      name
-                    }
-                    ... on Tool {
-                      name
-                    }
-                    ... on Vulnerability {
-                      name
-                    }
-                    ... on Incident {
-                      name
-                    }
-                  }
-                  ... on StixCyberObservable {
-                    id
-                    entity_type
-                    parent_types
-                    observable_value
-                  }
-                }
-                to {
-                  ... on StixDomainObject {
-                    id
-                    entity_type
-                    parent_types
-                    ... on AttackPattern {
-                      name
-                    }
-                    ... on Opinion {
-                      opinion
-                    }
-                    ... on Report {
-                      name
-                    }
-                    ... on Grouping {
-                      name
-                      description
-                    }
-                    ... on Note {
-                      attribute_abstract
-                      content
-                    }
-                    ... on Campaign {
-                      name
-                    }
-                    ... on CourseOfAction {
-                      name
-                    }
-                    ... on Individual {
-                      name
-                    }
-                    ... on Organization {
-                      name
-                    }
-                    ... on Sector {
-                      name
-                    }
-                    ... on System {
-                      name
-                    }
-                    ... on Indicator {
-                      name
-                    }
-                    ... on Infrastructure {
-                      name
-                    }
-                    ... on IntrusionSet {
-                      name
-                    }
-                    ... on Position {
-                      name
-                    }
-                    ... on City {
-                      name
-                    }
-                    ... on AdministrativeArea {
-                      name
-                    }
-                    ... on Country {
-                      name
-                    }
-                    ... on Region {
-                      name
-                    }
-                    ... on Malware {
-                      name
-                    }
-                    ... on ThreatActor {
-                      name
-                    }
-                    ... on Tool {
-                      name
-                    }
-                    ... on Vulnerability {
-                      name
-                    }
-                    ... on Incident {
-                      name
-                    }
-                  }
-                  ... on StixCyberObservable {
-                    id
-                    entity_type
-                    parent_types
-                    observable_value
-                  }
-                }
+                ...StixCoreRelationshipStixCoreRelationshipsLines_node @relay(mask: false)
               }
             }
             pageInfo {
@@ -407,7 +392,4 @@ const StixCoreRelationshipStixCoreRelationshipsLines = createPaginationContainer
   },
 );
 
-export default compose(
-  inject18n,
-  withStyles(styles),
-)(StixCoreRelationshipStixCoreRelationshipsLines);
+export default inject18n(StixCoreRelationshipStixCoreRelationshipsLines);

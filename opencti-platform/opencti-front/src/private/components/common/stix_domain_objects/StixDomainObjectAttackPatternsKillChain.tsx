@@ -1,7 +1,7 @@
 import React, { FunctionComponent, useState } from 'react';
 import { graphql, PreloadedQuery, useQueryLoader } from 'react-relay';
 import Tooltip from '@mui/material/Tooltip';
-import { FileDownloadOutlined, ViewColumnOutlined, VisibilityOutlined } from '@mui/icons-material';
+import { FileDownloadOutlined, UnfoldLessOutlined, UnfoldMoreOutlined, ViewColumnOutlined, VisibilityOutlined } from '@mui/icons-material';
 import { ProgressWrench, RelationManyToMany } from 'mdi-material-ui';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import ToggleButton from '@mui/material/ToggleButton';
@@ -17,9 +17,18 @@ import StixDomainObjectAttackPatternsKillChainMatrixInline from '@components/com
 import { ListViewIcon, SublistViewIcon } from 'filigran-icon';
 import FiligranIcon from '@components/common/FiligranIcon';
 import FormControl from '@mui/material/FormControl';
-import InputLabel from '@mui/material/InputLabel';
-import Select, { SelectChangeEvent } from '@mui/material/Select';
-import MenuItem from '@mui/material/MenuItem';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+  IconButton,
+  Tooltip as FdsTooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@filigran/design-system';
 import { attackPatternsMatrixColumnsFragment } from '@components/techniques/attack_patterns/attack_patterns_matrix/AttackPatternsMatrixColumns';
 import * as R from 'ramda';
 import { AttackPatternsMatrixColumns_data$key } from '@components/techniques/attack_patterns/attack_patterns_matrix/__generated__/AttackPatternsMatrixColumns_data.graphql';
@@ -27,10 +36,7 @@ import StixCoreRelationships from '@components/common/stix_core_relationships/St
 import { AttackPatternsMatrixQuery } from '@components/techniques/attack_patterns/attack_patterns_matrix/__generated__/AttackPatternsMatrixQuery.graphql';
 import { attackPatternsMatrixQuery } from '@components/techniques/attack_patterns/attack_patterns_matrix/AttackPatternsMatrix';
 import EntitySelect, { EntityOption } from '@components/common/form/EntitySelect';
-import { IconButton } from '@mui/material';
-import {
-  StixDomainObjectAttackPatternsKillChainOverlapQuery$data,
-} from '@components/common/stix_domain_objects/__generated__/StixDomainObjectAttackPatternsKillChainOverlapQuery.graphql';
+import useShouldCoverOverlap from './useShouldCoverOverlap';
 import StixCoreObjectsExports from '../stix_core_objects/StixCoreObjectsExports';
 import SearchInput from '../../../../components/SearchInput';
 import Security from '../../../../utils/Security';
@@ -46,7 +52,6 @@ import { useFormatter } from '../../../../components/i18n';
 import { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import { UseLocalStorageHelpers } from '../../../../utils/hooks/useLocalStorage';
 import usePreloadedFragment from '../../../../utils/hooks/usePreloadedFragment';
-import { fetchQuery } from '../../../../relay/environment';
 import { containerTypes } from '../../../../utils/hooks/useAttributes';
 import { useInitCreateRelationshipContext } from '../stix_core_relationships/CreateRelationshipContextProvider';
 import Stack from '@mui/material/Stack';
@@ -69,19 +74,6 @@ export const stixDomainObjectAttackPatternsKillChainQuery = graphql`
       orderMode: $orderMode
       filters: $filters
     )
-  }
-`;
-
-const stixDomainObjectAttackPatternsKillChainOverlapQuery = graphql`
-  query StixDomainObjectAttackPatternsKillChainOverlapQuery($types: [String], $count: Int!, $filters: FilterGroup) {
-    stixCoreObjects(types: $types, first: $count, filters: $filters) {
-      edges {
-        node {
-          id
-          entity_type
-        }
-      }
-    }
   }
 `;
 
@@ -130,8 +122,9 @@ const StixDomainObjectAttackPatternsKillChain: FunctionComponent<StixDomainObjec
   const [targetEntities, setTargetEntities] = useState<TargetEntity[]>([]);
   const [selectedKillChain, setSelectedKillChain] = useState('mitre-attack');
   const [selectedSecurityPlatforms, setSelectedSecurityPlatforms] = useState<EntityOption[]>([]);
-  const [attackPatternIdsToOverlap, setAttackPatternIdsToOverlap] = useState<string[] | undefined>();
+  const { attackPatternIdsToOverlap, setSecurityPlatformIds } = useShouldCoverOverlap();
   const [isModeOnlyActive, setIsModeOnlyActive] = useState<boolean>(false);
+  const [expandAll, setExpandAll] = useState<boolean>(false);
   const [queryRef, loadQuery] = useQueryLoader<StixDomainObjectAttackPatternsKillChainQuery>(
     stixDomainObjectAttackPatternsKillChainQuery,
   );
@@ -153,60 +146,13 @@ const StixDomainObjectAttackPatternsKillChain: FunctionComponent<StixDomainObjec
     setTargetEntities([entity]);
   };
 
-  const handleKillChainChange = (event: SelectChangeEvent<unknown>) => {
-    setSelectedKillChain(event.target.value as string);
-  };
-
-  const getAttackPatternIdsToOverlap = async (entityIdsToOverlap: string[]) => {
-    if (entityIdsToOverlap.length === 0) return undefined;
-
-    const { stixCoreObjects } = await fetchQuery(
-      stixDomainObjectAttackPatternsKillChainOverlapQuery,
-      {
-        count: 1000,
-        filters: {
-          mode: 'and',
-          filters: [
-            {
-              key: 'entity_type',
-              operator: 'eq',
-              mode: 'or',
-              values: ['Attack-Pattern'],
-            },
-            {
-              key: 'regardingOf',
-              operator: 'eq',
-              mode: 'and',
-              values: [
-                {
-                  key: 'id',
-                  values: entityIdsToOverlap,
-                  operator: 'eq',
-                  mode: 'or',
-                },
-                {
-                  key: 'relationship_type',
-                  values: ['should-cover'],
-                  operator: 'eq',
-                  mode: 'or',
-                },
-              ],
-            },
-          ],
-          filterGroups: [],
-        },
-      },
-    ).toPromise() as StixDomainObjectAttackPatternsKillChainOverlapQuery$data;
-
-    return stixCoreObjects?.edges?.map(({ node }) => node.id);
+  const handleKillChainChange = (value: string) => {
+    setSelectedKillChain(value);
   };
 
   const handleSecurityPlatformsChange = async (newSelectedSecurityPlatforms: EntityOption[]) => {
     setSelectedSecurityPlatforms(newSelectedSecurityPlatforms);
-
-    const entityIds = newSelectedSecurityPlatforms.map(({ value }) => value);
-    const attackPatternIds = await getAttackPatternIdsToOverlap(entityIds);
-    setAttackPatternIdsToOverlap(attackPatternIds);
+    await setSecurityPlatformIds(newSelectedSecurityPlatforms.map(({ value }) => value));
   };
 
   let csvData: unknown[] | null = null;
@@ -310,31 +256,35 @@ const StixDomainObjectAttackPatternsKillChain: FunctionComponent<StixDomainObjec
           {currentView === 'matrix' && (
             <Stack
               direction="row"
-              alignItems="center"
-              justifyContent="space-between"
+              sx={{
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
             >
               <Stack
                 direction="row"
-                alignItems="center"
-                gap={1}
+                sx={{
+                  alignItems: 'end',
+                  gap: 1,
+                }}
               >
                 <Stack direction="row">
-                  <InputLabel
-                    style={{ paddingInlineEnd: 10, marginTop: 1 }}
-                  >
-                    {t_i18n('Kill chain :')}
-                  </InputLabel>
                   <FormControl>
                     <Select
-                      size="small"
                       value={selectedKillChain}
-                      onChange={handleKillChainChange}
+                      onValueChange={handleKillChainChange}
                     >
-                      {killChains.map((killChainName) => (
-                        <MenuItem key={killChainName} value={killChainName}>
-                          {killChainName}
-                        </MenuItem>
-                      ))}
+                      <SelectLabel>{t_i18n('Kill chain :')}</SelectLabel>
+                      <SelectTrigger aria-label={t_i18n('Kill chain')}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent aria-label={t_i18n('Kill chain')}>
+                        {killChains.map((killChainName) => (
+                          <SelectItem key={killChainName} value={killChainName}>
+                            {killChainName}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
                     </Select>
                   </FormControl>
                 </Stack>
@@ -347,12 +297,32 @@ const StixDomainObjectAttackPatternsKillChain: FunctionComponent<StixDomainObjec
                   }
                 >
                   <IconButton
-                    color={isModeOnlyActive ? 'secondary' : 'primary'}
+                    variant="default"
+                    priority="tertiary"
+                    active={isModeOnlyActive}
+                    aria-label={
+                      isModeOnlyActive
+                        ? t_i18n('Display the whole matrix')
+                        : t_i18n('Display only used techniques')
+                    }
                     onClick={() => setIsModeOnlyActive((value) => !value)}
-                  >
-                    <VisibilityOutlined />
-                  </IconButton>
+                    icon={<VisibilityOutlined />}
+                  />
                 </Tooltip>
+
+                <FdsTooltip>
+                  <TooltipTrigger asChild>
+                    <IconButton
+                      variant="default"
+                      priority="tertiary"
+                      active={expandAll}
+                      aria-label={expandAll ? t_i18n('Collapse all') : t_i18n('Expand all')}
+                      onClick={() => setExpandAll((value) => !value)}
+                      icon={expandAll ? <UnfoldLessOutlined /> : <UnfoldMoreOutlined />}
+                    />
+                  </TooltipTrigger>
+                  <TooltipContent>{expandAll ? t_i18n('Collapse all') : t_i18n('Expand all')}</TooltipContent>
+                </FdsTooltip>
               </Stack>
 
               {!isSecurityPlatform && (
@@ -365,8 +335,6 @@ const StixDomainObjectAttackPatternsKillChain: FunctionComponent<StixDomainObjec
                   <FormControl style={{ display: 'flex', minWidth: 300, maxWidth: 500 }}>
                     <EntitySelect
                       multiple
-                      variant="outlined"
-                      size="small"
                       value={selectedSecurityPlatforms}
                       label={t_i18n('Compare with my security posture')}
                       types={['SecurityPlatform']}
@@ -383,13 +351,17 @@ const StixDomainObjectAttackPatternsKillChain: FunctionComponent<StixDomainObjec
           <Stack>
             <Stack
               direction="row"
-              alignItems="center"
-              justifyContent="space-between"
+              sx={{
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
             >
               <Stack
                 direction="row"
-                gap={1}
-                alignItems="center"
+                sx={{
+                  gap: 1,
+                  alignItems: 'center',
+                }}
               >
                 <SearchInput
                   variant="small"
@@ -408,7 +380,9 @@ const StixDomainObjectAttackPatternsKillChain: FunctionComponent<StixDomainObjec
                   <Stack
                     id="container-view-buttons"
                     direction="row"
-                    gap={1}
+                    sx={{
+                      gap: 1,
+                    }}
                   >
                     <ToggleButtonGroup
                       size="small"
@@ -457,6 +431,7 @@ const StixDomainObjectAttackPatternsKillChain: FunctionComponent<StixDomainObjec
           <FilterIconButton
             filters={filters}
             helpers={helpers}
+            availableFilterKeys={availableFilterKeys}
             redirection
             searchContext={{ entityTypes: ['Attack-Pattern'] }}
           />
@@ -484,9 +459,11 @@ const StixDomainObjectAttackPatternsKillChain: FunctionComponent<StixDomainObjec
             searchTerm={searchTerm}
             handleAdd={handleAdd}
             selectedKillChain={selectedKillChain}
-            attackPatternIdsToOverlap={attackPatternIdsToOverlap}
+            attackPatternIdsToOverlap={selectedSecurityPlatforms.length > 0 ? attackPatternIdsToOverlap : undefined}
             entityType={entityType}
             isModeOnlyActive={isModeOnlyActive}
+            expandAll={expandAll}
+            queryRef={killChainDataQueryRef}
           />
         )}
         {currentView === 'matrix-in-line' && (

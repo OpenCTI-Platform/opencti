@@ -90,7 +90,7 @@ type Indicator implements BasicObject & StixObject & StixCoreObject & StixDomain
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -229,7 +229,9 @@ type Indicator implements BasicObject & StixObject & StixCoreObject & StixDomain
   status: Status
   workflowEnabled: Boolean
   workflowInstance: WorkflowInstance
+  x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
+  customFieldValues: [CustomFieldValue!]
 }
 
 input IndicatorAddInput {
@@ -272,6 +274,7 @@ input IndicatorAddInput {
   embedded: [Boolean]
   basedOn: [String!]
   upsertOperations: [EditInput!]
+  customFieldValues: [CustomFieldValueAddInput!]
 }
 
 type Query {

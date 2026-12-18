@@ -1,10 +1,6 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import React, { FunctionComponent, useState } from 'react';
-import makeStyles from '@mui/styles/makeStyles';
 import Button from '@common/button/Button';
-import { useTheme } from '@mui/styles';
 import { useFormatter } from '../../../../../components/i18n';
-import type { Theme } from '../../../../../components/Theme';
 import AlertLiveCreation from './AlertLiveCreation';
 import { AlertingPaginationQuery$variables } from './__generated__/AlertingPaginationQuery.graphql';
 import { AlertLiveCreationActivityMutation$data } from './__generated__/AlertLiveCreationActivityMutation.graphql';
@@ -29,7 +25,6 @@ const AlertCreation: FunctionComponent<TriggerCreationProps> = ({
   open,
 }) => {
   const { t_i18n } = useFormatter();
-  const theme = useTheme<Theme>();
   // Live
   const [openLive, setOpenLive] = useState(false);
   const handleOpenCreateLive = () => {
@@ -41,21 +36,18 @@ const AlertCreation: FunctionComponent<TriggerCreationProps> = ({
     setOpenDigest(true);
   };
   return (
-    <div style={{ marginLeft: theme.spacing(1) }}>
+    <>
       <Button
-        sx={{ marginRight: theme.spacing(1) }}
         onClick={handleOpenCreateDigest}
       >
-        {t_i18n('', {
-          id: 'Create ...',
+        {t_i18n('Create {entity_type}', {
           values: { entity_type: t_i18n('Regular digest') },
         })}
       </Button>
       <Button
         onClick={handleOpenCreateLive}
       >
-        {t_i18n('', {
-          id: 'Create ...',
+        {t_i18n('Create {entity_type}', {
           values: { entity_type: t_i18n('Live trigger') },
         })}
       </Button>
@@ -80,7 +72,7 @@ const AlertCreation: FunctionComponent<TriggerCreationProps> = ({
         open={openDigest}
         handleClose={() => setOpenDigest(false)}
       />
-    </div>
+    </>
   );
 };
 

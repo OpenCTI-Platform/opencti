@@ -3,6 +3,8 @@ import { Badge, Stack, Tooltip } from '@mui/material';
 import Tag from '@common/tag/Tag';
 import type { Theme } from './Theme';
 import stopEvent from '../utils/domEvent';
+import { isWashVisibleOn } from '../utils/Colors';
+import { markingTone } from '../utils/severityTone';
 import FieldOrEmpty from './FieldOrEmpty';
 
 interface Marking {
@@ -30,44 +32,15 @@ const ChipMarking = ({
 }: ChipMarkingProps) => {
   const theme = useTheme<Theme>();
 
-  const getColor = () => {
-    let color = markingDefinition.x_opencti_color;
-
-    if (color) return color;
-
-    switch (markingDefinition.definition) {
-      case 'CD':
-      case 'CD-SF':
-      case 'DR':
-      case 'DR-SF':
-      case 'TLP:RED':
-      case 'PAP:RED':
-        color = theme.palette.severity.critical;
-        break;
-      case 'TLP:AMBER':
-      case 'TLP:AMBER+STRICT':
-      case 'PAP:AMBER':
-        color = theme.palette.severity.high;
-        break;
-      case 'NP':
-      case 'TLP:GREEN':
-      case 'PAP:GREEN':
-        color = theme.palette.severity.low;
-        break;
-      case 'SF':
-        color = theme.palette.severity.info;
-        break;
-      case 'NONE':
-        color = undefined;
-        break;
-      default:
-        color = theme.palette.severity.none;
-    }
-
-    return color;
-  };
-
-  const itemMarkingColor = getColor();
+  // A predefined marking (TLP, PAP, DR/NP/SF/CD) takes the tone every XTM Platform
+  // module draws for it, in the single design-system chip style. A custom
+  // marking keeps its administrator's colour whenever it can be seen.
+  const predefined = markingTone(markingDefinition.definition);
+  const stored = markingDefinition.x_opencti_color;
+  const itemMarkingColor = predefined === undefined && stored && isWashVisibleOn(stored, theme.palette.background.paper)
+    ? stored
+    : undefined;
+  const itemMarkingTone = predefined ?? (predefined === undefined && !stored ? 'neutral' : undefined);
   const hasClickCallback = onClick !== undefined;
 
   return (
@@ -76,6 +49,7 @@ const ChipMarking = ({
       labelTextTransform="none"
       disableTooltip={disableTooltip}
       {...itemMarkingColor && { color: itemMarkingColor }}
+      {...itemMarkingTone && { severity: itemMarkingTone }}
       {...hasClickCallback && {
         onClick: (e) => {
           stopEvent(e);
@@ -98,7 +72,13 @@ const ItemMarkings = ({
   if (!limit || markings.length <= 1) {
     return (
       <FieldOrEmpty source={markings}>
-        <Stack direction="row" gap={1} flexWrap="wrap">
+        <Stack
+          direction="row"
+          sx={{
+            gap: 1,
+            flexWrap: 'wrap',
+          }}
+        >
           {markings.map((markingDefinition) => (
             <ChipMarking
               key={markingDefinition.id}
@@ -118,10 +98,10 @@ const ItemMarkings = ({
     <Tooltip
       title={(
         <Stack
-          gap={1}
           direction="row"
-          flexWrap="wrap"
           sx={{
+            gap: 1,
+            flexWrap: 'wrap',
             alignItems: 'flex-start',
             p: 1,
           }}
@@ -149,7 +129,13 @@ const ItemMarkings = ({
         },
       }}
     >
-      <Stack direction="row" gap={1} flexWrap="wrap">
+      <Stack
+        direction="row"
+        sx={{
+          gap: 1,
+          flexWrap: 'wrap',
+        }}
+      >
         {markings.slice(0, limit).map((markingDefinition, index) => {
           const isLastVisible = index === limit - 1;
           const showBadge = hasOverflow && isLastVisible;

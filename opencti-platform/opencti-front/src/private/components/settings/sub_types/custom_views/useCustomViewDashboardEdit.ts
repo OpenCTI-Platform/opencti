@@ -6,8 +6,8 @@ import { useCustomViewDashboardEdit_Mutation } from './__generated__/useCustomVi
 import { useCustomViewDashboardEdit_LayoutMutation } from './__generated__/useCustomViewDashboardEdit_LayoutMutation.graphql';
 import { useCustomViewDashboardEdit_WidgetImportMutation } from './__generated__/useCustomViewDashboardEdit_WidgetImportMutation.graphql';
 import { useCustomViewDashboardEdit_Query$data } from './__generated__/useCustomViewDashboardEdit_Query.graphql';
-import { useFormatter } from 'src/components/i18n';
 import { useCustomViewDashboardEdit_WidgetExportQuery } from '@components/settings/sub_types/custom_views/__generated__/useCustomViewDashboardEdit_WidgetExportQuery.graphql';
+import { useFormatter } from 'src/components/i18n';
 
 export const customViewQuery = graphql`
   query useCustomViewDashboardEdit_Query($id: ID!) {
@@ -70,7 +70,7 @@ const useCustomViewDashboardEdit = ({ customView }: {
   const [commitSaveLayoutMutation] = useApiMutation<useCustomViewDashboardEdit_LayoutMutation>(customViewLayoutMutation);
   const [commitImportWidgetMutation] = useApiMutation<useCustomViewDashboardEdit_WidgetImportMutation>(customViewImportWidgetMutation);
 
-  const onSave = (id: string, newManifestEncoded: string, noRefresh: boolean, onCompleted: () => void) => {
+  const onSave = (id: string, newManifestEncoded: string, noRefresh: boolean, onCompleted: () => void, onError: (error: Error) => void) => {
     const commitMutation = noRefresh ? commitSaveLayoutMutation : commitSaveMutation;
     commitMutation({
       variables: {
@@ -94,8 +94,10 @@ const useCustomViewDashboardEdit = ({ customView }: {
         }
       },
       onCompleted,
-      onError: () => {
+      onError: (error) => {
         handleError('Failed to save custom view');
+        // Lets the next write of the custom view go.
+        onError(error);
       },
     });
   };

@@ -23,7 +23,7 @@ type Channel implements BasicObject & StixObject & StixCoreObject & StixDomainOb
     objectMarking: [MarkingDefinition!]
     objectOrganization: [Organization!]
     objectLabel: [Label!]
-    externalReferences(first: Int): ExternalReferenceConnection
+    externalReferences(first: Int, after: ID): ExternalReferenceConnection
     containersNumber: Number
     containers(first: Int, entityTypes: [String!]): ContainerConnection
     reports(first: Int): ReportConnection
@@ -142,7 +142,9 @@ type Channel implements BasicObject & StixObject & StixCoreObject & StixDomainOb
     status: Status
     workflowEnabled: Boolean
     workflowInstance: WorkflowInstance
+    x_opencti_closing_reason: String
     pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
+    customFieldValues: [CustomFieldValue!]
 }
 
 # Ordering
@@ -212,6 +214,7 @@ input ChannelAddInput {
     noTriggerImport: [Boolean]
     embedded: [Boolean]
     upsertOperations: [EditInput!]
+    customFieldValues: [CustomFieldValueAddInput!]
 }
 
 type Mutation {

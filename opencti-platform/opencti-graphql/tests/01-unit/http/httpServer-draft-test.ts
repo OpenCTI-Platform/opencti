@@ -19,7 +19,7 @@ vi.mock('../../../src/utils/access', async (importOriginal) => {
   };
 });
 
-vi.mock('../../../src/domain/user', () => ({
+vi.mock('../../../src/modules/user/user-domain', () => ({
   userEditField: mockUserEditField,
 }));
 
@@ -69,5 +69,14 @@ describe('checkDraftInContext service account hint', () => {
       expect((e as Error).message).toBe(`Draft ${draftId} cannot be found`);
       expect((e as Error).message).not.toContain('service account');
     }
+  });
+});
+
+describe('checkDraftInContext without an authenticated user', () => {
+  it('should require authentication instead of failing on the missing user', async () => {
+    const executeContext = { user: undefined, draft_context: 'draft-under-test' } as unknown as AuthContext;
+
+    await expect(checkDraftInContext(executeContext)).rejects.toMatchObject({ extensions: { code: 'AUTH_REQUIRED' } });
+    expect(mockGetEntitiesMapFromCache).not.toHaveBeenCalled();
   });
 });

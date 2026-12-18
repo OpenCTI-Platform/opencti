@@ -1,5 +1,5 @@
 import Grid from '@mui/material/Grid';
-import { makeStyles } from '@mui/styles';
+import Box from '@mui/material/Box';
 import { assoc, head, last, map, pluck } from 'ramda';
 import React, { Suspense, useMemo } from 'react';
 import { graphql, useFragment, usePreloadedQuery } from 'react-relay';
@@ -14,7 +14,7 @@ import Loader, { LoaderVariant } from '../../components/Loader';
 import useAuth, { UserContext } from '../../utils/hooks/useAuth';
 import { EXPLORE, KNOWLEDGE } from '../../utils/hooks/useGranted';
 import { usePaginationLocalStorage } from '../../utils/hooks/useLocalStorage';
-import { computeLevel } from '../../utils/Number';
+import { computeLogLevel } from '../../utils/Number';
 import Security from '../../utils/Security';
 import { lastDayOfThePreviousMonth, monthsAgo, yearsAgo } from '../../utils/Time';
 import LocationMiniMapTargets from './common/location/LocationMiniMapTargets';
@@ -24,18 +24,6 @@ import useQueryLoading from '../../utils/hooks/useQueryLoading';
 import useConnectedDocumentModifier from '../../utils/hooks/useConnectedDocumentModifier';
 import MarkdownDisplay from '../../components/markdownDisplay/MarkdownDisplay';
 import XtmHubPermissionRequiredDialog from './settings/xtm-hub/XtmHubPermissionRequiredDialog';
-
-// region styles
-// Deprecated - https://mui.com/system/styles/basics/
-// Do not use it for new code.
-const useStyles = makeStyles(() => ({
-  root: {
-    marginRight: -20,
-    paddingRight: 20,
-    paddingBottom: 30,
-  },
-}));
-// endregion
 
 // region inner components
 
@@ -106,7 +94,7 @@ const TargetedCountriesComponent = ({ queryRef }) => {
   const countries = map(
     (x) => assoc(
       'level',
-      computeLevel(x.value, last(values), head(values) + 1),
+      computeLogLevel(x.value, last(values), head(values) + 1),
       x.entity,
     ),
     data.stixCoreRelationshipsDistribution,
@@ -166,8 +154,9 @@ const DefaultDashboard = ({ timeField }) => {
       placeholder={<MarkdownDisplay content={noAccessMessage} />}
     >
       <Grid container={true} spacing={3}>
-        <Grid item xs={3}>
+        <Grid size={3}>
           <StixCoreObjectsNumber
+            withoutContainerTitle
             entityType="Intrusion-Set"
             config={config}
             parameters={{
@@ -188,8 +177,9 @@ const DefaultDashboard = ({ timeField }) => {
             }]}
           />
         </Grid>
-        <Grid item xs={3}>
+        <Grid size={3}>
           <StixCoreObjectsNumber
+            withoutContainerTitle
             entityType="Malware"
             config={config}
             parameters={{
@@ -210,8 +200,9 @@ const DefaultDashboard = ({ timeField }) => {
             }]}
           />
         </Grid>
-        <Grid item xs={3}>
+        <Grid size={3}>
           <StixCoreObjectsNumber
+            withoutContainerTitle
             entityType="Report"
             config={config}
             parameters={{
@@ -232,8 +223,9 @@ const DefaultDashboard = ({ timeField }) => {
             }]}
           />
         </Grid>
-        <Grid item xs={3}>
+        <Grid size={3}>
           <StixCoreObjectsNumber
+            withoutContainerTitle
             entityType="Indicator"
             config={config}
             parameters={{
@@ -254,7 +246,7 @@ const DefaultDashboard = ({ timeField }) => {
             }]}
           />
         </Grid>
-        <Grid item xs={3}>
+        <Grid size={3}>
           <StixRelationshipsHorizontalBars
             height={300}
             config={{
@@ -286,7 +278,7 @@ const DefaultDashboard = ({ timeField }) => {
             }]}
           />
         </Grid>
-        <Grid item xs={3}>
+        <Grid size={3}>
           <StixRelationshipsHorizontalBars
             height={300}
             config={{
@@ -318,7 +310,7 @@ const DefaultDashboard = ({ timeField }) => {
             }]}
           />
         </Grid>
-        <Grid item xs={6}>
+        <Grid size={6}>
           <StixRelationshipsMultiAreaChart
             height={300}
             config={{
@@ -346,7 +338,7 @@ const DefaultDashboard = ({ timeField }) => {
             }]}
           />
         </Grid>
-        <Grid item xs={3}>
+        <Grid size={3}>
           <StixRelationshipsPolarArea
             height={400}
             config={{
@@ -377,7 +369,7 @@ const DefaultDashboard = ({ timeField }) => {
             }]}
           />
         </Grid>
-        <Grid item xs={3}>
+        <Grid size={3}>
           <StixRelationshipsDistributionList
             overflow="hidden"
             parameters={{
@@ -410,7 +402,7 @@ const DefaultDashboard = ({ timeField }) => {
             }]}
           />
         </Grid>
-        <Grid item xs={6}>
+        <Grid size={6}>
           <Suspense
             fallback={(
               <LocationMiniMapTargets
@@ -422,7 +414,7 @@ const DefaultDashboard = ({ timeField }) => {
             <TargetedCountries timeField={timeField} />
           </Suspense>
         </Grid>
-        <Grid item xs={8}>
+        <Grid size={8}>
           <StixCoreObjectsList
             title={t_i18n('Latest reports')}
             config={config}
@@ -453,7 +445,7 @@ const DefaultDashboard = ({ timeField }) => {
             }]}
           />
         </Grid>
-        <Grid item xs={4}>
+        <Grid size={4}>
           <StixRelationshipsHorizontalBars
             height={410}
             config={{
@@ -550,6 +542,7 @@ const dashboardMeFragment = graphql`
     default_dashboard {
       id
     }
+    default_dashboard_preset
     default_time_field
   }
 `;
@@ -557,7 +550,6 @@ const dashboardMeFragment = graphql`
 const LOCAL_STORAGE_KEY = 'dashboard';
 
 const HomeDashboardComponent = ({ queryRef }) => {
-  const classes = useStyles();
   const { t_i18n } = useFormatter();
   const authContext = useAuth();
   const currentMe = authContext.me;
@@ -586,7 +578,7 @@ const HomeDashboardComponent = ({ queryRef }) => {
 
   return (
     <UserContext.Provider value={dashboardContextValue}>
-      <div className={classes.root} data-testid="dashboard-page">
+      <Box sx={{ marginRight: '-20px', paddingRight: '20px', paddingBottom: '30px' }} data-testid="dashboard-page">
         <XtmHubPermissionRequiredDialog />
         {defaultDashboard !== PLATFORM_DASHBOARD ? (
           <CustomHomeDashboard
@@ -596,7 +588,7 @@ const HomeDashboardComponent = ({ queryRef }) => {
         ) : (
           <DefaultDashboard timeField={default_time_field} />
         )}
-      </div>
+      </Box>
     </UserContext.Provider>
   );
 };

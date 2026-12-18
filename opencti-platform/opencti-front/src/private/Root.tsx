@@ -1,7 +1,6 @@
 import { StyledEngineProvider } from '@mui/material/styles';
 import React, { FunctionComponent, useMemo } from 'react';
 import { graphql, PreloadedQuery, useFragment, usePreloadedQuery, useSubscription } from 'react-relay';
-import { Navigate, useLocation } from 'react-router';
 import { AnalyticsProvider } from 'use-analytics';
 import Analytics from 'analytics';
 import { availableLanguage, ConnectedIntlProvider } from '../components/AppIntlProvider';
@@ -12,6 +11,8 @@ import platformModuleHelper from '../utils/platformModulesHelper';
 import { ONE_SECOND } from '../utils/Time';
 import { isNotEmptyField } from '../utils/utils';
 import Index from './Index';
+import EERequestContext from './components/common/entreprise_edition/EERequestContext';
+import { renderFeedbackRequest } from './components/common/entreprise_edition/EETooltip';
 import useQueryLoading from '../utils/hooks/useQueryLoading';
 import Loader from '../components/Loader';
 import generateAnalyticsConfig from './Analytics';
@@ -24,6 +25,7 @@ import useActiveTheme from '../utils/hooks/useActiveTheme';
 import { AppDataProvider } from '../utils/hooks/useAppData';
 import { ExportThemeProvider } from '../utils/ExportThemeContext';
 import defaultBrowserLang, { LANGUAGES } from '../utils/BrowserLanguage';
+import { resolveDateDisplay } from '../utils/dateDisplay';
 import { CustomViewsPreloadedDataContextProvider } from './components/custom_views/CustomViewsPreloadedDataContext';
 
 const rootSettingsFragment = graphql`
@@ -51,8 +53,10 @@ const rootSettingsFragment = graphql`
       }
     }
     platform_language
+    platform_date_format
+    platform_time_format
     platform_openaev_url
-    platform_opengrc_url
+    platform_opencrq_url
     platform_xtmhub_url
     xtm_hub_registration_status
     xtm_hub_backend_is_reachable
@@ -89,6 +93,7 @@ const rootSettingsFragment = graphql`
       license_type
       license_extra_expiration
       license_extra_expiration_days
+      license_source
     }
     platform_theme {
       name
@@ -115,6 +120,8 @@ const rootSettingsFragment = graphql`
     platform_ai_type
     platform_ai_has_token
     platform_trash_enabled
+    platform_bootstrap_status
+    platform_bootstrap_wizard_enabled
     filigran_chatbot_ai_cgu_status
     is_authentication_by_env
     platform_protected_sensitive_config {
@@ -208,9 +215,13 @@ const meUserFragment = graphql`
       name
     }
     unit_system
+    date_format
+    time_format
+    bootstrap_wizard_skipped
     submenu_show_icons
     submenu_auto_collapse
     monochrome_labels
+    datatable_view_preferences
     default_dashboards {
       id
       name
@@ -218,6 +229,7 @@ const meUserFragment = graphql`
     default_dashboard {
       id
     }
+    default_dashboard_preset
     default_time_field
     default_hidden_types
     effective_confidence_level {
@@ -263,10 +275,12 @@ const meUserFragment = graphql`
     }
     can_manage_sensitive_config
     unsubscribed_news_feed_types
-    password_valid_until
   }
 `;
 
+// /!\ Besides refreshing `me`, this subscription keeps the tab's GraphQL WebSocket open for its whole life
+// (the client is lazy): the platform relies on it to log a session out when its last tab is closed.
+// Removing it silently disables that feature (guarded by tests_e2e/settings/sessionPresence.spec.ts).
 const subscription = graphql`
   subscription RootMeSubscription {
     me {
@@ -403,19 +417,6 @@ const computeBannerSettings = (settings: RootSettings$data) => {
   };
 };
 
-const FORCE_PASSWORD_CHANGE_PATH = '/dashboard/change-password';
-
-const isPasswordExpiredFront = (user: { password_valid_until?: string | null }) => {
-  if (!user.password_valid_until) {
-    return false;
-  }
-  const expiryDate = new Date(user.password_valid_until);
-  if (Number.isNaN(expiryDate.getTime())) {
-    return false;
-  }
-  return new Date().getTime() >= expiryDate.getTime();
-};
-
 interface RootComponentProps {
   queryData: RootPrivateQuery$data;
 }
@@ -437,7 +438,6 @@ const RootComponent: FunctionComponent<RootComponentProps> = ({ queryData }) => 
   } = queryData;
   const settings = useFragment<RootSettings$key>(rootSettingsFragment, settingsFragment);
   const me = useFragment<RootMe_data$key>(meUserFragment, meFragment);
-  const location = useLocation();
 
   const { activeTheme } = useActiveTheme({
     userThemeId: me?.theme,
@@ -474,7 +474,10 @@ const RootComponent: FunctionComponent<RootComponentProps> = ({ queryData }) => 
   const platformAnalyticsConfiguration = useMemo(() => generateAnalyticsConfig(settings), [settings]);
   const metricsDefinition = useMemo(() => Array.from(settings.metrics_definition || []), [settings.metrics_definition]);
 
-  const { isReachable } = useNetworkCheck(`${settings?.platform_xtmhub_url}/health`);
+  const xtmHubHealthUrl = isNotEmptyField(settings?.platform_xtmhub_url)
+    ? `${settings.platform_xtmhub_url}/health`
+    : null;
+  const { isReachable } = useNetworkCheck(xtmHubHealthUrl);
   useBaseHrefAbsolute();
 
   const platformLanguage = settings.platform_language ?? null;
@@ -488,6 +491,10 @@ const RootComponent: FunctionComponent<RootComponentProps> = ({ queryData }) => 
     unitSystem = selectedLocale === LANGUAGES.ENGLISH ? 'Imperial' : 'Metric';
   }
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const dateDisplay = useMemo(
+    () => resolveDateDisplay(me, settings),
+    [me.date_format, me.time_format, settings.platform_date_format, settings.platform_time_format],
+  );
 
   const contextValue = useMemo(() => ({
     queryData,
@@ -501,21 +508,11 @@ const RootComponent: FunctionComponent<RootComponentProps> = ({ queryData }) => 
     about,
     themes,
     unitSystem,
+    dateDisplay,
     locale: selectedLocale,
     tz,
   }), [me, settings, bannerSettings, entitySettings, platformModuleHelpers,
-    schema, isReachable, about, themes, unitSystem, selectedLocale, tz]);
-
-  const passwordExpired = isPasswordExpiredFront(me);
-  const onForcePasswordChangeRoute = location.pathname.startsWith(FORCE_PASSWORD_CHANGE_PATH);
-
-  if (passwordExpired && !onForcePasswordChangeRoute) {
-    return <Navigate to={FORCE_PASSWORD_CHANGE_PATH} replace={true} />;
-  }
-
-  if (!passwordExpired && onForcePasswordChangeRoute) {
-    return <Navigate to="/dashboard" replace={true} />;
-  }
+    schema, isReachable, about, themes, unitSystem, dateDisplay, selectedLocale, tz]);
 
   return (
     <UserContext.Provider value={contextValue}>
@@ -531,7 +528,9 @@ const RootComponent: FunctionComponent<RootComponentProps> = ({ queryData }) => 
                 metricsDefinition={metricsDefinition}
               >
                 <AnalyticsProvider instance={Analytics(platformAnalyticsConfiguration)}>
-                  <Index settings={settings} />
+                  <EERequestContext.Provider value={renderFeedbackRequest}>
+                    <Index settings={settings} />
+                  </EERequestContext.Provider>
                 </AnalyticsProvider>
               </AppDataProvider>
             </ConnectedIntlProvider>

@@ -4,7 +4,10 @@ import FormButtonContainer from '@common/form/FormButtonContainer';
 import Drawer, { DrawerControlledDialProps } from '@components/common/drawer/Drawer';
 import ConfidenceField from '@components/common/form/ConfidenceField';
 import { Stack } from '@mui/material';
-import { Field, Form, Formik } from 'formik';
+import { Field, Form } from 'formik';
+import Formik from '@components/common/custom_fields/CustomFieldsFormik';
+import CustomFieldValuesCreation from '@components/common/custom_fields/CustomFieldValuesCreation';
+import { getCustomFieldValues } from '../../../../utils/customFields';
 import { FormikConfig } from 'formik/dist/types';
 import { FunctionComponent, useEffect, useState } from 'react';
 import { graphql } from 'react-relay';
@@ -21,6 +24,7 @@ import { handleErrorInForm } from '../../../../relay/environment';
 import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import useDefaultValues from '../../../../utils/hooks/useDefaultValues';
 import useMarkdownCreationFilesInput from '../../../../utils/markdown/useMarkdownCreationFilesInput';
 import { useDynamicSchemaCreationValidation, useIsMandatoryAttribute, yupShapeConditionalRequired } from '../../../../utils/hooks/useEntitySettings';
@@ -133,7 +137,7 @@ export const NarrativeCreationForm: FunctionComponent<NarrativeFormProps> = ({
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<NarrativeCreationMutation>({
     commit,
@@ -157,6 +161,7 @@ export const NarrativeCreationForm: FunctionComponent<NarrativeFormProps> = ({
     const allNames = splitMultilines(values.name);
     const variables: NarrativeCreationMutation$variables[] = allNames.map((name) => ({
       input: {
+        ...getCustomFieldValues(values),
         ...buildCreationFilesInput(values.file ? [values.file] : []),
         name,
         description: values.description,
@@ -199,6 +204,7 @@ export const NarrativeCreationForm: FunctionComponent<NarrativeFormProps> = ({
 
   return (
     <Formik<NarrativeAddInput>
+      entityType={NARRATIVE_TYPE}
       initialValues={initialValues}
       validationSchema={narrativeValidator}
       validateOnChange={true}
@@ -231,7 +237,7 @@ export const NarrativeCreationForm: FunctionComponent<NarrativeFormProps> = ({
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field
@@ -295,6 +301,7 @@ export const NarrativeCreationForm: FunctionComponent<NarrativeFormProps> = ({
                 : undefined
               }
             />
+            <CustomFieldValuesCreation />
             <FormButtonContainer>
               <Button
                 variant="secondary"
@@ -378,7 +385,13 @@ const NarrativeCreation: FunctionComponent<NarrativeCreationProps> = ({
           open={open}
           onClose={handleClose}
           title={(
-            <Stack direction="row" justifyContent="space-between" alignContent="center">
+            <Stack
+              direction="row"
+              sx={{
+                justifyContent: 'space-between',
+                alignContent: 'center',
+              }}
+            >
               {t_i18n('Create a narrative')}
               <BulkTextModalButton onClick={() => setBulkOpen(true)} />
             </Stack>

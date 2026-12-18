@@ -9,9 +9,18 @@ export default class SelectFieldPageModel {
     private readonly label: string,
     private readonly multiple: boolean,
     readonly rootLocator?: Locator,
+    // `getByRole` matches the accessible name by SUBSTRING, so a field named
+    // "Attribute" also resolves the one named "Date attribute" sitting beside
+    // it. Opt in where two fields in the same container share a word; left off
+    // by default so no existing call site changes behaviour.
+    private readonly exact: boolean = false,
   ) {
-    this.inputLocator = (rootLocator ?? page).getByRole('combobox', { name: label });
+    this.inputLocator = (rootLocator ?? page).getByRole('combobox', { name: label, exact });
     this.parentLocator = this.inputLocator.locator('../..');
+  }
+
+  getInput() {
+    return this.inputLocator;
   }
 
   async selectOption(option: string) {
@@ -21,10 +30,15 @@ export default class SelectFieldPageModel {
   }
 
   getOption(option: string) {
-    return this.parentLocator.getByText(option);
+    return this.parentLocator.getByText(option).first();
   }
 
+  // `.first()` because the library field nests its helper text inside the same
+  // subtree the trigger hangs from, so `getByText` matches the <p> AND its
+  // wrapper — two descriptions of one string, which strict mode rejects. The
+  // adapter renders exactly one `SelectHelperText`, so there is no duplicate
+  // error message to hide here.
   getByText(input: string) {
-    return this.parentLocator.getByText(input);
+    return this.parentLocator.getByText(input).first();
   }
 }

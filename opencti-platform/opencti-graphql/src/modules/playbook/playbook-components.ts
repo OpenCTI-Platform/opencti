@@ -16,7 +16,8 @@ import * as R from 'ramda';
 import type { JSONSchemaType } from 'ajv';
 import { type PlaybookComponent } from './playbook-types';
 import { AUTOMATION_MANAGER_USER, AUTOMATION_MANAGER_USER_UUID, executionContext, SYSTEM_USER } from '../../utils/access';
-import { pushToConnector, pushBundleToWorker } from '../../database/rabbitmq';
+import { pushBundleToWorker } from '../../database/rabbitmq';
+import { pushToConnector } from '../connector/connector-rabbitmq';
 import { ABSTRACT_STIX_CORE_RELATIONSHIP, ABSTRACT_STIX_CYBER_OBSERVABLE, ENTITY_TYPE_CONTAINER } from '../../schema/general';
 import type { BasicStoreRelation, StoreRelation } from '../../types/store';
 import { utcDate } from '../../utils/format';
@@ -25,14 +26,14 @@ import { generateInternalType } from '../../schema/schemaUtils';
 import { ENTITY_TYPE_CONTAINER_REPORT, isStixDomainObjectContainer } from '../../schema/stixDomainObject';
 import type { CyberObjectExtension, StixBundle, StixCyberObject, StixObject, StixOpenctiExtension } from '../../types/stix-2-1-common';
 import { STIX_EXT_OCTI, STIX_EXT_OCTI_SCO } from '../../types/stix-2-1-extensions';
-import { connectorsForPlaybook } from '../../database/repository';
+import { connectorsForPlaybook } from '../connector/connector-domain';
 import { fullEntitiesList, fullRelationsList } from '../../database/middleware-loader';
 import { logApp } from '../../config/conf';
 import { isEmptyField, isNotEmptyField, READ_RELATIONSHIPS_INDICES, READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED } from '../../database/utils';
 import { stixLoadByIds } from '../../database/middleware';
 import { isStixCyberObservable } from '../../schema/stixCyberObservable';
 import { RELATION_BASED_ON } from '../../schema/stixCoreRelationship';
-import type { StixRelation } from '../../types/stix-2-1-sro';
+import type { StixRelation, StixSighting } from '../../types/stix-2-1-sro';
 import { isStixMatchFilterGroup } from '../../utils/filtering/filtering-stix/stix-filtering';
 import { ENTITY_TYPE_INDICATOR } from '../indicator/indicator-types';
 import { FilterMode } from '../../generated/graphql';
@@ -50,6 +51,7 @@ import { PLAYBOOK_CREATE_INDICATOR_COMPONENT } from './components/create-indicat
 import { PLAYBOOK_CREATE_OBSERVABLE_COMPONENT } from './components/create-observable-component';
 import { PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT } from './components/ai-agent-component';
 import { PLAYBOOK_AI_AGENT_SEND_COMPONENT } from './components/ai-agent-send-component';
+import { PLAYBOOK_XTM_ONE_FLOW_COMPONENT } from './components/xtm-one-flow-component';
 import { PLAYBOOK_NOTIFIER_COMPONENT } from './components/notifier-component';
 import { buildPlaybookEventContext, extractBundleBaseElement } from './playbook-utils';
 
@@ -242,7 +244,7 @@ export const PLAYBOOK_MATCHING_COMPONENT: PlaybookComponent<MatchConfiguration> 
   executor: async ({ playbookNode, dataInstanceId, bundle, event }) => {
     const context = executionContext('playbook_components');
     const { filters, all } = playbookNode.configuration;
-    const jsonFilters = JSON.parse(filters);
+    const jsonFilters = filters ? JSON.parse(filters) : undefined; // no filters: everything matches
     const eventContext = buildPlaybookEventContext(event);
     // Checking on all bundle elements
     if (all) {
@@ -286,7 +288,7 @@ export const PLAYBOOK_REDUCING_COMPONENT: PlaybookComponent<ReduceConfiguration>
     const context = executionContext('playbook_components');
     const baseData = extractBundleBaseElement(dataInstanceId, bundle);
     const { filters } = playbookNode.configuration;
-    const jsonFilters = JSON.parse(filters);
+    const jsonFilters = filters ? JSON.parse(filters) : undefined; // no filters: everything matches
     const eventContext = buildPlaybookEventContext(event);
     const matchedElements = [];
     for (let index = 0; index < bundle.objects.length; index += 1) {
@@ -493,7 +495,7 @@ const PLAYBOOK_RULE_COMPONENT: PlaybookComponent<RuleConfiguration> = {
         // eslint-disable-next-line max-len
         const relationOpts = { fromId: id, toTypes: [ABSTRACT_STIX_CYBER_OBSERVABLE], indices: inferences ? READ_RELATIONSHIPS_INDICES : READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED };
         const basedOnRelations = await fullRelationsList<BasicStoreRelation>(context, AUTOMATION_MANAGER_USER, RELATION_BASED_ON, relationOpts);
-        const targetIds = R.uniq(basedOnRelations.map((relation) => relation.fromId));
+        const targetIds = R.uniq(basedOnRelations.map((relation) => relation.toId));
         if (targetIds.length > 0) {
           const observables = await stixLoadByIds(context, AUTOMATION_MANAGER_USER, targetIds) as StixObject[];
           pushAll(bundle.objects, observables);
@@ -585,6 +587,11 @@ const PLAYBOOK_RULE_COMPONENT: PlaybookComponent<RuleConfiguration> = {
       if (baseDataRelation.source_ref && baseDataRelation.target_ref) {
         idsToResolve = R.uniq([...idsToResolve, baseDataRelation.source_ref, baseDataRelation.target_ref]);
       }
+      // In case of sighting, we also resolve the sighting_of and where_sighted
+      const baseDataSighting = baseData as StixSighting;
+      if (baseDataSighting.sighting_of_ref && baseDataSighting.where_sighted_refs) {
+        idsToResolve = R.uniq([...idsToResolve, baseDataSighting.sighting_of_ref, ...baseDataSighting.where_sighted_refs]);
+      }
       const elements = await stixLoadByIds(context, AUTOMATION_MANAGER_USER, idsToResolve) as StixObject[];
       if (elements.length > 0) {
         pushAll(bundle.objects, elements);
@@ -620,4 +627,5 @@ export const PLAYBOOK_COMPONENTS: { [k: string]: PlaybookComponent<object> } = {
   [PLAYBOOK_SEND_EMAIL_TEMPLATE_COMPONENT.id]: PLAYBOOK_SEND_EMAIL_TEMPLATE_COMPONENT,
   [PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT.id]: PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT,
   [PLAYBOOK_AI_AGENT_SEND_COMPONENT.id]: PLAYBOOK_AI_AGENT_SEND_COMPONENT,
+  [PLAYBOOK_XTM_ONE_FLOW_COMPONENT.id]: PLAYBOOK_XTM_ONE_FLOW_COMPONENT,
 };

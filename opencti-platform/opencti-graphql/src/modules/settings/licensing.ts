@@ -19,40 +19,25 @@ import { now, utcDate } from '../../utils/format';
 import { OPENCTI_CA } from '../../enterprise-edition/opencti_ca';
 import conf, { PLATFORM_VERSION } from '../../config/conf';
 import type { BasicStoreSettings } from '../../types/settings';
-import type { PlatformEe } from '../../generated/graphql';
-
-const GLOBAL_LICENSE_OPTION = 'global';
-const LICENSE_TYPE_STANDARD = 'standard';
-const LICENSE_TYPE_NFR = 'nfr';
-const LICENSE_TYPE_TRIAL = 'trial';
-const LICENSE_TYPE_LTS = 'lts';
-const LICENSE_TYPE_CI = 'ci';
-const LICENSE_TYPES = [
-  LICENSE_TYPE_STANDARD,
-  LICENSE_TYPE_NFR,
-  LICENSE_TYPE_TRIAL,
-  LICENSE_TYPE_LTS,
+import { type PlatformEe, PlatformEeSource } from '../../generated/graphql';
+import { buildXtmLicenseContext, getCurrentXtmLicenseProof, verifyXtmLicenseProof } from '../xtm/one/xtm-one-license';
+import {
+  computeCiLicenseExpirationDate,
+  getExtensionValue,
+  GLOBAL_LICENSE_OPTION,
+  LICENSE_LEGACY_CREATOR,
+  LICENSE_LEGACY_PRODUCT,
+  LICENSE_LEGACY_TYPE,
+  LICENSE_OID_CREATOR,
+  LICENSE_OID_PRODUCT,
+  LICENSE_OID_TYPE,
   LICENSE_TYPE_CI,
-];
+  LICENSE_TYPE_LTS,
+  LICENSE_TYPE_TRIAL,
+  LICENSE_TYPES,
+} from './license-certificate';
+
 export const IS_LTS_PLATFORM = PLATFORM_VERSION.includes('lts');
-
-// https://www.iana.org/assignments/enterprise-numbers/enterprise-numbers
-// 62944 - Filigran
-export const LICENSE_OID_TYPE = '1.3.6.1.4.1.62944.10';
-export const LICENSE_OID_PRODUCT = '1.3.6.1.4.1.62944.20';
-export const LICENSE_OID_CREATOR = '1.3.6.1.4.1.62944.30';
-// Legacy OIDs
-export const LICENSE_LEGACY_TYPE = '6.2.9.4.4.10';
-export const LICENSE_LEGACY_PRODUCT = '6.2.9.4.4.20';
-export const LICENSE_LEGACY_CREATOR = '6.2.9.4.4.30';
-
-const getExtensionValue = (clientCrt: forge.pki.Certificate, standardOid: string, legacyOid: string) => {
-  const extStandard = clientCrt.extensions.find((ext) => ext.id === standardOid);
-  if (extStandard) {
-    return extStandard.value;
-  }
-  return clientCrt.extensions.find((ext) => ext.id === legacyOid)?.value;
-};
 
 export const getEnterpriseEditionActivePem = (settings: BasicStoreSettings) => {
   const pemFromConfig: string | undefined = conf.get('app:enterprise_edition_license');
@@ -63,12 +48,52 @@ export const getEnterpriseEditionActivePem = (settings: BasicStoreSettings) => {
   };
 };
 
-export const decodeLicensePem = (settings: BasicStoreSettings, overridePem?: string): PlatformEe => {
+// XTM One counts its expiration warning in days.
+const XTM_LICENSE_EXPIRATION_PREVENTION = 90 * 24 * 60 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
+
+// Enterprise Edition granted by a Filigran license (the XTM One license, product `filigran xtm`, signed by the XTM
+// CA), verified with XTM One's own rules and described like an OpenCTI license from the certificate itself. The
+// certificate comes from the XTM One registration answer, or is the license pasted in this platform's settings.
+const getFiligranLicenseEnterpriseEdition = (
+  settings: BasicStoreSettings,
+  pem: unknown,
+  source: PlatformEeSource,
+  licenseByConfiguration = false,
+): PlatformEe | undefined => {
+  const pastedInPlatform = source === PlatformEeSource.FiligranLicense;
+  const verification = verifyXtmLicenseProof(pem, buildXtmLicenseContext(settings, IS_LTS_PLATFORM, pastedInPlatform));
+  const { certificate, licenseType, validUntil } = verification;
+  if (!verification.granted || !certificate || !licenseType || !validUntil) {
+    return undefined;
+  }
   const currentDate = new Date();
-  const { pem, licenseByConfiguration } = overridePem ? {
-    pem: overridePem,
-    licenseByConfiguration: false,
-  } : getEnterpriseEditionActivePem(settings);
+  const license_expired = currentDate > certificate.expirationDate || currentDate < certificate.startDate;
+  const hasGracePeriod = licenseType !== LICENSE_TYPE_TRIAL && licenseType !== LICENSE_TYPE_CI;
+  const license_extra_expiration = license_expired && hasGracePeriod;
+  return {
+    license_enterprise: true,
+    license_by_configuration: licenseByConfiguration,
+    license_validated: true,
+    license_valid_cert: true,
+    license_customer: certificate.customer,
+    license_expired,
+    license_extra_expiration,
+    license_extra_expiration_days: license_extra_expiration ? Math.floor((validUntil.getTime() - currentDate.getTime()) / DAY) : 0,
+    license_expiration_date: certificate.expirationDate,
+    license_start_date: certificate.startDate,
+    license_expiration_prevention: hasGracePeriod && certificate.expirationDate.getTime() - currentDate.getTime() < XTM_LICENSE_EXPIRATION_PREVENTION,
+    license_platform: certificate.platform,
+    license_type: licenseType,
+    license_platform_match: true,
+    license_creator: certificate.creator,
+    license_global: certificate.global,
+    license_source: source,
+  };
+};
+
+const decodeOpenctiLicensePem = (settings: BasicStoreSettings, pem: string | undefined, licenseByConfiguration: boolean): PlatformEe => {
+  const currentDate = new Date();
   const license_enterprise = pem !== undefined && isNotEmptyField(pem);
   if (license_enterprise) {
     try {
@@ -86,10 +111,7 @@ export const decodeLicensePem = (settings: BasicStoreSettings, overridePem?: str
       const license_expiration_date = clientCrt.validity.notAfter;
       if (license_type === LICENSE_TYPE_CI) {
         // settings.created_at is sometime a string...
-        const createdAt = new Date(settings.created_at);
-        const ciPlatformEndDate = new Date(createdAt.getTime() + 2700000);
-        const certEndDate = new Date(license_start_date.getTime() + 31536000000);
-        const expirationDate = ciPlatformEndDate < certEndDate ? ciPlatformEndDate : certEndDate;
+        const expirationDate = computeCiLicenseExpirationDate(new Date(settings.created_at), license_start_date);
         license_expiration_date.setTime(expirationDate.getTime());
       }
       const license_expired = currentDate > license_expiration_date || currentDate < license_start_date;
@@ -126,6 +148,7 @@ export const decodeLicensePem = (settings: BasicStoreSettings, overridePem?: str
         license_platform_match,
         license_creator,
         license_global,
+        license_source: PlatformEeSource.OpenctiLicense,
       };
     } catch {
       // Nothing to do here
@@ -148,14 +171,37 @@ export const decodeLicensePem = (settings: BasicStoreSettings, overridePem?: str
     license_platform_match: true,
     license_creator: 'Unknown',
     license_global: false,
+    license_source: PlatformEeSource.OpenctiLicense,
   };
+};
+
+/**
+ * The license this platform holds (configuration first, then settings), or the one being installed (`overridePem`).
+ * An OpenCTI license signed by the OpenCTI CA is read as always. A certificate that is not one is then read as a
+ * Filigran license: accepted when the XTM CA signed it and its OpenCTI sub-license lists `global` or this platform.
+ */
+export const decodeLicensePem = (settings: BasicStoreSettings, overridePem?: string): PlatformEe => {
+  const { pem, licenseByConfiguration } = overridePem ? {
+    pem: overridePem,
+    licenseByConfiguration: false,
+  } : getEnterpriseEditionActivePem(settings);
+  const openctiLicense = decodeOpenctiLicensePem(settings, pem, licenseByConfiguration);
+  if (openctiLicense.license_valid_cert || !openctiLicense.license_enterprise) {
+    return openctiLicense;
+  }
+  return getFiligranLicenseEnterpriseEdition(settings, pem, PlatformEeSource.FiligranLicense, licenseByConfiguration) ?? openctiLicense;
 };
 
 let cachedLicence: PlatformEe | undefined = undefined;
 let cachedPem: string | undefined = undefined;
 let cacheExpiration: number | undefined = undefined;
 
-export const getEnterpriseEditionInfo = (settings: BasicStoreSettings) => {
+/**
+ * The Enterprise Edition of this platform, read by every Enterprise Edition check: its own valid license (an OpenCTI
+ * license, or a Filigran license pasted in the settings), otherwise the verified Filigran license of the XTM One
+ * registration answer that sub-licenses this platform, otherwise the (invalid) own license state.
+ */
+export const getEnterpriseEditionInfo = (settings: BasicStoreSettings): PlatformEe => {
   const { pem } = getEnterpriseEditionActivePem(settings);
   const now = Date.now();
   if (cachedLicence === undefined || cachedPem !== pem || (cacheExpiration !== undefined && now > cacheExpiration)) {
@@ -163,5 +209,9 @@ export const getEnterpriseEditionInfo = (settings: BasicStoreSettings) => {
     cachedPem = pem;
     cacheExpiration = now + 300000; // Cache for 5 minutes
   }
-  return cachedLicence;
+  const ownLicense = { license_source: PlatformEeSource.OpenctiLicense, ...cachedLicence };
+  if (ownLicense.license_validated) {
+    return ownLicense;
+  }
+  return getFiligranLicenseEnterpriseEdition(settings, getCurrentXtmLicenseProof(), PlatformEeSource.XtmOneLicense) ?? ownLicense;
 };

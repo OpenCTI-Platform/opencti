@@ -1,12 +1,14 @@
 import { files } from '../schema/attribute-definition';
 import { isInternalObject } from '../schema/internalObject';
 import { isInternalRelationship } from '../schema/internalRelationship';
+import { ENTITY_TYPE_KILL_CHAIN_PHASE, ENTITY_TYPE_LABEL, ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
 import { getDraftContext } from '../utils/draftContext';
 import { READ_INDEX_DRAFT_OBJECTS, UPDATE_OPERATION_ADD, UPDATE_OPERATION_REMOVE, UPDATE_OPERATION_REPLACE } from './utils';
 import { DRAFT_OPERATION_CREATE, DRAFT_OPERATION_DELETE, DRAFT_OPERATION_DELETE_LINKED, DRAFT_OPERATION_UPDATE } from '../modules/draftWorkspace/draftOperations';
 import { EditOperation } from '../generated/graphql';
 import type { AuthContext, AuthUser } from '../types/user';
 import type { BasicStoreBase, DraftChange, InternalEditInput } from '../types/store';
+import { asArray } from '../utils/arrayUtil';
 
 export const getDraftFilePrefix = (draftId: string): string => {
   return `draft/${draftId}/`;
@@ -74,6 +76,15 @@ export const isDraftSupportedEntity = (element: Record<string, any>): boolean =>
   return !isInternalObject(element.entity_type) && !isInternalRelationship(element.entity_type);
 };
 
+// Meta objects read from the cache that a ref relation never writes on its target side
+// (object-marking, object-label and kill-chain-phase are not impacted there).
+// A relation written in a draft keeps the live element on such a side: copying it into the draft index
+// would make every later load by id of it in the draft find two documents (#21006).
+const DRAFT_LIVE_RELATION_TARGET_TYPES = [ENTITY_TYPE_MARKING_DEFINITION, ENTITY_TYPE_LABEL, ENTITY_TYPE_KILL_CHAIN_PHASE];
+export const isDraftCopiedRelationTarget = (element: Record<string, any>): boolean => {
+  return isDraftSupportedEntity(element) && !DRAFT_LIVE_RELATION_TARGET_TYPES.includes(element.entity_type);
+};
+
 type PatchValue = {
   replaced_value: any[];
   added_value: any[];
@@ -132,17 +143,10 @@ export const buildUpdateFieldPatch = (rawUpdatePatch: string): InternalEditInput
   return resultFieldPatch;
 };
 
-// Some resolved inputs can carry a non-array value/previous (e.g. a single scalar) depending on their origin.
-// Coerce to an array defensively so downstream consolidation logic never crashes with a "map is not a function" error.
-const asArray = (value: unknown): any[] => {
-  if (value === undefined || value === null) {
-    return [];
-  }
-  return Array.isArray(value) ? value : [value];
-};
-
 export const getConsolidatedUpdatePatch = (currentUpdatePatch: UpdatePatch, updatedInputsResolved: InternalEditInput[]): UpdatePatch => {
   const newUpdatePatch = currentUpdatePatch;
+  // Some resolved inputs can carry a non-array value/previous (e.g. a single scalar) depending on their origin.
+  // Coerce to an array defensively so downstream consolidation logic never crashes with a "map is not a function" error.
   const nonResolvedInput = updatedInputsResolved
     .map((i) => {
       return {

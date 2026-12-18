@@ -23,7 +23,7 @@ type Event implements BasicObject & StixCoreObject & StixDomainObject & StixObje
     objectMarking: [MarkingDefinition!]
     objectOrganization: [Organization!]
     objectLabel: [Label!]
-    externalReferences(first: Int): ExternalReferenceConnection
+    externalReferences(first: Int, after: ID): ExternalReferenceConnection
     containersNumber: Number
     containers(first: Int, entityTypes: [String!]): ContainerConnection
     reports(first: Int): ReportConnection
@@ -145,7 +145,9 @@ type Event implements BasicObject & StixCoreObject & StixDomainObject & StixObje
     status: Status
     workflowEnabled: Boolean
     workflowInstance: WorkflowInstance
+    x_opencti_closing_reason: String
     pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
+    customFieldValues: [CustomFieldValue!]
 }
 
 # Ordering
@@ -219,6 +221,7 @@ input EventAddInput {
     noTriggerImport: [Boolean]
     embedded: [Boolean]
     upsertOperations: [EditInput!]
+    customFieldValues: [CustomFieldValueAddInput!]
 }
 
 type Mutation {

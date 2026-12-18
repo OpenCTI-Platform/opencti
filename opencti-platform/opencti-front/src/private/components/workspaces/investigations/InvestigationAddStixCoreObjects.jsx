@@ -24,10 +24,15 @@ const InvestigationAddStixCoreObjects = (props) => {
     handleClose,
     mapping,
     workspaceStixCoreObjects,
+    open: controlledOpen,
+    onOpenChange,
   } = props;
   const { t_i18n } = useFormatter();
   const { stixDomainObjectTypes, stixCyberObservableTypes } = useAttributes();
-  const [open, setOpen] = useState(false);
+  // The graph controls the drawer when it can be opened from elsewhere than this button (the empty state).
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
+  const setOpen = onOpenChange ?? setLocalOpen;
 
   const isTypeDomainObject = (types) => {
     return !types
@@ -150,6 +155,7 @@ const InvestigationAddStixCoreObjects = (props) => {
           <IconButton
             color="primary"
             onClick={() => setOpen(true)}
+            aria-label={t_i18n('Add an entity to this investigation')}
           >
             <Add />
           </IconButton>
@@ -201,6 +207,7 @@ const InvestigationAddStixCoreObjects = (props) => {
           filters={filters}
           paginationOptions={searchPaginationOptions}
           numberOfElements={numberOfElements}
+          checkboxExtension={true}
           iconExtension={true}
           parametersWithPadding={true}
           disableExport={true}

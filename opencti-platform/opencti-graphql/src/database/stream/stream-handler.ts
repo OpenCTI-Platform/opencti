@@ -1,7 +1,18 @@
 import { ATTR_DB_NAMESPACE, SEMATTRS_DB_NAME } from '@opentelemetry/semantic-conventions';
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { BasicWorkflowStatus, StoreObject, StoreRelation } from '../../types/store';
-import type { ActivityStreamEvent, BaseEvent, Change, CreateEventOpts, EventOpts, SseEvent, StreamDataEvent, StreamNotifEvent, UpdateEventOpts } from '../../types/event';
+import type {
+  ActivityStreamEvent,
+  BaseEvent,
+  Change,
+  CreateEventOpts,
+  EventOpts,
+  MergeEvent,
+  SseEvent,
+  StreamDataEvent,
+  StreamNotifEvent,
+  UpdateEventOpts,
+} from '../../types/event';
 import { isStixExportableInStreamData } from '../../schema/stixCoreObject';
 import { generateCreateMessage, generateDeleteMessage, generateRestoreMessage } from '../data-changes';
 import {
@@ -25,6 +36,7 @@ import { telemetry } from '../../config/tracing';
 import { logApp } from '../../config/conf';
 import { getEntitiesMapFromCache } from '../cache';
 import { ENTITY_TYPE_STATUS } from '../../schema/internalObject';
+import { trackWorkTouchedElement } from '../work-touched-elements';
 
 const streamClient: RawStreamClient = rawRedisStreamClient;
 export const initializeStreamStack = async () => {
@@ -49,7 +61,9 @@ const resolveWorkflowStatusName = async (context: AuthContext, user: AuthUser, i
 const pushToStream = async <T extends BaseEvent> (context: AuthContext, user: AuthUser, event: T, opts: EventOpts = {}) => {
   const draftContext = getDraftContext(context, user);
   const eventToPush = { ...event, event_id: context.eventId };
-  if (!draftContext && isStreamPublishable(opts)) {
+  const isPublishable = isStreamPublishable(opts);
+
+  if (!draftContext && isPublishable) {
     if (STREAM_FULL_DEBUG_ACTIVATED) {
       logApp.info('Pushing event to stream', { event: eventToPush });
     }
@@ -61,10 +75,14 @@ const pushToStream = async <T extends BaseEvent> (context: AuthContext, user: Au
       // Deprecated attribute to be removed when transition done
       [SEMATTRS_DB_NAME]: 'stream_engine',
     }, pushToStreamFn);
+    await trackWorkTouchedElement(context, event, opts.createdRefs);
   }
 };
 
 export const publishStixToStream = async (context: AuthContext, user: AuthUser, event: StreamDataEvent) => {
+  await pushToStream(context, user, event);
+};
+export const publishMergeEventToStream = async (context: AuthContext, user: AuthUser, event: MergeEvent) => {
   await pushToStream(context, user, event);
 };
 

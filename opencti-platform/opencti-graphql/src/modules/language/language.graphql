@@ -23,7 +23,7 @@ type Language implements BasicObject & StixCoreObject & StixDomainObject & StixO
     objectMarking: [MarkingDefinition!]
     objectOrganization: [Organization!]
     objectLabel: [Label!]
-    externalReferences(first: Int): ExternalReferenceConnection
+    externalReferences(first: Int, after: ID): ExternalReferenceConnection
     containersNumber: Number
     containers(first: Int, entityTypes: [String!]): ContainerConnection
     reports(first: Int): ReportConnection
@@ -140,7 +140,9 @@ type Language implements BasicObject & StixCoreObject & StixDomainObject & StixO
     status: Status
     workflowEnabled: Boolean
     workflowInstance: WorkflowInstance
+    x_opencti_closing_reason: String
     pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
+    customFieldValues: [CustomFieldValue!]
 }
 
 enum LanguagesOrdering {
@@ -205,6 +207,7 @@ input LanguageAddInput {
     filesMarkings: [[String]]
     noTriggerImport: [Boolean]
     embedded: [Boolean]
+    customFieldValues: [CustomFieldValueAddInput!]
 }
 
 type Mutation {

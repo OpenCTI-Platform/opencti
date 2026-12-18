@@ -15,14 +15,23 @@ const mockChannelPublish = vi.fn((_exchange, _routingKey, _content, _options, ca
   callback(null);
   return true;
 });
+// Channel methods used through util.promisify: they answer through their last argument
+const succeedingCallback = () => vi.fn((...args: any[]) => args[args.length - 1](null, {}));
 const mockChannel = {
   on: vi.fn(),
+  close: vi.fn(),
   publish: mockChannelPublish,
+  assertExchange: succeedingCallback(),
+  assertQueue: succeedingCallback(),
+  bindQueue: succeedingCallback(),
+  deleteExchange: succeedingCallback(),
+  consume: vi.fn(),
 };
 const mockConnection = {
   on: vi.fn(),
   close: vi.fn(),
   createConfirmChannel: vi.fn((cb) => cb(null, mockChannel)),
+  createChannel: vi.fn((cb) => cb(null, mockChannel)),
 };
 vi.mock('amqplib/callback_api', () => ({
   default: {
@@ -34,6 +43,7 @@ vi.mock('amqplib/callback_api', () => ({
 vi.mock('../../../src/config/conf', () => ({
   default: { get: vi.fn(() => undefined) },
   booleanConf: vi.fn(() => false),
+  TLS_REJECT_UNAUTHORIZED: true,
   configureCA: vi.fn(() => ({})),
   loadCert: vi.fn(),
   logApp: {
@@ -94,8 +104,32 @@ vi.mock('lru-cache', () => {
   return { LRUCache: FakeLRUCache };
 });
 
+import amqp from 'amqplib/callback_api';
+import { logApp } from '../../../src/config/conf';
+import { fullEntitiesList } from '../../../src/database/middleware-loader';
+import { getHttpClient } from '../../../src/utils/http-client';
 import { updateExpectationsNumber } from '../../../src/domain/work';
-import { buildSplitMessages, getConnectorQueueSize, metrics, pushBundleToWorker } from '../../../src/database/rabbitmq';
+import {
+  buildSplitMessages,
+  executeRabbitmq,
+  getBestBackgroundConnectorId,
+  getQueueConsumersByType,
+  metrics,
+  pushBundleToWorker,
+  rabbitMQIsAlive,
+} from '../../../src/database/rabbitmq';
+import {
+  connectorConfig,
+  consumeQueue,
+  enforceQueuesConsistency,
+  getConnectorQueueDetails,
+  getConnectorQueueSize,
+  getInternalBackgroundTaskQueues,
+  getInternalQueues,
+  initializeInternalQueues,
+  unregisterExchanges,
+} from '../../../src/modules/connector/connector-rabbitmq';
+import type { AuthContext, AuthUser } from '../../../src/types/user';
 
 describe('rabbitmq: metrics', () => {
   const context = {};
@@ -199,11 +233,48 @@ describe('rabbitmq: metrics', () => {
 });
 
 describe('rabbitmq: getConnectorQueueSize', () => {
-  const context = {};
-  const user = {};
+  const context = {} as AuthContext;
+  const user = {} as AuthUser;
 
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe('connector RabbitMQ configuration', () => {
+    it('should build the connector queue configuration with callback and dead-letter routing', () => {
+      const config = connectorConfig('connector-123', 'https://connector.example/callback');
+
+      expect(config).toMatchObject({
+        listen: 'opencti_listen_connector-123',
+        listen_routing: 'opencti_listen_routing_connector-123',
+        listen_exchange: 'opencti_amqp.connector.exchange',
+        push: 'opencti_push_connector-123',
+        push_routing: 'opencti_push_routing_connector-123',
+        push_exchange: 'opencti_amqp.worker.exchange',
+        listen_callback_uri: 'https://connector.example/callback',
+        dead_letter_routing: 'opencti_listen_routing_too-large-bundle',
+      });
+    });
+
+    it('should expose all internal queues including every background task queue', () => {
+      const backgroundTaskQueues = getInternalBackgroundTaskQueues();
+      const internalQueues = getInternalQueues();
+
+      expect(backgroundTaskQueues).toHaveLength(4);
+      expect(backgroundTaskQueues).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          id: 'background-task-0',
+          scope: 'Background-Task',
+          type: 'internal',
+        }),
+      ]));
+      expect(internalQueues).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: 'too-large-bundle' }),
+        expect.objectContaining({ id: 'playbook' }),
+        expect.objectContaining({ id: 'sync' }),
+        ...backgroundTaskQueues,
+      ]));
+    });
   });
 
   afterEach(() => {
@@ -285,6 +356,29 @@ describe('rabbitmq: getConnectorQueueSize', () => {
     });
 
     const result = await getConnectorQueueSize(context, user, 'connector-abc');
+    expect(result).toBe(15);
+  });
+
+  it('should not count the queues of a connector whose id contains the requested one', async () => {
+    mockHttpClient.get.mockImplementation((url: string) => {
+      if (url === '/api/overview') {
+        return Promise.resolve({ data: { rabbitmq_version: '3.12.0' } });
+      }
+      if (url.includes('/api/queues')) {
+        return Promise.resolve({
+          data: [
+            { name: 'opencti_push_connector-1', messages: 10, consumers: 1 },
+            { name: 'opencti_listen_connector-1', messages: 5, consumers: 0 },
+            { name: 'opencti_push_connector-10', messages: 100, consumers: 1 },
+            { name: 'opencti_listen_connector-10', messages: 50, consumers: 0 },
+            { name: 'opencti_push_connector-1-replica', messages: 1000, consumers: 1 },
+          ],
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    const result = await getConnectorQueueSize(context, user, 'connector-1');
     expect(result).toBe(15);
   });
 });
@@ -617,5 +711,384 @@ describe('rabbitmq: pushBundleToWorker (centralized expectations tracking)', () 
 
     expect(updateExpectationsNumber).not.toHaveBeenCalled();
     expect(mockChannelPublish).not.toHaveBeenCalled();
+  });
+});
+
+describe('rabbitmq: getQueueConsumersByType', () => {
+  const context = {};
+  const user = {};
+
+  const mockQueues = (queues: unknown[]) => {
+    mockHttpClient.get.mockImplementation((url: string) => {
+      if (url === '/api/overview') {
+        return Promise.resolve({ data: { rabbitmq_version: '3.12.0' } });
+      }
+      if (url.includes('/api/queues')) {
+        return Promise.resolve({ data: queues });
+      }
+      return Promise.resolve({ data: {} });
+    });
+  };
+
+  const pushQueue = (id: string, type: string | undefined, consumers: number) => ({
+    name: `opencti_push_${id}`,
+    consumers,
+    arguments: type === undefined ? {} : { config: { id, type } },
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should sum consumers per connector type', async () => {
+    mockQueues([
+      pushQueue('a', 'EXTERNAL_IMPORT', 2),
+      pushQueue('b', 'EXTERNAL_IMPORT', 3),
+      pushQueue('c', 'INTERNAL_ENRICHMENT', 1),
+    ]);
+
+    const result = await getQueueConsumersByType(context, user);
+
+    expect(result).toEqual({ EXTERNAL_IMPORT: 5, INTERNAL_ENRICHMENT: 1 });
+  });
+
+  it('should report every connector type, including those without consumer', async () => {
+    mockQueues([
+      pushQueue('a', 'EXTERNAL_IMPORT', 2),
+      pushQueue('b', 'INTERNAL_EXPORT_FILE', 0),
+    ]);
+
+    const result = await getQueueConsumersByType(context, user);
+
+    expect(result).toEqual({ EXTERNAL_IMPORT: 2, INTERNAL_EXPORT_FILE: 0 });
+  });
+
+  it('should ignore listen queues and non platform queues', async () => {
+    mockQueues([
+      pushQueue('a', 'EXTERNAL_IMPORT', 2),
+      { name: 'opencti_listen_a', consumers: 7, arguments: { config: { type: 'EXTERNAL_IMPORT' } } },
+      { name: 'other_push_queue', consumers: 9, arguments: { config: { type: 'EXTERNAL_IMPORT' } } },
+    ]);
+
+    const result = await getQueueConsumersByType(context, user);
+
+    expect(result).toEqual({ EXTERNAL_IMPORT: 2 });
+  });
+
+  it('should group queues without declared type under UNKNOWN', async () => {
+    mockQueues([
+      pushQueue('a', undefined, 4),
+      pushQueue('b', 'EXTERNAL_IMPORT', 1),
+    ]);
+
+    const result = await getQueueConsumersByType(context, user);
+
+    expect(result).toEqual({ UNKNOWN: 4, EXTERNAL_IMPORT: 1 });
+  });
+
+  it('should default a missing consumer count to 0', async () => {
+    mockQueues([{ name: 'opencti_push_a', arguments: { config: { type: 'EXTERNAL_IMPORT' } } }]);
+
+    const result = await getQueueConsumersByType(context, user);
+
+    expect(result).toEqual({ EXTERNAL_IMPORT: 0 });
+  });
+
+  it('should return an empty record when no push queue exists', async () => {
+    mockQueues([{ name: 'opencti_listen_a', consumers: 3 }]);
+
+    const result = await getQueueConsumersByType(context, user);
+
+    expect(result).toEqual({});
+  });
+});
+
+interface BackgroundQueueFixture {
+  name: string;
+  messages: number;
+}
+
+describe('rabbitmq: getBestBackgroundConnectorId', () => {
+  const context = {};
+  const user = {};
+
+  const mockQueues = (queues: BackgroundQueueFixture[]) => {
+    mockHttpClient.get.mockImplementation((url: string) => {
+      if (url === '/api/overview') {
+        return Promise.resolve({ data: { rabbitmq_version: '3.12.0' } });
+      }
+      if (url.includes('/api/queues')) {
+        return Promise.resolve({ data: queues });
+      }
+      return Promise.resolve({ data: {} });
+    });
+  };
+
+  // Queue N of the result is background-task-N holding messagesPerQueue[N] messages.
+  const backgroundQueues = (messagesPerQueue: number[]): BackgroundQueueFixture[] => messagesPerQueue.map((messages, index) => ({
+    name: `opencti_push_background-task-${index}`,
+    messages,
+  }));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should select the background queue with the fewest messages', async () => {
+    mockQueues(backgroundQueues([5, 1, 8]));
+
+    const result = await getBestBackgroundConnectorId(context, user);
+
+    expect(result).toBe('background-task-1');
+  });
+
+  it('should spread tasks across background queues tied at the fewest messages', async () => {
+    mockQueues(backgroundQueues([0, 0, 0, 0]));
+    vi.spyOn(Math, 'random')
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0.25)
+      .mockReturnValueOnce(0.5)
+      .mockReturnValueOnce(0.75);
+
+    const results: string[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      results.push(await getBestBackgroundConnectorId(context, user));
+    }
+
+    expect(results).toEqual(['background-task-0', 'background-task-1', 'background-task-2', 'background-task-3']);
+  });
+});
+
+const failingConnect = (error: Error) => (_uri: unknown, _options: unknown, callback: (error: Error | null, connection?: unknown) => void) => {
+  callback(error);
+};
+
+describe('rabbitmq: executeRabbitmq', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('should resolve with the result of the execution and close the channel and the connection', async () => {
+    const result = await executeRabbitmq(async () => 'executed');
+
+    expect(result).toBe('executed');
+    expect(mockChannel.close).toHaveBeenCalled();
+    expect(mockConnection.close).toHaveBeenCalled();
+  });
+
+  it('should reject when the connection cannot be opened', async () => {
+    const error = new Error('Connection refused');
+    vi.mocked(amqp.connect).mockImplementationOnce(failingConnect(error) as never);
+
+    await expect(executeRabbitmq(async () => 'executed')).rejects.toBe(error);
+  });
+
+  it('should reject and log when the connection fails', async () => {
+    const error = new Error('Connection lost');
+    mockConnection.on.mockImplementationOnce((_event: string, handler: (error: Error) => void) => handler(error));
+
+    await expect(executeRabbitmq(async () => 'executed')).rejects.toBe(error);
+    expect(logApp.error).toHaveBeenCalledWith('Rabbit Error trying to connect', { error });
+  });
+
+  it('should reject and log when the channel cannot be created', async () => {
+    const channelError = new Error('Channel refused');
+    mockConnection.createConfirmChannel.mockImplementationOnce((callback: (error: Error) => void) => callback(channelError));
+
+    await expect(executeRabbitmq(async () => 'executed')).rejects.toBe(channelError);
+    expect(logApp.error).toHaveBeenCalledWith('Rabbit Error on channel', { channelError });
+  });
+
+  it('should reject and log when the channel fails', async () => {
+    const error = new Error('Channel closed');
+    mockChannel.on.mockImplementationOnce((_event: string, handler: (error: Error) => void) => handler(error));
+
+    await expect(executeRabbitmq(async () => 'executed')).rejects.toBe(error);
+    expect(logApp.error).toHaveBeenCalledWith('Rabbit Error on channel', { error });
+  });
+
+  it('should reject and log when the execution fails', async () => {
+    const error = new Error('Execution failed');
+
+    await expect(executeRabbitmq(async () => {
+      throw error;
+    })).rejects.toBe(error);
+    expect(logApp.error).toHaveBeenCalledWith('Rabbit Error on execute', { error });
+  });
+
+  it('should reject and log when connecting throws', async () => {
+    const error = new Error('Invalid URI');
+    vi.mocked(amqp.connect).mockImplementationOnce(() => {
+      throw error;
+    });
+
+    await expect(executeRabbitmq(async () => 'executed')).rejects.toBe(error);
+    expect(logApp.error).toHaveBeenCalledWith('Rabbit Error', { error });
+  });
+});
+
+describe('rabbitmq: rabbitMQIsAlive', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('should report RabbitMQ as down when it cannot be reached', async () => {
+    vi.mocked(amqp.connect).mockImplementationOnce(failingConnect(new Error('Connection refused')) as never);
+
+    await expect(rabbitMQIsAlive()).rejects.toThrow('RabbitMQ seems down');
+  });
+});
+
+describe('connector rabbitmq: queues management', () => {
+  const context = {} as AuthContext;
+  const user = {} as AuthUser;
+  const listenQueueAssertions = () => mockChannel.assertQueue.mock.calls
+    .filter(([queue]) => queue.startsWith('opencti_listen_'))
+    .map(([queue, options]) => ({ queue, name: options.arguments.name, config: options.arguments.config }));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('should register the queues of the stored connectors, playbooks and syncs', async () => {
+    vi.mocked(fullEntitiesList).mockImplementation((async (_context: unknown, _user: unknown, types: string[]) => {
+      if (types[0] === 'Connector') {
+        return [
+          { internal_id: 'connector-1', name: 'Connector 1', connector_type: 'EXTERNAL_IMPORT', connector_scope: 'Report,Malware' },
+          { internal_id: 'connector-2', name: 'Connector 2', connector_type: 'STREAM', connector_scope: null },
+        ];
+      }
+      if (types[0] === 'Playbook') {
+        return [{ internal_id: 'playbook-1', name: 'Playbook 1' }];
+      }
+      return [{ internal_id: 'sync-1', name: 'Sync 1' }];
+    }) as never);
+
+    await enforceQueuesConsistency(context, user);
+
+    expect(listenQueueAssertions()).toEqual([
+      { queue: 'opencti_listen_connector-1', name: 'Connector 1', config: { id: 'connector-1', type: 'EXTERNAL_IMPORT', scope: ['Report', 'Malware'] } },
+      { queue: 'opencti_listen_connector-2', name: 'Connector 2', config: { id: 'connector-2', type: 'STREAM', scope: [] } },
+      { queue: 'opencti_listen_playbook-1', name: '[PLAYBOOK] Playbook 1', config: { id: 'playbook-1', type: 'internal', scope: 'Playbook' } },
+      { queue: 'opencti_listen_sync-1', name: '[SYNC] Sync 1', config: { id: 'sync-1', type: 'internal', scope: 'Sync' } },
+    ]);
+    expect(mockChannel.assertQueue).toHaveBeenCalledWith('opencti_push_connector-1', expect.anything(), expect.any(Function));
+  });
+
+  it('should register every internal queue', async () => {
+    await initializeInternalQueues();
+
+    expect(listenQueueAssertions().map(({ queue }) => queue)).toEqual(getInternalQueues().map(({ id }) => `opencti_listen_${id}`));
+  });
+
+  it('should delete the connector and worker exchanges', async () => {
+    await unregisterExchanges();
+
+    expect(mockChannel.deleteExchange.mock.calls.map(([exchange]) => exchange)).toEqual([
+      'opencti_amqp.connector.exchange',
+      'opencti_amqp.worker.exchange',
+    ]);
+  });
+
+  it('should report empty queue details when the management API is unavailable', async () => {
+    const error = new Error('Invalid management configuration');
+    vi.mocked(getHttpClient).mockImplementationOnce(() => {
+      throw error;
+    });
+
+    await expect(getConnectorQueueDetails('connector-1')).resolves.toEqual({ messages_number: 0, messages_size: 0 });
+    expect(logApp.warn).toHaveBeenCalledWith('Get connector queue details fail', { cause: error, connectorId: 'connector-1' });
+  });
+});
+
+describe('connector rabbitmq: consumeQueue', () => {
+  const context = {} as AuthContext;
+  const connectionSetter = vi.fn();
+  const onMessage = vi.fn();
+  const startConsuming = () => consumeQueue(context, 'connector-1', connectionSetter, onMessage);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('should hand over the connection and deliver the messages of the connector listen queue', () => {
+    let deliver: (data: unknown) => void = () => {};
+    mockChannel.consume.mockImplementationOnce((_queue: string, consumer: (data: unknown) => void) => {
+      deliver = consumer;
+    });
+
+    void startConsuming();
+    deliver({ content: Buffer.from('{"event":"ping"}') });
+    deliver(null);
+
+    expect(connectionSetter).toHaveBeenCalledWith(mockConnection);
+    expect(mockChannel.consume).toHaveBeenCalledWith('opencti_listen_connector-1', expect.any(Function), { noAck: true }, expect.any(Function));
+    expect(onMessage).toHaveBeenCalledTimes(1);
+    expect(onMessage).toHaveBeenCalledWith(context, '{"event":"ping"}');
+  });
+
+  it('should log a consumption failure', () => {
+    const consumeError = new Error('Queue not found');
+    mockChannel.consume.mockImplementationOnce((_queue: string, _consumer: unknown, _options: unknown, callback: (error: Error) => void) => {
+      callback(consumeError);
+    });
+
+    void startConsuming();
+
+    expect(logApp.error).toHaveBeenCalledWith('[QUEUEING] Consumption fail', { connectorId: 'connector-1', cause: consumeError });
+  });
+
+  it('should reject when the connection cannot be opened', async () => {
+    const error = new Error('Connection refused');
+    vi.mocked(amqp.connect).mockImplementationOnce(failingConnect(error) as never);
+
+    await expect(startConsuming()).rejects.toBe(error);
+  });
+
+  it('should reject when the channel cannot be created', async () => {
+    const channelError = new Error('Channel refused');
+    mockConnection.createChannel.mockImplementationOnce((callback: (error: Error) => void) => callback(channelError));
+
+    await expect(startConsuming()).rejects.toBe(channelError);
+  });
+
+  it('should reject when the connection is closed on error', async () => {
+    const error = new Error('Connection reset');
+    mockConnection.on.mockImplementationOnce((event: string, handler: (error?: Error) => void) => event === 'close' && handler(error));
+
+    await expect(startConsuming()).rejects.toBe(error);
+  });
+
+  it('should reject when the connection fails', async () => {
+    const error = new Error('Connection lost');
+    mockConnection.on
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce((_event: string, handler: (error: Error) => void) => handler(error));
+
+    await expect(startConsuming()).rejects.toBe(error);
+  });
+
+  it('should reject when the channel fails', async () => {
+    const error = new Error('Channel closed');
+    mockChannel.on.mockImplementationOnce((_event: string, handler: (error: Error) => void) => handler(error));
+
+    await expect(startConsuming()).rejects.toBe(error);
+  });
+
+  it('should reject when connecting throws', async () => {
+    const error = new Error('Invalid URI');
+    vi.mocked(amqp.connect).mockImplementationOnce(() => {
+      throw error;
+    });
+
+    await expect(startConsuming()).rejects.toBe(error);
   });
 });

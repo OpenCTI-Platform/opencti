@@ -1,5 +1,8 @@
 import React, { FunctionComponent, useEffect, useState } from 'react';
-import { Field, Form, Formik } from 'formik';
+import { Field, Form } from 'formik';
+import Formik from '@components/common/custom_fields/CustomFieldsFormik';
+import CustomFieldValuesCreation from '@components/common/custom_fields/CustomFieldValuesCreation';
+import { getCustomFieldValues } from '../../../../utils/customFields';
 import Button from '@common/button/Button';
 import * as Yup from 'yup';
 import { graphql } from 'react-relay';
@@ -24,6 +27,7 @@ import useDefaultValues from '../../../../utils/hooks/useDefaultValues';
 import CustomFileUploader from '../../common/files/CustomFileUploader';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import useMarkdownCreationFilesInput from '../../../../utils/markdown/useMarkdownCreationFilesInput';
 import { splitMultilines } from '../../../../utils/String';
 import BulkTextField from '../../../../components/fields/BulkTextField/BulkTextField';
@@ -118,7 +122,7 @@ export const IntrusionSetCreationForm: FunctionComponent<
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<IntrusionSetCreationMutation>({
     commit,
@@ -142,6 +146,7 @@ export const IntrusionSetCreationForm: FunctionComponent<
     const allNames = splitMultilines(values.name);
     const variables: IntrusionSetCreationMutation$variables[] = allNames.map((name) => ({
       input: {
+        ...getCustomFieldValues(values),
         ...buildCreationFilesInput(values.file ? [values.file] : []),
         name,
         description: values.description,
@@ -183,6 +188,7 @@ export const IntrusionSetCreationForm: FunctionComponent<
 
   return (
     <Formik<IntrusionSetAddInput>
+      entityType={INTRUSION_SET_TYPE}
       initialValues={initialValues}
       validationSchema={intrusionSetValidator}
       validateOnChange={true}
@@ -215,7 +221,7 @@ export const IntrusionSetCreationForm: FunctionComponent<
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field
@@ -238,13 +244,13 @@ export const IntrusionSetCreationForm: FunctionComponent<
             />
             <Field
               component={TextField}
-              variant="standard"
+              variant="outlined"
               name="x_opencti_score"
               required={(mandatoryAttributes.includes('x_opencti_score'))}
               label={t_i18n('Score')}
               fullWidth={true}
               type="number"
-              style={fieldSpacingContainerStyle}
+              className="mt-5"
             />
             <Field
               component={MarkdownField}
@@ -295,6 +301,7 @@ export const IntrusionSetCreationForm: FunctionComponent<
                 : undefined
               }
             />
+            <CustomFieldValuesCreation />
             <FormButtonContainer>
               <Button
                 variant="secondary"

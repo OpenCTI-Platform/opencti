@@ -14,9 +14,8 @@ import ObjectMembersField from '../../common/form/ObjectMembersField';
 import { useFormatter } from '../../../../components/i18n';
 import { commitMutation } from '../../../../relay/environment';
 import TextField from '../../../../components/TextField';
-import Filters from '../../common/lists/Filters';
 import { emptyFilterGroup, isFilterGroupNotEmpty, serializeFilterGroupForBackend, useAvailableFilterKeysForEntityTypes } from '../../../../utils/filters/filtersUtils';
-import FilterIconButton from '../../../../components/FilterIconButton';
+import FiltersWithIconButton from '../../../../components/filters/FiltersWithIconButton';
 import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field';
 import Drawer, { DrawerControlledDialProps } from '../../common/drawer/Drawer';
 import useFiltersState from '../../../../utils/filters/useFiltersState';
@@ -24,7 +23,6 @@ import useGranted, { SETTINGS_SETACCESSES } from '../../../../utils/hooks/useGra
 import { PaginationOptions } from '../../../../components/list_lines';
 import CreateEntityControlledDial from '../../../../components/CreateEntityControlledDial';
 import FormButtonContainer from '../../../../components/common/form/FormButtonContainer';
-import { useTheme } from '@mui/material/styles';
 import CreatorField from '../../common/form/CreatorField';
 
 interface TaxiiCollectionCreationProps {
@@ -81,7 +79,6 @@ const CreateTaxiiCollectionControlledDial = (props: DrawerControlledDialProps) =
 
 const TaxiiCollectionCreation: FunctionComponent<TaxiiCollectionCreationProps> = ({ paginationOptions }) => {
   const { t_i18n } = useFormatter();
-  const theme = useTheme();
   const isGrantedToSetAccesses = useGranted([SETTINGS_SETACCESSES]);
   const [filters, helpers] = useFiltersState(emptyFilterGroup);
 
@@ -144,24 +141,24 @@ const TaxiiCollectionCreation: FunctionComponent<TaxiiCollectionCreationProps> =
             <Form>
               <Field
                 component={TextField}
-                variant="standard"
+                variant="outlined"
                 name="name"
                 label={t_i18n('Name')}
                 fullWidth={true}
               />
               <Field
                 component={TextField}
-                variant="standard"
+                variant="outlined"
                 name="description"
                 label={t_i18n('Description')}
                 fullWidth={true}
-                style={{ marginTop: 20 }}
+                className="mt-5"
               />
               <Alert
                 icon={false}
                 sx={{
                   width: '100%',
-                  marginTop: 20,
+                  marginTop: 2,
                   '& .MuiAlert-message': {
                     width: '100%',
                     overflow: 'hidden',
@@ -219,25 +216,13 @@ const TaxiiCollectionCreation: FunctionComponent<TaxiiCollectionCreationProps> =
                   label={t_i18n('Copy OpenCTI scores to confidence level for indicators')}
                 />
               </Box>
-              <Box sx={{
-                paddingTop: 4,
-                display: 'flex',
-                alignItems: 'center',
-                gap: theme.spacing(1),
-                marginBottom: theme.spacing(1),
-              }}
-              >
-                <Filters
-                  availableFilterKeys={availableFilterKeys}
-                  helpers={helpers}
-                  searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship'] }}
-                />
-              </Box>
-              <FilterIconButton
+              <FiltersWithIconButton
                 filters={filters}
                 helpers={helpers}
+                availableFilterKeys={availableFilterKeys}
                 redirection
                 searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship'] }}
+                sx={{ paddingTop: 4 }}
               />
               <FormButtonContainer>
                 <Button

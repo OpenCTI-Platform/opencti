@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "script",
+    "*.ts",
+    "tests_e2e/frontUrl.ts"
+  ],
+  "files": [],
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.tool.tsbuildinfo",
+    "lib": ["esnext", "dom"],
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true
+  }
+}

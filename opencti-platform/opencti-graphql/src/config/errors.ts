@@ -1,4 +1,5 @@
 import { GraphQLError } from 'graphql';
+import { AbortError } from 'node-fetch';
 
 // region DOC CODE
 // Doc codes are a stable contract, they identify a precise error.
@@ -88,6 +89,11 @@ export const AUTH_ERRORS = [
   OTP_REQUIRED_ACTIVATION,
   FORBIDDEN_ACCESS,
 ];
+
+// The refusal of a client that is not, or no longer, authenticated.
+export const isAuthenticationError = (e: unknown): e is GraphQLError => {
+  return e instanceof GraphQLError && AUTH_ERRORS.includes(e.extensions?.code as string);
+};
 // endregion
 
 // region CATEGORY_TECHNICAL
@@ -128,6 +134,13 @@ export const UnknownError = (reason?: string, data?: any) => error(UNKNOWN_ERROR
   ...data,
 });
 
+// A WebSocket subscription that could not start: the message is fixed, the cause is never sent to the client.
+export const INTERNAL_SUBSCRIPTION_ERROR = 'INTERNAL_SUBSCRIPTION_ERROR';
+export const InternalSubscriptionError = () => error(INTERNAL_SUBSCRIPTION_ERROR, 'The subscription could not be started', {
+  http_status: 500,
+  genre: CATEGORY_TECHNICAL,
+});
+
 export const ACCESS_REQUIRED = 'ACCESS_REQUIRED';
 export const AccessRequiredError = (reason?: string, data?: any) => error(ACCESS_REQUIRED, reason || 'Access required', {
   http_status: 500,
@@ -156,6 +169,7 @@ export const TECHNICAL_ERRORS = [
   CONFIGURATION_ERROR,
   UNKNOWN_ERROR,
   UNSUPPORTED_ERROR,
+  INTERNAL_SUBSCRIPTION_ERROR,
 ];
 // endregion
 
@@ -167,6 +181,10 @@ export const FunctionalError = (reason?: string, data?: any) => error('FUNCTIONA
   genre: CATEGORY_BUSINESS,
   ...data,
 });
+
+export const isFunctionalError = (e: unknown): e is GraphQLError => {
+  return e instanceof GraphQLError && e.extensions?.code === FUNCTIONAL_ERROR;
+};
 
 export const ALREADY_DELETED_ERROR = 'ALREADY_DELETED_ERROR';
 export const AlreadyDeletedError = (data?: any) => error(ALREADY_DELETED_ERROR, 'Already deleted elements', {
@@ -190,15 +208,27 @@ export const ValidationError = (message: string, field?: string | number, data?:
   ...(data ?? {}),
 });
 
+// The caller sent an input that the platform cannot use (ex: unknown or malformed filter key).
+// It is a mistake of the client, already reported in the response: not a platform failure.
+export const BAD_USER_INPUT_ERROR = 'BAD_USER_INPUT_ERROR';
+export const BadUserInputError = (reason: string, data?: any) => error(BAD_USER_INPUT_ERROR, reason, {
+  http_status: 400,
+  genre: CATEGORY_BUSINESS,
+  ...data,
+});
+
 export const RESOURCE_NOT_FOUND_ERROR = 'RESOURCE_NOT_FOUND';
 export const ResourceNotFoundError = (reason?: string, data?: any) => error(RESOURCE_NOT_FOUND_ERROR, reason || 'Resource not found', {
   http_status: 404,
   ...data,
 });
 
-const TYPE_LOCK = 'LOCK_ERROR';
+// LOCK_ERROR is the code of the error returned to the client (and retried by the workers).
+// TYPE_LOCK_ERROR is the name of the internal abort error raised while waiting for the lock,
+// checked by the callers to convert it into a LockTimeoutError.
+export const LOCK_ERROR = 'LOCK_ERROR';
 export const TYPE_LOCK_ERROR = 'ExecutionError';
-export const LockTimeoutError = (data: any, reason?: string) => error(TYPE_LOCK, reason ?? 'Execution timeout, too many concurrent call on the same entities', {
+export const LockTimeoutError = (data: any, reason?: string) => error(LOCK_ERROR, reason ?? 'Execution timeout, too many concurrent call on the same entities', {
   http_status: 500,
   genre: CATEGORY_BUSINESS,
   ...data,
@@ -215,6 +245,18 @@ export const ClientAbortError = (reason?: string, data?: any) => error(CLIENT_AB
   ...data,
 });
 
+// Raw error of an engine call aborted because the caller disconnected. Covers both
+// engine clients: node-fetch's AbortError (ElkClient) and OpenSearch's RequestAbortedError.
+export const isClientAbortError = (err: any): boolean => {
+  return err instanceof AbortError || err?.name === 'AbortError' || err?.name === 'RequestAbortedError';
+};
+
+// Whether a failure only means that the caller went away: either the raw engine error
+// or the ClientAbortError it is wrapped into (see wrapEngineError in database/engine.ts).
+export const isClientAbort = (err: any): boolean => {
+  return err?.extensions?.code === CLIENT_ABORT_ERROR || isClientAbortError(err);
+};
+
 export const DRAFT_LOCKED_ERROR = 'DRAFT_LOCKED';
 export const DraftLockedError = (reason?: string, data?: any) => error(DRAFT_LOCKED_ERROR, reason ?? 'Draft is in a locked state, no request can be done within this draft', {
   http_status: 400,
@@ -228,13 +270,44 @@ export const WorkNotALiveError = () => error(WORK_NOT_ALIVE_ERROR, 'Work is no l
   genre: CATEGORY_BUSINESS,
 });
 
+// The frontend reads these codes to show its own translated message on the password screens
+export const PASSWORD_REUSED = 'PASSWORD_REUSED';
+export const PasswordReused = (data?: any) => error(PASSWORD_REUSED, 'This password has already been used recently. Please choose a different one.', {
+  http_status: 400,
+  genre: CATEGORY_BUSINESS,
+  ...data,
+});
+
+export const PASSWORD_CHANGE_THROTTLED = 'PASSWORD_CHANGE_THROTTLED';
+export const PasswordChangeThrottled = (data?: any) => error(PASSWORD_CHANGE_THROTTLED, 'Too many password change attempts. Please try again in a few minutes.', {
+  http_status: 429,
+  genre: CATEGORY_BUSINESS,
+  ...data,
+});
+
+// The reset code ran out while the user was on the new-password step
+export const PASSWORD_RESET_EXPIRED = 'PASSWORD_RESET_EXPIRED';
+export const PasswordResetExpired = (data?: any) => error(PASSWORD_RESET_EXPIRED, 'Password reset code expired or not found. Please request a new one.', {
+  http_status: 400,
+  genre: CATEGORY_BUSINESS,
+  ...data,
+});
+
 export const FUNCTIONAL_ERRORS = [
   FUNCTIONAL_ERROR,
   ALREADY_DELETED_ERROR,
   MISSING_REF_ERROR,
   VALIDATION_ERROR,
   RESOURCE_NOT_FOUND_ERROR,
-  TYPE_LOCK_ERROR,
+  LOCK_ERROR,
   CLIENT_ABORT_ERROR,
+  PASSWORD_REUSED,
+  PASSWORD_CHANGE_THROTTLED,
+  PASSWORD_RESET_EXPIRED,
+];
+
+// Errors caused by the input of the client, already returned to it: logged at info level
+export const CLIENT_INPUT_ERRORS = [
+  BAD_USER_INPUT_ERROR,
 ];
 // endregion

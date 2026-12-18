@@ -24,7 +24,7 @@ type DataComponent implements BasicObject & StixObject & StixCoreObject & StixDo
     objectMarking: [MarkingDefinition!]
     objectOrganization: [Organization!]
     objectLabel: [Label!]
-    externalReferences(first: Int): ExternalReferenceConnection
+    externalReferences(first: Int, after: ID): ExternalReferenceConnection
     containersNumber: Number
     containers(first: Int, entityTypes: [String!]): ContainerConnection
     reports(first: Int): ReportConnection
@@ -138,7 +138,9 @@ type DataComponent implements BasicObject & StixObject & StixCoreObject & StixDo
     status: Status
     workflowEnabled: Boolean
     workflowInstance: WorkflowInstance
+    x_opencti_closing_reason: String
     pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
+    customFieldValues: [CustomFieldValue!]
     # DataComponents
     name: String!
     description: String
@@ -212,6 +214,7 @@ input DataComponentAddInput {
     x_opencti_workflow_id: String
     x_opencti_modified_at: DateTime
     upsertOperations: [EditInput!]
+    customFieldValues: [CustomFieldValueAddInput!]
 }
 
 type Mutation {

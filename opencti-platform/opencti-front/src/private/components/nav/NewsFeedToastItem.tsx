@@ -1,17 +1,18 @@
 import React, { FunctionComponent } from 'react';
-import { Box, IconButton, Tooltip, Typography } from '@mui/material';
+import { Box, Tooltip, Typography } from '@mui/material';
+import { IconButton } from '@filigran/design-system';
 import { OpenInNewOutlined } from '@mui/icons-material';
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import type { Theme } from '../../../components/Theme';
 import { useFormatter } from '../../../components/i18n';
 import { useXTMHubResourceLink } from '../../../utils/hooks/useXTMHubResourceLink';
-import { getNewsFeedIcon, getNewsFeedLabel, isKnownNewsFeedType } from '../../../utils/NewsFeed';
+import { getNewsFeedIcon, getNewsFeedLabel, getNewsFeedLinkLabel, isKnownNewsFeedType } from '../../../utils/NewsFeed';
 
 export interface NewsFeedToastData {
   id: string;
   title: string;
   news_feed_type: string;
-  metadata: { key: string; readonly value: string | null | undefined }[];
+  metadata: readonly { readonly key: string; readonly value: string | null | undefined }[];
 }
 
 export const NEWS_FEED_TOAST_WIDTH = 450;
@@ -28,6 +29,7 @@ const NewsFeedToastItem: FunctionComponent<NewsFeedToastItemProps> = ({
 
   const IconComponent: React.ElementType = getNewsFeedIcon(item.news_feed_type);
   const typeLabel = getNewsFeedLabel(item.news_feed_type);
+  const linkLabel = t_i18n(getNewsFeedLinkLabel(item.news_feed_type));
 
   const urlPath = item.metadata?.find((m) => m?.key === 'url_path')?.value;
   const resourceLink = useXTMHubResourceLink(urlPath);
@@ -85,20 +87,23 @@ const NewsFeedToastItem: FunctionComponent<NewsFeedToastItemProps> = ({
         )}
       </Box>
 
-      {/* Open in XTM Hub */}
+      {/* Open link */}
       {resourceLink && (
-        <Tooltip title={t_i18n('Open in XTM Hub')}>
+        <Tooltip title={linkLabel}>
           <IconButton
-            component="a"
-            href={resourceLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            size="small"
-            color="primary"
-            aria-label={t_i18n('Open in XTM Hub')}
-            sx={{ flexShrink: 0 }}
+            asChild
+            variant="default"
+            priority="tertiary"
+            size="sm"
+            aria-label={linkLabel}
+            icon={<OpenInNewOutlined fontSize="small" />}
           >
-            <OpenInNewOutlined fontSize="small" />
+            {/* IconButton's `asChild` clones this element and injects the
+                (aria-hidden) icon glyph as its child at runtime (see
+                IconButton.mjs), so the anchor does have accessible content —
+                ESLint's static analysis just can't see it. */}
+            {/* eslint-disable-next-line jsx-a11y/anchor-has-content */}
+            <a href={resourceLink} target="_blank" rel="noopener noreferrer" />
           </IconButton>
         </Tooltip>
       )}

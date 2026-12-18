@@ -1,12 +1,10 @@
 import React, { FunctionComponent } from 'react';
 import { AlertsLine_node$data } from '@components/profile/__generated__/AlertsLine_node.graphql';
-import Chip from '@mui/material/Chip';
-import { deepPurple, green, red } from '@mui/material/colors';
-import { iconSelector } from './notificationUtils';
+import { Chip } from '@filigran/design-system';
+import { computeNotificationLink, iconSelector, operationSeverity } from './notificationUtils';
 import { DataTableProps, DataTableVariant } from '../../../../components/dataGrid/dataTableTypes';
 import DataTableWithoutFragment from '../../../../components/dataGrid/DataTableWithoutFragment';
 import { defaultRender } from '../../../../components/dataGrid/dataTableUtils';
-import { hexToRGB } from '../../../../utils/Colors';
 import { useFormatter } from '../../../../components/i18n';
 
 const LOCAL_STORAGE_KEY = 'digest_notification';
@@ -28,31 +26,11 @@ const DigestNotification: FunctionComponent<DigestNotificationProps> = ({ notifi
       percentWidth: 20,
       isSortable: false,
       render: ({ operation }) => {
-        const getChipOperationColor = () => {
-          switch (operation) {
-            case 'create':
-              return green[500];
-            case 'update':
-              return deepPurple[500];
-            case 'delete':
-              return red[500];
-            default:
-              return green[500];
-          }
-        };
         return (
           <Chip
-            style={{ fontSize: 12,
-              height: 20,
-              float: 'left',
-              width: 150,
-              textTransform: 'uppercase',
-              borderRadius: 4,
-              backgroundColor: hexToRGB(getChipOperationColor(), 0.08),
-              color: getChipOperationColor(),
-              border: `1px solid ${getChipOperationColor()}`,
-            }}
+            severity={operationSeverity(operation)}
             label={t_i18n(operation)}
+            style={{ float: 'left' }}
           />
         );
       },
@@ -82,11 +60,13 @@ const DigestNotification: FunctionComponent<DigestNotificationProps> = ({ notifi
       globalCount={events ? events.length : 0}
       variant={DataTableVariant.inline}
       icon={({ operation }) => (iconSelector(operation))}
-      getComputeLink={({ instance_id, entity_type }: { instance_id: string | undefined; entity_type: string | null | undefined }) => {
-        if (entity_type === 'DraftWorkspace') {
-          return `/dashboard/data/import/draft/${instance_id}`;
-        }
-        return `/dashboard/id/${instance_id}`;
+      getComputeLink={({ instance_id, entity_internal_id, entity_type }: {
+        instance_id: string | undefined;
+        entity_internal_id: string | null | undefined;
+        entity_type: string | null | undefined;
+      }) => {
+        // The internal id survives a rename; notifications sent before it existed only carry instance_id
+        return computeNotificationLink(entity_internal_id ?? instance_id ?? '', entity_type);
       }}
     />
   );

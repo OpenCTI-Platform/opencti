@@ -68,6 +68,7 @@ type EmbeddedStoragePathContext = {
 };
 
 export const MARKDOWN_FIELD_KEYS = ['description', 'x_opencti_description', 'content'] as const;
+export const MARKDOWN_FIELD_KEY_SET: ReadonlySet<string> = new Set(MARKDOWN_FIELD_KEYS);
 
 interface ParsedMarkdownDestination {
   url: string;
@@ -227,6 +228,21 @@ export const resolveEmbeddedStoragePathWithContext = (
   }
 
   return `${entityPrefix}${relativePath}`;
+};
+
+export const stripDraftFilePrefix = (storagePath: string): string => storagePath.replace(/^draft\/[^/]+\//, '');
+
+export const isEmbeddedStoragePathContained = (
+  resolvedPath: string,
+  options: { entityType?: string; entityId?: string },
+): boolean => {
+  if (resolvedPath.split(/[\\/]/).includes('..')) {
+    return false;
+  }
+  if (options.entityType && options.entityId) {
+    return resolvedPath.startsWith(`embedded/${options.entityType}/${options.entityId}/`);
+  }
+  return true;
 };
 
 export const extractMarkdownImageReferences = (markdown: string): EmbeddedMarkdownImageReference[] => {
@@ -436,9 +452,6 @@ export const collectEmbeddedStoragePathsFromMarkdownFields = (
 ): Set<string> => {
   const seen = new Set<object>();
   const collected = new Set<string>();
-  const entityPrefix = options.entityType && options.entityId
-    ? `embedded/${options.entityType}/${options.entityId}/`
-    : undefined;
 
   const addIfEmbeddedPath = (markdown: string) => {
     const references = extractMarkdownImageReferences(markdown);
@@ -451,10 +464,7 @@ export const collectEmbeddedStoragePathsFromMarkdownFields = (
         entityType: options.entityType,
         entityId: options.entityId,
       });
-      if (resolvedPath.includes('..')) {
-        continue;
-      }
-      if (entityPrefix && !resolvedPath.startsWith(entityPrefix)) {
+      if (!isEmbeddedStoragePathContained(resolvedPath, options)) {
         continue;
       }
       collected.add(resolvedPath);
@@ -478,27 +488,23 @@ export const collectEmbeddedStoragePathsFromMarkdownFields = (
     }
 
     const valueByKey = node as Record<string, unknown>;
-    for (let i = 0; i < MARKDOWN_FIELD_KEYS.length; i += 1) {
-      const markdownField = MARKDOWN_FIELD_KEYS[i];
-      const fieldValue = valueByKey[markdownField];
-      if (typeof fieldValue === 'string') {
-        addIfEmbeddedPath(fieldValue);
-      } else if (Array.isArray(fieldValue)) {
-        for (let j = 0; j < fieldValue.length; j += 1) {
-          if (typeof fieldValue[j] === 'string') {
-            addIfEmbeddedPath(fieldValue[j]);
+    const keys = Object.keys(valueByKey);
+    for (let i = 0; i < keys.length; i += 1) {
+      const key = keys[i];
+      const value = valueByKey[key];
+      if (MARKDOWN_FIELD_KEY_SET.has(key)) {
+        if (typeof value === 'string') {
+          addIfEmbeddedPath(value);
+        } else if (Array.isArray(value)) {
+          for (let j = 0; j < value.length; j += 1) {
+            if (typeof value[j] === 'string') {
+              addIfEmbeddedPath(value[j]);
+            }
           }
         }
+      } else {
+        visit(value);
       }
-    }
-
-    const entries = Object.entries(valueByKey);
-    for (let i = 0; i < entries.length; i += 1) {
-      const [key, value] = entries[i];
-      if (MARKDOWN_FIELD_KEYS.includes(key as (typeof MARKDOWN_FIELD_KEYS)[number])) {
-        continue;
-      }
-      visit(value);
     }
   };
 

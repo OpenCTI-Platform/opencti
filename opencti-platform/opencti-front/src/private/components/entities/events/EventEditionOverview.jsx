@@ -20,6 +20,7 @@ import OpenVocabField from '../../common/form/OpenVocabField';
 import { fieldSpacingContainerStyle } from '../../../../utils/field';
 import { useDynamicSchemaEditionValidation, useIsMandatoryAttribute, yupShapeConditionalRequired } from '../../../../utils/hooks/useEntitySettings';
 import useFormEditor from '../../../../utils/hooks/useFormEditor';
+import CustomFieldValuesEdition from '@components/common/custom_fields/CustomFieldValuesEdition';
 import AlertConfidenceForEntity from '../../../../components/AlertConfidenceForEntity';
 
 const eventMutationFieldPatch = graphql`
@@ -196,7 +197,7 @@ const EventEditionOverviewComponent = (props) => {
           <AlertConfidenceForEntity entity={event} />
           <Field
             component={TextField}
-            variant="standard"
+            variant="outlined"
             name="name"
             label={t_i18n('Name')}
             required={(mandatoryAttributes.includes('name'))}
@@ -244,7 +245,7 @@ const EventEditionOverviewComponent = (props) => {
             textFieldProps={{
               label: t_i18n('Start date'),
               required: (mandatoryAttributes.includes('start_time')),
-              variant: 'standard',
+              variant: 'outlined',
               fullWidth: true,
               style: { marginTop: 20 },
               helperText: (
@@ -260,7 +261,7 @@ const EventEditionOverviewComponent = (props) => {
             textFieldProps={{
               label: t_i18n('End date'),
               required: (mandatoryAttributes.includes('stop_time')),
-              variant: 'standard',
+              variant: 'outlined',
               fullWidth: true,
               style: { marginTop: 20 },
               helperText: (
@@ -276,24 +277,25 @@ const EventEditionOverviewComponent = (props) => {
             editContext={context}
             variant="edit"
           />
-          <Field
-            component={TextField}
-            variant="standard"
-            name="x_opencti_score"
-            required={(mandatoryAttributes.includes('x_opencti_score'))}
-            label={t_i18n('Score')}
-            type="number"
-            fullWidth={true}
-            style={{ marginTop: 20 }}
-            onFocus={editor.changeFocus}
-            onSubmit={(name, value) => handleSubmitField(name, (value === '' ? null : value))}
-            helperText={(
-              <SubscriptionFocus
-                context={context}
-                fieldName="x_opencti_score"
-              />
-            )}
-          />
+          {/* A `style` on the field is unplaceable and sends it back to MUI. */}
+          <div style={{ marginTop: 20 }}>
+            <Field
+              component={TextField}
+              name="x_opencti_score"
+              required={(mandatoryAttributes.includes('x_opencti_score'))}
+              label={t_i18n('Score')}
+              type="number"
+              fullWidth={true}
+              onFocus={editor.changeFocus}
+              onSubmit={(name, value) => handleSubmitField(name, (value === '' ? null : value))}
+              helperText={(
+                <SubscriptionFocus
+                  context={context}
+                  fieldName="x_opencti_score"
+                />
+              )}
+            />
+          </div>
           {event.workflowEnabled && (
             <StatusField
               name="x_opencti_workflow_id"
@@ -327,6 +329,13 @@ const EventEditionOverviewComponent = (props) => {
             setFieldValue={setFieldValue}
             onChange={editor.changeMarking}
           />
+          <CustomFieldValuesEdition
+            entityType={event.entity_type}
+            entityId={event.id}
+            values={event.customFieldValues ?? []}
+            fieldPatch={editor.fieldPatch}
+            enableReferences={enableReferences}
+          />
           {enableReferences && (
             <CommitMessage
               submitForm={submitForm}
@@ -347,6 +356,7 @@ export default createFragmentContainer(EventEditionOverviewComponent, {
   event: graphql`
       fragment EventEditionOverview_event on Event {
         id
+        ...CustomFieldValuesEdition_values @relay(mask: false)
         name
         event_types
         description

@@ -1,4 +1,4 @@
-import type { StixDate, StixId, StixRelationshipObject } from './stix-2-0-common';
+import type { StixCoverage, StixDate, StixId, StixRelationshipObject } from './stix-2-0-common';
 
 export interface StixRelation extends StixRelationshipObject {
   relationship_type: string;
@@ -7,6 +7,7 @@ export interface StixRelation extends StixRelationshipObject {
   target_ref: StixId;
   start_time: StixDate;
   stop_time: StixDate;
+  x_opencti_coverage?: Array<StixCoverage>;
 }
 
 export interface StixSighting extends StixRelationshipObject {

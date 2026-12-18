@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import { graphql, useQueryLoader, usePreloadedQuery } from 'react-relay';
 import type { GraphQLTaggedNode, PreloadedQuery } from 'react-relay';
 import type { OperationType } from 'relay-runtime';
-import { Box, Grid2 as Grid, Stack, Tab, Tabs, Tooltip, Typography } from '@mui/material';
+import { Box, Grid, Stack, Tab, Tabs, Tooltip, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import SyncPopover from '@components/data/sync/SyncPopover';
 import IngestionRssPopover from '@components/data/ingestionRss/IngestionRssPopover';
@@ -18,9 +18,12 @@ import { BuiltInIntegrationKind, getBuiltInIntegration, isBuiltInIntegrationKind
 import IngestionTaxiiLogsTab from '@components/data/ingestionTaxii/IngestionTaxiiLogsTab';
 import IngestionCsvLogsTab from '@components/data/ingestionCsv/IngestionCsvLogsTab';
 import IngestionJsonLogsTab from '@components/data/ingestionJson/IngestionJsonLogsTab';
+import SyncLogsTab from '@components/data/sync/SyncLogsTab';
 import { ConnectorWorksSection } from '@components/data/connectors/Connector';
+import ConnectorHealthAlerts from '@components/data/connectors/ConnectorHealthAlerts';
+import IntegrationStatusChip from '@components/data/connectors/IntegrationStatusChip';
+import type { ConnectorHealthAlerts_ingestionHealth$key } from '@components/data/connectors/__generated__/ConnectorHealthAlerts_ingestionHealth.graphql';
 import { connectorIdFromIngestId } from '@components/integrations/deployed/useDeployedIntegrations';
-import useHelper from '../../../../utils/hooks/useHelper';
 import { useFormatter } from '../../../../components/i18n';
 import Breadcrumbs from '../../../../components/Breadcrumbs';
 import ErrorNotFound from '../../../../components/ErrorNotFound';
@@ -34,7 +37,8 @@ import Label from '../../../../components/common/label/Label';
 import TitleMainEntity from '../../../../components/common/typography/TitleMainEntity';
 import useConnectedDocumentModifier from '../../../../utils/hooks/useConnectedDocumentModifier';
 import Security from '../../../../utils/Security';
-import useGranted, { INGESTION_SETINGESTIONS, KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNUPDATE, MODULES } from '../../../../utils/hooks/useGranted';
+import useGranted, { INGESTION_SETINGESTIONS, KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNFORMINTAKE, KNOWLEDGE_KNUPDATE, MODULES } from '../../../../utils/hooks/useGranted';
+import { paperBg } from '../paperSurface';
 
 const feedDetailSyncQuery = graphql`
   query FeedDetailSyncQuery($id: String!) {
@@ -45,11 +49,15 @@ const feedDetailSyncQuery = graphql`
       stream_id
       running
       current_state_date
+      last_execution_status
       listen_deletion
       no_dependencies
       ssl_verify
       synchronized
       queue_messages
+      ingestionHealth {
+        ...ConnectorHealthAlerts_ingestionHealth
+      }
       user {
         id
         name
@@ -73,6 +81,9 @@ const feedDetailRssQuery = graphql`
       ssl_verify
       created_at
       updated_at
+      ingestionHealth {
+        ...ConnectorHealthAlerts_ingestionHealth
+      }
       user {
         id
         name
@@ -100,6 +111,9 @@ const feedDetailTaxiiQuery = graphql`
       ssl_verify
       created_at
       updated_at
+      ingestionHealth {
+        ...ConnectorHealthAlerts_ingestionHealth
+      }
       user {
         id
         name
@@ -118,6 +132,9 @@ const feedDetailTaxiiPushQuery = graphql`
       confidence_to_score
       created_at
       updated_at
+      ingestionHealth {
+        ...ConnectorHealthAlerts_ingestionHealth
+      }
       user {
         id
         name
@@ -143,6 +160,9 @@ const feedDetailCsvQuery = graphql`
       ssl_verify
       created_at
       updated_at
+      ingestionHealth {
+        ...ConnectorHealthAlerts_ingestionHealth
+      }
       user {
         id
         name
@@ -165,6 +185,9 @@ const feedDetailJsonQuery = graphql`
       ssl_verify
       created_at
       updated_at
+      ingestionHealth {
+        ...ConnectorHealthAlerts_ingestionHealth
+      }
       user {
         id
         name
@@ -198,12 +221,14 @@ export interface FeedDetailNode {
   queue_messages?: number | null;
   added_after_start?: string | null;
   current_state_date?: string | null;
+  last_execution_status?: string | null;
   current_state_cursor?: string | null;
   current_state_hash?: string | null;
   last_execution_date?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
   user?: { readonly id: string; readonly name: string } | null;
+  ingestionHealth?: ConnectorHealthAlerts_ingestionHealth$key | null;
 }
 
 type FeedKind = Exclude<BuiltInIntegrationKind, 'form'>;
@@ -286,19 +311,18 @@ const FeedDetailContent = ({ kind, queryRef }: FeedDetailContentProps) => {
   const { t_i18n, nsdt, n } = useFormatter();
   const theme = useTheme();
   const { setTitle } = useConnectedDocumentModifier();
-  const { isFeatureEnable } = useHelper();
   const definition = getBuiltInIntegration(kind);
-  // Only TAXII, CSV, RSS and JSON feeds get the Overview / Works / Logs tabs,
-  // mirroring the connector detail page. Other feed kinds keep single-page layout.
-  const hasTabs = kind === 'taxii' || kind === 'csv' || kind === 'rss' || kind === 'json';
+  // TAXII, CSV, RSS, JSON and stream feeds get tabs. Stream feeds don't expose
+  // works, so they only display Overview + Logs.
+  const hasTabs = kind === 'taxii' || kind === 'csv' || kind === 'rss' || kind === 'json' || kind === 'sync';
+  const hasWorksTab = hasTabs && kind !== 'sync';
+  const logsTabIndex = hasWorksTab ? 2 : 1;
   const [tabValue, setTabValue] = useState(0);
   const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
   };
   // The works API is gated by the MODULES capability, like connector pages.
   const isConnectorReader = useGranted([MODULES]);
-
-  const isIngestionFeedLogsEnabled = isFeatureEnable('INGESTION_FEED_LOGS');
 
   const data = usePreloadedQuery(FEED_QUERIES[kind].query, queryRef) as Record<string, FeedDetailNode | null>;
   const node = data[FEED_QUERIES[kind].rootField];
@@ -341,8 +365,22 @@ const FeedDetailContent = ({ kind, queryRef }: FeedDetailContentProps) => {
       />
 
       {/* Same flat header layout as the connector detail page. */}
-      <Stack direction="row" justifyContent="space-between" gap={2} sx={{ width: '100%' }}>
-        <Stack direction="row" gap={2} alignItems="center" sx={{ minWidth: 0 }}>
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: 'space-between',
+          gap: 2,
+          width: '100%',
+        }}
+      >
+        <Stack
+          direction="row"
+          sx={{
+            gap: 2,
+            alignItems: 'center',
+            minWidth: 0,
+          }}
+        >
           <Box
             sx={{
               height: 56,
@@ -353,7 +391,7 @@ const FeedDetailContent = ({ kind, queryRef }: FeedDetailContentProps) => {
               justifyContent: 'center',
               borderRadius: 1,
               border: `1px solid ${theme.palette.divider}`,
-              backgroundColor: theme.palette.background.paper,
+              backgroundColor: paperBg(theme),
             }}
           >
             <Icon sx={{ fontSize: 28, color: theme.palette.primary.main }} />
@@ -392,11 +430,8 @@ const FeedDetailContent = ({ kind, queryRef }: FeedDetailContentProps) => {
                   {node.name}
                 </span>
               </Tooltip>
-              <div style={{ display: 'inline-block', flexShrink: 0 }}>
-                <ItemBoolean
-                  status={running}
-                  label={running ? t_i18n('Active') : t_i18n('Inactive')}
-                />
+              <div style={{ display: 'flex', flexShrink: 0, gap: theme.spacing(1) }}>
+                <IntegrationStatusChip status={running ? 'active' : 'inactive'} />
               </div>
             </TitleMainEntity>
             {node.description && (
@@ -406,7 +441,13 @@ const FeedDetailContent = ({ kind, queryRef }: FeedDetailContentProps) => {
             )}
           </Box>
         </Stack>
-        <Stack direction="row" alignItems="center" gap={1}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: 'center',
+            gap: 1,
+          }}
+        >
           {/* Same gate as the legacy feed list lines: read-only INGESTION
               users do not get the mutation actions. */}
           <Security needs={[INGESTION_SETINGESTIONS]}>
@@ -420,12 +461,14 @@ const FeedDetailContent = ({ kind, queryRef }: FeedDetailContentProps) => {
         </Stack>
       </Stack>
 
+      <ConnectorHealthAlerts ingestionHealth={node.ingestionHealth} subject="feed" />
+
       {hasTabs && (
         <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
           <Tabs value={tabValue} onChange={handleTabChange}>
             <Tab label={t_i18n('Overview')} />
-            <Tab label={t_i18n('Works')} disabled={!isConnectorReader} />
-            {isIngestionFeedLogsEnabled && <Tab label={t_i18n('Logs')} />}
+            {hasWorksTab && <Tab label={t_i18n('Works')} disabled={!isConnectorReader} />}
+            <Tab label={t_i18n('Logs')} />
           </Tabs>
         </Box>
       )}
@@ -571,13 +614,14 @@ const FeedDetailContent = ({ kind, queryRef }: FeedDetailContentProps) => {
           completed), exactly like the connector detail pages. Synchronizers
           consume streams directly and never register works. For tabbed feeds
           this now lives in its own "Works" tab instead of the single page. */}
-      {isConnectorReader && kind !== 'sync' && (!hasTabs || tabValue === 1) && (
+      {isConnectorReader && hasWorksTab && (!hasTabs || tabValue === 1) && (
         <ConnectorWorksSection connectorId={connectorIdFromIngestId(node.id)} />
       )}
 
-      {/* "Logs" tab content for TAXII, CSV, RSS and JSON feeds. */}
-      {isIngestionFeedLogsEnabled && hasTabs && tabValue === 2 && (
+      {/* "Logs" tab content for TAXII, CSV, RSS, JSON and stream feeds. */}
+      {hasTabs && tabValue === logsTabIndex && (
         <>
+          {kind === 'sync' && <SyncLogsTab feedId={node.id} feedName={node.name} />}
           {kind === 'taxii' && <IngestionTaxiiLogsTab feedId={node.id} feedName={node.name} />}
           {kind === 'csv' && <IngestionCsvLogsTab feedId={node.id} feedName={node.name} />}
           {kind === 'rss' && <IngestionRssLogsTab feedId={node.id} feedName={node.name} />}
@@ -625,8 +669,8 @@ const FeedDetail = () => {
     // Same gate as the legacy /data/ingestion/forms/:formId route.
     return (
       <Security
-        needs={[KNOWLEDGE_KNUPDATE]}
-        capabilitiesInDraft={[KNOWLEDGE_KNASKIMPORT]}
+        needs={[KNOWLEDGE_KNUPDATE, KNOWLEDGE_KNFORMINTAKE]}
+        capabilitiesInDraft={[KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNFORMINTAKE]}
         placeholder={<Navigate to="/dashboard" />}
       >
         <FormView formId={feedId} />

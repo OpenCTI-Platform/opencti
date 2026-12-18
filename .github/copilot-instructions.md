@@ -1,10 +1,13 @@
 # OpenCTI Project Instructions
 
+> **Design system** — before writing or changing any UI, read [`AGENTS.md`](../AGENTS.md)
+> at the repository root. It carries the rule on when the Filigran Design System
+> is mandatory and MUI is not, and names the CI gates that enforce it.
+
 > **Deep-dive references** — read the relevant doc before touching the related code:
 > - [Backend Architecture (opencti-graphql)](instructions/backend.instructions.md)
 > - [Frontend Architecture (opencti-front)](instructions/frontend.instructions.md)
 > - [Python Client & Worker](instructions/python.instructions.md)
-> - [Documentation Authoring (docs)](instructions/docs.instructions.md)
 > - [Code Review Guidelines](instructions/code-review.instructions.md)
 
 > **Copilot Skills** (`.github/skills/`) — procedural playbooks, load the relevant one before starting the task:
@@ -14,6 +17,8 @@
 > - `create-creation-form` — Scaffold a creation form drawer (Formik + Relay mutation)
 > - `create-playbook-component` — Add a new playbook automation component
 > - `create-workflow` — Scaffold a new GitHub Actions workflow
+> - `add-feature-flag` — Put a feature behind a feature flag (constant, attribute `featureFlag`, `@ff`, domain, manager and UI gating) or remove one
+> - `migrate-js-to-ts` — Migrate JS files to TypeScript: diagnostic, tests first, typing, fixes, light modernisation, one validated commit per step, PR
 
 ## Project Overview
 
@@ -22,7 +27,6 @@ OpenCTI is a cyber threat intelligence platform built with a **monorepo structur
 - **opencti-platform/opencti-front**: React/TypeScript frontend with Relay
 - **client-python**: Python library (pycti) for API access
 - **opencti-worker**: Python worker for background tasks
-- **docs**: MkDocs documentation
 
 ## Global Commands & Setup
 
@@ -33,17 +37,17 @@ corepack enable
 ```
 Do **not** add this before every command — assume a dev environment already has corepack enabled.
 
-### 2. Copy .yarnrc.yml (first install only)
-Only needed when running `yarn install` for the first time in a subdirectory that does not already have `.yarnrc.yml`:
+### 2. Install the JavaScript dependencies
+The front, the GraphQL API and the custom ESLint rules are one Yarn workspace, with a single
+`yarn.lock` and a single `.yarnrc.yml` at the repository root. One install covers all three:
 
 ```bash
-# Example for backend
-cd opencti-platform/opencti-graphql
-cp ../.yarnrc.yml .yarnrc.yml
 yarn install
 ```
 
-Do **not** copy `.yarnrc.yml` before running tests or other commands — it only matters for `yarn install`.
+Running `yarn install` from a workspace directory installs the whole workspace too. To install
+a single one, use `yarn workspaces focus <workspace>` (`opencti-front`, `opencti-graphql`,
+`eslint-plugin-custom-rules`). Never copy `.yarnrc.yml` into a subdirectory.
 
 ### 3. Root NX Commands (run from repo root)
 The root `package.json` uses **NX** to orchestrate all workspaces at once. Prefer these over manually running commands in each subdirectory:
@@ -75,7 +79,7 @@ yarn graphql
 The `:venv` variants wrap the command with a Python virtual environment — use them when working on `client-python` or `opencti-worker` and running the backend app.
 
 ### 4. Local Development Stack
-Start the necessary infrastructure (Elastic, Redis, RabbitMQ, MinIO):
+Start the necessary infrastructure (Elastic, Redis, RabbitMQ, RustFS):
 ```bash
 cd opencti-platform/opencti-dev
 docker compose up -d
@@ -84,7 +88,7 @@ docker compose up -d
 
 ## Common Pitfalls
 
-- **Yarn install fails**: Is `.yarnrc.yml` present in the subdirectory? Run `cp ../.yarnrc.yml .yarnrc.yml` then retry.
+- **Yarn install fails**: run `yarn install` from the repository root; the workspace configuration and lockfile live there.
 - **Yarn not found**: Run `corepack enable` once.
 - **Python Dependencies**: Backend requires `yarn install:python`.
 - **Relay**: Frontend requires `yarn relay` after any GraphQL changes.

@@ -5,7 +5,7 @@ import { Promise as BluePromise } from 'bluebird';
 import { lockResources } from '../lock/master-lock';
 import { buildQueryFilters, findBackgroundTask, updateTask } from '../domain/backgroundTask';
 import conf, { booleanConf, logApp } from '../config/conf';
-import { resolveUserByIdFromCache } from '../domain/user';
+import { resolveUserByIdFromCache } from '../modules/user/user-domain';
 import { storeLoadByIdsWithRefs } from '../database/middleware';
 import { now } from '../utils/format';
 import { isEmptyField, READ_DATA_INDICES, READ_DATA_INDICES_WITHOUT_INFERRED } from '../database/utils';
@@ -22,6 +22,7 @@ import {
   ACTION_TYPE_ADD,
   ACTION_TYPE_ADD_GROUPS,
   ACTION_TYPE_ADD_ORGANIZATIONS,
+  ACTION_TYPE_CHANGE_TYPE,
   ACTION_TYPE_COMPLETE_DELETE,
   ACTION_TYPE_DELETE,
   ACTION_TYPE_ENRICHMENT,
@@ -44,27 +45,38 @@ import {
   ACTION_TYPE_SHARE_MULTIPLE,
   ACTION_TYPE_UNSHARE,
   ACTION_TYPE_UNSHARE_MULTIPLE,
+  createListTask,
   createWorkForBackgroundTask,
   TASK_TYPE_LIST,
   TASK_TYPE_QUERY,
   TASK_TYPE_RULE,
+  ACTION_TYPE_ADD_RELATED_COVERED_ENTITIES,
+  ACTION_TYPE_WORKFLOW_BYPASS,
+  ACTION_TYPE_WORKFLOW_TRANSITION,
+  isWorkflowBypassAction,
+  isWorkflowTransitionAction,
 } from '../domain/backgroundTask-common';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import { getDraftContext } from '../utils/draftContext';
 import { getBestBackgroundConnectorId, pushBundleToWorker } from '../database/rabbitmq';
-import { updateProcessedTime } from '../domain/work';
+import { reportExpectation, updateExpectationsNumber, updateProcessedTime } from '../domain/work';
 import { convertStoreToStix_2_1, convertTypeToStixType } from '../database/stix-2-1-converter';
 import { STIX_EXT_OCTI } from '../types/stix-2-1-extensions';
+import { CUSTOM_FIELD_PREFIX } from '../modules/customField/custom-field-types';
+import { getCustomFieldDefinitions, isCustomFieldDefinitionOfEntityType } from '../modules/customField/custom-field-cache';
+import { buildCustomFieldTaskInputs } from '../modules/customField/custom-field-task';
 import { RELATION_BASED_ON } from '../schema/stixCoreRelationship';
 import { extractValidObservablesFromIndicatorPattern } from '../utils/syntax';
 import { generateStandardId } from '../schema/identifier';
-import { isBasicRelationship } from '../schema/stixRelationship';
+import { isBasicRelationship, isStixRelationship } from '../schema/stixRelationship';
 import { isStixSightingRelationship } from '../schema/stixSightingRelationship';
 import { isStixDomainObjectContainer } from '../schema/stixDomainObject';
 import { ENTITY_TYPE_SETTINGS } from '../schema/internalObject';
 import { getEntityFromCache } from '../database/cache';
 import { objects as getContainerObjects } from '../domain/container';
 import { doYield } from '../utils/eventloop-utils';
+import { setWorkflowStatus, triggerWorkflowEvent } from '../modules/workflow/domain/workflow-domain';
+import { changeEntityType, isChangeTypeTransientError } from '../database/change-type';
 
 // Task manager responsible to execute long manual tasks
 // Each API will start is task manager.
@@ -89,13 +101,16 @@ const findTasksToExecute = async (context) => {
   });
 };
 
+const ruleScanOrder = (taskPosition) => (isEmptyField(taskPosition) ? 'created_at' : 'updated_at');
 export const taskRule = async (context, user, task, callback) => {
   const { task_position, rule, enable } = task;
   const ruleDefinition = await getRule(context, user, rule);
   if (enable) {
     const { scan } = ruleDefinition;
     // task_position is no longer used, but we still handle it to properly process task that were processing before task migrated to worker
-    const options = { baseData: true, orderMode: 'asc', orderBy: 'updated_at', ...buildEntityFilters(scan.types, scan), after: task_position };
+    // Ordered by an immutable field: applying the rule updates the scanned elements, an updated_at order would list them again.
+    // A legacy task_position is a cursor on the updated_at order, so it keeps that order to resume where it stopped.
+    const options = { baseData: true, orderMode: 'asc', orderBy: ruleScanOrder(task_position), ...buildEntityFilters(scan.types, scan), after: task_position };
     const finalOpts = { ...options, callback };
     await elList(context, RULE_MANAGER_USER, READ_DATA_INDICES_WITHOUT_INFERRED, finalOpts);
   } else {
@@ -105,7 +120,7 @@ export const taskRule = async (context, user, task, callback) => {
       filterGroups: [],
     };
     // task_position is no longer used, but we still handle it to properly process task that were processing before task migrated to worker
-    const options = { baseData: true, orderMode: 'asc', orderBy: 'updated_at', filters, after: task_position };
+    const options = { baseData: true, orderMode: 'asc', orderBy: ruleScanOrder(task_position), filters, after: task_position };
     const finalOpts = { ...options, callback };
     await elList(context, RULE_MANAGER_USER, READ_DATA_INDICES, finalOpts);
   }
@@ -129,7 +144,13 @@ export const taskList = async (context, user, task, callback) => {
     includeDeletedInDraft: true,
   };
   const elements = await internalFindByIds(context, user, ids, options);
-  callback(elements);
+  // Awaited so in-process callbacks finish before completion, but a failure keeps the previous
+  // outcome: the task completes instead of being retried from the start and blocking the queue
+  try {
+    await callback(elements);
+  } catch (error) {
+    logApp.error('[OPENCTI-MODULE][TASK-MANAGER] Task manager error during list task, completing the task', { cause: error, taskId: task.id });
+  }
 };
 
 const throwErrorInDraftContext = (context, user, actionType) => {
@@ -142,7 +163,8 @@ const throwErrorInDraftContext = (context, user, actionType) => {
     || actionType === ACTION_TYPE_RULE_CLEAR
     || actionType === ACTION_TYPE_RULE_ELEMENT_RESCAN
     || actionType === ACTION_TYPE_SEND_EMAIL
-    || actionType === ACTION_TYPE_ENROLL_PLAYBOOK) {
+    || actionType === ACTION_TYPE_ENROLL_PLAYBOOK
+    || actionType === ACTION_TYPE_CHANGE_TYPE) {
     throw FunctionalError('Cannot execute this task type in draft', { actionType });
   }
 };
@@ -155,12 +177,20 @@ const isUnshareAction = (actionType) => {
   return actionType === ACTION_TYPE_UNSHARE || actionType === ACTION_TYPE_UNSHARE_MULTIPLE;
 };
 
-export const baseOperationBuilder = (actionType, operations, element) => {
+export const baseOperationBuilder = (actionType, operations, element, customFieldDefinitions = []) => {
   const baseOperationObject = {};
   // Knowledge management
   if (actionType === 'KNOWLEDGE_CHANGE') {
     baseOperationObject.opencti_operation = 'patch';
-    baseOperationObject.opencti_field_patch = operations.map((action) => {
+    baseOperationObject.opencti_field_patch = operations.flatMap((action) => {
+      // Custom fields are edited through custom_field_values, only on the elements whose type carries them
+      if (action.context.field?.startsWith(CUSTOM_FIELD_PREFIX)) {
+        const definition = customFieldDefinitions.find((d) => d.name === action.context.field);
+        if (!definition || !isCustomFieldDefinitionOfEntityType(definition, element.entity_type)) {
+          return [];
+        }
+        return buildCustomFieldTaskInputs(definition, action.type, action.context.values ?? []);
+      }
       let attrKey = action.context.field;
       if (action.context.type === 'RELATION') {
         attrKey = schemaRelationsRefDefinition
@@ -185,6 +215,10 @@ export const baseOperationBuilder = (actionType, operations, element) => {
   if (actionType === ACTION_TYPE_ENRICHMENT) {
     baseOperationObject.opencti_operation = 'enrichment';
     baseOperationObject.connector_ids = operations[0].context.values;
+    const investigationId = operations[0].context.options?.investigationId;
+    if (investigationId) {
+      baseOperationObject.investigation_id = investigationId;
+    }
   }
   if (actionType === ACTION_TYPE_MERGE) {
     baseOperationObject.opencti_operation = 'merge';
@@ -217,6 +251,12 @@ export const baseOperationBuilder = (actionType, operations, element) => {
     baseOperationObject.opencti_operation = 'unshare';
     baseOperationObject.sharing_organization_ids = operations[0].context.values;
     baseOperationObject.sharing_direct_container = false;
+  }
+  // Has-covered relationships task
+  if (actionType === ACTION_TYPE_ADD_RELATED_COVERED_ENTITIES) {
+    baseOperationObject.opencti_operation = 'add_related_covered_entities';
+    baseOperationObject.security_coverage_result_id = operations[0].id;
+    baseOperationObject.relationships_config = operations[0].relationships_config;
   }
   // Access management
   if (actionType === ACTION_TYPE_REMOVE_AUTH_MEMBERS) {
@@ -280,7 +320,7 @@ export const sendResultToQueue = async (context, user, task, objects, opts = {})
   }
 };
 
-const buildBundleElement = (element, actionType, operations) => {
+const buildBundleElement = (element, actionType, operations, customFieldDefinitions = []) => {
   const baseObject = {
     id: element.standard_id,
     type: convertTypeToStixType(element.entity_type),
@@ -288,7 +328,7 @@ const buildBundleElement = (element, actionType, operations) => {
       [STIX_EXT_OCTI]: {
         id: element.internal_id,
         type: element.entity_type,
-        ...baseOperationBuilder(actionType, operations, element),
+        ...baseOperationBuilder(actionType, operations, element, customFieldDefinitions),
       },
     },
   };
@@ -305,21 +345,33 @@ const buildBundleElement = (element, actionType, operations) => {
 
 const standardOperationCallback = async (context, user, task, actionType, operations) => {
   let totalProcessed = task.task_processed_number;
-  return async (elements) => {
+  const hasCustomFieldActions = operations.some((action) => action.context?.field?.startsWith(CUSTOM_FIELD_PREFIX));
+  const customFieldDefinitions = hasCustomFieldActions ? await getCustomFieldDefinitions(context, user) : [];
+  let hasQueuedWork = false;
+  const callback = async (elements) => {
     // Build limited stix object to limit memory footprint
     const objects = [];
     for (let index = 0; index < elements.length; index += 1) {
       await doYield();
       const e = elements[index];
-      const object = buildBundleElement(e, actionType, operations);
-      objects.push(object);
+      const object = buildBundleElement(e, actionType, operations, customFieldDefinitions);
+      // An element without any change to apply (e.g. its type does not carry the custom field) is skipped
+      const fieldPatch = object.extensions[STIX_EXT_OCTI].opencti_field_patch;
+      if (!Array.isArray(fieldPatch) || fieldPatch.length > 0) {
+        objects.push(object);
+      }
     }
     // Send actions to queue
-    await sendResultToQueue(context, user, task, objects);
+    if (objects.length > 0) {
+      await sendResultToQueue(context, user, task, objects);
+      hasQueuedWork = true;
+    }
     // Update task
     totalProcessed += elements.length;
     await updateTask(context, task.id, { task_processed_number: totalProcessed });
   };
+  callback.hasQueuedWork = () => hasQueuedWork;
+  return callback;
 };
 
 export const buildContainersElementsBundle = async (context, user, containers, elements, withNeighbours, operationType) => {
@@ -329,8 +381,10 @@ export const buildContainersElementsBundle = async (context, user, containers, e
     const element = elements[index];
     elementIds.add(element.internal_id);
     elementStandardIds.add(element.standard_id);
-    if (element.fromId) elementIds.add(element.fromId);
-    if (element.toId) elementIds.add(element.toId);
+    if (operationType !== ACTION_TYPE_REMOVE || !isStixRelationship(element.entity_type)) {
+      if (element.fromId) elementIds.add(element.fromId);
+      if (element.toId) elementIds.add(element.toId);
+    }
   }
   if (withNeighbours) {
     const callback = (relations) => {
@@ -456,7 +510,7 @@ const promoteOperationCallback = async (context, user, task, container) => {
           objects.push(stixRelation);
         }
       } catch (e) {
-        logApp.error('[OPENCTI-MODULE][TASK-MANAGER] Task manager error during promote operation, skipping element', {
+        logApp.warn('[OPENCTI-MODULE][TASK-MANAGER] Task manager error during promote operation, skipping element', {
           cause: e,
           taskId: task.internal_id,
           workId: task.work_id,
@@ -582,6 +636,115 @@ const customFieldValuesRemoveOperationCallback = async (context, user, task, ope
   };
 };
 
+// Workflow operations go through the workflow engine, element by element, instead of the workers.
+// The task work is only told about the elements once every page is applied, so it cannot complete
+// early; rejected elements are listed as work errors.
+const workflowOperationCallback = (context, user, task, applyOnElement) => {
+  let totalProcessed = task.task_processed_number;
+  let appliedCount = 0;
+  const errors = [];
+  const callback = async (elements) => {
+    for (let index = 0; index < elements.length; index += 1) {
+      await doYield();
+      const element = elements[index];
+      try {
+        const result = await applyOnElement(element);
+        if (!result.success) {
+          errors.push({ error: result.reason, source: element.internal_id });
+        }
+      } catch (error) {
+        logApp.error('[OPENCTI-MODULE][TASK-MANAGER] Workflow operation error, skipping element', { cause: error, id: element.internal_id });
+        errors.push({ error: error.message, source: element.internal_id });
+      }
+    }
+    appliedCount += elements.length;
+    totalProcessed += elements.length;
+    await updateTask(context, task.id, { task_processed_number: totalProcessed });
+  };
+  callback.reportOnWork = async () => {
+    if (!task.work_id) return;
+    if (appliedCount === 0) {
+      await updateProcessedTime(context, user, task.work_id, 'No element to process');
+      return;
+    }
+    await updateExpectationsNumber(context, user, task.work_id, appliedCount);
+    for (let index = 0; index < appliedCount; index += 1) {
+      await reportExpectation(context, user, task.work_id, errors[index]);
+    }
+  };
+  return callback;
+};
+
+export const workflowBypassOperationCallback = (context, user, task, operations) => {
+  const { values, options } = operations[0].context;
+  return workflowOperationCallback(context, user, task, (element) => {
+    return setWorkflowStatus(context, user, element.internal_id, values[0], options.applyTransitionActions);
+  });
+};
+
+export const workflowTransitionOperationCallback = (context, user, task, operations) => {
+  const { eventName, comment, closingReason, shareOrganizationIds, unshareOrganizationIds } = operations[0].context.options;
+  // Same inputs for every element, as the single-entity transition wizard sends them
+  const runtimeParams = {
+    ...(shareOrganizationIds ? { shareOrganizationIds } : {}),
+    ...(unshareOrganizationIds ? { unshareOrganizationIds } : {}),
+  };
+  return workflowOperationCallback(context, user, task, (element) => {
+    return triggerWorkflowEvent(context, user, element.internal_id, eventName, comment?.trim() || undefined, runtimeParams, closingReason?.trim() || undefined);
+  });
+};
+
+// A change of type that stops on a transient error is resumed by a new task: the engine picks up where it stopped.
+// The task itself completes, as every list task does, so it never blocks the queue.
+const CHANGE_TYPE_MAX_ATTEMPTS = 3;
+
+// Change of type: run here, not by the workers. The progress counts the relations to convert, so it moves
+// while a heavy entity is processed. A failure is listed as a work error.
+export const changeTypeOperationCallback = (context, user, task, operations) => {
+  const { values, options } = operations[0].context;
+  const [toType] = values;
+  const attempt = options?.attempt ?? 1;
+  let appliedCount = 0;
+  const errors = [];
+  const callback = async (elements) => {
+    for (let index = 0; index < elements.length; index += 1) {
+      const element = elements[index];
+      const fromType = options?.fromType ?? element.entity_type;
+      try {
+        await changeEntityType(context, user, element.internal_id, { fromType, toType }, async ({ processed, expected }) => {
+          await updateTask(context, task.id, { task_processed_number: processed, task_expected_number: expected });
+        });
+      } catch (error) {
+        logApp.error('[OPENCTI-MODULE][TASK-MANAGER] Change of type error', { cause: error, id: element.internal_id, fromType, toType, attempt });
+        let message = error.message;
+        if (isChangeTypeTransientError(error) && attempt < CHANGE_TYPE_MAX_ATTEMPTS) {
+          const retry = await createListTask(context, user, {
+            description: task.description,
+            actions: [{ type: ACTION_TYPE_CHANGE_TYPE, context: { values: [toType], options: { fromType, attempt: attempt + 1 } } }],
+            ids: [element.internal_id],
+            scope: task.scope,
+          });
+          message = `${error.message} (resumed by the task ${retry.id})`;
+        }
+        errors.push({ error: message, source: element.internal_id });
+      }
+      appliedCount += 1;
+    }
+  };
+  callback.reportOnWork = async () => {
+    if (!task.work_id) return;
+    if (appliedCount === 0) {
+      await updateProcessedTime(context, user, task.work_id, 'No element to process');
+      return;
+    }
+    await updateExpectationsNumber(context, user, task.work_id, appliedCount);
+    for (let index = 0; index < appliedCount; index += 1) {
+      await reportExpectation(context, user, task.work_id, errors[index]);
+    }
+  };
+  return callback;
+};
+
 const computeOperationCallback = async (context, user, task, actionType, operations) => {
   // Handle specific case of adding elements in container
   if (actionType === 'KNOWLEDGE_CONTAINER') {
@@ -599,6 +762,15 @@ const computeOperationCallback = async (context, user, task, actionType, operati
   if (actionType === ACTION_TYPE_REMOVE_CUSTOM_FIELD_VALUES) {
     return customFieldValuesRemoveOperationCallback(context, user, task, operations);
   }
+  if (actionType === ACTION_TYPE_WORKFLOW_BYPASS) {
+    return workflowBypassOperationCallback(context, user, task, operations);
+  }
+  if (actionType === ACTION_TYPE_WORKFLOW_TRANSITION) {
+    return workflowTransitionOperationCallback(context, user, task, operations);
+  }
+  if (actionType === ACTION_TYPE_CHANGE_TYPE) {
+    return changeTypeOperationCallback(context, user, task, operations);
+  }
   // Handle specific sharing operation, as container must share inner object
   if (isShareAction(actionType) || isUnshareAction(actionType)) {
     return sharingOperationCallback(context, user, task, actionType, operations);
@@ -607,7 +779,7 @@ const computeOperationCallback = async (context, user, task, actionType, operati
   return standardOperationCallback(context, user, task, actionType, operations);
 };
 
-const workerTaskHandler = async (context, user, task, actionType, operations) => {
+export const workerTaskHandler = async (context, user, task, actionType, operations) => {
   // Generate the right callback
   const callback = await computeOperationCallback(context, user, task, actionType, operations);
   // Handle queries and list
@@ -625,6 +797,14 @@ const workerTaskHandler = async (context, user, task, actionType, operations) =>
   if (task.type === TASK_TYPE_RULE) {
     // Task rule is enlist step by step
     await taskRule(context, user, task, callback);
+  }
+  // Elements can have nothing to apply (e.g. a custom field their type does not carry): when the whole task sent
+  // nothing to the workers, its work is completed here, otherwise it would stay in progress
+  if (task.work_id && callback.hasQueuedWork?.() === false) {
+    await updateProcessedTime(context, user, task.work_id, 'No change to apply');
+  }
+  if (callback.reportOnWork) {
+    await callback.reportOnWork();
   }
   return updateTask(context, task.id, { completed: true });
 };
@@ -646,7 +826,7 @@ const handleTaskMigrationToWorker = async (context, task) => {
   return updatedTask;
 };
 
-const taskHandlerGenerator = (context) => {
+export const taskHandlerGenerator = (context) => {
   return async (rawTask) => {
     const initTask = { ...rawTask };
     const task = await handleTaskMigrationToWorker(context, initTask);
@@ -654,7 +834,7 @@ const taskHandlerGenerator = (context) => {
     const isListTask = task.type === TASK_TYPE_LIST;
     const isRuleTask = task.type === TASK_TYPE_RULE;
     if (!isQueryTask && !isListTask && !isRuleTask) {
-      logApp.error('[OPENCTI-MODULE] Task manager unsupported type', { type: task.type });
+      logApp.warn('[OPENCTI-MODULE] Task manager unsupported type', { type: task.type });
       return;
     }
     // endregion
@@ -689,6 +869,12 @@ const taskHandlerGenerator = (context) => {
       // Support specific container add operation
       if (action.context?.field === 'container-object') {
         return 'KNOWLEDGE_CONTAINER';
+      }
+      if (isWorkflowBypassAction(action)) {
+        return ACTION_TYPE_WORKFLOW_BYPASS;
+      }
+      if (isWorkflowTransitionAction(action)) {
+        return ACTION_TYPE_WORKFLOW_TRANSITION;
       }
       // Support generic knowledge
       if ([ACTION_TYPE_ADD, ACTION_TYPE_REPLACE, ACTION_TYPE_REMOVE].includes(action.type)) {

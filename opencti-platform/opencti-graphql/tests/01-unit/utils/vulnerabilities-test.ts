@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { getCodeValue, getFullValue, parseCvssVector, updateCvssVector, getCvssCriticity, isValidCvssVector } from '../../../src/utils/vulnerabilities';
+import {
+  generateVulnerabilitiesUpdates,
+  getCodeValue,
+  getCvssCriticity,
+  getFullValue,
+  isValidCvssVector,
+  parseCvssVector,
+  updateCvssVector,
+} from '../../../src/utils/vulnerabilities';
 
 // Mock the cvssMappings to test getCodeValue
 const mockCvss2Config = {
@@ -20,6 +28,8 @@ const mockCvss3Config = {
     AV: { Network: 'N', Adjacent: 'A', Local: 'L', Physical: 'P' },
     AC: { Low: 'L', High: 'H' },
     PR: { None: 'N', Low: 'L', High: 'H' },
+    A: { None: 'N', Low: 'L', High: 'H' },
+    E: { 'Not Defined': 'X', Unproven: 'U', 'Proof-of-Concept': 'P', Functional: 'F', High: 'H' },
   },
   codeToFull: {
     AV: { N: 'Network', A: 'Adjacent', L: 'Local', P: 'Physical' },
@@ -80,9 +90,9 @@ describe('Vulnerabilities Utils', () => {
         expect(result).toBe('H');
       });
 
-      it('should return original value if not found', () => {
-        const result = getCodeValue('AV', 'Unknown', mockCvss2Config as any);
-        expect(result).toBe('Unknown');
+      it('should throw a functional error if the value is not found', () => {
+        expect(() => getCodeValue('AV', 'Unknown', mockCvss2Config as any))
+          .toThrow('Unknown CVSS component value Unknown for component AV');
       });
 
       it('should return original value if metric not in config', () => {
@@ -105,6 +115,23 @@ describe('Vulnerabilities Utils', () => {
       it('should handle other CVSS3 specific values', () => {
         expect(getCodeValue('AV', 'Physical', mockCvss3Config as any)).toBe('P');
         expect(getCodeValue('AC', 'Low', mockCvss3Config as any)).toBe('L');
+      });
+
+      it('should convert NVD enum values to CVSS metric codes', () => {
+        expect(getCodeValue('E', 'PROOF_OF_CONCEPT', mockCvss3Config as any)).toBe('P');
+        expect(getCodeValue('A', 'HIGH', mockCvss3Config as any)).toBe('H');
+      });
+
+      it('should throw a functional error for an unknown component value', () => {
+        expect(() => getCodeValue('E', 'UNKNOWN_VALUE', mockCvss3Config as any))
+          .toThrow('Unknown CVSS component value UNKNOWN_VALUE for component E');
+      });
+
+      it('should throw a functional error for values with invalid punctuation', () => {
+        expect(() => getCodeValue('A', 'H!IGH', mockCvss3Config as any))
+          .toThrow('Unknown CVSS component value H!IGH for component A');
+        expect(() => getCodeValue('E', 'PROOF@OF@CONCEPT', mockCvss3Config as any))
+          .toThrow('Unknown CVSS component value PROOF@OF@CONCEPT for component E');
       });
     });
 
@@ -204,7 +231,36 @@ describe('Vulnerabilities Utils', () => {
     });
 
     it('should validate CVSS4 vectors', () => {
+      const base = 'CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N';
       expect(isValidCvssVector('cvss4', 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H')).toBe(true);
+      expect(isValidCvssVector('cvss4', base)).toBe(true);
+      // Threat
+      expect(isValidCvssVector('cvss4', `${base}/E:U`)).toBe(true);
+      // Environmental (security requirements)
+      expect(isValidCvssVector('cvss4', `${base}/CR:H`)).toBe(true);
+      expect(isValidCvssVector('cvss4', `${base}/CR:X/IR:M/AR:L`)).toBe(true);
+      // Environmental (modified base, including Safety on MSI and MSA)
+      expect(isValidCvssVector('cvss4', `${base}/MAV:L`)).toBe(true);
+      expect(isValidCvssVector('cvss4', `${base}/MAV:A/MAC:H/MAT:P/MPR:H/MUI:A/MVC:H/MVI:H/MVA:H/MSC:H/MSI:S/MSA:S`)).toBe(true);
+      expect(isValidCvssVector('cvss4', `${base}/MAV:X/MAC:X/MAT:X/MPR:X/MUI:X/MVC:X/MVI:X/MVA:X/MSC:X/MSI:X/MSA:X`)).toBe(true);
+      // Supplemental
+      expect(isValidCvssVector('cvss4', `${base}/S:P/AU:Y/R:U/V:C/RE:L/U:Green`)).toBe(true);
+      expect(isValidCvssVector('cvss4', `${base}/S:N/AU:N/R:A/V:D/RE:M/U:Clear`)).toBe(true);
+      expect(isValidCvssVector('cvss4', `${base}/S:X/AU:X/R:I/V:X/RE:H/U:Red`)).toBe(true);
+      expect(isValidCvssVector('cvss4', `${base}/U:Amber`)).toBe(true);
+      expect(isValidCvssVector('cvss4', `${base}/U:X`)).toBe(true);
+      // Combined Threat + Environmental + Supplemental
+      expect(isValidCvssVector('cvss4', `${base}/E:U/AU:Y/V:D/RE:M/U:Amber`)).toBe(true);
+      expect(isValidCvssVector('cvss4', `${base}/E:A/CR:H/IR:H/AR:H/MAV:N/MSI:S/MSA:S/S:P/AU:Y/R:I/V:C/RE:H/U:Red`)).toBe(true);
+    });
+
+    it('should reject invalid CVSS4 Environmental and Supplemental metric values', () => {
+      const base = 'CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N';
+      expect(isValidCvssVector('cvss4', `${base}/MSC:S`)).toBe(false); // S is only valid for MSI and MSA
+      expect(isValidCvssVector('cvss4', `${base}/SI:S`)).toBe(false); // S is only valid on modified SI
+      expect(isValidCvssVector('cvss4', `${base}/CR:Z`)).toBe(false);
+      expect(isValidCvssVector('cvss4', `${base}/U:Yellow`)).toBe(false);
+      expect(isValidCvssVector('cvss4', `${base}/UNKNOWN:H`)).toBe(false);
     });
 
     it('should return true for empty vectors', () => {
@@ -222,6 +278,7 @@ describe('Vulnerabilities Utils', () => {
     it('should handle case-insensitive vectors', () => {
       expect(isValidCvssVector('cvss2', 'av:n/ac:l/au:n/c:p/i:p/a:p')).toBe(true);
       expect(isValidCvssVector('cvss3', 'CVSS:3.1/av:n/ac:l/pr:n/ui:n/s:u/c:h/i:h/a:h')).toBe(true);
+      expect(isValidCvssVector('cvss4', 'CVSS:4.0/av:n/ac:l/at:n/pr:l/ui:n/vc:l/vi:n/va:n/sc:n/si:n/sa:n/u:amber')).toBe(true);
     });
 
     it('should detect duplicate metrics', () => {
@@ -264,12 +321,29 @@ describe('Vulnerabilities Utils', () => {
       expect(result).toBeTypeOf('object');
       expect(result.x_opencti_cvss_v2_access_vector).toBe('Network');
     });
+
+    it('should parse CVSS4 vector with Environmental and Supplemental metrics', () => {
+      const vector = 'CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N/E:U/CR:H/MAV:L/AU:Y/V:D/RE:M/U:Amber';
+      const result = parseCvssVector('cvss4', vector, null, true) as Record<string, unknown>;
+      expect(result.x_opencti_cvss_v4_attack_vector).toBe('Network');
+      expect(result.x_opencti_cvss_v4_exploit_maturity).toBe('Unreported');
+      expect(result.x_opencti_cvss_v4_base_score).toBe(1.1);
+      expect(result.x_opencti_cvss_v4_base_severity).toBe('LOW');
+    });
+
+    it('should parse CVSS4 vector with non-canonical Provider Urgency casing', () => {
+      const vector = 'CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N/U:AMBER';
+      const result = parseCvssVector('cvss4', vector, null, true) as Record<string, unknown>;
+      expect(result.x_opencti_cvss_v4_attack_vector).toBe('Network');
+      expect(result.x_opencti_cvss_v4_base_score).toBe(5.3);
+      expect(result.x_opencti_cvss_v4_base_severity).toBe('MEDIUM');
+    });
   });
 
   describe('updateCvssVector', () => {
     it('should update CVSS2 vector with new values', () => {
       const updates = [
-        { key: 'x_opencti_cvss_v2_access_vector', value: ['Local'] }
+        { key: 'x_opencti_cvss_v2_access_vector', value: ['Local'] },
       ];
       const result = updateCvssVector('cvss2', 'AV:N/AC:L/Au:N/C:P/I:P/A:P', updates, null) as any[];
       const vectorField = result.find((f) => f.key === 'x_opencti_cvss_v2_vector_string');
@@ -279,7 +353,7 @@ describe('Vulnerabilities Utils', () => {
 
     it('should handle Adjacent Network update in CVSS3', () => {
       const updates = [
-        { key: 'x_opencti_cvss_attack_vector', value: ['ADJACENT_NETWORK'] }
+        { key: 'x_opencti_cvss_attack_vector', value: ['ADJACENT_NETWORK'] },
       ];
       const result = updateCvssVector('cvss3', 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H', updates, null) as any[];
       const vectorField = result.find((f) => f.key === 'x_opencti_cvss_vector_string');
@@ -287,9 +361,72 @@ describe('Vulnerabilities Utils', () => {
       expect(vectorField.value[0]).toContain('AV:A');
     });
 
+    it('should convert NVD enum values when building a CVSS3 vector', () => {
+      const updates = [
+        { key: 'x_opencti_cvss_availability_impact', value: ['HIGH'] },
+        { key: 'x_opencti_cvss_exploit_code_maturity', value: ['PROOF_OF_CONCEPT'] },
+      ];
+      const result = updateCvssVector('cvss3', 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N', updates, null) as any[];
+      const vectorField = result.find((f) => f.key === 'x_opencti_cvss_vector_string');
+      expect(vectorField.value[0]).toBe('CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/E:P');
+      expect(result).toContainEqual({ key: 'x_opencti_cvss_availability_impact', value: ['High'] });
+      expect(result).toContainEqual({ key: 'x_opencti_cvss_exploit_code_maturity', value: ['Proof-of-Concept'] });
+    });
+
+    it('should ignore empty values', () => {
+      const updates = [{ key: 'x_opencti_cvss_exploit_code_maturity', value: [''] }];
+      const result = updateCvssVector('cvss3', 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H', updates, null) as any[];
+      const vectorField = result.find((f) => f.key === 'x_opencti_cvss_vector_string');
+      expect(vectorField.value[0]).toBe('CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H');
+    });
+
+    it('should return no update when only empty values and no existing vector', () => {
+      const updates = [{ key: 'x_opencti_cvss_exploit_code_maturity', value: [''] }];
+      expect(updateCvssVector('cvss3', null, updates, null)).toEqual([]);
+      expect(updateCvssVector('cvss3', null, updates, null, true)).toEqual({});
+    });
+
+    it('should not fail on update when only empty values and no existing vector', () => {
+      const updates = [{ key: 'x_opencti_cvss_exploit_code_maturity', value: [''] }];
+      expect(generateVulnerabilitiesUpdates({} as any, updates)).toEqual([]);
+    });
+
+    it('should normalize existing inputs in place on update and only return new keys', () => {
+      const updates = [{ key: 'x_opencti_cvss_exploit_code_maturity', value: ['PROOF_OF_CONCEPT'] }];
+      const initial = { x_opencti_cvss_vector_string: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H' } as any;
+      const result = generateVulnerabilitiesUpdates(initial, updates);
+      expect(updates).toEqual([{ key: 'x_opencti_cvss_exploit_code_maturity', value: ['Proof-of-Concept'] }]);
+      expect(result.map((e) => e.key)).not.toContain('x_opencti_cvss_exploit_code_maturity');
+      expect(result).toContainEqual({ key: 'x_opencti_cvss_vector_string', value: ['CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/E:P'] });
+    });
+
+    it('should throw a functional error for a value invalid for the CVSS version', () => {
+      const updates = [{ key: 'x_opencti_cvss_v2_availability_impact', value: ['HIGH'] }];
+      expect(() => updateCvssVector('cvss2', 'AV:N/AC:L/Au:N/C:P/I:P/A:P', updates, null))
+        .toThrow('Unknown CVSS component value HIGH for component A');
+    });
+
     it('should return empty object when no updates', () => {
       const result = updateCvssVector('cvss2', 'AV:N/AC:L/Au:N/C:P/I:P/A:P', [], null);
       expect(result).toEqual({});
+    });
+
+    it('should preserve Environmental and Supplemental metrics when updating a CVSS4 field', () => {
+      const existingVector = 'CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N/E:U/CR:H/MAV:L/AU:Y/V:D/RE:M/U:Amber';
+      const updates = [{ key: 'x_opencti_cvss_v4_attack_vector', value: ['Local'] }];
+      const result = updateCvssVector('cvss4', existingVector, updates, null) as any[];
+      const vectorField = result.find((f) => f.key === 'x_opencti_cvss_v4_vector_string');
+      expect(vectorField.value[0]).toBe('CVSS:4.0/AV:L/AC:L/AT:N/PR:L/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N/E:U/CR:H/MAV:L/AU:Y/V:D/RE:M/U:Amber');
+    });
+
+    it('should accept and preserve CVSS4 vector with Environmental and Supplemental metrics on update', () => {
+      const vector = 'CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N/E:U/AU:Y/V:D/RE:M/U:Amber';
+      const updates = [{ key: 'x_opencti_cvss_v4_vector_string', value: [vector] }];
+      const result = generateVulnerabilitiesUpdates({} as any, updates);
+      expect(updates).toEqual([{ key: 'x_opencti_cvss_v4_vector_string', value: [vector] }]);
+      expect(result).toContainEqual({ key: 'x_opencti_cvss_v4_attack_vector', value: ['Network'] });
+      expect(result).toContainEqual({ key: 'x_opencti_cvss_v4_exploit_maturity', value: ['Unreported'] });
+      expect(result).toContainEqual({ key: 'x_opencti_cvss_v4_base_score', value: [1.3] });
     });
   });
 });

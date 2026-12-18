@@ -47,6 +47,9 @@ const ExternalReferencePopover: FunctionComponent<
   const navigate = useNavigate();
   const [anchorEl, setAnchorEl] = useState<Element | null>(null);
   const [displayEdit, setDisplayEdit] = useState(false);
+  // The edition is only queried once asked for, not for every line of a list, then kept mounted
+  // so that closing its drawer still lets the field being edited submit on blur
+  const [editRequested, setEditRequested] = useState(false);
   const [commit] = useApiMutation(externalReferencePopoverDeletionMutation);
   const handleOpen = (event: React.SyntheticEvent) => {
     setAnchorEl(event.currentTarget);
@@ -55,6 +58,7 @@ const ExternalReferencePopover: FunctionComponent<
     setAnchorEl(null);
   };
   const handleOpenUpdate = () => {
+    setEditRequested(true);
     setDisplayEdit(true);
     handleClose();
   };
@@ -102,7 +106,7 @@ const ExternalReferencePopover: FunctionComponent<
           size="small"
           variant="tertiary"
         >
-          <MoreVertOutlined />
+          <MoreVertOutlined fontSize="small" />
         </IconButton>
       ) : (
         <ToggleButton
@@ -127,26 +131,28 @@ const ExternalReferencePopover: FunctionComponent<
         )}
         <MenuItem onClick={handleOpenDelete}>{t_i18n('Delete')}</MenuItem>
       </Menu>
-      <QueryRenderer
-        query={externalReferenceEditionQuery}
-        variables={{ id }}
-        render={({
-          props,
-        }: {
-          props: ExternalReferencePopoverEditionQuery$data;
-        }) => {
-          if (props && props.externalReference) {
-            return (
-              <ExternalReferenceEditionContainer
-                externalReference={props.externalReference}
-                handleClose={handleCloseUpdate}
-                open={displayEdit}
-              />
-            );
-          }
-          return <div />;
-        }}
-      />
+      {editRequested && (
+        <QueryRenderer
+          query={externalReferenceEditionQuery}
+          variables={{ id }}
+          render={({
+            props,
+          }: {
+            props: ExternalReferencePopoverEditionQuery$data;
+          }) => {
+            if (props && props.externalReference) {
+              return (
+                <ExternalReferenceEditionContainer
+                  externalReference={props.externalReference}
+                  handleClose={handleCloseUpdate}
+                  open={displayEdit}
+                />
+              );
+            }
+            return <div />;
+          }}
+        />
+      )}
       <DeleteDialog
         deletion={deletion}
         submitDelete={submitDelete}

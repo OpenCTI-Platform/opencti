@@ -8,6 +8,7 @@ import investigationAddFromContainer from '../../utils/InvestigationUtils';
 import useDebounceCallback from '../../utils/hooks/useDebounceCallback';
 import usePreloadedPaginationFragment from '../../utils/hooks/usePreloadedPaginationFragment';
 import { deserializeObjectB64 } from '../../utils/object';
+import { useGetCurrentUserAccessRight } from '../../utils/authorizedMembers';
 import Graph from './Graph';
 import { GraphProvider } from './GraphContext';
 import GraphToolbar, { GraphToolbarProps } from './GraphToolbar';
@@ -25,6 +26,8 @@ import { ObjectToParse } from './utils/useGraphParser';
 const graphContainerKnowledgeDataFragment = graphql`
   fragment GraphContainerKnowledgeData_fragment on Container {
     id
+    entity_type
+    currentUserAccessRight
     confidence
     createdBy {
       ... on Identity {
@@ -98,10 +101,12 @@ const graphContainerKnowledgeObjectsFragment = graphql`
           node {
             ... on BasicObject {
               id
+              standard_id
               entity_type
               parent_types
             }
             ... on StixCoreObject {
+              is_inferred
               created_at
               createdBy {
                 ... on Identity {
@@ -119,8 +124,8 @@ const graphContainerKnowledgeObjectsFragment = graphql`
               }
             }
             ... on StixDomainObject {
-              is_inferred
               created
+              confidence
             }
             ... on AttackPattern {
               name
@@ -149,6 +154,12 @@ const graphContainerKnowledgeObjectsFragment = graphql`
               published
             }
             ... on Grouping {
+              name
+            }
+            ... on SecurityCoverage {
+              name
+            }
+            ... on SecurityCoverageResult {
               name
             }
             ... on Individual {
@@ -291,6 +302,7 @@ const graphContainerKnowledgeObjectsFragment = graphql`
               from {
                 ... on BasicObject {
                   id
+                  standard_id
                   entity_type
                   parent_types
                 }
@@ -306,6 +318,7 @@ const graphContainerKnowledgeObjectsFragment = graphql`
               to {
                 ... on BasicObject {
                   id
+                  standard_id
                   entity_type
                   parent_types
                 }
@@ -343,6 +356,7 @@ const graphContainerKnowledgeObjectsFragment = graphql`
               from {
                 ... on BasicObject {
                   id
+                  standard_id
                   entity_type
                   parent_types
                 }
@@ -358,6 +372,7 @@ const graphContainerKnowledgeObjectsFragment = graphql`
               to {
                 ... on BasicObject {
                   id
+                  standard_id
                   entity_type
                   parent_types
                 }
@@ -390,6 +405,7 @@ const graphContainerKnowledgeObjectsFragment = graphql`
               from {
                 ... on BasicObject {
                   id
+                  standard_id
                   entity_type
                   parent_types
                 }
@@ -405,6 +421,7 @@ const graphContainerKnowledgeObjectsFragment = graphql`
               to {
                 ... on BasicObject {
                   id
+                  standard_id
                   entity_type
                   parent_types
                 }
@@ -550,6 +567,9 @@ const GraphContainerKnowledge = ({
   ...otherProps
 }: GraphContainerKnowledgeProps) => {
   const localStorageKey = `${containerType}-knowledge-graph-${containerId}`;
+  // A restricted container the user can only view: the graph cannot change it.
+  const { currentUserAccessRight } = useFragment(graphContainerKnowledgeDataFragment, otherProps.dataContainer);
+  const { canEdit } = useGetCurrentUserAccessRight(currentUserAccessRight);
   const [dataLoaded, setDataLoaded] = useState(0);
 
   const {
@@ -597,6 +617,7 @@ const GraphContainerKnowledge = ({
       localStorageKey={localStorageKey}
       objects={objects}
       positions={positions}
+      readOnly={!canEdit}
     >
       <GraphContainerKnowledgeComponent
         currentData={dataLoaded}

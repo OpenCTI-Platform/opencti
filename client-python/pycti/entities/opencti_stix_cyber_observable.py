@@ -797,6 +797,12 @@ class StixCyberObservable(StixCyberObservableDeprecatedMixin):
                     "embedded": embedded,
                 }
             elif type == "X509-Certificate":
+                # STIX 2.1 nests the v3 extensions in "x509_v3_extensions";
+                # top-level properties (flat form) take precedence.
+                x509_extensions = {
+                    **(observable_data.get("x509_v3_extensions") or {}),
+                    **observable_data,
+                }
                 input_variables["X509Certificate"] = {
                     "hashes": hashes if len(hashes) > 0 else None,
                     "is_self_signed": (
@@ -854,86 +860,38 @@ class StixCyberObservable(StixCyberObservableDeprecatedMixin):
                         if "subject_public_key_exponent" in observable_data
                         else None
                     ),
-                    "basic_constraints": (
-                        observable_data["basic_constraints"]
-                        if "basic_constraints" in observable_data
-                        else None
+                    "basic_constraints": x509_extensions.get("basic_constraints"),
+                    "name_constraints": x509_extensions.get("name_constraints"),
+                    "policy_constraints": x509_extensions.get("policy_constraints"),
+                    "key_usage": x509_extensions.get("key_usage"),
+                    "extended_key_usage": x509_extensions.get("extended_key_usage"),
+                    "subject_key_identifier": x509_extensions.get(
+                        "subject_key_identifier"
                     ),
-                    "name_constraints": (
-                        observable_data["name_constraints"]
-                        if "name_constraints" in observable_data
-                        else None
+                    "authority_key_identifier": x509_extensions.get(
+                        "authority_key_identifier"
                     ),
-                    "policy_constraints": (
-                        observable_data["policy_constraints"]
-                        if "policy_constraints" in observable_data
-                        else None
+                    "subject_alternative_name": x509_extensions.get(
+                        "subject_alternative_name"
                     ),
-                    "key_usage": (
-                        observable_data["key_usage"]
-                        if "key_usage" in observable_data
-                        else None
+                    "issuer_alternative_name": x509_extensions.get(
+                        "issuer_alternative_name"
                     ),
-                    "extended_key_usage": (
-                        observable_data["extended_key_usage"]
-                        if "extended_key_usage" in observable_data
-                        else None
+                    "subject_directory_attributes": x509_extensions.get(
+                        "subject_directory_attributes"
                     ),
-                    "subject_key_identifier": (
-                        observable_data["subject_key_identifier"]
-                        if "subject_key_identifier" in observable_data
-                        else None
+                    "crl_distribution_points": x509_extensions.get(
+                        "crl_distribution_points"
                     ),
-                    "authority_key_identifier": (
-                        observable_data["authority_key_identifier"]
-                        if "authority_key_identifier" in observable_data
-                        else None
+                    "inhibit_any_policy": x509_extensions.get("inhibit_any_policy"),
+                    "private_key_usage_period_not_before": x509_extensions.get(
+                        "private_key_usage_period_not_before"
                     ),
-                    "subject_alternative_name": (
-                        observable_data["subject_alternative_name"]
-                        if "subject_alternative_name" in observable_data
-                        else None
+                    "private_key_usage_period_not_after": x509_extensions.get(
+                        "private_key_usage_period_not_after"
                     ),
-                    "issuer_alternative_name": (
-                        observable_data["issuer_alternative_name"]
-                        if "issuer_alternative_name" in observable_data
-                        else None
-                    ),
-                    "subject_directory_attributes": (
-                        observable_data["subject_directory_attributes"]
-                        if "subject_directory_attributes" in observable_data
-                        else None
-                    ),
-                    "crl_distribution_points": (
-                        observable_data["crl_distribution_points"]
-                        if "crl_distribution_points" in observable_data
-                        else None
-                    ),
-                    "inhibit_any_policy": (
-                        observable_data["inhibit_any_policy"]
-                        if "inhibit_any_policy" in observable_data
-                        else None
-                    ),
-                    "private_key_usage_period_not_before": (
-                        observable_data["private_key_usage_period_not_before"]
-                        if "private_key_usage_period_not_before" in observable_data
-                        else None
-                    ),
-                    "private_key_usage_period_not_after": (
-                        observable_data["private_key_usage_period_not_after"]
-                        if "private_key_usage_period_not_after" in observable_data
-                        else None
-                    ),
-                    "certificate_policies": (
-                        observable_data["certificate_policies"]
-                        if "certificate_policies" in observable_data
-                        else None
-                    ),
-                    "policy_mappings": (
-                        observable_data["policy_mappings"]
-                        if "policy_mappings" in observable_data
-                        else None
-                    ),
+                    "certificate_policies": x509_extensions.get("certificate_policies"),
+                    "policy_mappings": x509_extensions.get("policy_mappings"),
                     "files": files,
                     "filesMarkings": files_markings,
                     "noTriggerImport": no_trigger_import,
@@ -1129,6 +1087,17 @@ class StixCyberObservable(StixCyberObservableDeprecatedMixin):
                             "x_opencti_product", observable_data
                         )
                     )
+                if "x_opencti_purl" not in observable_data:
+                    # Exported by the platform as "purl" in the OpenCTI SCO extension
+                    purl = self.opencti.get_attribute_in_extension(
+                        "x_opencti_purl", observable_data
+                    )
+                    if purl is None:
+                        purl = self.opencti.get_attribute_in_extension(
+                            "purl", observable_data
+                        )
+                    if purl is not None:
+                        observable_data["x_opencti_purl"] = purl
                 input_variables["Software"] = {
                     "name": (
                         observable_data["name"] if "name" in observable_data else None
@@ -1157,6 +1126,7 @@ class StixCyberObservable(StixCyberObservableDeprecatedMixin):
                         if "x_opencti_product" in observable_data
                         else None
                     ),
+                    "x_opencti_purl": observable_data.get("x_opencti_purl"),
                     "files": files,
                     "filesMarkings": files_markings,
                     "noTriggerImport": no_trigger_import,
@@ -2357,6 +2327,17 @@ class StixCyberObservable(StixCyberObservableDeprecatedMixin):
                         reports {
                             edges {
                                 node {
+                                    customFieldValues {
+                                        field_id
+                                        field_name
+                                        int_value
+                                        float_value
+                                        string_value
+                                        boolean_value
+                                        date_value
+                                        select_value
+                                        select_values
+                                    }
                                     id
                                     standard_id
                                     entity_type
@@ -2484,6 +2465,17 @@ class StixCyberObservable(StixCyberObservableDeprecatedMixin):
                         notes {
                             edges {
                                 node {
+                                    customFieldValues {
+                                        field_id
+                                        field_name
+                                        int_value
+                                        float_value
+                                        string_value
+                                        boolean_value
+                                        date_value
+                                        select_value
+                                        select_values
+                                    }
                                     id
                                     standard_id
                                     entity_type
@@ -2612,6 +2604,17 @@ class StixCyberObservable(StixCyberObservableDeprecatedMixin):
                             observedData {
                                 edges {
                                     node {
+                                        customFieldValues {
+                                            field_id
+                                            field_name
+                                            int_value
+                                            float_value
+                                            string_value
+                                            boolean_value
+                                            date_value
+                                            select_value
+                                            select_values
+                                        }
                                         id
                                         standard_id
                                         entity_type

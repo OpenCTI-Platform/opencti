@@ -17,6 +17,9 @@ import { stixObjectOrRelationshipAddRefRelation, stixObjectOrRelationshipAddRefR
 import { addDynamicFromAndToToFilters, addFilter } from '../utils/filtering/filtering-utils';
 import { stixRelationshipsDistribution } from './stixRelationship';
 import { elRemoveElementFromDraft } from '../database/draft-engine';
+import { paginatedForExportContext } from '../modules/internal/document/document-domain';
+import { removeHasCoveredForRemovedEntities, shouldHandleHasCoveredRel, transformHasCoveredFromId } from '../modules/securityCoverage/securityCoverage-utils';
+import { COVERED_ENTITIES_TYPE, SECURITY_COVERAGE_SCOPE_RELATION_TARGETS, SECURITY_COVERAGE_SCOPE_RELATIONS } from '../modules/securityCoverage/securityCoverage-domain';
 
 export const findStixCoreRelationshipsPaginated = async (context, user, args) => {
   const filters = addDynamicFromAndToToFilters(args);
@@ -33,7 +36,7 @@ export const findById = (context, user, stixCoreRelationshipId) => {
   return storeLoadById(context, user, stixCoreRelationshipId, ABSTRACT_STIX_CORE_RELATIONSHIP);
 };
 
-const buildStixCoreRelationshipTypes = (relationshipTypes) => {
+export const buildStixCoreRelationshipTypes = (relationshipTypes) => {
   if (isEmptyField(relationshipTypes)) {
     return [ABSTRACT_STIX_CORE_RELATIONSHIP];
   }
@@ -72,13 +75,19 @@ export const stixCoreRelationshipsMultiTimeSeries = async (context, user, args) 
   const relationship_type = buildStixCoreRelationshipTypes(args.relationship_type);
   return Promise.all(args.timeSeriesParameters.map(async (timeSeriesParameter) => {
     const filters = addDynamicFromAndToToFilters(timeSeriesParameter);
-    const fullArgs = { ...timeSeriesParameter, filters };
-    return { data: timeSeriesRelations(context, user, { ...args, relationship_type, ...fullArgs }) };
+    // A parameter type is validated like the global one, and replaces it only when given
+    const parameterTypes = isEmptyField(timeSeriesParameter.relationship_type) ? relationship_type : buildStixCoreRelationshipTypes(timeSeriesParameter.relationship_type);
+    const fullArgs = { ...timeSeriesParameter, filters, relationship_type: parameterTypes };
+    return { data: timeSeriesRelations(context, user, { ...args, ...fullArgs }) };
   }));
 };
 // endregion
 
 // region export
+export const stixCoreRelationshipsExportFiles = async (context, user, exportContext, { first }) => {
+  return paginatedForExportContext(context, user, exportContext, { first });
+};
+
 export const stixCoreRelationshipsExportAsk = async (context, user, args) => {
   const { exportContext, format, exportType, contentMaxMarkings, selectedIds, fileMarkings } = args;
   const { fromOrToId, elementWithTargetTypes, fromId, fromRole, fromTypes, toId, toRole, toTypes, relationship_type } = args;
@@ -98,13 +107,38 @@ export const addStixCoreRelationship = async (context, user, stixCoreRelationshi
   if (!isStixCoreRelationship(stixCoreRelationship.relationship_type)) {
     throw FunctionalError('Only stix-core-relationship can be created through this method.');
   }
+  // To be able to manage OAEV bundles correctly
+  // (sending a fromId to a securityCoverage instead of securityCoverageResult)
+  if (shouldHandleHasCoveredRel(stixCoreRelationship)) {
+    stixCoreRelationship = await transformHasCoveredFromId(context, user, stixCoreRelationship);
+  }
   const created = await createRelation(context, user, stixCoreRelationship);
   return notify(BUS_TOPICS[ABSTRACT_STIX_CORE_RELATIONSHIP].ADDED_TOPIC, created, user);
+};
+
+const cleanupSecurityCoverageOnRelationDelete = async (context, relationshipType, from, to) => {
+  // Only a relationship the assessed scope follows can change it (same definition as securityCoverageStixBundle).
+  // Other targets are never sent to OpenAEV: skipping them avoids useless lookups on every deletion.
+  if (
+    !(SECURITY_COVERAGE_SCOPE_RELATIONS.includes(relationshipType))
+    || !SECURITY_COVERAGE_SCOPE_RELATION_TARGETS.includes(to.entity_type)
+    || !COVERED_ENTITIES_TYPE.includes(from.entity_type)) {
+    return;
+  }
+
+  // If all conditions are met, call the cleanup function to remove has-covered relationships if any
+  await removeHasCoveredForRemovedEntities(context, from.internal_id, [to.internal_id]);
 };
 
 export const stixCoreRelationshipDelete = async (context, user, stixCoreRelationshipId) => {
   const stixCoreRelationship = await findById(context, user, stixCoreRelationshipId);
   await deleteElementById(context, user, stixCoreRelationshipId, stixCoreRelationship.relationship_type);
+  await cleanupSecurityCoverageOnRelationDelete(
+    context,
+    stixCoreRelationship.relationship_type,
+    { internal_id: stixCoreRelationship.fromId, entity_type: stixCoreRelationship.fromType },
+    { internal_id: stixCoreRelationship.toId, entity_type: stixCoreRelationship.toType },
+  );
   return stixCoreRelationshipId;
 };
 
@@ -112,7 +146,9 @@ export const stixCoreRelationshipDeleteByFromAndTo = async (context, user, fromI
   if (!isStixCoreRelationship(relationshipType)) {
     throw FunctionalError(`Only stix-core-relationship can be deleted through this method, not ${relationshipType}.`);
   }
-  await deleteRelationsByFromAndTo(context, user, fromId, toId, relationshipType, ABSTRACT_STIX_CORE_RELATIONSHIP);
+  // from and to are returned resolved, whatever kind of ids the caller gave.
+  const { from, to } = await deleteRelationsByFromAndTo(context, user, fromId, toId, relationshipType, ABSTRACT_STIX_CORE_RELATIONSHIP);
+  await cleanupSecurityCoverageOnRelationDelete(context, relationshipType, from, to);
   return true;
 };
 

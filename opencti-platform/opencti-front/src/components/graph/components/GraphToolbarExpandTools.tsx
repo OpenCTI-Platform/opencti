@@ -1,20 +1,20 @@
 import { OpenWithOutlined, Undo } from '@mui/icons-material';
-import React, { useState } from 'react';
-import Dialog from '@mui/material/Dialog';
+import { useState } from 'react';
+import { Dialog, DialogContent, DialogTitle, Text } from '@filigran/design-system';
 import { graphql } from 'react-relay';
 import { useParams } from 'react-router';
-import InvestigationExpandForm, { InvestigationExpandFormProps } from '@components/workspaces/investigations/InvestigationExpandForm';
+import InvestigationExpandDialogContent, { InvestigationExpandDialogContentProps } from '@components/workspaces/investigations/InvestigationExpandDialogContent';
 import { useInvestigationState } from '@components/workspaces/investigations/utils/useInvestigationState';
 import InvestigationRollBackExpandDialog from '@components/workspaces/investigations/dialog/InvestigationRollBackExpandDialog';
 import GraphToolbarItem from './GraphToolbarItem';
 import { useFormatter } from '../../i18n';
 import { useGraphContext } from '../GraphContext';
 import useGraphInteractions from '../utils/useGraphInteractions';
-import { fetchQuery } from '../../../relay/environment';
+import { fetchQuery, MESSAGING$ } from '../../../relay/environment';
 import { GraphToolbarExpandToolsRelationshipsQuery$data } from './__generated__/GraphToolbarExpandToolsRelationshipsQuery.graphql';
 import { ObjectToParse } from '../utils/useGraphParser';
 
-const expandRelationshipsQuery = graphql`
+export const expandRelationshipsQuery = graphql`
   query GraphToolbarExpandToolsRelationshipsQuery($filters: FilterGroup) {
     stixRelationships(
       filters: $filters
@@ -76,188 +76,7 @@ const expandRelationshipsQuery = graphql`
             created_at
           }
           from {
-            ... on BasicObject {
-              id
-              entity_type
-              parent_types
-            }
-            ... on StixCoreObject {
-              created_at
-              updated_at
-              numberOfConnectedElement
-              createdBy {
-                ... on Identity {
-                  id
-                  name
-                  entity_type
-                }
-              }
-              objectMarking {
-                id
-                definition_type
-                definition
-                x_opencti_order
-                x_opencti_color
-              }
-            }
-            ... on StixDomainObject {
-              created
-            }
-            ... on AttackPattern {
-              name
-              x_mitre_id
-            }
-            ... on Campaign {
-              name
-              first_seen
-              last_seen
-            }
-            ... on CourseOfAction {
-              name
-            }
-            ... on Note {
-              attribute_abstract
-              content
-            }
-            ... on ObservedData {
-              name
-              first_observed
-              last_observed
-            }
-            ... on Opinion {
-              opinion
-            }
-            ... on Report {
-              name
-              published
-            }
-            ... on Grouping {
-              name
-              description
-            }
-            ... on Individual {
-              name
-            }
-            ... on Organization {
-              name
-            }
-            ... on Sector {
-              name
-            }
-            ... on System {
-              name
-            }
-            ... on Indicator {
-              name
-              valid_from
-            }
-            ... on Infrastructure {
-              name
-            }
-            ... on IntrusionSet {
-              name
-              first_seen
-              last_seen
-            }
-            ... on Position {
-              name
-              description
-            }
-            ... on City {
-              name
-              description
-            }
-            ... on AdministrativeArea {
-              name
-              description
-            }
-            ... on Country {
-              name
-              description
-            }
-            ... on Region {
-              name
-              description
-            }
-            ... on Malware {
-              name
-              first_seen
-              last_seen
-            }
-            ... on MalwareAnalysis {
-              result_name
-            }
-            ... on ThreatActor {
-              name
-              first_seen
-              last_seen
-            }
-            ... on Tool {
-              name
-            }
-            ... on Vulnerability {
-              name
-            }
-            ... on Incident {
-              name
-              first_seen
-              last_seen
-            }
-            ... on Event {
-              name
-              start_time
-              stop_time
-            }
-            ... on Channel {
-              name
-            }
-            ... on Narrative {
-              name
-            }
-            ... on Language {
-              name
-            }
-            ... on DataComponent {
-              name
-            }
-            ... on DataSource {
-              name
-            }
-            ... on Case {
-              name
-            }
-            ... on Task {
-              name
-            }
-            ... on StixCyberObservable {
-              observable_value
-            }
-            ... on StixFile {
-              observableName: name
-              hashes {
-                algorithm
-                hash
-              }
-            }
-            ... on StixMetaObject {
-              created
-            }
-            ... on Label {
-              value
-              color
-            }
-            ... on KillChainPhase {
-              kill_chain_name
-              phase_name
-            }
-            ... on MarkingDefinition {
-              definition
-              x_opencti_color
-            }
-            ... on ExternalReference {
-              url
-              source_name
-            }
+            ...graphNodeFragment_node @relay(mask: false)
             ... on BasicRelationship {
               id
               entity_type
@@ -272,6 +91,7 @@ const expandRelationshipsQuery = graphql`
               from {
                 ... on BasicObject {
                   id
+                  standard_id
                   entity_type
                   parent_types
                 }
@@ -287,6 +107,7 @@ const expandRelationshipsQuery = graphql`
               to {
                 ... on BasicObject {
                   id
+                  standard_id
                   entity_type
                   parent_types
                 }
@@ -317,156 +138,7 @@ const expandRelationshipsQuery = graphql`
             }
           }
           to {
-            ... on BasicObject {
-              id
-              entity_type
-              parent_types
-            }
-            ... on StixCoreObject {
-              created_at
-              updated_at
-              numberOfConnectedElement
-              createdBy {
-                ... on Identity {
-                  id
-                  name
-                  entity_type
-                }
-              }
-              objectMarking {
-                id
-                definition_type
-                definition
-                x_opencti_order
-                x_opencti_color
-              }
-            }
-            ... on StixDomainObject {
-              created
-            }
-            ... on AttackPattern {
-              name
-              x_mitre_id
-            }
-            ... on Campaign {
-              name
-              first_seen
-              last_seen
-            }
-            ... on CourseOfAction {
-              name
-            }
-            ... on Note {
-              attribute_abstract
-            }
-            ... on ObservedData {
-              name
-              first_observed
-              last_observed
-            }
-            ... on Opinion {
-              opinion
-            }
-            ... on Report {
-              name
-              published
-            }
-            ... on Grouping {
-              name
-              description
-            }
-            ... on Individual {
-              name
-            }
-            ... on Organization {
-              name
-            }
-            ... on Sector {
-              name
-            }
-            ... on System {
-              name
-            }
-            ... on Indicator {
-              name
-              valid_from
-            }
-            ... on Infrastructure {
-              name
-            }
-            ... on IntrusionSet {
-              name
-              first_seen
-              last_seen
-            }
-            ... on Position {
-              name
-            }
-            ... on City {
-              name
-            }
-            ... on AdministrativeArea {
-              name
-            }
-            ... on Country {
-              name
-            }
-            ... on Region {
-              name
-            }
-            ... on Malware {
-              name
-              first_seen
-              last_seen
-            }
-            ... on MalwareAnalysis {
-              result_name
-            }
-            ... on ThreatActor {
-              name
-              first_seen
-              last_seen
-            }
-            ... on Tool {
-              name
-            }
-            ... on Vulnerability {
-              name
-            }
-            ... on Incident {
-              name
-              first_seen
-              last_seen
-            }
-            ... on StixCyberObservable {
-              observable_value
-            }
-            ... on StixFile {
-              observableName: name
-              hashes {
-                algorithm
-                hash
-              }
-            }
-            ... on StixMetaObject {
-              created
-            }
-            ... on Label {
-              value
-              color
-            }
-            ... on KillChainPhase {
-              kill_chain_name
-              phase_name
-            }
-            ... on MarkingDefinition {
-              definition
-              x_opencti_color
-            }
-            ... on ExternalReference {
-              url
-              source_name
-            }
+            ...graphNodeFragment_node @relay(mask: false)
             ... on BasicRelationship {
               id
               entity_type
@@ -481,6 +153,7 @@ const expandRelationshipsQuery = graphql`
               from {
                 ... on BasicObject {
                   id
+                  standard_id
                   entity_type
                   parent_types
                 }
@@ -496,6 +169,7 @@ const expandRelationshipsQuery = graphql`
               to {
                 ... on BasicObject {
                   id
+                  standard_id
                   entity_type
                   parent_types
                 }
@@ -579,16 +253,19 @@ const GraphToolbarExpandTools = ({
   const {
     graphData,
     rawObjects,
+    readOnly,
     graphState: {
       selectedNodes,
       selectedLinks,
       isExpandOpen,
+      showLinearProgress,
     },
   } = useGraphContext();
 
   const {
     setLinearProgress,
     setIsExpandOpen,
+    resetFilters,
   } = useGraphInteractions();
 
   const [rollBackOpen, setRollBackOpen] = useState(false);
@@ -597,8 +274,8 @@ const GraphToolbarExpandTools = ({
     onInvestigationRollback?.();
   };
 
-  const onExpand: InvestigationExpandFormProps['onSubmit'] = async (
-    { entity_types, relationship_types },
+  const onExpand: InvestigationExpandDialogContentProps['onSubmit'] = async (
+    { entity_types, relationship_types, reset_filters },
     { resetForm },
   ) => {
     if (entity_types.length === 0 && relationship_types.length === 0) {
@@ -606,6 +283,7 @@ const GraphToolbarExpandTools = ({
       return;
     }
 
+    resetForm();
     setLinearProgress(true);
     const entityTypes = entity_types.map((o) => o.value);
     const relationshipTypes = relationship_types.map((o) => o.value);
@@ -613,31 +291,37 @@ const GraphToolbarExpandTools = ({
     const objectIds = rawObjects.map((o) => o.id);
 
     const allNewElements: ObjectToParse[] = [];
-    for (const id of selectionIds) {
-      const { stixRelationships } = (await fetchQuery(
-        expandRelationshipsQuery,
-        { filters: expandFilterGroup(id, entityTypes, relationshipTypes) },
-      ).toPromise()) as GraphToolbarExpandToolsRelationshipsQuery$data;
-      const newElements = (stixRelationships?.edges ?? []).flatMap((e) => {
-        if (!e) return [];
-        const entity = e.node.from?.id === id ? e.node.to : e.node.from;
-        const toReturn: ObjectToParse[] = [];
-        if (!objectIds.includes(e.node.id)) {
-          toReturn.push(e.node as unknown as ObjectToParse);
-        }
-        if (!!entity?.id && !objectIds.includes(entity.id)) {
-          toReturn.push(entity as unknown as ObjectToParse);
-        }
-        return toReturn;
-      });
-      allNewElements.push(...newElements);
+    try {
+      for (const id of selectionIds) {
+        const { stixRelationships } = (await fetchQuery(
+          expandRelationshipsQuery,
+          { filters: expandFilterGroup(id, entityTypes, relationshipTypes) },
+        ).toPromise()) as GraphToolbarExpandToolsRelationshipsQuery$data;
+        const newElements = (stixRelationships?.edges ?? []).flatMap((e) => {
+          if (!e) return [];
+          const entity = e.node.from?.id === id ? e.node.to : e.node.from;
+          const toReturn: ObjectToParse[] = [];
+          if (!objectIds.includes(e.node.id)) {
+            toReturn.push(e.node as unknown as ObjectToParse);
+          }
+          if (!!entity?.id && !objectIds.includes(entity.id)) {
+            toReturn.push(entity as unknown as ObjectToParse);
+          }
+          return toReturn;
+        });
+        allNewElements.push(...newElements);
+      }
+      onInvestigationExpand?.(allNewElements);
+      if (reset_filters) resetFilters();
+      setRollBackOpen(false);
+    } catch {
+      MESSAGING$.notifyError(t_i18n('Sorry, an error occurred. Please try again.'));
+    } finally {
+      setLinearProgress(false);
     }
-    onInvestigationExpand?.(allNewElements);
-
-    resetForm();
-    setRollBackOpen(false);
-    setLinearProgress(false);
   };
+
+  if (readOnly) return null;
 
   return (
     <>
@@ -646,7 +330,7 @@ const GraphToolbarExpandTools = ({
         color="primary"
         onClick={() => setRollBackOpen(true)}
         title={t_i18n('Restore the state of the graphic before the last expansion')}
-        disabled={!containsExpandOp()}
+        disabledReason={containsExpandOp() ? undefined : t_i18n('No expansion to roll back yet')}
       />
 
       <InvestigationRollBackExpandDialog
@@ -659,23 +343,28 @@ const GraphToolbarExpandTools = ({
         Icon={<OpenWithOutlined />}
         color="primary"
         onClick={() => setIsExpandOpen(true)}
-        title={t_i18n('Expand')}
-        disabled={selectedNodes.length === 0}
+        title={t_i18n('Expand the selected entities')}
+        disabled={showLinearProgress}
+        disabledReason={selectedNodes.length === 0 ? t_i18n('Select entities first') : undefined}
       />
 
       <Dialog
-        fullWidth
-        maxWidth={false}
-        open={isExpandOpen}
-        sx={{ '& .MuiDialog-paper': { width: 640 } }}
-        onClose={() => setIsExpandOpen(false)}
+        open={isExpandOpen && !showLinearProgress}
+        onOpenChange={(isOpen) => setIsExpandOpen(isOpen)}
       >
-        <InvestigationExpandForm
-          links={graphData?.links ?? []}
-          selectedNodes={selectedNodes}
-          onSubmit={onExpand}
-          onReset={() => setIsExpandOpen(false)}
-        />
+        <DialogContent size="md">
+          <DialogTitle>
+            <Text variant="title-md">
+              {t_i18n('Expand the selected entities')}
+            </Text>
+          </DialogTitle>
+          <InvestigationExpandDialogContent
+            links={graphData?.links ?? []}
+            selectedNodes={selectedNodes}
+            onSubmit={onExpand}
+            onReset={() => setIsExpandOpen(false)}
+          />
+        </DialogContent>
       </Dialog>
     </>
   );

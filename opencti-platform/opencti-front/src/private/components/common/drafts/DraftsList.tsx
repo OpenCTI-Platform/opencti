@@ -119,7 +119,8 @@ const DraftsListComponent = ({
   const data = usePreloadedQuery(draftsListQuery, queryRef);
   const selection = dataSelection[0];
   const columns: WidgetColumn[] = selection.columns ? [...selection.columns] : defaultDraftColumns;
-  const edges = data?.draftWorkspaces?.edges ?? [];
+  // A deleted draft leaves a null node in cached connections.
+  const edges = (data?.draftWorkspaces?.edges ?? []).filter((edge) => edge?.node);
 
   if (edges.length === 0) {
     return <WidgetNoData />;
@@ -168,7 +169,7 @@ const DraftsList = ({
   const { t_i18n } = useFormatter();
   const rootRef = useRef<HTMLDivElement>(null);
 
-  const { resolvedDataSelection, isMissingHostEntity, isMissingSavedFilters, isPreviewMode, queryRef } = useDashboardViz<DraftsListQuery>({
+  const { resolvedDataSelection, renderGuards, isPreviewMode, queryRef } = useDashboardViz<DraftsListQuery>({
     perspective: 'entities',
     dataSelection,
     host,
@@ -189,8 +190,7 @@ const DraftsList = ({
     >
       <div ref={rootRef} style={{ height: '100%' }}>
         <WidgetRenderContent
-          isMissingHostEntity={isMissingHostEntity}
-          isMissingSavedFilters={isMissingSavedFilters}
+          {...renderGuards}
           queryRef={queryRef}
           host={host}
         >

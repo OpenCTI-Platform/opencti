@@ -26,7 +26,7 @@ const generateOtp = graphql`
 const validateOtpPatch = graphql`
   mutation OtpActivationPageMutation($input: UserOTPActivationInput) {
     otpActivation(input: $input) {
-      ...ProfileOverview_me
+      id
     }
   }
 `;
@@ -81,7 +81,12 @@ const Otp: FunctionComponent<OtpProps> = ({ secret, uri, settings }) => {
 
   return (
     <LoginLayout settings={settings}>
-      <Stack gap={1} sx={{ width: 500 }}>
+      <Stack
+        sx={{
+          gap: 1,
+          width: 500,
+        }}
+      >
         <LoginAlert severity={alertSeverity}>
           {alertMessage}
         </LoginAlert>

@@ -85,10 +85,32 @@ export const stixRelationshipsListQuery = graphql`
               value
               color
             }
+            customFieldValues {
+              field_id
+              field_name
+              int_value
+              float_value
+              string_value
+              boolean_value
+              date_value
+              select_value
+              select_values
+            }
           }
           ... on StixSightingRelationship {
             first_seen
             last_seen
+            customFieldValues {
+              field_id
+              field_name
+              int_value
+              float_value
+              string_value
+              boolean_value
+              date_value
+              select_value
+              select_values
+            }
           }
           fromRole
           toRole
@@ -4516,7 +4538,7 @@ const buildQueryVariables = (
 
   return {
     first: selection.number ?? 50,
-    orderBy: (dateAttribute as StixRelationshipsOrdering),
+    orderBy: dateAttribute as StixRelationshipsOrdering,
     orderMode: (selection.sort_mode ?? 'desc') as OrderingMode,
     filters,
     dynamicFrom,
@@ -4549,7 +4571,7 @@ const StixRelationshipsList = ({
 }: StixRelationshipsListProps) => {
   const { t_i18n } = useFormatter();
   const rootRef = useRef<HTMLDivElement>(null);
-  const { resolvedDataSelection, isMissingHostEntity, isMissingSavedFilters, isPreviewMode, queryRef } = useDashboardViz<StixRelationshipsListQuery>({
+  const { resolvedDataSelection, renderGuards, isPreviewMode, queryRef } = useDashboardViz<StixRelationshipsListQuery>({
     perspective: 'relationships',
     dataSelection,
     host,
@@ -4570,8 +4592,7 @@ const StixRelationshipsList = ({
     >
       <div ref={rootRef} style={{ height: '100%' }}>
         <WidgetRenderContent
-          isMissingHostEntity={isMissingHostEntity}
-          isMissingSavedFilters={isMissingSavedFilters}
+          {...renderGuards}
           queryRef={queryRef}
           host={host}
         >

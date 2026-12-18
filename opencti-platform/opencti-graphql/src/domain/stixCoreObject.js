@@ -7,6 +7,7 @@ import {
   distributionEntities,
   stixBundleByIdStringify,
   storeLoadByIdWithRefs,
+  timeSeriesBreakdownEntities,
   timeSeriesEntities,
 } from '../database/middleware';
 import {
@@ -23,7 +24,7 @@ import { delEditContext, notify, setEditContext } from '../database/redis';
 import { storeUpdateEvent } from '../database/stream/stream-handler';
 import conf, { BUS_TOPICS, logApp } from '../config/conf';
 import { ForbiddenAccess, FunctionalError, LockTimeoutError, ResourceNotFoundError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
-import { isStixCoreObject, stixCoreObjectOptions } from '../schema/stixCoreObject';
+import { isStixCoreObject, restrictTypes, stixCoreObjectOptions } from '../schema/stixCoreObject';
 import {
   ABSTRACT_STIX_CORE_OBJECT,
   ABSTRACT_STIX_CORE_RELATIONSHIP,
@@ -54,13 +55,13 @@ import {
   isStixDomainObjectContainer,
 } from '../schema/stixDomainObject';
 import { ENTITY_TYPE_EXTERNAL_REFERENCE, ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
-import { createWork, worksForSource, workToExportFile } from './work';
-import { pushToConnector } from '../database/rabbitmq';
+import { createWork, findExportApplicantId, worksForSource, workToExportFile } from './work';
+import { pushToConnector } from '../modules/connector/connector-rabbitmq';
 import { minutesAgo, monthsAgo, now, utcDate } from '../utils/format';
 import { ENTITY_TYPE_BACKGROUND_TASK, ENTITY_TYPE_CONNECTOR } from '../schema/internalObject';
-import { defaultValidationMode, deleteFile, loadFile, storeFileConverter, uploadToStorage } from '../database/file-storage';
+import { copyFileFromSyncReference, defaultValidationMode, deleteFile, loadFile, storeFileConverter, uploadToStorage } from '../database/file-storage';
 import { getFileContent } from '../database/raw-file-storage';
-import { findById as documentFindById, paginatedForPathWithEnrichment } from '../modules/internal/document/document-domain';
+import { findById as documentFindById, paginatedForExportContext, paginatedForPathWithEnrichment } from '../modules/internal/document/document-domain';
 import { elCount, elFindByIds, elUpdateElement } from '../database/engine';
 import { generateStandardId, getInstanceIds } from '../schema/identifier';
 import { askEntityExport, askListExport, exportTransformFilters } from './stix';
@@ -82,7 +83,7 @@ import { addFilter, emptyFilterGroup, findFiltersFromKey } from '../utils/filter
 import { BULK_SEARCH_KEYWORDS_FILTER, BULK_SEARCH_KEYWORDS_FILTER_KEYS, INSTANCE_REGARDING_OF } from '../utils/filtering/filtering-constants';
 import { getEntitiesMapFromCache } from '../database/cache';
 import { AccessOperation, BYPASS, isBypassUser, isUserCanAccessStoreElement, isUserHasCapabilities, SYSTEM_USER, validateUserAccessOperation } from '../utils/access';
-import { connectorsForAnalysis } from '../database/repository';
+import { connectorsForAnalysis } from '../modules/connector/connector-domain';
 import { getDraftContext } from '../utils/draftContext';
 import { FilterOperator, ValidationMode } from '../generated/graphql';
 import {
@@ -115,6 +116,7 @@ import { convertStoreToStix_2_1 } from '../database/stix-2-1-converter';
 import { findById as findDraftById } from '../modules/draftWorkspace/draftWorkspace-domain';
 import { buildTranslatedIdsMap } from '../database/data-changes';
 import { addAskAiQueryCount } from '../manager/telemetryManager';
+import { validateEnrichmentInvestigation } from '../modules/workspace/investigation-enrichment';
 
 const AI_INSIGHTS_REFRESH_TIMEOUT = conf.get('ai:insights_refresh_timeout');
 const aiResponseCache = {};
@@ -132,14 +134,7 @@ const victims = [
 ];
 
 const extractStixCoreObjectTypesFromArgs = (args) => {
-  let types = [];
-  if (isNotEmptyField(args.types)) {
-    types = args.types.filter((type) => isStixCoreObject(type));
-  }
-  if (types.length === 0) {
-    types.push(ABSTRACT_STIX_CORE_OBJECT);
-  }
-  return types;
+  return restrictTypes(args.types, isStixCoreObject, ABSTRACT_STIX_CORE_OBJECT);
 };
 
 export const stixCoreBackgroundActiveOperations = async (context, user, id) => {
@@ -337,8 +332,15 @@ export const observedDataPaginated = async (context, user, stixCoreObjectId, opt
   return pageRegardingEntitiesConnection(context, user, stixCoreObjectId, RELATION_OBJECT, ENTITY_TYPE_CONTAINER_OBSERVED_DATA, true, opts);
 };
 
-export const externalReferencesPaginated = async (context, user, stixCoreObjectId, opts) => {
-  return pageRegardingEntitiesConnection(context, user, stixCoreObjectId, RELATION_EXTERNAL_REFERENCE, ENTITY_TYPE_EXTERNAL_REFERENCE, false, opts);
+export const externalReferencesPaginated = async (context, user, stixCoreObjectId, opts = {}) => {
+  // Newest references first by default, so that a reference just created shows at the top of the entity's list.
+  // An ordering given by the caller is kept as is, with its own mode.
+  const args = opts.orderBy ? opts : {
+    ...opts,
+    orderBy: 'created_at',
+    orderMode: 'desc',
+  };
+  return pageRegardingEntitiesConnection(context, user, stixCoreObjectId, RELATION_EXTERNAL_REFERENCE, ENTITY_TYPE_EXTERNAL_REFERENCE, false, args);
 };
 
 export const stixCoreRelationshipsPaginated = (context, user, stixCoreObjectId, args) => {
@@ -377,8 +379,27 @@ export const stixCoreObjectRemoveFromDraft = async (context, user, stixCoreObjec
   return stixCoreObject.id;
 };
 
-export const askElementEnrichmentForConnectors = async (context, user, enrichedId, connectorIds) => {
+/**
+ * Ask the given connectors to enrich an element, optionally on behalf of an investigation.
+ * When an investigation is given, the user must be allowed to edit it and the created works are tagged
+ * with its internal id, whatever id (internal, standard or stix) the caller used to designate it.
+ * Every connector must be an enrichment connector: otherwise nothing is created, so a work of another
+ * type can never be tagged with an investigation.
+ */
+export const askElementEnrichmentForConnectors = async (context, user, enrichedId, connectorIds, opts = {}) => {
+  const { investigationId } = opts;
+  const investigation = investigationId ? await validateEnrichmentInvestigation(context, user, investigationId) : null;
+  const investigationInternalId = investigation?.internal_id;
   const connectors = await storeLoadByIds(context, user, connectorIds, ENTITY_TYPE_CONNECTOR);
+
+  const invalidConnectorIds = connectorIds.filter((_, index) => {
+    const connector = connectors[index];
+    return !connector || connector.connector_type !== CONNECTOR_INTERNAL_ENRICHMENT;
+  });
+  if (invalidConnectorIds.length > 0) {
+    throw FunctionalError('Only enrichment connectors can enrich an element', { connectorIds: invalidConnectorIds });
+  }
+
   const element = await storeLoadByIdWithRefs(context, user, enrichedId);
   if (!element) {
     throw FunctionalError('Cannot enrich the object, element cannot be found.', { enrichedId });
@@ -396,7 +417,11 @@ export const askElementEnrichmentForConnectors = async (context, user, enrichedI
     if (stixResolutionMode === 'stix_bundle' && stix_objects === undefined) {
       stix_objects = await stixBundleByIdStringify(context, user, element.entity_type, element.internal_id);
     }
-    const work = await createWork(contextOutOfDraft, user, connector, workMessage, element.standard_id, { draftContext });
+    const work = await createWork(contextOutOfDraft, user, connector, workMessage, element.standard_id, {
+      draftContext,
+      investigationId: investigationInternalId,
+      enrichedEntityId: element.internal_id,
+    });
     const message = {
       internal: {
         work_id: work.id, // Related action for history
@@ -420,6 +445,7 @@ export const askElementEnrichmentForConnectors = async (context, user, enrichedI
       connector_name: connector.name,
       entity_name: extractEntityRepresentativeName(element),
       entity_type: element.entity_type,
+      ...(investigationInternalId ? { investigation_id: investigationInternalId } : {}),
     };
     const contextData = completeContextDataForEntity(baseData, element);
     await publishUserAction({
@@ -434,8 +460,11 @@ export const askElementEnrichmentForConnectors = async (context, user, enrichedI
   return works;
 };
 
-export const askElementEnrichmentForConnector = async (context, user, enrichedId, connectorId) => {
-  const works = await askElementEnrichmentForConnectors(context, user, enrichedId, [connectorId]);
+/**
+ * Ask a single connector to enrich an element, optionally on behalf of an investigation.
+ */
+export const askElementEnrichmentForConnector = async (context, user, enrichedId, connectorId, opts = {}) => {
+  const works = await askElementEnrichmentForConnectors(context, user, enrichedId, [connectorId], opts);
   return works.length > 0 ? works[0] : null;
 };
 
@@ -446,9 +475,10 @@ export const stixCoreObjectsTimeSeries = (context, user, args) => {
 };
 
 export const stixCoreObjectsTimeSeriesByAuthor = (context, user, args) => {
-  const { authorId, types } = args;
+  const { authorId } = args;
+  const types = extractStixCoreObjectTypesFromArgs(args);
   const filters = addFilter(args.filters, buildRefRelationKey(RELATION_CREATED_BY, '*'), authorId);
-  return timeSeriesEntities(context, user, types ?? [ABSTRACT_STIX_CORE_OBJECT], { ...args, filters });
+  return timeSeriesEntities(context, user, types, { ...args, filters });
 };
 
 export const stixCoreObjectsMultiTimeSeries = (context, user, args) => {
@@ -456,6 +486,11 @@ export const stixCoreObjectsMultiTimeSeries = (context, user, args) => {
     const types = extractStixCoreObjectTypesFromArgs(timeSeriesParameter);
     return { data: timeSeriesEntities(context, user, types, { ...args, ...timeSeriesParameter }) };
   }));
+};
+
+export const stixCoreObjectsTimeSeriesBreakdown = (context, user, args) => {
+  const types = extractStixCoreObjectTypesFromArgs(args);
+  return timeSeriesBreakdownEntities(context, user, types, args);
 };
 
 export const stixCoreObjectsNumber = (context, user, args) => {
@@ -485,12 +520,13 @@ export const stixCoreObjectsConnectedNumber = async (context, user, stixCoreObje
 };
 
 export const stixCoreObjectsDistribution = async (context, user, args) => {
-  const { types } = args;
-  return distributionEntities(context, user, types ?? [ABSTRACT_STIX_CORE_OBJECT], args);
+  const types = extractStixCoreObjectTypesFromArgs(args);
+  return distributionEntities(context, user, types, args);
 };
 
 export const stixCoreObjectsDistributionByEntity = async (context, user, args) => {
-  const { objectId, types, filters = emptyFilterGroup } = args;
+  const { objectId, filters = emptyFilterGroup } = args;
+  const types = extractStixCoreObjectTypesFromArgs(args);
   let finalFilters = filters;
   const objectIds = Array.isArray(objectId) ? objectId : [objectId];
   // Here, we need to force regardingOf ID = objectID
@@ -498,7 +534,8 @@ export const stixCoreObjectsDistributionByEntity = async (context, user, args) =
   if (findFiltersFromKey(filters.filters ?? [], INSTANCE_REGARDING_OF).length > 0) {
     finalFilters = {
       ...filters,
-      filters: finalFilters.filters.map((n) => (n.key === INSTANCE_REGARDING_OF ? {
+      // Filter keys arrive as arrays from the API (['regardingOf']), so compare the content, not the reference
+      filters: finalFilters.filters.map((n) => ([n.key].flat().includes(INSTANCE_REGARDING_OF) ? {
         ...n,
         values: [
           ...n.values.filter((i) => i.key !== 'id'),
@@ -513,18 +550,25 @@ export const stixCoreObjectsDistributionByEntity = async (context, user, args) =
       { key: 'type', values: [ABSTRACT_STIX_CORE_RELATIONSHIP] },
     ]);
   }
-  return distributionEntities(context, user, types ?? [ABSTRACT_STIX_CORE_OBJECT], { ...args, filters: finalFilters });
+  return distributionEntities(context, user, types, { ...args, filters: finalFilters });
 };
 
 export const stixCoreObjectsMultiDistribution = (context, user, args) => {
-  return Promise.all(args.distributionParameters.map((distributionParameter) => {
-    const { types } = distributionParameter;
-    return { data: distributionEntities(context, user, types ?? [ABSTRACT_STIX_CORE_OBJECT], { ...args, ...distributionParameter }) };
+  // The parameters arrive as a single input object or as a list
+  const distributionParameters = [args.distributionParameters].flat();
+  return Promise.all(distributionParameters.map((distributionParameter) => {
+    const types = extractStixCoreObjectTypesFromArgs(distributionParameter);
+    return { data: distributionEntities(context, user, types, { ...args, ...distributionParameter }) };
   }));
 };
 // endregion
 
 // region export
+export const stixCoreObjectsExportFiles = async (context, user, exportContext, args) => {
+  const { first } = args;
+  return paginatedForExportContext(context, user, exportContext, { first });
+};
+
 export const stixCoreObjectsExportAsk = async (context, user, args) => {
   if (getDraftContext(context, user)) {
     throw UnsupportedError('Cannot ask for export in draft');
@@ -550,8 +594,11 @@ export const stixCoreObjectExportAsk = async (context, user, stixCoreObjectId, i
 export const stixCoreObjectsExportPush = async (context, user, entity_id, entity_type, file, file_markings, listFilters) => {
   const meta = { list_filters: listFilters };
   const entity = entity_id ? await internalLoadById(context, user, entity_id) : undefined;
-  const opts = { entity, meta, file_markings };
-  await uploadToStorage(context, user, `export/${entity_type}${entity_id ? `/${entity_id}` : ''}`, file, opts);
+  const path = `export/${entity_type}${entity_id ? `/${entity_id}` : ''}`;
+  const { filename } = await file;
+  const creatorId = await findExportApplicantId(context, user, path, filename);
+  const opts = { entity, meta, file_markings, creatorId };
+  await uploadToStorage(context, user, path, file, opts);
   return true;
 };
 
@@ -561,7 +608,10 @@ export const stixCoreObjectExportPush = async (context, user, entityId, args) =>
     throw UnsupportedError('Cant upload a file an none existing element', { entityId });
   }
   const path = `export/${previous.entity_type}/${entityId}`;
-  const { upload: up } = await uploadToStorage(context, user, path, args.file, { entity: previous, file_markings: args.file_markings });
+  const { filename } = await args.file;
+  const creatorId = await findExportApplicantId(context, user, path, filename);
+  const opts = { entity: previous, file_markings: args.file_markings, creatorId };
+  const { upload: up } = await uploadToStorage(context, user, path, args.file, opts);
   const contextData = buildContextDataForFile(previous, path, up.name);
   await publishUserAction({
     user,
@@ -836,6 +886,27 @@ export const stixCoreObjectImportFile = async (context, user, id, file, args = {
   return uploadedFile;
 };
 
+const copyImportedSyncFile = async (context, user, filePath, fileRef, uploadOpts) => {
+  const hasImportContext = isNotEmptyField(uploadOpts.importContextEntities);
+  const copyResult = await copyFileFromSyncReference(context, user, {
+    syncId: fileRef.sync_id,
+    filePath,
+    storageKey: fileRef.storage_key,
+    name: fileRef.name,
+    mimeType: fileRef.mime_type,
+    version: uploadOpts.meta.version,
+    fileMarkings: uploadOpts.file_markings,
+    entityId: uploadOpts.entity.internal_id,
+    externalReferenceId: uploadOpts.meta.external_reference_id,
+    noTriggerImport: uploadOpts.noTriggerImport,
+    importContextEntities: hasImportContext ? uploadOpts.importContextEntities : [uploadOpts.entity],
+  });
+  if (!copyResult) {
+    throw FunctionalError('Cannot copy referenced sync file', { syncId: fileRef.sync_id });
+  }
+  return copyResult;
+};
+
 export const stixCoreObjectImportPush = async (context, user, id, file, args = {}) => {
   let lock;
   const {
@@ -846,6 +917,7 @@ export const stixCoreObjectImportPush = async (context, user, id, file, args = {
     fromTemplate = false,
     embedded = false,
     fintelTemplateId,
+    fileRef,
   } = args;
   const previous = await storeLoadByIdWithRefs(context, user, id);
   if (!previous) {
@@ -862,7 +934,12 @@ export const stixCoreObjectImportPush = async (context, user, id, file, args = {
     // Lock the participants that will be merged
     lock = await lockResources(participantIds);
     const { internal_id: internalId } = previous;
-    const { filename } = await file;
+    let filename;
+    if (fileRef) {
+      filename = fileRef.name;
+    } else {
+      ({ filename } = await file);
+    }
     const entitySetting = await getEntitySettingFromCache(context, previous.entity_type);
     const isAutoExternal = !entitySetting ? false : entitySetting.platform_entity_files_ref;
     let prefix = 'import';
@@ -881,7 +958,14 @@ export const stixCoreObjectImportPush = async (context, user, id, file, args = {
       const key = `${filePath}/${filename}`;
       meta.external_reference_id = generateStandardId(ENTITY_TYPE_EXTERNAL_REFERENCE, { url: `/storage/get/${key}` });
     }
-    const { upload: up, untouched } = await uploadToStorage(context, user, filePath, file, { meta, noTriggerImport, entity: previous, file_markings, importContextEntities });
+    const uploadOpts = { meta, noTriggerImport, entity: previous, file_markings, importContextEntities };
+    let storedFile;
+    if (fileRef) {
+      storedFile = await copyImportedSyncFile(context, user, filePath, fileRef, uploadOpts);
+    } else {
+      storedFile = await uploadToStorage(context, user, filePath, file, uploadOpts);
+    }
+    const { upload: up, untouched } = storedFile;
     if (untouched) {
       // When synchronizing the version can be the same.
       // If it's the case, just return without any x_opencti_files modifications
@@ -972,6 +1056,18 @@ export const stixCoreObjectImportPush = async (context, user, id, file, args = {
   } finally {
     if (lock) await lock.unlock();
   }
+};
+
+export const stixCoreObjectImportPushRef = async (context, user, id, fileRef, importContextEntities) => {
+  const args = {
+    fileRef,
+    version: fileRef.version,
+    fileMarkings: fileRef.file_markings,
+    noTriggerImport: fileRef.no_trigger_import,
+    embedded: fileRef.embedded,
+    importContextEntities,
+  };
+  return stixCoreObjectImportPush(context, user, id, null, args);
 };
 
 export const stixCoreObjectImportDelete = async (context, user, fileId) => {

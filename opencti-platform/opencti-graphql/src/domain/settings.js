@@ -1,4 +1,7 @@
 import { getHeapStatistics } from 'node:v8';
+import { promisify } from 'node:util';
+import { gunzip as gunzipCallback, gzip as gzipCallback } from 'node:zlib';
+import { buffer as streamToBuffer } from 'node:stream/consumers';
 import nconf from 'nconf';
 import ipaddr from 'ipaddr.js';
 import { rawUploadWithMetadata, deleteFileFromStorage, getFileMetadata } from '../database/raw-file-storage';
@@ -24,20 +27,33 @@ import { publishUserAction } from '../listener/UserActionListener';
 import { getEntitiesListFromCache, getEntityFromCache } from '../database/cache';
 import { now } from '../utils/format';
 import { generateInternalId, generateStandardId } from '../schema/identifier';
-import { ForbiddenAccess, UnsupportedError } from '../config/errors';
+import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../config/errors';
 import { isEmptyField, isNotEmptyField } from '../database/utils';
 import { ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
 import { decodeLicensePem, getEnterpriseEditionInfo } from '../modules/settings/licensing';
+import { isEnterpriseEditionFromSettings } from '../enterprise-edition/ee';
 import { getClusterInformation } from '../database/cluster-module';
 import { completeXTMHubDataForRegistration } from '../utils/settings.helper';
 import { XTM_ONE_CHATBOT_URL } from '../http/httpChatbotProxy';
 import { findById as findThemeById } from '../modules/theme/theme-domain';
 import { buildAvailableProviders } from './setting-auth';
-import { CguStatus } from '../generated/graphql';
-import { getXtmOneRegistrationVersion } from '../modules/xtm/one/xtm-one';
+import { LOCAL_AUTH_LOCKOUT_KEYS } from './local-auth-lockout-defaults';
+import { CguStatus, PlatformEeSource } from '../generated/graphql';
+import { checkDateDisplayInput } from '../utils/dateDisplay';
+import { checkPolicyAcceptsAdminPassword } from '../modules/user/user-domain';
+import { checkLoginHistoryCountEdit, LOGIN_HISTORY_SETTING } from '../modules/user/user-login-history';
+import { getXtmOneRegistrationVersion, refreshXtmLicenseProof } from '../modules/xtm/one/xtm-one';
 
 export const getMemoryStatistics = () => {
   return { ...process.memoryUsage(), ...getHeapStatistics() };
+};
+
+// OpenCRQ instance URL (XTM__OPENCRQ_URL). XTM__OPENGRC_URL, the former product name, is read as a deprecated fallback.
+export const getOpenCrqUrl = () => {
+  const opencrqUrl = nconf.get('xtm:opencrq_url');
+  if (isNotEmptyField(opencrqUrl)) return opencrqUrl;
+  const deprecatedOpenGrcUrl = nconf.get('xtm:opengrc_url');
+  return isNotEmptyField(deprecatedOpenGrcUrl) ? deprecatedOpenGrcUrl : '';
 };
 
 export const getApplicationInfo = () => ({
@@ -125,6 +141,7 @@ export const getSettingsFromDatabase = async (context) => {
 export const getSettings = async (context) => {
   const platformSettings = await getSettingsFromDatabase(context);
   const clusterInfo = await getClusterInformation();
+  await refreshXtmLicenseProof();
   const eeInfo = getEnterpriseEditionInfo(platformSettings);
   const platformTheme = await findThemeById(context, SYSTEM_USER, platformSettings.platform_theme);
 
@@ -143,13 +160,16 @@ export const getSettings = async (context) => {
     platform_map_tile_server_dark: null,
     platform_map_tile_server_light: null,
     platform_openaev_url: nconf.get('xtm:openaev_url'),
-    platform_opengrc_url: nconf.get('xtm:opengrc_url'),
+    platform_opencrq_url: getOpenCrqUrl(),
+    // Deprecated: OpenGRC is the former name of OpenCRQ, kept for API backward-compatibility.
+    platform_opengrc_url: getOpenCrqUrl(),
     platform_xtmhub_url: nconf.get('xtm:xtmhub_url'),
     platform_ai_type: `${getAIEndpointType()} ${nconf.get('ai:type')}`,
     platform_ai_model: nconf.get('ai:model'),
     platform_ai_has_token: !!isNotEmptyField(nconf.get('ai:token')),
     platform_theme: platformTheme,
     platform_trash_enabled: nconf.get('app:trash:enabled') ?? true,
+    platform_bootstrap_wizard_enabled: nconf.get('app:bootstrap_wizard:enabled') ?? true,
     platform_translations: nconf.get('app:translations') ?? '{}',
     filigran_chatbot_ai_url: XTM_ONE_CHATBOT_URL,
     platform_feature_flags: [
@@ -230,6 +250,8 @@ const SETTINGS_SET_PARAMETERS_KEYS = [
   'platform_favicon',
   'platform_email',
   'platform_language',
+  'platform_date_format',
+  'platform_time_format',
   'platform_whitemark',
   'platform_login_message',
   'platform_banner_text',
@@ -240,6 +262,7 @@ const SETTINGS_SET_PARAMETERS_KEYS = [
   'platform_session_idle_timeout',
   'platform_session_timeout',
   'platform_session_max_concurrent',
+  'platform_login_history_count',
   'analytics_google_analytics_v4',
   'enterprise_license',
   'platform_trash_enabled',
@@ -294,7 +317,29 @@ const buildAuthorizedSettingsKeys = (user) => {
   return allowed;
 };
 
+// The bootstrap status is written by setPlatformBootstrapStatus only, whatever the capabilities of the caller
+const PLATFORM_BOOTSTRAP_STATUS_KEY = 'platform_bootstrap_status';
+const PLATFORM_BOOTSTRAP_STATUSES = ['pending', 'completed'];
+
+// Only the XTM Hub enrollment writes them, whatever the capabilities of the caller:
+// another version would sign with a key XTM Hub does not hold
+const XTM_HUB_KEY_SETTINGS_KEYS = ['xtm_hub_key_version', 'xtm_hub_key_enrolled_at'];
+
 export const settingsEditField = async (context, user, settingsId, input) => {
+  if (input.some((i) => i.key === PLATFORM_BOOTSTRAP_STATUS_KEY)) {
+    throw ForbiddenAccess('The platform bootstrap status cannot be edited');
+  }
+  if (input.some((i) => XTM_HUB_KEY_SETTINGS_KEYS.includes(i.key))) {
+    throw ForbiddenAccess('The XTM Hub key settings cannot be edited');
+  }
+  // Only updateLocalAuth writes it: it checks the bounds and removes the hashes no longer needed
+  if (input.some((i) => i.key === 'password_policy_history_count')) {
+    throw FunctionalError('The password history count can only be changed with the local authentication settings');
+  }
+  // A removed value would read as enabled again: like the other local authentication settings, even BYPASS cannot patch it here
+  if (input.some((i) => i.key === 'api_basic_auth_enabled')) {
+    throw FunctionalError('The API Basic authentication can only be changed with the local authentication settings');
+  }
   const hasBypassCapability = isUserHasCapability(user, BYPASS);
   const hasSetXTMHubCapability = isUserHasCapability(user, SETTINGS_SETMANAGEXTMHUB) || hasBypassCapability;
   const allowedKeys = buildAuthorizedSettingsKeys(user);
@@ -304,11 +349,23 @@ export const settingsEditField = async (context, user, settingsId, input) => {
   if (!hasBypassCapability && unauthorizedKeys.length > 0) {
     throw ForbiddenAccess('You are not allowed to edit some settings fields.', { unauthorizedKeys });
   }
+  // The lockout policy is only edited through updateLocalAuth, which validates it, so even BYPASS cannot patch it here
+  const lockoutKeys = input.map((i) => i.key).filter((key) => LOCAL_AUTH_LOCKOUT_KEYS.includes(key));
+  if (lockoutKeys.length > 0) {
+    throw FunctionalError('Local authentication lockout settings can only be edited through updateLocalAuth', { lockoutKeys });
+  }
 
   const data = hasSetXTMHubCapability ? completeXTMHubDataForRegistration(user, input) : input;
 
+  // The settings are read from the database: they know a license that the cache of this node does not yet
   const settings = await getSettings(context);
+  let isLicenseActivated = false;
   const enterpriseLicense = data.find((inputData) => inputData.key === 'enterprise_license');
+  // Enterprise Edition granted by the Filigran license of XTM One is not revocable here: XTM One owns it
+  if (enterpriseLicense && !enterpriseLicense.value?.some((value) => isNotEmptyField(value))
+    && getEnterpriseEditionInfo(settings).license_source === PlatformEeSource.XtmOneLicense) {
+    throw UnsupportedError('The Enterprise Edition is granted by the Filigran license of XTM One and cannot be disabled in this platform');
+  }
   if (enterpriseLicense && enterpriseLicense.value?.length > 0) {
     const license = enterpriseLicense.value[0];
     if (isNotEmptyField(license)) {
@@ -316,7 +373,16 @@ export const settingsEditField = async (context, user, settingsId, input) => {
       if (!info.license_validated) {
         throw UnsupportedError('Invalid license');
       }
+      isLicenseActivated = true;
     }
+  }
+  // Removing the Filigran logos is an Enterprise Edition feature: turning it on needs the license (or one given by the same edit),
+  // turning it off never does
+  // Every edit of the key counts: with a repeated key the last one is the one that is written
+  const whitemarks = data.filter((inputData) => inputData.key === 'platform_whitemark');
+  if (whitemarks.some((whitemark) => whitemark.value?.some((value) => value === true || value === 'true'))
+    && !isLicenseActivated && !isEnterpriseEditionFromSettings(settings)) {
+    throw UnsupportedError('Enterprise edition is not enabled');
   }
   const cguStatus = data.find((inputData) => inputData.key === 'filigran_chatbot_ai_cgu_status');
   if (cguStatus && cguStatus.value) {
@@ -325,6 +391,10 @@ export const settingsEditField = async (context, user, settingsId, input) => {
       throw UnsupportedError(`Invalid CGU status, expected one of ${validStatuses.join(', ')}`);
     }
   }
+
+  checkDateDisplayInput(data, 'platform_date_format', 'platform_time_format');
+
+  data.filter((inputData) => inputData.key === LOGIN_HISTORY_SETTING).forEach((inputData) => checkLoginHistoryCountEdit(inputData.value));
 
   const ipWhitelist = data.find((inputData) => inputData.key === 'platform_ip_whitelist');
   if (ipWhitelist && Array.isArray(ipWhitelist.value) && ipWhitelist.value.length > 0) {
@@ -344,6 +414,12 @@ export const settingsEditField = async (context, user, settingsId, input) => {
     if (invalidEntries.length > 0) {
       throw UnsupportedError(`Invalid IP address or CIDR entries in allow list: ${invalidEntries.join(', ')}`);
     }
+  }
+
+  // With app:admin:secure_by_default, a password policy that the configured admin password does not match would make the platform refuse to start
+  const passwordPolicyEdits = data.filter((inputData) => inputData.key.startsWith('password_policy_'));
+  if (passwordPolicyEdits.length > 0) {
+    checkPolicyAcceptsAdminPassword(context, { ...settings, ...Object.fromEntries(passwordPolicyEdits.map((inputData) => [inputData.key, inputData.value?.[0]])) });
   }
 
   await updateAttribute(context, user, settingsId, ENTITY_TYPE_SETTINGS, data);
@@ -441,6 +517,70 @@ export const getMapCustomFileInfo = async () => {
   return getFileMetadata(MAP_CUSTOM_FILE_KEY);
 };
 
+const COUNTRIES_CUSTOM_FILE_KEY = 'maps/countries.json.gz';
+const gunzip = promisify(gunzipCallback);
+const gzip = promisify(gzipCallback);
+
+const isGzipped = (content) => content.length >= 2 && content[0] === 0x1f && content[1] === 0x8b;
+
+export const decodeCountriesFile = async (content) => {
+  let json = content;
+  if (isGzipped(content)) {
+    try {
+      json = await gunzip(content);
+    } catch {
+      throw FunctionalError('Countries file is not a readable gzip archive');
+    }
+  }
+  let collection;
+  try {
+    collection = JSON.parse(json.toString('utf8'));
+  } catch {
+    throw FunctionalError('Countries file is not valid JSON');
+  }
+  if (collection?.type !== 'FeatureCollection' || !Array.isArray(collection.features) || collection.features.length === 0) {
+    throw FunctionalError('Countries file must be a GeoJSON FeatureCollection holding at least one feature');
+  }
+  if (collection.features.some((feature) => typeof feature?.properties?.ISO3 !== 'string' || isEmptyField(feature.properties.ISO3))) {
+    throw FunctionalError('Every feature of the countries file must carry an ISO3 code as a string');
+  }
+  return json;
+};
+
+export const uploadCountriesCustomFile = async (context, user, file) => {
+  const { createReadStream, filename } = await file;
+  const content = await streamToBuffer(createReadStream());
+  const json = await decodeCountriesFile(content);
+  const contentDisposition = `attachment; filename="${filename.replace(/\.gz$/i, '')}"`;
+  await rawUploadWithMetadata(COUNTRIES_CUSTOM_FILE_KEY, await gzip(json), contentDisposition, 'gzip');
+  await publishUserAction({
+    user,
+    event_type: 'mutation',
+    event_scope: 'update',
+    event_access: 'administration',
+    message: 'uploads countries custom file',
+    context_data: { entity_type: ENTITY_TYPE_SETTINGS, input: { key: 'countries_custom_file' } },
+  });
+  return getSettings(context);
+};
+
+export const deleteCountriesCustomFile = async (context, user) => {
+  await deleteFileFromStorage(COUNTRIES_CUSTOM_FILE_KEY);
+  await publishUserAction({
+    user,
+    event_type: 'mutation',
+    event_scope: 'update',
+    event_access: 'administration',
+    message: 'deletes countries custom file',
+    context_data: { entity_type: ENTITY_TYPE_SETTINGS, input: { key: 'countries_custom_file' } },
+  });
+  return getSettings(context);
+};
+
+export const getCountriesCustomFileInfo = async () => {
+  return getFileMetadata(COUNTRIES_CUSTOM_FILE_KEY);
+};
+
 export const getCriticalAlerts = async (context, user) => {
   // only 1 critical alert is checked: null confidence level on groups
   // it's for admins only (only them can take action)
@@ -463,4 +603,30 @@ export const getCriticalAlerts = async (context, user) => {
 
   // no alert
   return [];
+};
+
+// The default theme of the platform, undefined when none is set or it no longer exists
+export const getPlatformDefaultTheme = async (context, user) => {
+  const settings = await getSettingsFromDatabase(context);
+  return settings.platform_theme ? findThemeById(context, user, settings.platform_theme) : undefined;
+};
+
+// The only writer of platform_bootstrap_status
+export const setPlatformBootstrapStatus = async (context, user, status) => {
+  if (!PLATFORM_BOOTSTRAP_STATUSES.includes(status)) {
+    throw UnsupportedError(`Invalid platform bootstrap status, expected one of ${PLATFORM_BOOTSTRAP_STATUSES.join(', ')}`);
+  }
+  const settings = await getSettings(context);
+  const data = [{ key: PLATFORM_BOOTSTRAP_STATUS_KEY, value: [status] }];
+  await updateAttribute(context, user, settings.id, ENTITY_TYPE_SETTINGS, data);
+  await publishUserAction({
+    user,
+    event_type: 'mutation',
+    event_scope: 'update',
+    event_access: 'administration',
+    message: `updates \`${PLATFORM_BOOTSTRAP_STATUS_KEY}\` for \`platform settings\``,
+    context_data: { id: settings.id, entity_type: ENTITY_TYPE_SETTINGS, input: data },
+  });
+  const updatedSettings = await getSettings(context);
+  return notify(BUS_TOPICS.Settings.EDIT_TOPIC, updatedSettings, user);
 };

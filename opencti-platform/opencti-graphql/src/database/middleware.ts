@@ -1,6 +1,7 @@
 import moment from 'moment';
 import * as R from 'ramda';
 import DataLoader from 'dataloader';
+import { GraphQLError } from 'graphql';
 import Bluebird, { Promise as BluePromise } from 'bluebird';
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
@@ -24,14 +25,27 @@ import {
 } from '../config/errors';
 import { extractEntityRepresentativeName } from './entity-representative';
 import { CUSTOM_FIELD_PREFIX } from '../modules/customField/custom-field-types';
-import { getCustomFieldDefinitionByName, getCustomFieldValueField } from '../modules/customField/custom-field-cache';
-import { cleanupEntityWorkflow, initializeEntityWorkflow } from '../modules/workflow/domain/workflow-domain';
+import { getCustomFieldDefinitionByNameOrAlias, getCustomFieldValueField } from '../modules/customField/custom-field-cache';
 import {
+  assertExternalStatusCreateAllowed,
+  isRequestAccessOutcomeStatus,
+  assertExternalRequestAccessWriteAllowed,
+  assertExternalRequestAccessCreateAllowed,
+  assertExternalStatusWriteAllowed,
+  cleanupEntityWorkflow,
+  initializeEntityWorkflow,
+  syncWorkflowInstanceFromExternalWrite,
+} from '../modules/workflow/domain/workflow-domain';
+import {
+  BREAKDOWN_REFUSAL_REASONS,
   computeAverage,
+  buildTimeSeriesAxis,
+  countTimeSeriesIntervals,
   extractIdsFromStoreObject,
   extractObjectsPirsFromInputs,
   extractObjectsRestrictionsFromInputs,
   fillTimeSeries,
+  fillTimeSeriesValues,
   INDEX_INFERRED_RELATIONSHIPS,
   inferIndexFromConceptType,
   isDraftIndex,
@@ -41,8 +55,11 @@ import {
   isObjectPathTargetMultipleAttribute,
   READ_DATA_INDICES,
   READ_DATA_INDICES_INFERRED,
+  READ_ENTITIES_INDICES,
   READ_INDEX_HISTORY,
+  READ_INDEX_INFERRED_ENTITIES,
   READ_INDEX_INFERRED_RELATIONSHIPS,
+  READ_INDEX_STIX_META_OBJECTS,
   READ_RELATIONSHIPS_INDICES,
   READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED,
   UPDATE_OPERATION_ADD,
@@ -52,12 +69,18 @@ import {
 import {
   type AggregationRelationsCount,
   elAggregationCount,
+  elAggregationRanking,
   elAggregationNestedTermsWithFilter,
   elAggregationRelationsCount,
   elConnection,
+  type ConnectionSide,
+  elCompleteFilters,
+  elConnectionTypesRanking,
   elDeleteElements,
   elFindByIds,
   type ElFindByIdsOpts,
+  elHistogramBreakdownCount,
+  elKeywordWrittenForms,
   elHistogramCount,
   elIndexElements,
   elList,
@@ -99,10 +122,12 @@ import {
   VALID_UNTIL,
   VALUE_FIELD,
   X_DETECTION,
+  X_CLOSING_REASON,
   X_WORKFLOW_ID,
 } from '../schema/identifier';
 import { notify, redisAddDeletions } from './redis';
 import { storeCreateEntityEvent, storeCreateRelationEvent, storeDeleteEvent, storeMergeEvent, storeUpdateEvent } from './stream/stream-handler';
+import { isStreamPublishable } from './stream/stream-utils';
 import { cleanStixIds } from './stix';
 import {
   ABSTRACT_BASIC_RELATIONSHIP,
@@ -115,15 +140,18 @@ import {
   ID_INTERNAL,
   ID_STANDARD,
   IDS_STIX,
+  INPUT_ASSIGNEE,
   INPUT_CREATED_BY,
   INPUT_LABELS,
   INPUT_MARKINGS,
+  INPUT_PARTICIPANT,
   INTERNAL_IDS_ALIASES,
   INTERNAL_PREFIX,
+  isAbstract,
   REL_INDEX_PREFIX,
   RULE_PREFIX,
 } from '../schema/general';
-import { isAnId, isValidDate } from '../schema/schemaUtils';
+import { getParentTypes, isAnId, isValidDate } from '../schema/schemaUtils';
 import {
   isStixRefRelationship,
   RELATION_CREATED_BY,
@@ -133,9 +161,10 @@ import {
   RELATION_OBJECT_MARKING,
   STIX_REF_RELATIONSHIP_TYPES,
 } from '../schema/stixRefRelationship';
-import { ENTITY_TYPE_HISTORY, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_STATUS, ENTITY_TYPE_USER } from '../schema/internalObject';
+import { AUDIT_TYPES, ENTITY_TYPE_HISTORY, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_STATUS, ENTITY_TYPE_USER } from '../schema/internalObject';
 import { isStixCoreObject } from '../schema/stixCoreObject';
-import { isBasicRelationship } from '../schema/stixRelationship';
+import { isBasicRelationship, isStixRelationship } from '../schema/stixRelationship';
+import { schemaTypesDefinition } from '../schema/schema-types';
 import {
   dateForEndAttributes,
   dateForLimitsAttributes,
@@ -158,10 +187,10 @@ import {
   resolveAliasesField,
   STIX_ORGANIZATIONS_UNRESTRICTED,
 } from '../schema/stixDomainObject';
-import { ENTITY_TYPE_EXTERNAL_REFERENCE, ENTITY_TYPE_LABEL, ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
+import { ENTITY_TYPE_EXTERNAL_REFERENCE, ENTITY_TYPE_KILL_CHAIN_PHASE, ENTITY_TYPE_LABEL, ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
 import { isStixSightingRelationship } from '../schema/stixSightingRelationship';
 import { ENTITY_HASHED_OBSERVABLE_ARTIFACT, ENTITY_HASHED_OBSERVABLE_STIX_FILE, isStixCyberObservable, isStixCyberObservableHashedObservable } from '../schema/stixCyberObservable';
-import conf, { BUS_TOPICS, ENTITIES_WORKFLOW_FEATURE_FLAG, extendedErrors, isFeatureEnabled, logApp } from '../config/conf';
+import conf, { BUS_TOPICS, extendedErrors, logApp } from '../config/conf';
 import { computeDateFromEventId, FROM_START_STR, mergeDeepRightAll, now, prepareDate, UNTIL_END_STR, utcDate } from '../utils/format';
 import { checkObservableSyntax } from '../utils/syntax';
 import { elUpdateRemovedFiles } from './file-search';
@@ -170,14 +199,17 @@ import {
   CONTAINER_SHARING_USER,
   controlUserRestrictDeleteAgainstElement,
   executionContext,
+  INTERNAL_USERS,
   isBypassUser,
   isMarkingAllowed,
   isOrganizationAllowed,
   isUserCanAccessStoreElement,
   isUserHasCapability,
+  KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS,
   KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE,
   KNOWLEDGE_ORGANIZATION_RESTRICT,
   RULE_MANAGER_USER,
+  SETTINGS_SETKILLCHAINPHASES,
   SYSTEM_USER,
   userFilterStoreElements,
   validateUserAccessOperation,
@@ -189,6 +221,7 @@ import { convertExternalReferenceToStix, convertStoreToStix_2_1 } from './stix-2
 import { convertStoreToStix } from './stix-common-converter';
 import {
   buildAggregationRelationFilter,
+  buildConnectionRoleFilter,
   buildEntityFilters,
   buildThingsFilters,
   type EntityFilters,
@@ -206,18 +239,39 @@ import { checkRelationConsistency, isRelationConsistent } from '../utils/modelCo
 import { getEntitiesListFromCache, getEntityFromCache } from './cache';
 import { ACTION_TYPE_SHARE, ACTION_TYPE_UNSHARE, createListTask } from '../domain/backgroundTask-common';
 import { type BasicStoreEntityVocabulary, ENTITY_TYPE_VOCABULARY, vocabularyDefinitions } from '../modules/vocabulary/vocabulary-types';
-import { getVocabulariesCategories, getVocabularyCategoryForField, isEntityFieldAnOpenVocabulary, updateElasticVocabularyValue } from '../modules/vocabulary/vocabulary-utils';
-import { depsKeysRegister, isDateAttribute, isMultipleAttribute, isNumericAttribute, isObjectAttribute, schemaAttributesDefinition } from '../schema/schema-attributes';
-import { fillDefaultValues, getAttributesConfiguration, getEntitySettingFromCache } from '../modules/entitySetting/entitySetting-utils';
+import { getVocabularyCategory, getVocabularyCategoryForField, isEntityFieldAnOpenVocabulary, updateElasticVocabularyValue } from '../modules/vocabulary/vocabulary-utils';
+import {
+  depsKeysRegister,
+  getRegisteredTypeFromIndexedName,
+  isDateAttribute,
+  isMultipleAttribute,
+  isNumericAttribute,
+  isObjectAttribute,
+  schemaAttributesDefinition,
+} from '../schema/schema-attributes';
+import { fillDefaultCustomFieldValues, fillDefaultValues, getAttributesConfiguration, getEntitySettingFromCache } from '../modules/entitySetting/entitySetting-utils';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import { validateInputCreation, validateInputUpdate } from '../schema/schema-validator';
-import { telemetry } from '../config/tracing';
+import { meterManager, telemetry } from '../config/tracing';
 import { cleanMarkings, handleMarkingOperations } from '../utils/markingDefinition-utils';
 import { buildUpdatePatchForUpsert, generateInputsForUpsert } from '../utils/upsert-utils';
 import { buildChanges, generateCreateMessage, generateRestoreMessage } from './data-changes';
-import { authorizedMembers, authorizedMembersActivationDate, confidence, iAliasedIds, iAttributes, modified, type RefAttribute, updatedAt } from '../schema/attribute-definition';
+import {
+  type AttributeDefinition,
+  authorizedMembers,
+  authorizedMembersActivationDate,
+  confidence,
+  customFieldValues,
+  type EnumAttribute,
+  iAliasedIds,
+  iAttributes,
+  modified,
+  type RefAttribute,
+  updatedAt,
+  type VocabAttribute,
+} from '../schema/attribute-definition';
 import { ENTITY_TYPE_INDICATOR } from '../modules/indicator/indicator-types';
-import { type EditInput, EditOperation, FilterMode, FilterOperator, Version, type Vulnerability } from '../generated/graphql';
+import { type EditInput, EditOperation, type FilterGroup, FilterMode, FilterOperator, Version, type Vulnerability, WidgetPerspective } from '../generated/graphql';
 import { getMandatoryAttributesForSetting } from '../modules/entitySetting/entitySetting-attributeUtils';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION, type StoreEntityOrganization } from '../modules/organization/organization-types';
 import {
@@ -233,10 +287,12 @@ import { isIndividualAssociatedToUser, verifyCanDeleteIndividual, verifyCanDelet
 import { deleteAllObjectFiles, deleteFile, moveAllFilesFromEntityToAnother, storeFileConverter, uploadToStorage } from './file-storage';
 import { getFileContent } from './raw-file-storage';
 import { getDraftContext } from '../utils/draftContext';
+import { findUnchangedEntity, prepareIngestionDeduplication, recordIngestion } from './ingestionDeduplication';
+import { isCreateOnlyFormImport } from '../modules/form/form-submission-context';
 import { getDraftChanges, isDraftSupportedEntity } from './draft-utils';
 import { lockResources } from '../lock/master-lock';
 import { STIX_EXT_OCTI } from '../types/stix-2-1-extensions';
-import { encodeEmbeddedStoragePathForMarkdownUrl, findRemovedEmbeddedStoragePathsFromMarkdownFields } from './markdown-embedded-images';
+import { encodeEmbeddedStoragePathForMarkdownUrl, findRemovedEmbeddedStoragePathsFromMarkdownFields, MARKDOWN_FIELD_KEY_SET } from './markdown-embedded-images';
 import {
   collectTempImageTokensFromDescriptionFields,
   resolveEmbeddedImagesInDescriptionFieldsForExport,
@@ -279,8 +335,20 @@ import type { BasicStoreSettings } from '../types/settings';
 import type * as S from '../types/stix-2-1-common';
 import type { StixId } from '../types/stix-2-1-common';
 import type * as S2 from '../types/stix-2-0-common';
-import type { CreateEventOpts, EventOpts, UpdateEvent, UpdateEventOpts } from '../types/event';
+import type { CreatedRef, CreateEventOpts, EventOpts, UpdateEvent, UpdateEventOpts } from '../types/event';
 import { ENTITY_TYPE_VULNERABILITY } from '../modules/vulnerability/vulnerability-types';
+import {
+  foldCustomFieldValuesInputs,
+  isCustomFieldOptionsRemove,
+  mergeCustomFieldValues,
+  normalizeCustomFieldValues,
+  resolveCustomFieldValuesIdentity,
+  transformCustomFieldValueAddInput,
+  validateCustomFieldValues,
+  validateCustomFieldValuesEditInput,
+} from '../modules/customField/custom-field-validator';
+import { RELATION_FROM_TYPES_FILTER, RELATION_TO_TYPES_FILTER, RELATION_TYPE_FILTER } from '../utils/filtering/filtering-constants';
+import { checkApiDistributionField, isHistoryRawInputKey } from '../utils/filtering/filtering-utils';
 
 // region global variables
 const MAX_BATCH_SIZE = nconf.get('elasticsearch:batch_loader_max_size') ?? 300;
@@ -315,6 +383,20 @@ export const canRequestAccess = async (context: AuthContext, user: AuthUser, ele
     }
   }
   return elementsThatRequiresAccess;
+};
+
+// The user can't see the existing entities they would create: refused, with "request access" when it's enabled.
+export const throwRestrictedEntityExists = async (context: AuthContext, user: AuthUser, existingEntities: BasicStoreCommon[]): Promise<never> => {
+  const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
+  const rfiSetting = await getEntitySettingFromCache(context, ENTITY_TYPE_CONTAINER_CASE_RFI) as BasicStoreEntityEntitySetting;
+  const isRequestAccessConfigured = isRequestAccessEnabled(settings, rfiSetting);
+  if (isRequestAccessConfigured === true && !getDraftContext(context, user)) {
+    const entitiesThatRequiresAccess = await canRequestAccess(context, user, existingEntities);
+    if (entitiesThatRequiresAccess.length > 0) {
+      throw AccessRequiredError('Restricted entity already exists, you can request access', { entityIds: entitiesThatRequiresAccess.map((value) => value.internal_id) });
+    }
+  }
+  throw UnsupportedError('Restricted entity already exists', { doc_code: 'RESTRICTED_ELEMENT' });
 };
 // end region request access
 
@@ -403,13 +485,39 @@ export const loadEntity = async <T extends BasicStoreEntity> (
 // endregion
 
 // region Loader element
+// Targets of refs relations, by internal id.
+// With objectsBaseData, the members of containers (object relations) are loaded with their base data only:
+// a container can hold tens of thousands of them, while a STIX conversion only reads their ids.
+// A member also targeted by another ref (author, marking...) keeps its full data.
+const loadRefsTargets = async (
+  context: AuthContext,
+  user: AuthUser,
+  refsRelations: BasicStoreRelation[],
+  objectsBaseData: boolean,
+): Promise<Record<string, BasicStoreBase>> => {
+  const isBaseDataRelation = (rel: BasicStoreRelation) => objectsBaseData && rel.entity_type === RELATION_OBJECT;
+  const fullRelations = refsRelations.filter((rel) => !isBaseDataRelation(rel));
+  const fullTargetIds = new Set(fullRelations.map((rel) => rel.toId));
+  const baseRelations = refsRelations.filter((rel) => isBaseDataRelation(rel) && !fullTargetIds.has(rel.toId));
+  const loadTargets = async (relations: BasicStoreRelation[], baseData: boolean) => {
+    if (relations.length === 0) {
+      return {};
+    }
+    const ids = R.uniq(relations.map((rel) => rel.toId));
+    const types = R.uniq(relations.map((rel) => rel.toType));
+    return await elFindByIds(context, user, ids, { type: types, toMap: true, baseData }) as Record<string, BasicStoreBase>;
+  };
+  const [fullTargets, baseTargets] = await Promise.all([loadTargets(fullRelations, false), loadTargets(baseRelations, true)]);
+  return Object.assign(baseTargets, fullTargets);
+};
+
 const loadElementMetaDependencies = async (
   context: AuthContext,
   user: AuthUser,
   elements: { internal_id: string; entity_type: string }[],
-  args: { onlyMarking?: boolean } = {},
+  args: { onlyMarking?: boolean; objectsBaseData?: boolean } = {},
 ): Promise<Map<string, BasicStoreBase>> => {
-  const { onlyMarking = true } = args;
+  const { onlyMarking = true, objectsBaseData = false } = args;
   const workingElements = Array.isArray(elements) ? elements : [elements];
   const workingElementsMap = new Map(workingElements.map((i) => [i.internal_id, i]));
   const workingIds = Array.from(workingElementsMap.keys());
@@ -429,10 +537,7 @@ const loadElementMetaDependencies = async (
     await fullRelationsList<BasicStoreRelation>(context, user, relTypes, { baseData: true, filters: relationFilter, callback: allRelCallback });
   }
   const refsPerElements = R.groupBy((r) => r.fromId, refsRelations);
-  // Parallel resolutions
-  const toResolvedIds = R.uniq(refsRelations.map((rel) => rel.toId));
-  const toResolvedTypes = R.uniq(refsRelations.map((rel) => rel.toType));
-  const toResolvedElements = await elFindByIds(context, user, toResolvedIds, { type: toResolvedTypes, toMap: true }) as Record<string, BasicStoreBase>;
+  const toResolvedElements = await loadRefsTargets(context, user, refsRelations, objectsBaseData);
   const refEntries = Object.entries(refsPerElements);
   const loadedElementMap = new Map<string, BasicStoreBase>();
   for (let indexRef = 0; indexRef < refEntries.length; indexRef += 1) {
@@ -485,7 +590,7 @@ export const loadElementsWithDependencies = async (
   context: AuthContext,
   user: AuthUser,
   elements: BasicStoreBase[],
-  opts: { onlyMarking?: boolean } = {},
+  opts: { onlyMarking?: boolean; objectsBaseData?: boolean } = {},
 ): Promise<BasicStoreCommon[]> => {
   const fileMarkings: string[] = [];
   const elementsToDeps: { internal_id: string; entity_type: string }[] = [...elements];
@@ -572,6 +677,8 @@ export const loadElementsWithDependencies = async (
 };
 type LoadByIdsWithDependeciesOpts = ElFindByIdsOpts & {
   onlyMarking?: boolean;
+  // Load the members of containers with their base data only, enough for a STIX conversion
+  objectsBaseData?: boolean;
 };
 const loadByIdsWithDependencies = async (
   context: AuthContext,
@@ -633,6 +740,7 @@ export const stixLoadById = async (
 
 const convertStoreToStixWithResolvedFiles = async (
   context: AuthContext,
+  user: AuthUser,
   instance: StoreCommon,
   version = Version.Stix_2_1,
 ): Promise<S.StixObject | S2.StixObject> => {
@@ -649,6 +757,7 @@ const convertStoreToStixWithResolvedFiles = async (
   }
   const resolvedInstanceInStix = await resolveEmbeddedImagesInDescriptionFieldsForExport(
     context,
+    user,
     instanceInStix,
     {
       entityType: instance.entity_type,
@@ -685,7 +794,7 @@ export const stixLoadByIds = async (
   if (resolveStixFiles) {
     const fileResolvedInstancesPromise = ids.map((id) => loadedInstancesMap.get(id))
       .filter((i) => isNotEmptyField(i))
-      .map((e) => (convertStoreToStixWithResolvedFiles(context, e as BasicStoreCommon, version)));
+      .map((e) => (convertStoreToStixWithResolvedFiles(context, user, e as BasicStoreCommon, version)));
     return BluePromise.all(fileResolvedInstancesPromise);
   }
   return ids.map((id) => loadedInstancesMap.get(id))
@@ -762,33 +871,22 @@ export const buildRestrictedEntity = (resolvedEntity: BasicStoreEntity): BasicSt
 };
 
 // region Graphics
-const convertAggregateDistributions = async (
+const resolveAggregateDistributions = async <T extends { label: string; value: number }>(
   context: AuthContext,
   user: AuthUser,
-  limit: number,
-  orderingFunction: any,
-  distribution: { label: string; value: number }[],
-): Promise<{ label: string; value: number; entity: BasicStoreEntity | null }[]> => {
-  const data = R.take(limit, R.sortWith([orderingFunction(R.prop('value'))])(distribution)) as { label: string; value: number }[];
-  // resolve all of them with system user
-  const allResolveLabels = await elFindByIds<BasicStoreEntity>(context, SYSTEM_USER, data.map((d) => d.label), { toMap: true }) as Record<string, BasicStoreEntity>;
+  data: T[],
+  loadedLabels?: Record<string, BasicStoreEntity>,
+): Promise<(T & { entity: BasicStoreEntity | null })[]> => {
+  // resolve all of them with system user, unless the caller already loaded them
+  const allResolveLabels = loadedLabels
+    ?? await elFindByIds<BasicStoreEntity>(context, SYSTEM_USER, data.map((d) => d.label), { toMap: true }) as Record<string, BasicStoreEntity>;
   // filter out unresolved data (like the SYSTEM user for instance); keep the synthetic 'unknown' bucket
   const filteredData = data.filter((n) => n.label === 'unknown' || isNotEmptyField(allResolveLabels[n.label.toLowerCase()]));
-  // entities not granted shall be sent as "restricted" with limited information
-  const grantedIds: string[] = [];
-  for (let i = 0; i < filteredData.length; i += 1) {
-    // The 'unknown' bucket has no real entity — skip resolution and access check
-    if (filteredData[i].label === 'unknown') {
-      grantedIds.push('unknown');
-      // eslint-disable-next-line no-continue
-      continue;
-    }
-    const resolved = allResolveLabels[filteredData[i].label.toLowerCase()];
-    const canAccess = await isUserCanAccessStoreElement(context, user, resolved);
-    if (canAccess) {
-      grantedIds.push(filteredData[i].label.toLowerCase());
-    }
-  }
+  // entities not granted shall be sent as "restricted" with limited information, all checked at once.
+  // The 'unknown' bucket has no real entity — skip its access check
+  const resolvedElements = filteredData.filter((n) => n.label !== 'unknown').map((n) => allResolveLabels[n.label.toLowerCase()]);
+  const grantedElements = await userFilterStoreElements(context, user, resolvedElements);
+  const grantedIds = new Set(grantedElements.map((element) => element.internal_id));
   return filteredData
     .map((n) => {
       // The 'unknown' bucket has no backing entity
@@ -796,7 +894,7 @@ const convertAggregateDistributions = async (
         return { ...n, entity: null };
       }
       const element = allResolveLabels[n.label.toLowerCase()];
-      if (grantedIds.includes(n.label.toLowerCase())) {
+      if (grantedIds.has(element.internal_id)) {
         return {
           ...n,
           entity: element,
@@ -807,6 +905,39 @@ const convertAggregateDistributions = async (
         entity: buildRestrictedEntity(element),
       };
     });
+};
+const convertAggregateDistributions = async (
+  context: AuthContext,
+  user: AuthUser,
+  limit: number,
+  orderingFunction: any,
+  distribution: { label: string; value: number }[],
+  loadedLabels?: Record<string, BasicStoreEntity>,
+): Promise<{ label: string; value: number; entity: BasicStoreEntity | null }[]> => {
+  const data = R.take(limit, R.sortWith([orderingFunction(R.prop('value'))])(distribution)) as { label: string; value: number }[];
+  return resolveAggregateDistributions(context, user, data, loadedLabels);
+};
+// Each entity type has its own Status for a shared template: a distribution on the status counts a template once,
+// under the Status with the highest value, so it shows the template name and color a single time.
+// The buckets are merged before the limit, so a template whose total is high is never cut.
+const convertStatusDistributions = async (
+  context: AuthContext,
+  user: AuthUser,
+  limit: number,
+  orderingFunction: any,
+  distribution: { label: string; value: number }[],
+) => {
+  const statusIds = distribution.map((d) => d.label);
+  const statuses = await elFindByIds<BasicWorkflowStatus>(context, SYSTEM_USER, statusIds, { type: ENTITY_TYPE_STATUS, toMap: true }) as Record<string, BasicWorkflowStatus>;
+  const merged = new Map<string, { label: string; value: number }>();
+  for (const bucket of [...distribution].sort((a, b) => b.value - a.value)) {
+    // the 'unknown' bucket and the deleted statuses have no template: they keep their own entry
+    const key = statuses[bucket.label.toLowerCase()]?.template_id ?? bucket.label;
+    const current = merged.get(key);
+    merged.set(key, current ? { ...current, value: current.value + bucket.value } : bucket);
+  }
+  const loadedStatuses = statuses as unknown as Record<string, BasicStoreEntity>;
+  return convertAggregateDistributions(context, user, limit, orderingFunction, Array.from(merged.values()), loadedStatuses);
 };
 export const timeSeriesHistory = async (context: AuthContext, user: AuthUser, args: any) => {
   const { startDate, endDate, interval } = args;
@@ -825,6 +956,455 @@ export const timeSeriesEntities = async (
   const { startDate, endDate, interval } = args;
   return fillTimeSeries(startDate, endDate, interval, histogramData);
 };
+export const TIME_SERIES_BREAKDOWN_DEFAULT_LIMIT = 10;
+export const TIME_SERIES_BREAKDOWN_MAX_LIMIT = 50;
+// Stay under the default search.max_buckets (65,535) of Elasticsearch and OpenSearch
+export const TIME_SERIES_BREAKDOWN_MAX_BUCKETS = 50000;
+const BREAKDOWN_ATTRIBUTE_FORMATS = ['id', 'vocabulary', 'enum'];
+// Among id attributes, only the creator can be broken down
+const BREAKDOWN_ALLOWED_ID_ATTRIBUTES = ['creator_id'];
+const BREAKDOWN_OTHER_LABEL = 'Other';
+// Values resolved beyond the limit in the first page, to replace the ones that cannot be resolved (like a deleted
+// user). Each next page doubles: the lowest values among thousands are resolved in a handful of rounds.
+const BREAKDOWN_RESOLUTION_MARGIN = 10;
+// Relation refs usable as a breakdown field. Any other ref (objects, externalReferences, killChainPhases...)
+// has an unbounded cardinality or is not a classification of the entity, and is refused.
+export const BREAKDOWN_ALLOWED_REFS = [INPUT_CREATED_BY, INPUT_LABELS, INPUT_MARKINGS, INPUT_ASSIGNEE, INPUT_PARTICIPANT];
+const getRelationRefOrNull = (type: string, name: string) => {
+  try {
+    return schemaRelationsRefDefinition.getRelationRef(type, name);
+  } catch {
+    return null; // type without registered relations refs
+  }
+};
+type BreakdownField = {
+  aggregationField: string;
+  // Values are ids of entities, resolved with the access of the user
+  resolveEntities: boolean;
+  // Values are ids of users: the internal users (SYSTEM, the managers), stored nowhere, are creators as well
+  withInternalUsers?: boolean;
+  // Label of a value, when its indexed form is not the one to display
+  resolveLabel?: (key: string) => string;
+  // Vocabulary values are indexed in their normalized form: shown with the name of their vocabulary
+  vocabularyCategories?: string[];
+  // Set to break relationships down by the type of their source or target
+  connectionSide?: ConnectionSide;
+};
+// Indexed form of an enum value. The keyword normalizer lowercases and folds to ASCII, and the enum values are
+// ASCII constants of the code (a unit test checks every registered one): lowercasing them is exact.
+export const normalizeEnumValue = (value: string) => value.toLowerCase();
+// Entity types are indexed in lowercase: give them back the name of their registered type
+const resolveEntityTypeLabel = (key: string) => getRegisteredTypeFromIndexedName(key) ?? key;
+// A breakdown field read from the schema is a filter key that every requested type carries: a relation ref of
+// the allowlist (author, labels, markings, assignees, participants), or an id, vocabulary or enum attribute.
+// Free text, dates, numbers and the special filter keys cannot be broken down.
+const resolveSchemaBreakdownField = (types: string[], field: string): BreakdownField | null => {
+  const refs = BREAKDOWN_ALLOWED_REFS.includes(field) ? types.map((type) => getRelationRefOrNull(type, field)) : [null];
+  if (refs.every((ref) => ref !== null)) {
+    return { aggregationField: `${REL_INDEX_PREFIX}${(refs[0] as RefAttribute).databaseName}.${ID_INTERNAL}`, resolveEntities: true };
+  }
+  const attributes = types.map((type) => schemaAttributesDefinition.getAttribute(type, field));
+  const isBreakdownAttribute = (attribute: AttributeDefinition | undefined) => !!attribute
+    && attribute.isFilterable
+    && attribute.type === 'string'
+    && BREAKDOWN_ATTRIBUTE_FORMATS.includes(attribute.format)
+    && (attribute.format !== 'id' || BREAKDOWN_ALLOWED_ID_ATTRIBUTES.includes(attribute.name));
+  if (attributes.every(isBreakdownAttribute)) {
+    const breakdownAttributes = attributes as (AttributeDefinition & { format: string })[];
+    if (breakdownAttributes[0].format === 'id') {
+      // The creators
+      return { aggregationField: field, resolveEntities: true, withInternalUsers: true };
+    }
+    // Vocabulary and enum values are indexed in their normalized form: they are shown as they are written
+    const enumValues = breakdownAttributes.flatMap((attribute) => (attribute.format === 'enum' ? (attribute as EnumAttribute).values : []));
+    const enumLabels = new Map(enumValues.map((value) => [normalizeEnumValue(value), value]));
+    const vocabularyCategories = R.uniq(breakdownAttributes.flatMap((attribute) => (attribute.format === 'vocabulary' ? [(attribute as VocabAttribute).vocabularyCategory] : [])));
+    return {
+      aggregationField: field,
+      resolveEntities: false,
+      ...(enumLabels.size > 0 ? { resolveLabel: (key: string) => enumLabels.get(key) ?? key } : {}),
+      ...(vocabularyCategories.length > 0 ? { vocabularyCategories } : {}),
+    };
+  }
+  return null;
+};
+// Fields a breakdown of entities or relationships accepts besides the ones of the schema, for each perspective. The
+// rule that accepts or refuses a field (resolveBreakdownField, resolveRelationshipBreakdownField) and the fields list of
+// the editor (timeSeriesBreakdownFields) both read them: adding a field here is enough.
+type NonSchemaBreakdownFields = {
+  fields: ReadonlyMap<string, BreakdownField>;
+  // The one that is the type of the elements: accepted whatever the types, only listed when it makes several series
+  typeField: string;
+};
+// Entities: the entity type
+const ENTITIES_NON_SCHEMA_BREAKDOWN_FIELDS: NonSchemaBreakdownFields = {
+  fields: new Map<string, BreakdownField>([
+    ['entity_type', { aggregationField: 'entity_type', resolveEntities: false, resolveLabel: resolveEntityTypeLabel }],
+  ]),
+  typeField: 'entity_type',
+};
+// Relationships: the relationship type, and the type of the source or of the target.
+// A relationship has a single source and a single target: each falls in one bucket, among a bounded number of types.
+// Their type is already shown for every relationship the user can read, even when the element itself is restricted.
+// The source and the target themselves (fromId, toId) have an unbounded cardinality and are refused, like objects.
+const RELATIONSHIPS_NON_SCHEMA_BREAKDOWN_FIELDS: NonSchemaBreakdownFields = {
+  fields: new Map<string, BreakdownField>([
+    // Named after their registered type by the engine
+    [RELATION_FROM_TYPES_FILTER, { aggregationField: 'connections.types', resolveEntities: false, connectionSide: 'from' }],
+    [RELATION_TO_TYPES_FILTER, { aggregationField: 'connections.types', resolveEntities: false, connectionSide: 'to' }],
+    [RELATION_TYPE_FILTER, { aggregationField: 'relationship_type', resolveEntities: false }],
+  ]),
+  typeField: RELATION_TYPE_FILTER,
+};
+// The field of a breakdown of the elements named `elements`: one of their fields outside the schema, or a schema field
+// of the types. Refused otherwise.
+const resolveElementsBreakdownField = (nonSchemaFields: NonSchemaBreakdownFields, elements: string, types: string[], field: string): BreakdownField => {
+  const breakdownField = nonSchemaFields.fields.get(field) ?? resolveSchemaBreakdownField(types, field);
+  if (!breakdownField) {
+    throw FunctionalError(`Time series breakdown does not support this field for these ${elements} types`, { reason: BREAKDOWN_REFUSAL_REASONS.UNSUPPORTED_FIELD, field, types });
+  }
+  return breakdownField;
+};
+// Entities: the schema fields, and the entity type
+export const resolveBreakdownField = (types: string[], field: string): BreakdownField => {
+  return resolveElementsBreakdownField(ENTITIES_NON_SCHEMA_BREAKDOWN_FIELDS, 'entity', types, field);
+};
+// Relationships: the schema fields, the relationship type, and the type of the source or of the target
+export const resolveRelationshipBreakdownField = (types: string[], field: string): BreakdownField => {
+  return resolveElementsBreakdownField(RELATIONSHIPS_NON_SCHEMA_BREAKDOWN_FIELDS, 'relationship', types, field);
+};
+// Fields of the history and activity logs a breakdown accepts, all with a bounded cardinality: the kind of
+// event, who did it (user, groups, organizations) and the types involved. Any other field is refused, the
+// context entity id (one value per entity) and the free texts (messages, searches, names) first.
+const HISTORY_BREAKDOWN_FIELDS = new Map<string, BreakdownField>([
+  ['event_type', { aggregationField: 'event_type', resolveEntities: false }],
+  ['event_scope', { aggregationField: 'event_scope', resolveEntities: false }],
+  // Resolved like the distributions of the logs: values without entity, like a deleted user, are dropped, and
+  // the entities the user cannot access are restricted. The internal users, like SYSTEM, are users as well.
+  ['user_id', { aggregationField: 'user_id', resolveEntities: true, withInternalUsers: true }],
+  ['group_ids', { aggregationField: 'group_ids', resolveEntities: true }],
+  ['organization_ids', { aggregationField: 'organization_ids', resolveEntities: true }],
+  // History or Activity
+  ['entity_type', { aggregationField: 'entity_type', resolveEntities: false, resolveLabel: resolveEntityTypeLabel }],
+  // Type of the entity the event is about
+  ['context_data.entity_type', { aggregationField: 'context_data.entity_type', resolveEntities: false, resolveLabel: resolveEntityTypeLabel }],
+]);
+export const HISTORY_BREAKDOWN_ALLOWED_FIELDS = Array.from(HISTORY_BREAKDOWN_FIELDS.keys());
+// Fields of the schema a breakdown accepts for every one of the types: the allowed relation refs and the attributes
+// of the types, kept by the very rule that accepts or refuses them (resolveSchemaBreakdownField)
+const getSchemaBreakdownFields = (types: string[]): string[] => {
+  const candidates = R.uniq([...BREAKDOWN_ALLOWED_REFS, ...types.flatMap((type) => schemaAttributesDefinition.getAttributeNames(type))]);
+  return candidates.filter((field) => resolveSchemaBreakdownField(types, field) !== null);
+};
+// Whether breaking the types down by their own type makes several series: several types, or an abstract one, which
+// holds several concrete types. The breakdown accepts the type whatever the types, a single series included.
+const isTypeBreakdownMeaningful = (types: string[]) => types.length !== 1 || isAbstract(types[0]) || schemaTypesDefinition.hasChildren(types[0]);
+// Fields a breakdown of the perspective accepts for the types, the type itself only when it makes several series
+const listBreakdownFields = (nonSchemaFields: NonSchemaBreakdownFields, types: string[]): string[] => {
+  const isTypeListed = isTypeBreakdownMeaningful(types);
+  const otherFields = Array.from(nonSchemaFields.fields.keys()).filter((field) => isTypeListed || field !== nonSchemaFields.typeField);
+  return [...getSchemaBreakdownFields(types), ...otherFields];
+};
+// The types the breakdown queries read, or the abstract type they default to without any. Types of which none belongs to
+// the family of the query are refused by the query (restrictTypes), they do not default to it.
+const typesOrDefault = (types: string[], defaultType: string) => (types.length > 0 ? types : [defaultType]);
+// Types a single request of the fields can name: far more than the schema registers
+export const TIME_SERIES_BREAKDOWN_FIELDS_MAX_TYPES = 1000;
+/**
+ * Keys of the fields a widget of the perspective can be broken down by, for the types its dataset is restricted to,
+ * as the widget editor lists them. The types are deduplicated, and read as the breakdown queries read them: the
+ * entities keep the entity types and default to Stix-Core-Object (extractStixCoreObjectTypesFromArgs), the
+ * relationships default to stix-relationship and list no field for a type that is not a relationship, which their
+ * breakdown refuses (buildRelationshipTypes). The logs list their fields whatever the types.
+ * Each field listed is accepted by the breakdown of the perspective for these types. The type itself (entity_type,
+ * relationship_type), accepted whatever the types, is only listed when it makes several series.
+ */
+export const timeSeriesBreakdownFields = (perspective: WidgetPerspective, types?: string[] | null): string[] => {
+  // Deduplicate and bound the requested types, before any work
+  const requestedTypes = Array.from(new Set(types ?? []));
+  if (requestedTypes.length > TIME_SERIES_BREAKDOWN_FIELDS_MAX_TYPES) {
+    throw FunctionalError('Too many types to list the time series breakdown fields of', { max: TIME_SERIES_BREAKDOWN_FIELDS_MAX_TYPES, typesCount: requestedTypes.length });
+  }
+  if (perspective === WidgetPerspective.Audits) {
+    return HISTORY_BREAKDOWN_ALLOWED_FIELDS;
+  }
+  if (perspective === WidgetPerspective.Relationships) {
+    // The relationships breakdown refuses a dataset holding a type that is not a relationship: nothing to list
+    if (requestedTypes.some((type) => !isStixRelationship(type))) {
+      return [];
+    }
+    return listBreakdownFields(RELATIONSHIPS_NON_SCHEMA_BREAKDOWN_FIELDS, typesOrDefault(requestedTypes, ABSTRACT_STIX_RELATIONSHIP));
+  }
+  const stixObjectTypes = requestedTypes.filter((type) => isStixCoreObject(type));
+  // The entities breakdown refuses a dataset where no type is an entity type: nothing to list
+  if (requestedTypes.length > 0 && stixObjectTypes.length === 0) {
+    return [];
+  }
+  const entityTypes = typesOrDefault(stixObjectTypes, ABSTRACT_STIX_CORE_OBJECT);
+  return listBreakdownFields(ENTITIES_NON_SCHEMA_BREAKDOWN_FIELDS, entityTypes);
+};
+export const resolveHistoryBreakdownField = (field: string): BreakdownField => {
+  const breakdownField = HISTORY_BREAKDOWN_FIELDS.get(field);
+  if (!breakdownField) {
+    throw FunctionalError('Time series breakdown does not support this field for the history and activity logs', { reason: BREAKDOWN_REFUSAL_REASONS.UNSUPPORTED_FIELD, field });
+  }
+  return breakdownField;
+};
+type TimeSeriesBreakdownArgs = {
+  field: string;
+  dateAttribute?: string | null;
+  limit?: number | null;
+  orderMode?: 'asc' | 'desc' | null;
+  includeOther?: boolean | null;
+  onlyInferred?: boolean | null;
+  startDate: Date;
+  endDate?: Date | null;
+  interval: string;
+};
+const checkTimeSeriesBreakdownLimit = (limit: number) => {
+  if (!Number.isInteger(limit) || limit < 1 || limit > TIME_SERIES_BREAKDOWN_MAX_LIMIT) {
+    throw FunctionalError('Time series breakdown limit must be an integer between 1 and the maximum', {
+      reason: BREAKDOWN_REFUSAL_REASONS.INVALID_LIMIT,
+      limit,
+      max: TIME_SERIES_BREAKDOWN_MAX_LIMIT,
+    });
+  }
+};
+// Names of the vocabularies of the categories, by their indexed form, for the keys only: the vocabularies are
+// matched on the indexed form of their name, normalized as the values of the field are, whatever the letters.
+// Read with the SYSTEM user, as the entities of a breakdown are: only the names of values already counted for
+// the user come back
+export const resolveVocabularyLabels = async (context: AuthContext, categories: string[], keys: string[]) => {
+  const filters = { mode: FilterMode.And, filters: [{ key: ['category'], values: categories }], filterGroups: [] };
+  return elKeywordWrittenForms(context, SYSTEM_USER, READ_INDEX_STIX_META_OBJECTS, {
+    types: [ENTITY_TYPE_VOCABULARY],
+    filters,
+    noFiltersChecking: true,
+    field: 'name',
+    keys,
+  });
+};
+const isDateAttributeOfType = (type: string, name: string) => {
+  try {
+    return schemaAttributesDefinition.getAttribute(type, name)?.type === 'date';
+  } catch {
+    return false; // type without registered attributes
+  }
+};
+const isSubtypeOf = (type: string, parentType: string) => {
+  try {
+    return getParentTypes(type).includes(parentType);
+  } catch {
+    return false; // abstract type
+  }
+};
+// The date attribute is the field of the date histogram and of the range of the period, sent as is to the engine:
+// any other field than a date makes the request fail. It must be a date attribute of one of the types at least,
+// or of a type an abstract one stands for (first_seen of the malwares for Stix-Core-Object, start_time of the
+// stix-core-relationships for stix-relationship).
+export const checkBreakdownDateAttribute = (types: string[], dateAttribute: string) => {
+  const registeredTypes = schemaAttributesDefinition.getRegisteredTypes();
+  const isDateOfTypes = types.some((type) => isDateAttributeOfType(type, dateAttribute)
+    || registeredTypes.some((registeredType) => isSubtypeOf(registeredType, type) && isDateAttributeOfType(registeredType, dateAttribute)));
+  if (!isDateOfTypes) {
+    throw FunctionalError('Time series breakdown does not support this date attribute for these types', {
+      reason: BREAKDOWN_REFUSAL_REASONS.UNSUPPORTED_DATE_ATTRIBUTE,
+      dateAttribute,
+      types,
+    });
+  }
+};
+// Creator of an internal user, which no index stores, as the creators of the entities are built (batchCreator),
+// with the parent types the union of the breakdown entities is resolved on
+const buildInternalUserCreator = (internalUser: AuthUser) => ({
+  id: internalUser.id,
+  internal_id: internalUser.id,
+  standard_id: internalUser.id,
+  entity_type: ENTITY_TYPE_USER,
+  parent_types: getParentTypes(ENTITY_TYPE_USER),
+  name: internalUser.name,
+}) as unknown as BasicStoreEntity;
+// Entities of the values, in their order, without the values of no entity. With the internal users, their ids are
+// creators, never looked for in the indices nor restricted, as the creators of the entities are not.
+const resolveBreakdownEntities = async <T extends { key: string; label: string; value: number }>(
+  context: AuthContext,
+  user: AuthUser,
+  candidates: T[],
+  withInternalUsers: boolean,
+): Promise<(T & { entity: BasicStoreEntity | null })[]> => {
+  if (!withInternalUsers) {
+    return resolveAggregateDistributions(context, user, candidates);
+  }
+  const storedCandidates = candidates.filter((candidate) => !INTERNAL_USERS[candidate.key]);
+  const resolved = storedCandidates.length > 0 ? await resolveAggregateDistributions(context, user, storedCandidates) : [];
+  const resolvedByKey = new Map(resolved.map((candidate) => [candidate.key, candidate]));
+  return candidates.flatMap((candidate) => {
+    const internalUser = INTERNAL_USERS[candidate.key];
+    if (internalUser) {
+      return [{ ...candidate, entity: buildInternalUserCreator(internalUser) }];
+    }
+    const resolvedCandidate = resolvedByKey.get(candidate.key);
+    return resolvedCandidate ? [resolvedCandidate] : [];
+  });
+};
+// What a perspective breaks down: the documents of its indices, by one of its fields, over one of its dates
+type TimeSeriesBreakdownSource = {
+  indices: string[] | string;
+  breakdownField: BreakdownField;
+  // The date attribute must be a date of one of them at least
+  dateAttributeTypes: string[];
+  // Date attribute without one in the arguments
+  defaultDateAttribute: string;
+};
+// One series per value of a field, shared by every perspective: discover the values among the documents that
+// the arguments select (with their access restrictions), keep the top ones, count them over time
+const timeSeriesBreakdown = async (
+  context: AuthContext,
+  user: AuthUser,
+  source: TimeSeriesBreakdownSource,
+  args: TimeSeriesBreakdownArgs & Record<string, any>,
+) => {
+  const { indices, breakdownField, dateAttributeTypes, defaultDateAttribute } = source;
+  // An explicit null gets the default of the schema too
+  const seriesLimit = args.limit ?? TIME_SERIES_BREAKDOWN_DEFAULT_LIMIT;
+  checkTimeSeriesBreakdownLimit(seriesLimit);
+  if (args.dateAttribute) {
+    checkBreakdownDateAttribute(dateAttributeTypes, args.dateAttribute);
+  }
+  const dateAttribute = args.dateAttribute || defaultDateAttribute;
+  const { startDate, interval } = args;
+  // Without an end date, the histogram would create every empty bucket up to the most recent document,
+  // a date in the future included, past the size checked below: the period always ends
+  const endDate = args.endDate ?? new Date();
+  const { aggregationField, resolveEntities, withInternalUsers = false, resolveLabel, vocabularyCategories, connectionSide } = breakdownField;
+  const isAscending = args.orderMode === 'asc';
+  const withOther = args.includeOther === true;
+  // Refuses an unsupported interval, before any request
+  const intervalsCount = countTimeSeriesIntervals(startDate, endDate, interval);
+  // The Other series is one more series of points
+  const seriesCount = seriesLimit + (withOther ? 1 : 0);
+  if (seriesCount * intervalsCount > TIME_SERIES_BREAKDOWN_MAX_BUCKETS) {
+    throw FunctionalError('Time series breakdown is too large, reduce the period, the interval or the number of series', {
+      reason: BREAKDOWN_REFUSAL_REASONS.TOO_LARGE,
+      limit: seriesCount,
+      intervalsCount,
+      max: TIME_SERIES_BREAKDOWN_MAX_BUCKETS,
+    });
+  }
+  // The filters are resolved once for both requests below (up to thousands of entities for a dynamic source or
+  // target), so both see the same entities
+  const { filters, noFiltersChecking, noRegardingOfFilterIdsCheck } = args;
+  const completedFilters = await elCompleteFilters(context, user, { filters, noFiltersChecking, noRegardingOfFilterIdsCheck });
+  const breakdownArgs = {
+    ...R.omit(['orderMode', 'includeOther', 'filters'], args),
+    completedFilters,
+    dateAttribute,
+    endDate,
+    field: aggregationField,
+    // Same inclusive bounds as the histogram below, so both requests see the same entities
+    intervalInclude: true,
+  };
+  const rankingOrder = isAscending ? 'asc' : 'desc';
+  // 1. Discover the candidate values over the whole period. Vocabulary and enum values keep their raw form.
+  // Ranked on the weighted total the series count below, the types of a side of the relationships on the one of
+  // their relationships: the order of the series and their selection follow their totals, inferred
+  // relationships included. desc gets the top values only, asc every value, ranked exactly or refused when there
+  // are too many of them.
+  const { buckets: candidates, sumOtherDocCount } = connectionSide
+    ? await elConnectionTypesRanking(context, user, indices, { ...breakdownArgs, connectionSide, rankingOrder })
+    : await elAggregationRanking(context, user, indices, { ...breakdownArgs, rankingOrder });
+  const labelledCandidates = resolveLabel ? candidates.map((candidate) => ({ ...candidate, label: resolveLabel(candidate.key) })) : candidates;
+  // desc keeps the values with the highest total over the period, asc the lowest
+  const sortedCandidates = R.sortWith([isAscending ? R.ascend(R.prop('value')) : R.descend(R.prop('value'))], labelledCandidates);
+  // 2. Drop unresolvable values (like a deleted user) before applying the limit, so the limit is honored.
+  // Resolved page by page: one more value than the limit is enough to know whether the series are truncated.
+  let usableCandidates: (typeof sortedCandidates[number] & { entity: BasicStoreEntity | null })[] = [];
+  if (resolveEntities) {
+    let from = 0;
+    let pageSize = seriesLimit + BREAKDOWN_RESOLUTION_MARGIN;
+    while (from < sortedCandidates.length && usableCandidates.length <= seriesLimit) {
+      const resolved = await resolveBreakdownEntities(context, user, sortedCandidates.slice(from, from + pageSize), withInternalUsers);
+      usableCandidates = usableCandidates.concat(resolved);
+      from += pageSize;
+      pageSize *= 2;
+    }
+  } else {
+    usableCandidates = sortedCandidates.map((candidate) => ({ ...candidate, entity: null }));
+  }
+  const selected = R.take(seriesLimit, usableCandidates);
+  // More usable values than the limit, or values the ranking left out (in desc only: asc gets them all or refuses)
+  const truncated = usableCandidates.length > seriesLimit || sumOtherDocCount > 0;
+  // Every series shares the same dates: they are sent once, each series only carries its values
+  const axis = buildTimeSeriesAxis(startDate, endDate, interval);
+  if (selected.length === 0 && !withOther) {
+    return { truncated, dates: axis.dates, series: [] };
+  }
+  // 3. Count every selected value, and the entities carrying none of them, over time in a single query
+  const keys = selected.map((candidate) => candidate.key);
+  // The names of the vocabularies are read during the histogram, only for the values kept
+  const [{ histograms, other }, vocabularyLabels] = await Promise.all([
+    elHistogramBreakdownCount(context, user, indices, {
+      ...breakdownArgs,
+      interval,
+      keys,
+      withOther,
+      connectionSide,
+    }),
+    vocabularyCategories && keys.length > 0 ? resolveVocabularyLabels(context, vocabularyCategories, keys) : Promise.resolve(new Map<string, string>()),
+  ]);
+  const sumOf = (values: number[]) => values.reduce((total, value) => total + value, 0);
+  const series = selected.map(({ label, entity, key }) => {
+    const values = fillTimeSeriesValues(axis, histograms.get(key) ?? []);
+    // The total of the series over the period, as its values count it: the weighted total it was ranked on
+    return { label: vocabularyLabels.get(key) ?? label, total: sumOf(values), entity, isOther: false, values };
+  });
+  if (withOther) {
+    const otherValues = fillTimeSeriesValues(axis, other ?? []);
+    series.push({ label: BREAKDOWN_OTHER_LABEL, total: sumOf(otherValues), entity: null, isOther: true, values: otherValues });
+  }
+  return { truncated, dates: axis.dates, series };
+};
+export const timeSeriesBreakdownEntities = async (
+  context: AuthContext,
+  user: AuthUser,
+  types: string[],
+  args: EntityFilters<BasicStoreEntity> & TimeSeriesBreakdownArgs,
+) => {
+  const breakdownField = resolveBreakdownField(types, args.field);
+  // Entities only: the relationships indices hold nothing a Stix-Core-Object filter could match
+  const indices = args.onlyInferred ? [READ_INDEX_INFERRED_ENTITIES] : READ_ENTITIES_INDICES;
+  // buildEntityFilters keeps the other arguments, which its type does not tell
+  const queryArgs = buildEntityFilters(types, args) as typeof args & { types: string[] };
+  const source = { indices, breakdownField, dateAttributeTypes: queryArgs.types, defaultDateAttribute: 'created_at' };
+  return timeSeriesBreakdown(context, user, source, queryArgs);
+};
+type TimeSeriesBreakdownHistoryArgs = TimeSeriesBreakdownArgs & {
+  types?: string[] | null;
+  filters?: FilterGroup | null;
+  search?: string | null;
+  historyFiltering?: boolean;
+};
+// Same breakdown over the history and activity logs, always with the restrictions of the logs (history filtering).
+// The types are the caller's to narrow to what the user can see, like the other logs aggregations (see computeAuditTypes)
+export const timeSeriesBreakdownHistory = async (context: AuthContext, user: AuthUser, args: TimeSeriesBreakdownHistoryArgs) => {
+  const breakdownField = resolveHistoryBreakdownField(args.field);
+  // The dates of the logs, whatever the types requested
+  const source = { indices: READ_INDEX_HISTORY, breakdownField, dateAttributeTypes: AUDIT_TYPES, defaultDateAttribute: 'timestamp' };
+  return timeSeriesBreakdown(context, user, source, { ...args, types: args.types ?? [ENTITY_TYPE_HISTORY], historyFiltering: true });
+};
+export const timeSeriesBreakdownRelations = async (
+  context: AuthContext,
+  user: AuthUser,
+  relationshipTypes: string[],
+  args: RelationFilters<BasicStoreRelation> & TimeSeriesBreakdownArgs,
+) => {
+  const breakdownField = resolveRelationshipBreakdownField(relationshipTypes, args.field);
+  // Same relationships as timeSeriesRelations
+  const indices = args.onlyInferred ? INDEX_INFERRED_RELATIONSHIPS : READ_RELATIONSHIPS_INDICES;
+  const queryArgs = buildEntityFilters(relationshipTypes, args) as typeof args & { types: string[] };
+  const source = { indices, breakdownField, dateAttributeTypes: queryArgs.types, defaultDateAttribute: 'created_at' };
+  return timeSeriesBreakdown(context, user, source, queryArgs);
+};
 export const timeSeriesRelations = async (
   context: AuthContext,
   user: AuthUser,
@@ -838,6 +1418,10 @@ export const timeSeriesRelations = async (
 };
 export const distributionHistory = async (context: AuthContext, user: AuthUser, args: any) => {
   const { limit = 10, order = 'desc', field } = args;
+  // the raw inputs of the history events are not aggregated
+  if (isHistoryRawInputKey(field)) {
+    throw FunctionalError('Distribution entities does not support this aggregation field', { field });
+  }
   if (field.includes('.') && (!field.endsWith('internal_id') && !field.includes('context_data') && !field.includes('opinions_metrics'))) {
     throw FunctionalError('Distribution entities does not support relation aggregation field', { field });
   }
@@ -879,6 +1463,9 @@ export const distributionEntities = async (
   args: EntityFilters<BasicStoreEntity> & { limit?: number | null; order?: string | null; field: string } & { onlyInferred?: boolean },
 ): Promise<{ label: string; value: number; entity: BasicStoreEntity | null }[]> => {
   const { limit = 10, order = 'desc', field } = args;
+  if (!field.startsWith(CUSTOM_FIELD_PREFIX)) {
+    checkApiDistributionField(user, field);
+  }
   const distributionArgs = buildEntityFilters(types, args);
   const targetIndices = args.onlyInferred ? READ_DATA_INDICES_INFERRED : READ_DATA_INDICES;
 
@@ -886,10 +1473,10 @@ export const distributionEntities = async (
 
   // Handle custom fields (x_opencti_cf_*) via nested aggregation
   if (field.startsWith(CUSTOM_FIELD_PREFIX)) {
-    const customFieldDef = await getCustomFieldDefinitionByName(context, user, field);
+    const customFieldDef = await getCustomFieldDefinitionByNameOrAlias(context, user, field);
     // Terms aggregations on nested text sub-fields require the .keyword suffix; numeric, boolean
     // and date sub-fields are already aggregatable as-is.
-    const NON_KEYWORD_VALUE_FIELDS = ['int_value', 'boolean_value', 'date_value'];
+    const NON_KEYWORD_VALUE_FIELDS = ['int_value', 'float_value', 'boolean_value', 'date_value'];
     const rawValueField = customFieldDef ? getCustomFieldValueField(customFieldDef.field_type) : 'string_value';
     const valueField = `custom_field_values.${rawValueField}${NON_KEYWORD_VALUE_FIELDS.includes(rawValueField) ? '' : '.keyword'}`;
 
@@ -929,8 +1516,11 @@ export const distributionEntities = async (
 
   // Take a maximum amount of distribution depending on the ordering.
   const orderingFunction = order === 'asc' ? R.ascend : R.descend;
+  if (field === 'x_opencti_workflow_id') {
+    return convertStatusDistributions(context, user, limit as number, orderingFunction, distributionData);
+  }
   if (!field.startsWith(CUSTOM_FIELD_PREFIX)) {
-    if (field.includes(ID_INTERNAL) || field === 'creator_id' || field === 'x_opencti_workflow_id') {
+    if (field.includes(ID_INTERNAL) || field === 'creator_id') {
       return convertAggregateDistributions(context, user, limit as number, orderingFunction, distributionData);
     }
   }
@@ -961,7 +1551,7 @@ export const distributionRelations = async (
     relationship_type: string[];
     dateAttribute?: string | null;
     onlyInferred?: boolean; } & RelationFilters<BasicStoreCommon>,
-) => {
+): ReturnType<typeof convertAggregateDistributions> => {
   const { field } = args; // Mandatory fields
   const { limit = 50, order } = args;
   const { relationship_type: relationshipTypes, dateAttribute = 'created_at' } = args;
@@ -977,7 +1567,10 @@ export const distributionRelations = async (
   const distributionData = await elAggregationRelationsCount(context, user, args.onlyInferred ? READ_INDEX_INFERRED_RELATIONSHIPS : READ_RELATIONSHIPS_INDICES, distributionArgs);
   // Take a maximum amount of distribution depending on the ordering.
   const orderingFunction = order === 'asc' ? R.ascend : R.descend;
-  if (field.includes(ID_INTERNAL) || field === 'creator_id' || field === 'x_opencti_workflow_id' || field.includes('author_id')) {
+  if (field === 'x_opencti_workflow_id') {
+    return convertStatusDistributions(context, user, limit as number, orderingFunction, distributionData);
+  }
+  if (field.includes(ID_INTERNAL) || field === 'creator_id' || field.includes('author_id')) {
     return convertAggregateDistributions(context, user, limit as number, orderingFunction, distributionData);
   }
   // TODO this return problably doesn't work when it happens: API always expects an entity in returned data, but there is none with this return
@@ -999,7 +1592,7 @@ const depsKeys = (type: string): { src: string; dst?: string; types?: string[] }
   ],
 ]);
 
-const idVocabulary = (nameOrId: string, category: string) => {
+export const idVocabulary = (nameOrId: string, category: string) => {
   return isAnId(nameOrId) ? nameOrId : generateStandardId(ENTITY_TYPE_VOCABULARY, { name: nameOrId, category });
 };
 
@@ -1030,7 +1623,9 @@ export const inputResolveRefs = async (
   input: Record<string, any>,
   type: string,
   entitySetting: BasicStoreEntityEntitySetting,
+  opts: { embeddedFromWithRefs?: boolean; onUnresolvedRefs?: (ids: string[]) => void } = {},
 ): Promise<Record<string, any>> => {
+  const { embeddedFromWithRefs = true, onUnresolvedRefs } = opts;
   const inputResolveRefsFn = async () => {
     const fetchingIdsMap = new Map<string, { id: string; destKey?: string; multiple?: boolean; vocab?: { field: any; data: string } }[]>();
     const expectedIds: string[] = [];
@@ -1039,10 +1634,10 @@ export const inputResolveRefs = async (
     const dependencyKeys = depsKeys(type);
     for (let index = 0; index < dependencyKeys.length; index += 1) {
       const { src, dst, types } = dependencyKeys[index];
-      const depTypes = types ?? [];
       const destKey = dst || src;
       const id = input[src];
-      const isValidType = depTypes.length > 0 ? depTypes.includes(type) : true;
+      // A key without types applies to every type; one with an empty list to none
+      const isValidType = types ? types.includes(type) : true;
       const isAlreadyResolved = Array.isArray(id) ? id[0]?._id : id?._id;
       if (isValidType && !R.isNil(id) && !R.isEmpty(id) && !isAlreadyResolved) {
         const isListing = Array.isArray(id);
@@ -1090,7 +1685,7 @@ export const inputResolveRefs = async (
             expectedIds.push(i);
           });
         } else { // Single
-          if (dst === 'from' && isStixRefRelationship(type)) {
+          if (dst === 'from' && isStixRefRelationship(type) && embeddedFromWithRefs) {
             // If resolution is due to embedded ref, the from must be fully resolved
             // This will be used to generated a correct stream message
             embeddedFromResolution = id;
@@ -1201,6 +1796,9 @@ export const inputResolveRefs = async (
     if (isNotEmptyField(retryNumber) && expectedUnresolvedIdsNotDefault.length > 0 && retryNumber && retryNumber <= 2) {
       throw MissingReferenceError({ unresolvedIds: expectedUnresolvedIdsNotDefault, doc_code: 'ELEMENT_NOT_FOUND', ...extendedErrors({ input }) });
     }
+    if (onUnresolvedRefs && expectedUnresolvedIdsNotDefault.length > 0) {
+      onUnresolvedRefs(expectedUnresolvedIdsNotDefault);
+    }
     const complete = { ...cleanedInput, entity_type: type };
     const inputResolved = R.mergeRight(complete, R.mergeAll(resolved));
     // Check Open vocab in resolved to convert them back to the raw value
@@ -1300,9 +1898,10 @@ const indexCreatedElement = async (
   context: AuthContext,
   user: AuthUser,
   { element, relations }: { element: Record<string, any>; relations: Record<string, any>[] },
+  opts: { refresh?: boolean } = {},
 ) => {
   // Continue the creation of the element and the connected relations
-  const indexPromise = elIndexElements(context, user, element.entity_type, [element, ...(relations ?? [])]);
+  const indexPromise = elIndexElements(context, user, element.entity_type, [element, ...(relations ?? [])], opts);
   const taskPromise = createContainerSharingTask(context, ACTION_TYPE_SHARE, element, relations);
   await BluePromise.all([taskPromise, indexPromise]);
 };
@@ -1333,6 +1932,15 @@ const partialInstanceWithInputs = (instance: Record<string, any>, inputs: EditIn
     entity_type: instance.entity_type,
     ...inputData,
   };
+};
+// Apply a json patch on a single attribute and return its patched value.
+// Only this attribute is cloned, cloning the whole instance is too expensive for big entities.
+// Operations rooted on other attributes cannot change this one, so they are skipped.
+const patchAttributeValue = (key: string, currentValue: any, patch: ReadonlyArray<jsonpatch.Operation>) => {
+  const keyPath = `/${key}`;
+  const keyPatch = patch.filter((operation) => operation.path === keyPath || operation.path.startsWith(`${keyPath}/`));
+  const document = { [key]: structuredClone(currentValue) };
+  return jsonpatch.applyPatch(document, keyPatch).newDocument[key];
 };
 const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Record<string, any>): EditInput | object => {
   const { key, value, object_path, operation = UPDATE_OPERATION_REPLACE } = rawInput; // value can be multi valued
@@ -1383,8 +1991,7 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
             });
           }
         }
-        const patchedInstance = jsonpatch.applyPatch(structuredClone(instance), patch).newDocument;
-        finalVal = patchedInstance[key];
+        finalVal = patchAttributeValue(key, instance[key], patch);
       } else {
         finalVal = R.uniq([...currentValues, value].flat().filter((v) => isNotEmptyField(v)));
       }
@@ -1401,13 +2008,14 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
           // `field_id` is a stable per-entry identifier used by nested object attributes that don't
           // have a plain `id` (e.g. custom_field_values), allowing a precise removal that is recomputed
           // against the live value at apply time instead of a stale pre-computed snapshot.
-          const newValues = current.filter((c) => !toRemove.some((r) => r.id === c.id || (r.field_id !== undefined && r.field_id === c.field_id) || R.equals(r, c)));
+          const isRemoved = (c: any) => toRemove.some((r) => (r.id !== undefined && r.id === c.id)
+            || (r.field_id !== undefined && r.field_id === c.field_id) || R.equals(r, c));
+          const newValues = current.filter((c) => !isRemoved(c));
           patch = [{ op: 'replace' as const, path: preparedPath, value: newValues }];
         } else {
           patch = [{ op: 'remove' as const, path: preparedPath }];
         }
-        const patchedInstance = jsonpatch.applyPatch(structuredClone(instance), patch).newDocument;
-        finalVal = patchedInstance[key];
+        finalVal = patchAttributeValue(key, instance[key], patch);
       } else {
         finalVal = R.filter((n) => !R.includes(n, value), currentValues);
       }
@@ -1418,8 +2026,7 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
         const preparedPath = path.startsWith('/') ? path : `/${path}`;
         const targetIsMultiple = isObjectPathTargetMultipleAttribute(instance as BasicStoreCommon, preparedPath);
         const patch = [{ op: 'replace' as const, path: preparedPath, value: targetIsMultiple ? value : R.head(value) }];
-        const patchedInstance = jsonpatch.applyPatch(structuredClone(instance), patch).newDocument;
-        finalVal = patchedInstance[key];
+        finalVal = patchAttributeValue(key, instance[key], patch);
       } else { // Replace general
         finalVal = value;
       }
@@ -1432,13 +2039,12 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
     const preparedPath = object_path.startsWith('/') ? object_path : `/${object_path}`;
     const targetIsMultiple = isObjectPathTargetMultipleAttribute(instance as BasicStoreCommon, preparedPath);
     const patch = [{ op: operation as EditOperation, path: preparedPath, value: targetIsMultiple ? value : R.head(value) }];
-    const clonedInstance = structuredClone(instance);
-    clonedInstance[key] = clonedInstance[key] ?? {}; // Patch on complete empty value is not supported by jsonpatch
-    const patchedInstance = jsonpatch.applyPatch(clonedInstance, patch).newDocument;
-    if (compareUnsorted(patchedInstance[key], instance[key])) {
+    // Patch on complete empty value is not supported by jsonpatch
+    const patchedValue = patchAttributeValue(key, instance[key] ?? {}, patch);
+    if (compareUnsorted(patchedValue, instance[key])) {
       return {}; // No need to update the attribute
     }
-    finalVal = [patchedInstance[key]];
+    finalVal = [patchedValue];
   } else {
     // now we  check if the new value would actually result in no change in database
     let evaluateValue = value ? R.head(value) : null;
@@ -1485,8 +2091,9 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
   }
   return { key, value: finalVal, operation };
 };
-const mergeInstanceWithUpdateInputs = (base: Record<string, any>, inputs: EditInput[]) => {
-  const instance = structuredClone(base);
+// The instance is not mutated, no need to clone it.
+// The result shares the nested values of the attributes that are not updated with the instance: do not mutate it.
+const mergeInstanceWithUpdateInputs = (instance: Record<string, any>, inputs: EditInput[]) => {
   const updates = Array.isArray(inputs) ? inputs : [inputs];
   const metaKeys = [...schemaRelationsRefDefinition.getStixNames(instance.entity_type), ...schemaRelationsRefDefinition.getInputNames(instance.entity_type)];
   const attributes = updates.filter((e) => !metaKeys.includes(e.key));
@@ -1605,6 +2212,11 @@ export const filterTargetByExisting = async (
   return { deletions: markingTargetDeletions, redirects: filtered };
 };
 
+// Meta objects that can be merged besides the STIX core objects.
+// A kill chain phase is only referenced through its kill-chain-phase refs, which the merge redirects to the target;
+// the standard id of a source lands in the x_opencti_stix_ids of the target, so a later import of a source resolves to it.
+const MERGEABLE_META_OBJECT_TYPES = [ENTITY_TYPE_VOCABULARY, ENTITY_TYPE_KILL_CHAIN_PHASE];
+
 const mergeEntitiesRaw = async (
   context: AuthContext,
   user: AuthUser,
@@ -1612,9 +2224,9 @@ const mergeEntitiesRaw = async (
   sourceEntities: BasicStoreObject[],
   targetDependencies: MergeEntitiesDependency,
   sourcesDependencies: MergeEntitiesDependency,
-  opts: { chosenFields?: Record<string, any> } = {},
+  opts: { chosenFields?: Record<string, any>; allowCoreRelationships?: boolean } = {},
 ): Promise<void> => {
-  const { chosenFields = {} } = opts;
+  const { chosenFields = {}, allowCoreRelationships = false } = opts;
   // 01 Check if everything is fully resolved.
   const elements = [targetEntity, ...sourceEntities];
   logApp.info(`[OPENCTI] Merging ${sourceEntities.map((i) => i.internal_id).join(',')} in ${targetEntity.internal_id}`);
@@ -1642,7 +2254,8 @@ const mergeEntitiesRaw = async (
     throw FunctionalError('Cannot merge entities of different types', { dest: targetType, source: sourceTypes });
   }
   // Check supported entities
-  if (!isStixCoreObject(targetEntity.entity_type) && targetEntity.entity_type !== ENTITY_TYPE_VOCABULARY) {
+  const isMergeableRelationship = allowCoreRelationships && isStixCoreRelationship(targetEntity.entity_type);
+  if (!isStixCoreObject(targetEntity.entity_type) && !MERGEABLE_META_OBJECT_TYPES.includes(targetEntity.entity_type) && !isMergeableRelationship) {
     throw FunctionalError('Unsupported entity type for merging', { type: targetType });
   }
   // For vocabularies, extra elastic query is required
@@ -1654,7 +2267,7 @@ const mergeEntitiesRaw = async (
     if (categories.size > 1) {
       throw FunctionalError('Cannot merge vocabularies of different category', { categories });
     }
-    const completeCategory = getVocabulariesCategories().find(({ key }) => key === targetVocabularyEntity.category);
+    const completeCategory = getVocabularyCategory(targetVocabularyEntity.category);
     if (completeCategory) {
       await updateElasticVocabularyValue(sourceVocabularyEntities.map((s) => s.name), targetVocabularyEntity.name, completeCategory);
     }
@@ -1849,7 +2462,8 @@ const mergeEntitiesRaw = async (
   const updateAttributes: EditInput[] = [];
   // 1. Update all possible attributes
   const attributes = schemaAttributesDefinition.getAttributeNames(targetType);
-  const targetFields = attributes.filter((s) => !s.startsWith(INTERNAL_PREFIX));
+  // The closing reason follows the target's own workflow state: never take it from a source
+  const targetFields = attributes.filter((s) => !s.startsWith(INTERNAL_PREFIX) && s !== X_CLOSING_REASON);
   for (let fieldIndex = 0; fieldIndex < targetFields.length; fieldIndex += 1) {
     const targetFieldKey = targetFields[fieldIndex];
     const mergedEntityCurrentFieldValue = (targetEntity as Record<string, any>)[targetFieldKey];
@@ -1861,7 +2475,13 @@ const mergeEntitiesRaw = async (
     const sourceFieldValue = (takenFrom as Record<string, any>)[targetFieldKey];
     const fieldValues = R.flatten((sourceEntities as Record<string, any>[]).map((s) => s[targetFieldKey])).filter((s) => isNotEmptyField(s));
     // Check if we need to do something
-    if (isObjectAttribute(targetFieldKey)) {
+    if (targetFieldKey === customFieldValues.name) {
+      // Custom fields are merged one by one as standard attributes, not appended as a list of objects
+      if (fieldValues.length > 0) {
+        const sourcesCustomFieldValues = (sourceEntities as Record<string, any>[]).map((s) => s[targetFieldKey]);
+        updateAttributes.push({ key: targetFieldKey, value: mergeCustomFieldValues(mergedEntityCurrentFieldValue, sourcesCustomFieldValues) });
+      }
+    } else if (isObjectAttribute(targetFieldKey)) {
       // Special case of object that need to be merged
       const isObjectMultiple = isMultipleAttribute(targetType, targetFieldKey);
       if (isObjectMultiple) {
@@ -1886,6 +2506,10 @@ const mergeEntitiesRaw = async (
       if (targetFieldKey === IDS_STIX) {
         pushAll(sourceValues, sourceEntities.map((s) => s.standard_id));
       }
+      // The merging user is folded into this same creator_id update (instead of a separate one) to avoid a second EditInput silently overwriting it.
+      if (targetFieldKey === 'creator_id' && !INTERNAL_USERS[user.id] && !user.no_creators) {
+        pushAll(sourceValues, [user.id]);
+      }
       // If multiple attributes, concat all values
       if (sourceValues.length > 0) {
         const concatSource = mergedEntityCurrentFieldValue as any[] ?? [];
@@ -1893,8 +2517,15 @@ const mergeEntitiesRaw = async (
         updateAttributes.push({ key: targetFieldKey, value: multipleValues, operation: EditOperation.Add });
       }
     } else if (isEmptyField(mergedEntityCurrentFieldValue) && isNotEmptyField(sourceFieldValue)) {
-      // Single value. Put the data in the merged field only if empty.
-      updateAttributes.push({ key: targetFieldKey, value: [sourceFieldValue] });
+      // A merge never decides a request: an Approved / Declined status of a source is not copied, only a transition or a bypass reaches it.
+      // Its decided request record stays behind with it, so the target never looks decided without its outcome transition.
+      const isOutcomeField = targetFieldKey === X_WORKFLOW_ID || targetFieldKey === 'x_opencti_request_access';
+      const isCopiedOutcome = isOutcomeField
+        && await isRequestAccessOutcomeStatus(context, targetType, (takenFrom as Record<string, any>)[X_WORKFLOW_ID]);
+      if (!isCopiedOutcome) {
+        // Single value. Put the data in the merged field only if empty.
+        updateAttributes.push({ key: targetFieldKey, value: [sourceFieldValue] });
+      }
     }
   }
 
@@ -1907,6 +2538,19 @@ const mergeEntitiesRaw = async (
     await elUpdateElement(context, user, updateAsInstance);
     logApp.info(`[OPENCTI] Merging attributes success for ${targetEntity.internal_id}`, { update: updateAsInstance });
   }
+};
+// Combines identical relations into one, as the merge does for entities: the refs, ids and attributes of the duplicates
+// move to the survivor, then the duplicates are deleted. Silent: used by the change of type (opencti#3571).
+export const mergeRelationsRaw = async (context: AuthContext, user: AuthUser, survivorId: string, duplicateIds: string[]) => {
+  const survivor = await storeLoadByIdWithRefs<StoreObject>(context, SYSTEM_USER, survivorId);
+  if (!survivor) {
+    throw FunctionalError('Cannot find the relation to keep', { survivorId });
+  }
+  const duplicates = await storeLoadByIdsWithRefs(context, SYSTEM_USER, duplicateIds);
+  const duplicatesDependencies = await loadMergeEntitiesDependencies(context, SYSTEM_USER, duplicates.map((d) => d.internal_id));
+  const survivorDependencies = await loadMergeEntitiesDependencies(context, SYSTEM_USER, [survivorId]);
+  const opts = { allowCoreRelationships: true };
+  await mergeEntitiesRaw(context, user, survivor as unknown as BasicStoreEntity, duplicates, survivorDependencies, duplicatesDependencies, opts);
 };
 type MergeEntityDependency = {
   _index: string;
@@ -1993,6 +2637,11 @@ export const mergeEntities = async (
   mergedInstances.forEach((instance) => controlUserConfidenceAgainstElement(user, instance));
   if (mergedInstances.some((o) => o.entity_type === ENTITY_TYPE_VOCABULARY && Boolean((o as BasicStoreEntityVocabulary).builtIn))) {
     throw FunctionalError('Cannot merge builtin vocabularies');
+  }
+  // Merging kill chain phases deletes the sources: it changes the taxonomy, so it needs the right to manage it, like editing a phase
+  const isKillChainPhaseMerge = mergedInstances.some((o) => o.entity_type === ENTITY_TYPE_KILL_CHAIN_PHASE);
+  if (isKillChainPhaseMerge && !isUserHasCapability(user, SETTINGS_SETKILLCHAINPHASES, { forceCapabilityInDraft: !!getDraftContext(context, user) })) {
+    throw ForbiddenAccess('You are not allowed to merge kill chain phases.', { capability: SETTINGS_SETKILLCHAINPHASES });
   }
   // We need to lock all elements not locked yet.
   const { locks = [] } = opts;
@@ -2094,6 +2743,8 @@ const prepareAttributesForUpdate = async (
 ) => {
   const instanceType = instance.entity_type;
   const platformStatuses = await getEntitiesListFromCache<BasicWorkflowStatus>(context, user, ENTITY_TYPE_STATUS);
+  const nameInput = elements.find((e) => e.key === NAME_FIELD);
+  const targetName = nameInput ? R.head(nameInput.value) : (instance as BasicStoreEntity).name;
   return elements.map((input) => {
     // Dynamic cases, attributes not defined in the schema
     if (input.key.startsWith(RULE_PREFIX) || input.key.startsWith(REL_INDEX_PREFIX)) {
@@ -2113,9 +2764,9 @@ const prepareAttributesForUpdate = async (
     }
     // Aliases can't have the same name as entity name and an already existing normalized alias
     if (input.key === ATTRIBUTE_ALIASES || input.key === ATTRIBUTE_ALIASES_OPENCTI) {
-      const filteredValues = input.value.filter((e) => normalizeName(e) !== normalizeName((instance as BasicStoreEntity).name));
+      const filteredValues = input.value.filter((e) => normalizeName(e) !== normalizeName(targetName));
       const uniqAliases = R.uniqBy((e) => normalizeName(e), filteredValues);
-      return { key: input.key, value: uniqAliases };
+      return { ...input, value: uniqAliases };
     }
     // For upsert or update, workflow cant be reset or setup on un-existing workflow
     if (input.key === X_WORKFLOW_ID) {
@@ -2195,6 +2846,23 @@ type UpdateAttribueRawOpts = {
   impactStandardId?: boolean;
   upsert?: boolean;
 };
+// Purge removed alias IDs from other stix IDS
+const purgeRemovedAliasesIdsFromStixIds = (instance: BasicStoreEntity, aliasesIds: string[], preparedElements: EditInput[]) => {
+  const removedAliasesIds = (instance[INTERNAL_IDS_ALIASES] ?? []).filter((aid) => !aliasesIds.includes(aid));
+  if (removedAliasesIds.length === 0) {
+    return;
+  }
+  const stixIdsInput = R.find((e) => e.key === IDS_STIX, preparedElements);
+  if (stixIdsInput) {
+    stixIdsInput.value = stixIdsInput.value.filter((sid) => !removedAliasesIds.includes(sid));
+  } else {
+    const currentStixIds = instance[IDS_STIX] ?? [];
+    const newStixIds = currentStixIds.filter((sid) => !removedAliasesIds.includes(sid));
+    if (newStixIds.length < currentStixIds.length) {
+      preparedElements.push({ key: IDS_STIX, value: newStixIds });
+    }
+  }
+};
 const updateAttributeRaw = async (
   context: AuthContext,
   user: AuthUser,
@@ -2235,14 +2903,20 @@ const updateAttributeRaw = async (
     const aliasField = resolveAliasesField(instanceType).name;
     const nameInput = R.find((e) => e.key === NAME_FIELD, preparedElements);
     const aliasesInput = R.find((e) => e.key === aliasField, preparedElements);
+    const currentAliases: string[] = (aliasedInstance as unknown as Record<string, string[] | undefined>)[aliasField] ?? [];
     if (nameInput || aliasesInput) {
       const askedModificationName = nameInput ? R.head(nameInput.value) : undefined;
+      const targetName = askedModificationName ?? aliasedInstance.name;
       // Cleanup the alias input.
       if (aliasesInput) {
-        const preparedAliases = (aliasesInput.value ?? [])
+        const isDeltaOperation = aliasesInput.operation === UPDATE_OPERATION_ADD || aliasesInput.operation === UPDATE_OPERATION_REMOVE;
+        const mergedAliases = isDeltaOperation
+          ? (rebuildAndMergeInputFromExistingData(aliasesInput, aliasedInstance) as Partial<EditInput>).value ?? currentAliases
+          : aliasesInput.value ?? [];
+        aliasesInput.operation = EditOperation.Replace;
+        const preparedAliases = mergedAliases
           .filter((a) => isNotEmptyField(a))
-          .filter((a) => normalizeName(a) !== normalizeName(aliasedInstance.name)
-            && normalizeName(a) !== normalizeName(askedModificationName))
+          .filter((a) => normalizeName(a) !== normalizeName(targetName))
           .map((a) => a.trim());
         aliasesInput.value = R.uniqBy((e) => normalizeName(e), preparedAliases);
       }
@@ -2252,7 +2926,7 @@ const updateAttributeRaw = async (
         // If name change, we need to add the old name in aliases
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore
-        const aliases = [...(aliasedInstance[aliasField] ?? [])];
+        let aliases = [...(aliasedInstance[aliasField] ?? [])];
         if (upsert) {
           // For upsert, we concatenate everything to be none destructive
           pushAll(aliases, (aliasesInput ? aliasesInput.value : []));
@@ -2261,13 +2935,16 @@ const updateAttributeRaw = async (
             aliases.push(aliasedInstance.name);
           }
           const uniqAliases = R.uniqBy((e) => normalizeName(e), aliases).filter((a) => a !== askedModificationName);
+          aliases = uniqAliases;
           if (aliasesInput) { // If aliases input also exists
             aliasesInput.value = uniqAliases;
           } else { // We need to create an extra input getting existing aliases
             const generatedAliasesInput = { key: aliasField, value: uniqAliases };
             preparedElements.push(generatedAliasesInput);
           }
-        } else if (!aliasesInput) {
+        } else if (aliasesInput) {
+          aliases = aliasesInput.value;
+        } else {
           // Name change can create a duplicate with aliases
           // If it's the case aliases must be also patched.
           // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -2283,6 +2960,7 @@ const updateAttributeRaw = async (
         const aliasesId = generateAliasesId(aliases, aliasedInstance);
         const aliasInput = { key: INTERNAL_IDS_ALIASES, value: aliasesId };
         preparedElements.push(aliasInput);
+        purgeRemovedAliasesIdsFromStixIds(aliasedInstance, aliasesId, preparedElements);
       } else if (aliasesInput) {
         // No name change asked but aliases addition
         if (upsert) {
@@ -2295,19 +2973,7 @@ const updateAttributeRaw = async (
         const aliasesId = generateAliasesId(aliasesInput.value, aliasedInstance);
         const aliasIdsInput = { key: INTERNAL_IDS_ALIASES, value: aliasesId };
         preparedElements.push(aliasIdsInput);
-        // Purge removed alias IDs from other stix IDS
-        const currentStixIds = aliasedInstance[IDS_STIX] ?? [];
-        const removedAliasesIds = aliasedInstance[INTERNAL_IDS_ALIASES]?.filter((aid) => !aliasesId.includes(aid));
-        const stixIdsInput = R.find((e) => e.key === IDS_STIX, preparedElements);
-        if (stixIdsInput) {
-          stixIdsInput.value = stixIdsInput.value.filter((sid) => !removedAliasesIds?.includes(sid));
-        } else {
-          const newStixIds = currentStixIds.filter((sid) => !removedAliasesIds?.includes(sid));
-          if (newStixIds.length < currentStixIds.length) {
-            const newStixIdsInput = { key: IDS_STIX, value: newStixIds };
-            preparedElements.push(newStixIdsInput);
-          }
-        }
+        purgeRemovedAliasesIdsFromStixIds(aliasedInstance, aliasesId, preparedElements);
       }
     }
   }
@@ -2486,13 +3152,20 @@ const resolveRefsForInputs = async (
   return revolvedInputs;
 };
 
-type UpdateAttributeMetaResolvedOpts = {
+type UpdateAttributeMetaResolvedOpts = EventOpts & {
   locks?: string[];
   impactStandardId?: boolean;
   references?: string[];
   commitMessage?: string;
   bypassIndividualUpdate?: boolean;
   bypassValidation?: boolean;
+  // Skip the re-alignment of the individual joined on a user's email, for a caller that owns that individual itself
+  skipUserIndividualSync?: boolean;
+  // Set by the workflow engine writes (projection, outcomes): they are neither checked nor synced back as external writes,
+  // and they are the only non-bypass writers of the closing reason
+  workflowInternalWrite?: boolean;
+  // Set by the workflow projection: the transition stands for the external references that an enforced status change asks for
+  skipReferenceEnforcement?: boolean;
 };
 export const updateAttributeMetaResolved = async <T extends StoreObject>(
   context: AuthContext,
@@ -2500,7 +3173,7 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
   initial: T,
   inputs: EditInput[],
   opts: UpdateAttributeMetaResolvedOpts = {},
-): Promise<{ element: T; event?: UpdateEvent | null; isCreation?: boolean }> => {
+): Promise<{ element: T; event?: UpdateEvent | null; isCreation?: boolean; workflowStatusChanged?: boolean }> => {
   const { locks = [], impactStandardId = true } = opts;
   const updates = Array.isArray(inputs) ? inputs : [inputs];
   const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
@@ -2553,6 +3226,28 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
   if (!validateUserAccessOperation(user, initial, accessOperation, draft)) {
     throw ForbiddenAccess();
   }
+  // The closing reason is owned by the workflow: only a transition or a bypass user can change it
+  if (!opts.workflowInternalWrite && !isBypassUser(user) && updates.some((e) => e.key === X_CLOSING_REASON)) {
+    throw FunctionalError('Closing reason can only be changed through a workflow transition', { id: initial.internal_id });
+  }
+  if (!opts.workflowInternalWrite) {
+    // A patch can carry several inputs for one key and the last one wins: every status input is checked
+    const statusIdOfInput = (input: EditInput) => (input.operation === EditOperation.Remove ? null : (input.value?.[0] ?? null));
+    const workflowStatusInputs = updates.filter((input) => input.key === X_WORKFLOW_ID);
+    for (let index = 0; index < workflowStatusInputs.length; index += 1) {
+      await assertExternalStatusWriteAllowed(context, user, initial as BasicStoreBase, statusIdOfInput(workflowStatusInputs[index]));
+    }
+    const requestAccessInputs = updates.filter((input) => input.key === 'x_opencti_request_access');
+    if (requestAccessInputs.length > 0) {
+      const lastStatusInput = workflowStatusInputs.at(-1);
+      await assertExternalRequestAccessWriteAllowed(
+        context,
+        initial as BasicStoreEntity,
+        requestAccessInputs.map((input) => (input.operation === EditOperation.Remove ? null : (input.value?.[0] ?? null))),
+        lastStatusInput ? statusIdOfInput(lastStatusInput) : undefined,
+      );
+    }
+  }
 
   await rewriteEmbeddedDataUriImagesInUpdateInputs(context, user, updates, {
     entityType: initial.entity_type,
@@ -2570,16 +3265,10 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
   const meta = updates.filter((e) => metaKeys.includes(e.key));
   const attributes = updates.filter((e) => !metaKeys.includes(e.key));
   const updated = mergeInstanceWithUpdateInputs(initial, updates);
-  const removedEmbeddedStoragePaths = draftId
-    ? []
-    : findRemovedEmbeddedStoragePathsFromMarkdownFields(initial, updated, {
-        entityType: initial.entity_type,
-        entityId: initial.internal_id,
-      });
   const keys = R.map((t) => t.key, attributes);
   if (opts.bypassValidation !== true) { // Allow creation directly from the back-end
     const entitySetting = await getEntitySettingFromCache(context, initial.entity_type);
-    const isAllowedToByPass = isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE);
+    const isAllowedToByPass = opts.skipReferenceEnforcement || isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE);
     if (!isAllowedToByPass && entitySetting?.enforce_reference) {
       const isNoReferenceKey = keys.length === 1 && noReferenceAttributes.includes(keys[0]);
       if (!isNoReferenceKey && isEmptyField(opts.references)) {
@@ -2860,7 +3549,13 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
         await createContainerSharingTask(context, ACTION_TYPE_SHARE, initial, objectsRefRelationships);
       }
     }
-    if (updatedInputs.length > 0 && removedEmbeddedStoragePaths.length > 0) {
+    if (updatedInputs.some((i) => MARKDOWN_FIELD_KEY_SET.has(i.key))) {
+      const removedEmbeddedStoragePaths = draftId
+        ? []
+        : findRemovedEmbeddedStoragePathsFromMarkdownFields(initial, updated, {
+            entityType: initial.entity_type,
+            entityId: initial.internal_id,
+          });
       for (let i = 0; i < removedEmbeddedStoragePaths.length; i += 1) {
         const storagePath = removedEmbeddedStoragePaths[i];
         try {
@@ -2876,7 +3571,7 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
       }
     }
     // Post-operation to update the individual linked to a user
-    if (updatedInstance.entity_type === ENTITY_TYPE_USER && !getDraftContext(context, user)) {
+    if (updatedInstance.entity_type === ENTITY_TYPE_USER && !getDraftContext(context, user) && !opts.skipUserIndividualSync) {
       const args = {
         filters: {
           mode: FilterMode.And,
@@ -2918,13 +3613,16 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
           commit: commit as unknown as any,
           related_restrictions: relatedRestrictions,
           pir_ids,
+          createdRefs: relationsToCreate,
         },
       );
       // region Security coverage hook
       // TODO Implements a more generic approach to notify enrichment
       // If entity is currently covered
       const isRefUpdate = relationsToCreate.length > 0 || relationsToDelete.length > 0;
-      if (isRefUpdate && data.updatedInstance[RELATION_COVERED]) {
+      const shouldUpdateSecurityCoverage = data.updatedInstance[RELATION_COVERED]
+        && data.updatedInstance.entity_type !== ENTITY_TYPE_SECURITY_COVERAGE;
+      if (isRefUpdate && shouldUpdateSecurityCoverage) {
         const { element: securityCoverage } = await updateAttribute(
           context,
           user,
@@ -2936,7 +3634,8 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
         await triggerEntityUpdateAutoEnrichment(context, user, securityCoverage as BasicStoreBase);
       }
       // endregion
-      return { element: updatedInstance as T, event, isCreation: false };
+      const workflowStatusChanged = updatedInputs.some((input) => input.key === X_WORKFLOW_ID);
+      return { element: updatedInstance as T, event, isCreation: false, workflowStatusChanged };
     }
     // Return updated element after waiting for it.
     return { element: updatedInstance as T, event: null, isCreation: false };
@@ -3005,11 +3704,33 @@ export const updateAttribute = async <T extends StoreObject>(
   // Validate input attributes
   const entitySetting = await getEntitySettingFromCache(context, initial.entity_type);
   await validateInputUpdate(context, user, initial.entity_type, initial as Record<string, any>, inputs, entitySetting as BasicStoreEntityEntitySetting);
+  // Validate custom field values against their definitions (mandatory / min-max / select options)
+  let finalInputs = inputs;
+  const customFieldValuesInputs = inputs.filter((inputData) => inputData.key === customFieldValues.name);
+  if (customFieldValuesInputs.length > 0) {
+    const normalizedInputs: EditInput[] = [];
+    for (let i = 0; i < customFieldValuesInputs.length; i += 1) {
+      const customFieldValuesInput = customFieldValuesInputs[i];
+      const resolvedValues = await resolveCustomFieldValuesIdentity(context, user, customFieldValuesInput.value ?? [], initial.entity_type);
+      normalizedInputs.push({ ...customFieldValuesInput, value: normalizeCustomFieldValues(resolvedValues) });
+    }
+    // Several inputs, or the removal of some multi_select options, are applied on the current values into a single replace
+    const isFolded = normalizedInputs.length > 1 || isCustomFieldOptionsRemove(normalizedInputs[0]);
+    const currentValues = (initial as Record<string, any>).custom_field_values ?? [];
+    const customFieldValuesInput = isFolded
+      ? { key: customFieldValues.name, operation: EditOperation.Replace, value: foldCustomFieldValuesInputs(currentValues, normalizedInputs) }
+      : normalizedInputs[0];
+    await validateCustomFieldValuesEditInput(context, user, customFieldValuesInput, initial);
+    finalInputs = [...inputs.filter((inputData) => inputData.key !== customFieldValues.name), customFieldValuesInput];
+  }
   // Continue update
-  const data = await updateAttributeFromLoadedWithRefs<T>(context, user, initial, inputs, opts);
+  const data = await updateAttributeFromLoadedWithRefs<T>(context, user, initial, finalInputs, opts);
   if (!opts.noEnrich && data.event) {
     // If element really updated, try to enrich if needed
     await triggerEntityUpdateAutoEnrichment(context, user, data.element as BasicStoreBase);
+  }
+  if (data.workflowStatusChanged && !opts.workflowInternalWrite) {
+    await syncWorkflowInstanceFromExternalWrite(context, user, data.element, (data.element as BasicStoreBase).x_opencti_workflow_id);
   }
   return data;
 };
@@ -3204,6 +3925,10 @@ const validateEntityAndRelationCreation = async (
     await validateInputCreation(context, user, type, input, entitySetting, {
       bypassMandatoryAttributes: opts.bypassMandatoryAttributes === true,
     });
+    // Custom field values are validated on the final values (default values included).
+    // Mandatory ones follow the same rules as mandatory standard attributes: bypassable.
+    const isAllowedToBypassMandatory = opts.bypassMandatoryAttributes === true || isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS);
+    await validateCustomFieldValues(context, user, input.custom_field_values ?? [], type, { checkMandatory: !isAllowedToBypassMandatory });
   }
 };
 
@@ -3367,7 +4092,7 @@ export const getExistingRelations = async (
             key: ['connections'],
             nested: [
               { key: 'internal_id', values: [from.internal_id] },
-              { key: 'role', values: ['*_from'], operator: FilterOperator.Wildcard },
+              buildConnectionRoleFilter(relationshipType, 'from'),
             ],
             values: [],
           },
@@ -3375,7 +4100,7 @@ export const getExistingRelations = async (
             key: ['connections'],
             nested: [
               { key: 'internal_id', values: [to.internal_id] },
-              { key: 'role', values: ['*_to'], operator: FilterOperator.Wildcard },
+              buildConnectionRoleFilter(relationshipType, 'to'),
             ],
             values: [],
           },
@@ -3399,6 +4124,71 @@ type CreateRelationRawOpts = UpdateEventOpts & {
   commitMessage?: string;
   restore?: boolean;
 };
+const checkRefRelationNotCyclic = async (
+  context: AuthContext,
+  user: AuthUser,
+  relationshipType: string,
+  from: any,
+  to: any,
+  fromRule?: string,
+) => {
+  const toRefs = instanceMetaRefsExtractor(relationshipType, fromRule !== undefined, to);
+  // We are using rel_ to resolve STIX embedded refs, but in some cases it's not a cyclic relationships
+  // Checking the direction of the relation to allow relationships
+  const isReverseRelationConsistent = await isRelationConsistent(context, user, relationshipType, to, from);
+  if (toRefs.includes(from.internal_id) && isReverseRelationConsistent) {
+    throw FunctionalError('You cant create a cyclic relation', { from: from.standard_id, to: to.standard_id });
+  }
+};
+const replaceSingleRelationRef = async (
+  context: AuthContext,
+  user: AuthUser,
+  input: Record<string, any>,
+  from: any,
+  to: any,
+  key: string,
+  opts: CreateRelationRawOpts,
+) => {
+  const { relationship_type: relationshipType } = input;
+  const { locks = [], references, commitMessage, bypassValidation, publishStreamEvent } = opts;
+  // The update of the source rebuilds the ref with the default dates, so the dates of the input are set on it afterward
+  const dateFields = schemaRelationsRefDefinition.isDatable(from.entity_type, relationshipType) ? ['start_time', 'stop_time', 'created', 'modified'] : [];
+  const refDates = R.pick(dateFields.filter((field) => isNotEmptyField(input[field])), input);
+  if (utcDate(refDates.start_time ?? FROM_START_STR).isAfter(utcDate(refDates.stop_time ?? UNTIL_END_STR))) {
+    throw DatabaseError('You cant create a relation with a stop_time less than the start_time', { from: input.fromId, to: input.toId, type: relationshipType });
+  }
+  // The source stays locked until the dates are set on the ref created by its update
+  const participantIds = [from.internal_id].filter((id) => !locks.includes(id));
+  let lock;
+  try {
+    lock = await lockResources(participantIds, { draftId: getDraftContext(context, user) });
+    // A concurrent replacement may have set the same target while this one was waiting for the lock
+    const source = await storeLoadByIdWithRefs(context, user, from.internal_id) as Record<string, any>;
+    if (source?.[key]?.internal_id === to.internal_id) {
+      const element = await storeLoadByIdWithRefs(context, user, source[key].i_relation?.internal_id);
+      return { element, event: undefined, isCreation: false };
+    }
+    // The cyclic check reads the denormalized refs of the target, that the resolution of the input does not load
+    const target = await internalLoadById(context, user, to.internal_id);
+    await checkRefRelationNotCyclic(context, user, relationshipType, from, target);
+    const updateOpts = { locks: [...locks, ...participantIds], references, commitMessage, bypassValidation, publishStreamEvent };
+    const { event } = await updateAttribute(context, user, from.internal_id, from.entity_type, [{ key, value: [to.internal_id] }], updateOpts);
+    const updated = await storeLoadByIdWithRefs(context, user, from.internal_id) as Record<string, any>;
+    const relationId = updated?.[key]?.i_relation?.internal_id;
+    if (isNotEmptyField(refDates)) {
+      await patchAttribute(context, user, relationId, relationshipType, refDates);
+    }
+    const element = await storeLoadByIdWithRefs(context, user, relationId);
+    return { element, event, isCreation: false };
+  } catch (err: any) {
+    if (err.name === TYPE_LOCK_ERROR) {
+      throw LockTimeoutError({ participantIds });
+    }
+    throw err;
+  } finally {
+    if (lock) await lock.unlock();
+  }
+};
 export const createRelationRaw = async (
   context: AuthContext,
   user: AuthUser,
@@ -3415,6 +4205,16 @@ export const createRelationRaw = async (
   input.confidence = confidenceLevelToApply; // confidence of the new relation will be capped to user's confidence
   // endregion
 
+  // region custom field values handling
+  const rawInputCustomFieldValues = input.customFieldValues ?? [];
+  const customFieldValuesFromInput = await transformCustomFieldValueAddInput(context, user, rawInputCustomFieldValues, relationshipType);
+  // Only keep empty custom fields values if it came from input
+  if (customFieldValuesFromInput.length > 0 || input.customFieldValues) {
+    (input as any).custom_field_values = customFieldValuesFromInput;
+  }
+  delete input.customFieldValues;
+  // endregion
+
   // Pre-check before inputs resolution
   if (fromId === toId) {
     /* v8 ignore next */
@@ -3424,7 +4224,17 @@ export const createRelationRaw = async (
   const entitySetting = await getEntitySettingFromCache(context, relationshipType) as BasicStoreEntityEntitySetting;
 
   // We need to check existing dependencies
-  let resolvedInput = await inputResolveRefs(context, user, input, relationshipType, entitySetting);
+  // The full from of an embedded ref (all its refs) only feeds the update event: without event, a base resolution is enough.
+  // For a container with thousands of refs, the full resolution was the main cost of each created ref.
+  // Light from = multiple ref without event: no update event is built and the returned from is the one resolved (without the new ref).
+  const isEventPublished = isStreamPublishable(opts);
+  let resolvedInput = await inputResolveRefs(context, user, input, relationshipType, entitySetting, { embeddedFromWithRefs: isEventPublished });
+  // A single ref reads the current target on the fully resolved from (kept, replaced or refused below): it keeps the full resolution
+  const isSingleRef = isSingleRelationsRef(resolvedInput.from.entity_type, relationshipType);
+  if (!isEventPublished && isSingleRef) {
+    resolvedInput = await inputResolveRefs(context, user, input, relationshipType, entitySetting);
+  }
+  const isLightFrom = isStixRefRelationship(relationshipType) && !isEventPublished && !isSingleRef;
   const { from, to } = resolvedInput;
 
   // when creating stix ref, we must check confidence on from side (this count has modifying this element itself)
@@ -3456,12 +4266,21 @@ export const createRelationRaw = async (
     const errorData = { from: input.fromId, to: input.toId, relationshipType, doc_code: 'SELF_REFERENCING_RELATION' };
     throw UnsupportedError('Relation cant be created with the same source and target', errorData);
   }
-  // It's not possible to create a single ref relationship if one already exists
-  if (isSingleRelationsRef(resolvedInput.from.entity_type, relationshipType)) {
-    const key = schemaRelationsRefDefinition.convertDatabaseNameToInputName(resolvedInput.from.entity_type, relationshipType);
-    if (key && isNotEmptyField(resolvedInput.from[key])) {
-      const errorData = { from: input.fromId, to: input.toId, relationshipType };
-      throw UnsupportedError('Cant add another relation on single ref', errorData);
+  // A single ref already set keeps its target when the same one is added again, and is replaced by another one.
+  // Rules and restorations must never overwrite the current target, so they still fail.
+  if (isSingleRelationsRef(from.entity_type, relationshipType)) {
+    const key = schemaRelationsRefDefinition.convertDatabaseNameToInputName(from.entity_type, relationshipType);
+    const currentTarget = key ? from[key] : null;
+    if (key && isNotEmptyField(currentTarget)) {
+      if (fromRule || opts.restore) {
+        const errorData = { from: input.fromId, to: input.toId, relationshipType };
+        throw UnsupportedError('Cant add another relation on single ref', errorData);
+      }
+      if (currentTarget.internal_id !== to.internal_id) {
+        return replaceSingleRelationRef(context, user, input, from, to, key, opts);
+      }
+      const element = await storeLoadByIdWithRefs(context, user, currentTarget.i_relation?.internal_id);
+      return { element, event: undefined, isCreation: false };
     }
   }
 
@@ -3499,6 +4318,7 @@ export const createRelationRaw = async (
       // We do not use default values on upsert.
       resolvedInput = fillDefaultValues(user, resolvedInput, entitySetting);
       resolvedInput = await inputResolveRefs(context, user, resolvedInput, relationshipType, entitySetting);
+      resolvedInput = await fillDefaultCustomFieldValues(context, user, resolvedInput, entitySetting);
     }
     await validateEntityAndRelationCreation(context, user, resolvedInput, relationshipType, entitySetting, opts);
 
@@ -3508,18 +4328,16 @@ export const createRelationRaw = async (
       if (fromRule) {
         return await upsertRelationRule(context, user, existingRelationship, input, { ...opts, fromRule, locks: participantIds });
       }
+      // A form submission without Create / Update knowledge only creates: the existing relationship is used as it is
+      if (isCreateOnlyFormImport(context, user)) {
+        return { element: existingRelationship, event: null, isCreation: false };
+      }
       // If not upsert the element
       return upsertElement(context, user, existingRelationship, relationshipType, resolvedInput, { ...opts, locks: participantIds, elementAlreadyResolved: true });
     }
     // Check cyclic reference consistency for embedded relationships before creation
     if (isStixRefRelationship(relationshipType)) {
-      const toRefs = instanceMetaRefsExtractor(relationshipType, fromRule !== undefined, to);
-      // We are using rel_ to resolve STIX embedded refs, but in some cases it's not a cyclic relationships
-      // Checking the direction of the relation to allow relationships
-      const isReverseRelationConsistent = await isRelationConsistent(context, user, relationshipType, to, from);
-      if (toRefs.includes(from.internal_id) && isReverseRelationConsistent) {
-        throw FunctionalError('You cant create a cyclic relation', { from: from.standard_id, to: to.standard_id });
-      }
+      await checkRefRelationNotCyclic(context, user, relationshipType, from, to, fromRule);
     }
     // Just build a standard relationship
     const dataRel = await buildRelationData(context, user, resolvedInput, opts);
@@ -3528,20 +4346,21 @@ export const createRelationRaw = async (
     await indexCreatedElement(context, user, dataRel);
     // Push the input in the stream
     let event;
-    // In case on embedded relationship creation, we need to dispatch
-    // an update of the from entity that host this embedded ref.
-    if (isStixRefRelationship(relationshipType)) {
-      let referencesPromises;
-      if (opts.references) {
-        referencesPromises = internalFindByIds(context, user, opts.references, { type: ENTITY_TYPE_EXTERNAL_REFERENCE }) as Promise<BasicStoreBase[]>;
-      }
-      const references = referencesPromises ? await BluePromise.all(referencesPromises) : [];
+    // Commit references of an embedded ref are checked whether its event is built or not
+    let references: BasicStoreBase[] = [];
+    if (isStixRefRelationship(relationshipType) && opts.references) {
+      references = await internalFindByIds(context, user, opts.references, { type: ENTITY_TYPE_EXTERNAL_REFERENCE }) as BasicStoreBase[];
       if ((opts.references ?? []).length > 0 && references.length !== (opts.references ?? []).length) {
         throw FunctionalError('Cant find element references for commit', {
           id: input.fromId,
           references: opts.references,
         });
       }
+    }
+    // In case on embedded relationship creation, we need to dispatch
+    // an update of the from entity that host this embedded ref.
+    // Light from: nothing is built, the update of the from (two STIX conversions and diffs of the whole from) would be wasted.
+    if (isStixRefRelationship(relationshipType) && !isLightFrom) {
       const previous = resolvedInput.from; // Complete resolution done by the input resolver
       const targetElement = { ...resolvedInput.to, i_relation: resolvedInput };
       const instance = { ...previous };
@@ -3564,10 +4383,10 @@ export const createRelationRaw = async (
         message: opts.commitMessage ?? '',
         external_references: references.map((ref) => convertExternalReferenceToStix(ref as StoreEntity)),
       } : undefined;
-      const storeUpdateEventsOpts = { ...opts, commit: commit as unknown as any };
+      const storeUpdateEventsOpts = { ...opts, commit: commit as unknown as any, createdRefs: [dataRel.element] };
       event = await storeUpdateEvent(context, user, previous, instance, changes, storeUpdateEventsOpts);
       dataRel.element.from = instance; // dynamically update the from to have an up to date relation
-    } else {
+    } else if (!isStixRefRelationship(relationshipType)) {
       const createdRelation = { ...resolvedInput, ...dataRel.element };
       event = await storeCreateRelationEvent(context, user, createdRelation, opts);
     }
@@ -3610,7 +4429,7 @@ export const createRelation = async (
   opts: CreateRelationRawOpts = {},
 ) => {
   const data = await createRelationRaw(context, user, input, opts);
-  if (data.isCreation && isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
+  if (data.isCreation) {
     await initializeEntityWorkflow(context, user, data.element as BasicStoreBase);
   }
   return data.element;
@@ -3695,6 +4514,12 @@ type CreateEntityRawOpts = PatchAttributeOpts & CreateEventOpts & {
   fromRuleDeletion?: boolean;
   bypassValidation?: boolean;
   bypassMandatoryAttributes?: boolean;
+  onUnresolvedRefs?: (ids: string[]) => void;
+  // false: the entity is searchable at the next refresh of the index, not when the write returns. For a caller that creates many of
+  // them and refreshes the index once at the end (elRefreshIndices). Absent: refreshed at once, as every creation.
+  // Not a free speed-up: the lock of the creation is released before the entity is visible to the existence check (a search), so a
+  // concurrent creation of the same standard id in that window does not find it and creates a duplicate. Use it only where that is accepted.
+  refresh?: boolean;
 };
 const cleanEntityForIdsCollision = (
   input: Record<string, any>,
@@ -3725,6 +4550,7 @@ const internalCreateEntityRaw = async (
 ) => {
   // region confidence control
   const input = { ...rawInput };
+  const isInputConfidenceMissing = isEmptyField(rawInput.confidence);
   const { confidenceLevelToApply } = controlCreateInputWithUserConfidence(user, input as ObjectWithConfidence, type);
   input.confidence = confidenceLevelToApply; // confidence of new entity will be capped to user's confidence
   // authorized_members renaming
@@ -3732,6 +4558,16 @@ const internalCreateEntityRaw = async (
     input.restricted_members = input.authorized_members;
   }
   delete input.authorized_members; // always remove authorized_members input, even if empty
+  // endregion
+
+  // region custom field values handling
+  const rawInputCustomFieldValues = input.customFieldValues ?? [];
+  const customFieldValuesFromInput = await transformCustomFieldValueAddInput(context, user, rawInputCustomFieldValues, type);
+  // Only keep empty custom fields values if it came from input
+  if (customFieldValuesFromInput.length > 0 || input.customFieldValues) {
+    (input as any).custom_field_values = customFieldValuesFromInput;
+  }
+  delete input.customFieldValues;
   // endregion
 
   // validate user access to create the entity in draft
@@ -3753,7 +4589,7 @@ const internalCreateEntityRaw = async (
   const entitySetting = await getEntitySettingFromCache(context, type) as BasicStoreEntityEntitySetting;
   const { fromRule } = opts;
   // We need to check existing dependencies
-  let resolvedInput = await inputResolveRefs(context, user, input, type, entitySetting);
+  let resolvedInput = await inputResolveRefs(context, user, input, type, entitySetting, { onUnresolvedRefs: opts.onUnresolvedRefs });
   // Generate all the possibles ids
   // For marking def, we need to force the standard_id
   const participantIds = getInputIds(type, resolvedInput, fromRule);
@@ -3793,30 +4629,25 @@ const internalCreateEntityRaw = async (
     // region - Pre-Check
     if (existingEntities.length === 0) { // We do not use default values on upsert.
       resolvedInput = fillDefaultValues(user, resolvedInput, entitySetting);
-      resolvedInput = await inputResolveRefs(context, user, resolvedInput, type, entitySetting);
+      resolvedInput = await inputResolveRefs(context, user, resolvedInput, type, entitySetting, { onUnresolvedRefs: opts.onUnresolvedRefs });
+      resolvedInput = await fillDefaultCustomFieldValues(context, user, resolvedInput, entitySetting);
     }
     await validateEntityAndRelationCreation(context, user, resolvedInput, type, entitySetting, opts);
     // endregion
     // If existing entities have been found and type is a STIX Core Object
     let dataMessage;
     if (existingEntities.length > 0) {
+      // An input without confidence must not replace the existing confidence with the user's max confidence
+      // The user's max confidence still controls the upsert of the other attributes
+      if (isInputConfidenceMissing) {
+        delete resolvedInput.confidence;
+      }
       // We need to filter what we found with the user rights
       const filteredEntities = await userFilterStoreElements(context, user, existingEntities) as BasicStoreEntity[];
       const entityIds = R.map((i) => i.standard_id, filteredEntities);
       // If nothing accessible for this user, throw ForbiddenAccess
       if (filteredEntities.length === 0) {
-        const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
-        const rfiSetting = await getEntitySettingFromCache(context, ENTITY_TYPE_CONTAINER_CASE_RFI) as BasicStoreEntityEntitySetting;
-        const isRequestAccessConfigured = isRequestAccessEnabled(settings, rfiSetting);
-        if (isRequestAccessConfigured === true && !getDraftContext(context, user)) {
-          const entitiesThatRequiresAccess = await canRequestAccess(context, user, existingEntities);
-          if (entitiesThatRequiresAccess.length > 0) {
-            throw AccessRequiredError('Restricted entity already exists, you can request access', { entityIds: entitiesThatRequiresAccess.map((value) => value.internal_id) });
-          }
-          throw UnsupportedError('Restricted entity already exists', { doc_code: 'RESTRICTED_ELEMENT' });
-        } else {
-          throw UnsupportedError('Restricted entity already exists', { doc_code: 'RESTRICTED_ELEMENT' });
-        }
+        await throwRestrictedEntityExists(context, user, existingEntities);
       }
       // If inferred entity
       if (fromRule) {
@@ -3826,6 +4657,11 @@ const internalCreateEntityRaw = async (
         }
         // If upsert come from a rule, do a specific upsert.
         return await upsertEntityRule(context, user, filteredEntities[0], input, { ...opts, fromRule, locks: participantIds });
+      }
+      // A form submission without Create / Update knowledge only creates: the existing entity is used as it is, never upserted nor merged
+      if (isCreateOnlyFormImport(context, user)) {
+        const existing = R.find((e) => e.standard_id === standardId, filteredEntities) ?? filteredEntities[0];
+        return { element: existing, event: null, isCreation: false };
       }
       if (filteredEntities.length === 1) {
         const upsertEntityOpts = { ...opts, locks: participantIds, bypassIndividualUpdate: true, elementAlreadyResolved: true };
@@ -3920,6 +4756,15 @@ const internalCreateEntityRaw = async (
       const cleanInputPatch = cleanEntityForIdsCollision(resolvedInput, type, selectedTarget, filteredEntities);
       return upsertElement(context, user, selectedTarget, type, cleanInputPatch, { ...opts, locks: participantIds });
     }
+    // A creation must not supply an outcome status of the request access workflow. Checked here, past every
+    // upsert branch, so that restoring or re-importing an existing decided request is not refused.
+    // A request record is refused whatever the supplied status: only the request access form creates one.
+    if (!opts.workflowInternalWrite) {
+      if (resolvedInput[X_WORKFLOW_ID]) {
+        await assertExternalStatusCreateAllowed(context, type, resolvedInput[X_WORKFLOW_ID]);
+      }
+      await assertExternalRequestAccessCreateAllowed(context, user, type, resolvedInput.x_opencti_request_access);
+    }
     // Create the object
     const dataEntity = await buildEntityData(context, user, resolvedInput, type, opts) as { element: Record<string, any>; relations: Record<string, any>[] };
 
@@ -4011,7 +4856,7 @@ const internalCreateEntityRaw = async (
 
     // Index the created element
     lock.signal.throwIfAborted();
-    await indexCreatedElement(context, user, dataEntity);
+    await indexCreatedElement(context, user, dataEntity, { refresh: opts.refresh });
     // Push the input in the stream
     const createdElement = { ...resolvedInput, ...dataEntity.element };
     // In case we have created relation (like Marking for example) the input name is not the database name and the resolution might fail
@@ -4020,7 +4865,7 @@ const internalCreateEntityRaw = async (
       createdElement[databaseName] = Array.isArray(createdElement[name]) ? createdElement[name].map(({ id }) => id) : createdElement[name];
     });
 
-    const event = await storeCreateEntityEvent(context, user, createdElement as StoreObject, dataMessage, opts);
+    const event = await storeCreateEntityEvent(context, user, createdElement as StoreObject, dataMessage, { ...opts, createdRefs: dataEntity.relations as CreatedRef[] });
     // Return created element after waiting for it.
     return { element: createdElement, event, isCreation: true };
   } catch (err: any) {
@@ -4062,19 +4907,46 @@ export const createEntity = async (
   user: AuthUser,
   input: Record<string, any>,
   type: string,
-  opts: { complete?: boolean } & CreateEntityRawOpts = {},
+  opts: { complete?: boolean; noEnrichOnUpdate?: boolean } & CreateEntityRawOpts = {},
 ) => {
   const isCompleteResult = opts.complete === true;
+  const ingestionDeduplication = await prepareIngestionDeduplication(context, user, input, type, opts);
+  if (ingestionDeduplication) {
+    const existing = await findUnchangedEntity(ingestionDeduplication, () => storeLoadById<BasicStoreEntity>(context, user, input.stix_id, type));
+    if (existing) {
+      meterManager.ingestionDeduplication({ entityType: type, userId: ingestionDeduplication.userId, result: 'skipped' });
+      const unchanged = { element: existing, event: null, isCreation: false };
+      return isCompleteResult ? unchanged : unchanged.element;
+    }
+  }
+  // A reference missing at import time can appear later: the same payload must then be imported again
+  let isPartialImport = false;
+  const onUnresolvedRefs = () => {
+    isPartialImport = true;
+  };
+  const createOpts = ingestionDeduplication ? { ...opts, onUnresolvedRefs } : opts;
   // volumes of objects relationships must be controlled
-  const data = await createEntityRaw(context, user, input, type, opts);
+  const data = await createEntityRaw(context, user, input, type, createOpts);
+  if (ingestionDeduplication) {
+    meterManager.ingestionDeduplication({ entityType: type, userId: ingestionDeduplication.userId, result: 'imported' });
+    // Only under the entity's real standard id: a renamed or merged entity would never be found under the recorded key
+    // References are indexed after the element and date it again: the next import then runs once more, never skipped wrongly
+    // A form that can only create leaves an existing entity as it is: its payload was not applied
+    if (data.element.standard_id === ingestionDeduplication.standardId && !isPartialImport && !isCreateOnlyFormImport(context, user)) {
+      await recordIngestion(ingestionDeduplication, data.element);
+    }
+  }
   // In case of creation, start an enrichment
   if (data.isCreation) {
     await triggerCreateEntityAutoEnrichment(context, user, data.element);
-    if (isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
-      await initializeEntityWorkflow(context, user, data.element as BasicStoreBase);
+    await initializeEntityWorkflow(context, user, data.element as BasicStoreBase);
+  } else { // upsert
+    if (data.event !== null && !opts.noEnrichOnUpdate) {
+      await triggerEntityUpdateAutoEnrichment(context, user, data.element);
     }
-  } else if (data.event !== null) { // upsert
-    await triggerEntityUpdateAutoEnrichment(context, user, data.element);
+    if (data.workflowStatusChanged) {
+      await syncWorkflowInstanceFromExternalWrite(context, user, data.element, data.element.x_opencti_workflow_id);
+    }
   }
   return isCompleteResult ? data : data.element;
 };
@@ -4196,6 +5068,10 @@ export const internalDeleteElementById = async <T extends StoreObject>(
       }
       const targetElement = { ...relationElement.to, i_relation: relationElement };
       const previous = await storeLoadByIdWithRefs(context, user, relationElement.fromId) as Record<string, any>;
+      if (!previous) {
+        // The source of the ref has been deleted in the meantime, along with its refs
+        throw AlreadyDeletedError({ id: relationElement.fromId });
+      }
       const instance = structuredClone(previous);
       const key = schemaRelationsRefDefinition.convertDatabaseNameToInputName(instance.entity_type, relationElement.entity_type);
       let inputs: EditInput[] = [];
@@ -4258,7 +5134,7 @@ export const internalDeleteElementById = async <T extends StoreObject>(
   const isTrashableElement = !isInferredIndex(element._index)
     && (isStixCoreObject(element.entity_type) || isStixCoreRelationship(element.entity_type) || isStixSightingRelationship(element.entity_type));
   const isPermanentDelete = !!opts.forceDelete || !conf.get('app:trash:enabled') || !isTrashableElement;
-  if (isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG) && isPermanentDelete) {
+  if (isPermanentDelete) {
     // Clean up the WorkflowInstance (if any) so it doesn't stay orphaned after its entity is permanently deleted.
     // Skipped for trash (soft) deletions: the `has-workflow` relation is kept for restoration and must still
     // point to a live WorkflowInstance, otherwise restoring the entity from trash would fail.
@@ -4335,8 +5211,8 @@ export const deleteInferredRuleElement = async (
       const ruleOpts = { fromRule, fromRuleDeletion: true };
       await upsertRelationRule(context, RULE_MANAGER_USER, instance, input, ruleOpts);
     }
-  } catch (err: any) {
-    if (err.name === ALREADY_DELETED_ERROR) {
+  } catch (err: unknown) {
+    if (err instanceof GraphQLError && err.extensions.code === ALREADY_DELETED_ERROR) {
       logApp.info(err);
     } else {
       logApp.error('Error handling inference', { cause: err });

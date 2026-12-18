@@ -1,6 +1,9 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { memoizeAsync } from '../utils/memoize';
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import * as s3 from '@aws-sdk/client-s3';
 import {
   CopyObjectCommand,
@@ -14,23 +17,63 @@ import {
 import { defaultProvider } from '@aws-sdk/credential-provider-node';
 import { Upload } from '@aws-sdk/lib-storage';
 import { enrichWithRemoteCredentials } from '../config/credentials';
-import conf, { booleanConf, logApp, logS3Debug } from '../config/conf';
+import { checkResolvedMinioCredentials } from '../config/default-credentials';
+import conf, { booleanConf, confNameToEnvName, isConfKeyDefined, logApp, logS3Debug, storageConfKey } from '../config/conf';
 import { UnsupportedError } from '../config/errors';
 import type { AuthUser } from '../types/user';
 import { getRoleAssumerWithWebIdentity, setupAwsClient } from '../utils/awsSdk';
 
-// Minio configuration
-const clientEndpoint = conf.get('minio:endpoint');
-const clientPort = conf.get('minio:port') || 9000;
-const clientAccessKey = conf.get('minio:access_key');
-const clientSecretKey = conf.get('minio:secret_key');
-const clientSessionToken = conf.get('minio:session_token');
-const bucketName = conf.get('minio:bucket_name') || 'opencti-bucket';
-const bucketRegion = conf.get('minio:bucket_region') || 'us-east-1';
-const useSslConnection = booleanConf('minio:use_ssl', false);
-const useAwsRole = booleanConf('minio:use_aws_role', false);
-const useAwsLogs = booleanConf('minio:use_aws_logs', false);
-const disableChecksumValidation = booleanConf('minio:disable_checksum_validation', false);
+// Object storage configuration names (see storageConfKey).
+const STORAGE_CONF_NAMES = ['endpoint', 'port', 'access_key', 'secret_key', 'session_token', 'bucket_name', 'bucket_region',
+  'use_ssl', 'use_aws_role', 'use_aws_logs', 'disable_checksum_validation', 'excluded_files', 'credentials_provider'];
+
+// Former names read (used), former names hidden by a new name (ignored), new names hidden by a former name of higher
+// priority (shadowed). Key names only, never values.
+export const storageConfDeprecations = () => {
+  const userStores = Object.fromEntries(Object.entries(conf.stores).filter(([name]) => name !== 'default'));
+  const used: string[] = [];
+  const ignored: string[] = [];
+  const shadowed: string[] = [];
+  STORAGE_CONF_NAMES.forEach((name) => {
+    const key = `s3:${name}`;
+    const legacyKey = `minio:${name}`;
+    if (storageConfKey(name) === legacyKey) {
+      used.push(legacyKey);
+      if (isConfKeyDefined(key, userStores)) {
+        shadowed.push(key);
+      }
+    } else if (isConfKeyDefined(legacyKey)) {
+      ignored.push(legacyKey);
+    }
+  });
+  return { used, ignored, shadowed };
+};
+
+export const logStorageConfDeprecations = () => {
+  const { used, ignored, shadowed } = storageConfDeprecations();
+  const describe = (keys: string[]) => keys.map((key) => `${key} (${confNameToEnvName(key)})`);
+  if (used.length > 0) {
+    logApp.warn('[FILE STORAGE] The minio configuration section is deprecated, rename it to s3', { keys: describe(used) });
+  }
+  if (ignored.length > 0) {
+    logApp.warn('[FILE STORAGE] Former minio configuration ignored, the s3 name is set', { keys: describe(ignored) });
+  }
+  if (shadowed.length > 0) {
+    logApp.warn('[FILE STORAGE] s3 configuration ignored, a minio name of higher priority is set', { keys: describe(shadowed) });
+  }
+};
+const clientEndpoint = conf.get(storageConfKey('endpoint'));
+const clientPort = conf.get(storageConfKey('port')) || 9000;
+const clientAccessKey = conf.get(storageConfKey('access_key'));
+const clientSecretKey = conf.get(storageConfKey('secret_key'));
+const clientSessionToken = conf.get(storageConfKey('session_token'));
+const bucketName = conf.get(storageConfKey('bucket_name')) || 'opencti-bucket';
+const bucketRegion = conf.get(storageConfKey('bucket_region')) || 'us-east-1';
+const useSslConnection = booleanConf(storageConfKey('use_ssl'), false);
+const useAwsRole = booleanConf(storageConfKey('use_aws_role'), false);
+const useAwsLogs = booleanConf(storageConfKey('use_aws_logs'), false);
+const disableChecksumValidation = booleanConf(storageConfKey('disable_checksum_validation'), false);
+const credentialsPrefix = storageConfKey('credentials_provider').split(':')[0];
 export const defaultValidationMode = conf.get('app:validation_mode');
 
 /**
@@ -63,7 +106,8 @@ const buildCredentialProvider = async () => {
   }
   // If direct configuration
   const baseAuth = { accessKeyId: clientAccessKey, secretAccessKey: clientSecretKey };
-  const userPasswordAuth = await enrichWithRemoteCredentials('minio', baseAuth);
+  const userPasswordAuth = await enrichWithRemoteCredentials(credentialsPrefix, baseAuth);
+  checkResolvedMinioCredentials(userPasswordAuth);
   return () => {
     return {
       ...userPasswordAuth,
@@ -121,6 +165,7 @@ export const deleteBucket = async () => {
 
 export const storageInit = async () => {
   logApp.info('[CHECK] Checking if File Storage is available');
+  logStorageConfDeprecations();
   await initializeFileStorageClient();
   await initializeBucket();
   logApp.info('[CHECK] File Storage is alive');
@@ -162,6 +207,22 @@ export const downloadFile = async (id: string): Promise<Readable | null> => {
     logApp.error('[FILE STORAGE] Cannot retrieve file from S3', { cause: err, fileId: id });
     throw err;
   }
+};
+
+export const downloadFileWithoutLogging = async (key: string): Promise<Readable | null> => {
+  let object: GetObjectCommandOutput;
+  try {
+    object = await s3Client.send(new s3.GetObjectCommand({ Bucket: bucketName, Key: key }));
+  } catch (err) {
+    if ((err as Error).name === 'NoSuchKey') {
+      return null;
+    }
+    throw err;
+  }
+  if (!object.Body) {
+    throw UnsupportedError('File body is null or undefined');
+  }
+  return object.Body as Readable;
 };
 
 export interface RangeDownloadResult {
@@ -215,6 +276,12 @@ export const downloadFileRange = async (id: string, range?: string): Promise<Ran
   }
 };
 
+const localFileEtag = memoizeAsync(async (filePath: string): Promise<string> => {
+  const hash = createHash('sha256');
+  await pipeline(createReadStream(filePath), hash);
+  return `"bundled-${hash.digest('hex').slice(0, 32)}"`;
+}, (filePath) => filePath);
+
 export const downloadLocalFileRange = async (filePath: string, range?: string): Promise<RangeDownloadResult | null> => {
   let fileStat;
   try {
@@ -223,7 +290,7 @@ export const downloadLocalFileRange = async (filePath: string, range?: string): 
     return null;
   }
   const totalSize = fileStat.size;
-  const etag = `"bundled-${fileStat.mtimeMs}"`;
+  const etag = await localFileEtag(filePath);
   if (range) {
     const match = range.match(/bytes=(\d+)-(\d*)/);
     if (match) {
@@ -308,9 +375,10 @@ export const rawUpload = async (key: string, body: string | Readable | Buffer) =
 export interface FileMetadata {
   contentDisposition?: string;
   contentLength?: number;
+  etag?: string;
 }
 
-export const rawUploadWithMetadata = async (key: string, body: Readable, contentDisposition?: string) => {
+export const rawUploadWithMetadata = async (key: string, body: Readable | Buffer, contentDisposition?: string, contentEncoding?: string) => {
   const s3Upload = new Upload({
     client: s3Client,
     params: {
@@ -318,6 +386,7 @@ export const rawUploadWithMetadata = async (key: string, body: Readable, content
       Key: key,
       Body: body,
       ContentDisposition: contentDisposition,
+      ContentEncoding: contentEncoding,
     },
   });
   await s3Upload.done();
@@ -329,6 +398,7 @@ export const getFileMetadata = async (key: string): Promise<FileMetadata | null>
     return {
       contentDisposition: head.ContentDisposition,
       contentLength: head.ContentLength,
+      etag: head.ETag,
     };
   } catch (err: any) {
     if (err.name === 'NoSuchKey' || err.name === 'NotFound' || err.$metadata?.httpStatusCode === 404) {

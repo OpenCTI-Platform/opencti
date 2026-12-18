@@ -1,4 +1,23 @@
 import type { SortResults } from '@elastic/elasticsearch/lib/api/types';
+import { type EditOperation, type PageInfo, StatusScope } from '../generated/graphql';
+import type { Metric } from '../modules/metrics/metrics';
+import type { PirInformation } from '../modules/pir/pir-types';
+import {
+  INPUT_ASSIGNEE,
+  INPUT_CREATED_BY,
+  INPUT_DOMAIN_FROM,
+  INPUT_DOMAIN_TO,
+  INPUT_EXTERNAL_REFS,
+  INPUT_GRANTED_REFS,
+  INPUT_IN_PIR,
+  INPUT_KILLCHAIN,
+  INPUT_LABELS,
+  INPUT_MARKINGS,
+  INPUT_OBJECTS,
+  INPUT_PARTICIPANT,
+} from '../schema/general';
+import { ENTITY_TYPE_STATUS, ENTITY_TYPE_STATUS_TEMPLATE } from '../schema/internalObject';
+import { RELATION_IN_PIR, RELATION_MEMBER_OF, RELATION_PARTICIPATE_TO } from '../schema/internalRelationship';
 import {
   INPUT_BCC,
   INPUT_BELONGS_TO,
@@ -37,28 +56,9 @@ import {
   RELATION_OBJECT_MARKING,
   RELATION_OBJECT_PARTICIPANT,
 } from '../schema/stixRefRelationship';
-import {
-  INPUT_ASSIGNEE,
-  INPUT_CREATED_BY,
-  INPUT_DOMAIN_FROM,
-  INPUT_DOMAIN_TO,
-  INPUT_EXTERNAL_REFS,
-  INPUT_GRANTED_REFS,
-  INPUT_IN_PIR,
-  INPUT_KILLCHAIN,
-  INPUT_LABELS,
-  INPUT_MARKINGS,
-  INPUT_OBJECTS,
-  INPUT_PARTICIPANT,
-} from '../schema/general';
-import type { StixId } from './stix-2-1-common';
-import { type EditOperation, type PageInfo, StatusScope } from '../generated/graphql';
-import type { windows_integrity_level_enum, ssh_key_type_enum, windows_service_start_type_enum, windows_service_status_enum, windows_service_type_enum } from './stix-2-1-sco';
-import { RELATION_MEMBER_OF, RELATION_IN_PIR, RELATION_PARTICIPATE_TO } from '../schema/internalRelationship';
 import { AuthorizedMember } from '../utils/access';
-import type { Metric } from '../modules/metrics/metrics';
-import type { PirInformation } from '../modules/pir/pir-types';
-import { ENTITY_TYPE_STATUS, ENTITY_TYPE_STATUS_TEMPLATE } from '../schema/internalObject';
+import type { StixId } from './stix-2-1-common';
+import type { ssh_key_type_enum, windows_integrity_level_enum, windows_service_start_type_enum, windows_service_status_enum, windows_service_type_enum } from './stix-2-1-sco';
 
 interface Representative {
   main: string;
@@ -124,6 +124,7 @@ interface BasicStoreBase extends BasicStoreIdentifier {
   i_aliases_ids?: Array<string>;
   x_opencti_stix_ids?: Array<StixId>;
   x_opencti_workflow_id?: string;
+  x_opencti_closing_reason?: string;
   creator_id?: string | string[];
   type?: string;
   draft_ids?: string[];
@@ -257,7 +258,7 @@ interface BasicStoreRelation extends StoreRawRelation {
   toRole: string;
   toType: string;
   toName: string;
-  coverage: Array<{ name: string; score: number }>;
+  coverage_information?: Array<{ coverage_name: string; coverage_score: number }>;
 }
 
 interface StoreRelation extends BasicStoreRelation, StoreCommon {
@@ -339,6 +340,14 @@ interface BasicStoreEntity extends BasicStoreCommon {
   x_opencti_main_observable_type: string;
   x_opencti_lastname: string;
   x_opencti_firstname: string;
+  // System asset fields
+  x_opencti_system_category: string;
+  x_opencti_system_subcategory: string;
+  x_opencti_internet_facing: string;
+  x_opencti_criticality: string;
+  x_opencti_environment: string;
+  x_opencti_owner: string;
+  x_opencti_platform: string;
   x_opencti_inferences: Array<StoreRule> | undefined;
   // internal
   i_relation: BasicStoreRelation; // internal related relation for refs
@@ -390,6 +399,8 @@ interface BasicStoreEntity extends BasicStoreCommon {
   x_opencti_detection: boolean;
   // number
   number_observed: number;
+  number_seen?: number; // optional, absent on legacy observed data
+  max_distinct_count?: number; // optional, absent until a producer provides it
   confidence: number;
   latitude: string;
   longitude: string;
@@ -406,6 +417,7 @@ interface BasicStoreEntity extends BasicStoreCommon {
     field_id: string;
     field_name: string;
     int_value?: number;
+    float_value?: number;
     string_value?: string;
     boolean_value?: boolean;
     date_value?: string;
@@ -530,6 +542,7 @@ interface BasicStoreCyberObservable extends BasicStoreCommon {
   comment: string;
   // custom
   x_opencti_product: string;
+  x_opencti_purl: string;
   // date
   attribute_date: Date;
   ctime: Date;
@@ -648,6 +661,9 @@ interface BasicWorkflowStatus extends BasicStoreEntity {
   template_id: string;
   type: string;
   scope: StatusScope;
+  // Set when a republish orphans this Status; the cleanup manager hard-deletes it once past this
+  // date if it is still unreferenced. Absent/undefined means "not pending deletion".
+  to_be_deleted_at?: Date;
 }
 
 interface BasicTaskEntity extends BasicStoreEntity {

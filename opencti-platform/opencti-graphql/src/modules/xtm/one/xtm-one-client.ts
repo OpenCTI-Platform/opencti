@@ -2,6 +2,7 @@ import conf, { logApp } from '../../../config/conf';
 import { issueXtmJwt } from '../../../domain/xtm-auth';
 import type { AuthContext } from '../../../types/user';
 import { getHttpClient } from '../../../utils/http-client';
+import type { XtmOneHealthSnapshot } from './xtm-one-health';
 
 const XTM_ONE_URL = conf.get('xtm:xtm_one_url');
 const XTM_ONE_TOKEN = conf.get('xtm:xtm_one_token');
@@ -46,6 +47,8 @@ export interface XtmOneRegistrationInput {
   // the per-message flag a single client sends to promise it will answer a
   // given prompt.
   supports_approval_prompts?: boolean;
+  // Optional health snapshot, read by XTM One for its Platform Health page and ignored by an XTM One that predates it.
+  health?: XtmOneHealthSnapshot;
   intents: IntentInput[];
 }
 
@@ -53,7 +56,12 @@ export interface XtmOneRegistrationResponse {
   status: string;
   version: string;
   platform_identifier: string;
+  // Advisory, like ee_sources: only a verified xtm_license_pem grants the XTM One entitlement.
   ee_enabled: boolean;
+  // Absent from an XTM One that predates the license proof.
+  ee_sources?: string[];
+  // The Filigran-signed XTM license, present when XTM One reports that its XTM license sub-licenses this platform.
+  xtm_license_pem?: string | null;
   user_integrations: number;
   chat_web_token: string | null;
   intent_catalog: IntentCatalogEntry[];
@@ -74,6 +82,7 @@ const xtmOneClient = {
       const jwt = await issueXtmJwt(context.user, XTM_ONE_URL);
       const httpClient = getHttpClient({
         baseURL: XTM_ONE_URL,
+        trusted: true,
         responseType: 'json',
         headers: {
           Authorization: `Bearer ${jwt}`,
@@ -95,6 +104,7 @@ const xtmOneClient = {
     try {
       const httpClient = getHttpClient({
         baseURL: XTM_ONE_URL,
+        trusted: true,
         responseType: 'json',
         headers: {
           Authorization: `Bearer ${XTM_ONE_TOKEN}`,

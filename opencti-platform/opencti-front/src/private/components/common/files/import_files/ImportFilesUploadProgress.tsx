@@ -2,19 +2,20 @@ import React from 'react';
 import { Box, LinearProgress, List, ListItem, Typography } from '@mui/material';
 import { CancelOutlined, CheckCircleOutlined, UploadFileOutlined } from '@mui/icons-material';
 import { useImportFilesContext } from '@components/common/files/import_files/ImportFilesContext';
+import BulkResult, { BulkResultState } from '../../../../../components/BulkResult';
 
 interface ImportFilesUploadProgressProps {
   currentCount: number;
   totalCount: number;
   uploadedFiles: { name: string; status?: 'success' | 'error' }[];
-  BulkResult: React.FC<{ variablesToString: (variables: { file: File }) => string }>;
+  bulkResultProps: BulkResultState<{ file: File }>;
 }
 
 const ImportFilesUploadProgress: React.FC<ImportFilesUploadProgressProps> = ({
   currentCount,
   totalCount,
   uploadedFiles,
-  BulkResult,
+  bulkResultProps,
 }) => {
   const { uploadStatus } = useImportFilesContext();
 
@@ -51,7 +52,7 @@ const ImportFilesUploadProgress: React.FC<ImportFilesUploadProgressProps> = ({
           </ListItem>
         ))}
       </List>
-      {uploadStatus === 'success' && <BulkResult variablesToString={(v) => v.file.name} />}
+      {uploadStatus === 'success' && <BulkResult {...bulkResultProps} variablesToString={(v) => v.file.name} />}
     </div>
   );
 };

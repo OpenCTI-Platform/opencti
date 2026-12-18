@@ -24,6 +24,12 @@ export const subTypeQuery = graphql`
       id
       label
       workflowEnabled
+      statuses {
+        id
+      }
+      statusesRequestAccess {
+        id
+      }
       settings {
         id
         availableSettings
@@ -33,12 +39,9 @@ export const subTypeQuery = graphql`
         ...EntitySettingAttributes_entitySetting
         ...FintelTemplatesManager_templates
         requestAccessConfiguration{
-            ...RequestAccessStatusFragment_requestAccess
             ...RequestAccessConfigurationEdition_requestAccess
         }
       }
-      ...GlobalWorkflowSettings_global
-      ...RequestAccessSettings_requestAccess
     }
     ...CustomViewsSettingsContext_data @arguments(entityType: $id)
   }
@@ -87,7 +90,13 @@ const SubTypeComponent: React.FC<SubTypeProps> = ({ queryRef }) => {
   };
 
   return (
-    <Stack sx={{ pr: '200px', pb: 4 }} gap={2}>
+    <Stack
+      sx={{
+        gap: 2,
+        pr: '200px',
+        pb: 4,
+      }}
+    >
       <Breadcrumbs elements={[
         { label: t_i18n('Settings') },
         { label: t_i18n('Customization') },

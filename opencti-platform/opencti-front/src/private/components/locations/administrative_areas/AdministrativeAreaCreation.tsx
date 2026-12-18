@@ -1,5 +1,8 @@
 import React, { FunctionComponent, useEffect, useState } from 'react';
-import { Field, Form, Formik } from 'formik';
+import { Field, Form } from 'formik';
+import Formik from '@components/common/custom_fields/CustomFieldsFormik';
+import CustomFieldValuesCreation from '@components/common/custom_fields/CustomFieldValuesCreation';
+import { getCustomFieldValues } from '../../../../utils/customFields';
 import Button from '@common/button/Button';
 import * as Yup from 'yup';
 import { graphql } from 'react-relay';
@@ -24,6 +27,7 @@ import CustomFileUploader from '../../common/files/CustomFileUploader';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import CreateEntityControlledDial from '../../../../components/CreateEntityControlledDial';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import { splitMultilines } from '../../../../utils/String';
 import { handleErrorInForm } from '../../../../relay/environment';
 import BulkTextModal from '../../../../components/fields/BulkTextField/BulkTextModal';
@@ -67,7 +71,7 @@ interface AdministrativeAreaAddInput {
 }
 
 interface AdministrativeAreaFormProps {
-  updater: (store: RecordSourceSelectorProxy, key: string) => void;
+  updater: (store: RecordSourceSelectorProxy, key: string, response: AdministrativeAreaCreationMutation['response']['administrativeAreaAdd']) => void;
   onReset?: () => void;
   onCompleted?: () => void;
   defaultCreatedBy?: { value: string; label: string };
@@ -116,13 +120,13 @@ export const AdministrativeAreaCreationForm: FunctionComponent<AdministrativeAre
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<AdministrativeAreaCreationMutation>({
     commit,
-    relayUpdater: (store) => {
+    relayUpdater: (store, response) => {
       if (updater) {
-        updater(store, 'administrativeAreaAdd');
+        updater(store, 'administrativeAreaAdd', response?.administrativeAreaAdd);
       }
     },
   });
@@ -140,6 +144,7 @@ export const AdministrativeAreaCreationForm: FunctionComponent<AdministrativeAre
     const allNames = splitMultilines(values.name);
     const variables: AdministrativeAreaCreationMutation$variables[] = allNames.map((name) => ({
       input: {
+        ...getCustomFieldValues(values),
         ...buildCreationFilesInput(values.file ? [values.file] : []),
         name,
         latitude: parseFloat(values.latitude),
@@ -186,6 +191,7 @@ export const AdministrativeAreaCreationForm: FunctionComponent<AdministrativeAre
 
   return (
     <Formik<AdministrativeAreaAddInput>
+      entityType={ADMINISTRATIVE_AREA_TYPE}
       initialValues={initialValues}
       validationSchema={administrativeAreaValidator}
       validateOnChange={false}
@@ -218,12 +224,12 @@ export const AdministrativeAreaCreationForm: FunctionComponent<AdministrativeAre
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field
               component={BulkTextField}
-              variant="standard"
+              variant="outlined"
               name="name"
               label={t_i18n('Name')}
               required={(mandatoryAttributes.includes('name'))}
@@ -249,21 +255,21 @@ export const AdministrativeAreaCreationForm: FunctionComponent<AdministrativeAre
             />
             <Field
               component={TextField}
-              variant="standard"
+              variant="outlined"
               name="latitude"
               label={t_i18n('Latitude')}
               required={(mandatoryAttributes.includes('latitude'))}
               fullWidth={true}
-              style={fieldSpacingContainerStyle}
+              className="mt-5"
             />
             <Field
               component={TextField}
-              variant="standard"
+              variant="outlined"
               name="longitude"
               label={t_i18n('Longitude')}
               required={(mandatoryAttributes.includes('longitude'))}
               fullWidth={true}
-              style={fieldSpacingContainerStyle}
+              className="mt-5"
             />
             <CreatedByField
               name="createdBy"
@@ -301,6 +307,7 @@ export const AdministrativeAreaCreationForm: FunctionComponent<AdministrativeAre
                 : undefined
               }
             />
+            <CustomFieldValuesCreation />
             <FormButtonContainer>
               <Button
                 variant="secondary"

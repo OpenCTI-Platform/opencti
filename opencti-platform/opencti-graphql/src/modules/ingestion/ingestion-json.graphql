@@ -43,10 +43,11 @@ type IngestionJson implements InternalObject & BasicObject {
     ingestion_running: Boolean
     last_execution_date: DateTime
     last_execution_status: String
-    ingestionLogs: [IngestionEntry] @ff(flags: ["INGESTION_FEED_LOGS"])
+    ingestionLogs: [IngestionEntry]
     markings: [String!]
     ssl_verify: Boolean
     toConfigurationExport: String!
+    ingestionHealth: IngestionHealth
 }
 
 type IngestionJsonMapperFromImport {
@@ -68,6 +69,7 @@ type IngestionJsonAddInputFromImport {
     query_attributes: [IngestionQueryAttribute!]
     authentication_type: IngestionAuthType
     ssl_verify: Boolean
+    markings: [String!]
     jsonMapper: IngestionJsonMapperFromImport!
 }
 
@@ -102,7 +104,7 @@ type Query {
         includeAuthorities: Boolean
         search: String
     ): IngestionJsonConnection @auth(for: [INGESTION])
-    ingestionJsonLogs(id: String!): [IngestionEntry] @auth(for: [INGESTION]) @ff(flags: ["INGESTION_FEED_LOGS"])
+    ingestionJsonLogs(id: String!): [IngestionEntry] @auth(for: [INGESTION])
 }
 
 # Mutations

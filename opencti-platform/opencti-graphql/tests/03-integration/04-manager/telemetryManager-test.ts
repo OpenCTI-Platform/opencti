@@ -9,6 +9,7 @@ import {
   addChatbotMessageCount,
   addDisseminationCount,
   addNotificationSentCount,
+  addWorkflowPublishCount,
   ASK_AI_FEATURES,
   fetchTelemetryData,
   TELEMETRY_GAUGE_ASK_AI_QUERY,
@@ -39,6 +40,7 @@ import { askEntityExport, askListExport } from '../../../src/domain/stix';
 import { ADMIN_USER, testContext, USER_EDITOR } from '../../utils/testQuery';
 import { addSavedFilter, deleteSavedFilter, savedFilterEditAuthorizedMembers } from '../../../src/modules/savedFilter/savedFilter-domain';
 import { awaitUntilCondition } from '../../utils/testQueryHelper';
+import { addWorkspace, workspaceDelete } from '../../../src/modules/workspace/workspace-domain';
 
 describe('Telemetry manager test coverage', () => {
   let filigranTelemetryMeterManager: TelemetryMeterManager;
@@ -64,6 +66,9 @@ describe('Telemetry manager test coverage', () => {
     let shareWithCreatorFilterId: string;
 
     beforeAll(async () => {
+      // The counters are cumulative and other tests of the suite feed them.
+      await redisClearTelemetry();
+
       // create shared saved filters
 
       const savedFilter = JSON.stringify({
@@ -123,7 +128,7 @@ describe('Telemetry manager test coverage', () => {
         await fetchTelemetryData(filigranTelemetryMeterManager);
         return filigranTelemetryMeterManager.sharedSavedFiltersCount === 1
           && filigranTelemetryMeterManager.sharedSavedFiltersPermissionChangesCount === 1;
-      }, 1000, 60, true, 'Shared saved filters telemetry counters were not updated in time');
+      }, 3000, { message: 'Shared saved filters telemetry counters were not updated in time' });
 
       expect(filigranTelemetryMeterManager.sharedSavedFiltersCount).toEqual(1);
       expect(filigranTelemetryMeterManager.sharedSavedFiltersPermissionChangesCount).toEqual(1);
@@ -162,12 +167,21 @@ describe('Telemetry manager test coverage', () => {
       addNotificationSentCount('email');
     }
 
+    // AND GIVEN workflow publications on several entity types
+    addWorkflowPublishCount('Report');
+    addWorkflowPublishCount('report');
+    addWorkflowPublishCount('Case-Incident');
+
     const isRedisUpdatedCallback = async () => {
       const disseminationGaugeValue = await redisGetTelemetry(TELEMETRY_GAUGE_DISSEMINATION);
       const chatbotGaugeValue = await redisGetTelemetry(TELEMETRY_GAUGE_CHATBOT_MESSAGE);
       const askAiGaugeValue = await redisGetTelemetry(`${TELEMETRY_GAUGE_ASK_AI_QUERY}:summarize`);
       const notificationGaugeValue = await redisGetTelemetry(`${TELEMETRY_GAUGE_NOTIFICATION_SENT}:email`);
-      return disseminationGaugeValue === (DISSEMINATION_EVENT_NODE1 + DISSEMINATION_EVENT_NODE2)
+      const workflowPublishGlobal = await redisGetTelemetry('workflowPublishCount');
+      const workflowPublishReport = await redisGetTelemetry('workflowPublishCount:report:global');
+      const workflowPublishCaseIncident = await redisGetTelemetry('workflowPublishCount:case-incident:global');
+      return workflowPublishGlobal === 3 && workflowPublishReport === 2 && workflowPublishCaseIncident === 1
+        && disseminationGaugeValue === (DISSEMINATION_EVENT_NODE1 + DISSEMINATION_EVENT_NODE2)
         && chatbotGaugeValue === CHATBOT_MESSAGE_EVENTS
         && askAiGaugeValue === ASK_AI_SUMMARIZE_EVENTS
         && notificationGaugeValue === NOTIFICATION_EMAIL_EVENTS;
@@ -175,7 +189,7 @@ describe('Telemetry manager test coverage', () => {
     // Those gauges are fed by fire-and-forget helpers, so poll until they land. Giving up
     // silently here would let the assertions below report a counter mismatch instead of the
     // actual cause.
-    await awaitUntilCondition(isRedisUpdatedCallback, 1000, 60, true, 'Redis telemetry gauges were not updated in time');
+    await awaitUntilCondition(isRedisUpdatedCallback, 3000, { message: 'Redis telemetry gauges were not updated in time' });
 
     // WHEN data is fetched from elastic (platform wide gauges) and redis (user event gauge)
     await fetchTelemetryData(filigranTelemetryMeterManager);
@@ -198,9 +212,32 @@ describe('Telemetry manager test coverage', () => {
     expect(emailItem?.value).toBe(NOTIFICATION_EMAIL_EVENTS);
     const webhookItem = filigranTelemetryMeterManager.notificationSentItems.find((item) => item.attributes.channel === 'webhook');
     expect(webhookItem?.value).toBe(0);
+    // AND the workflow publications are broken down by lowercased entity type, without the unrelated counters
+    const workflowPublishItems = filigranTelemetryMeterManager.workflowPublishByEntityType;
+    const globalItem = (type: string) => workflowPublishItems.find((item) => item.attributes.type === type && item.attributes.scope === 'global');
+    expect(globalItem('report')?.value).toBe(2); // differently cased publications sum up
+    expect(globalItem('case-incident')?.value).toBe(1);
+    expect(globalItem('malware')?.value).toBe(0); // zero-valued datapoints are kept
+    expect(workflowPublishItems.some((item) => item.attributes.type === 'ipv4-addr')).toBe(false); // no workflow possible
     // filigranTelemetryMeterManager.activeConnectorsCount : count cannot be verified since there are many ways to create internal connectors.
     // expect(filigranTelemetryMeterManager.draftCount).toBe(getCounterTotal(ENTITY_TYPE_DRAFT_WORKSPACE));
     // expect(filigranTelemetryMeterManager.workbenchCount).toBe(getCounterTotal(ENTITY_TYPE_WORKSPACE));
+  });
+
+  test('workflow publish breakdown is cleared with the telemetry counters', async () => {
+    // GIVEN a workflow publication on an entity type
+    await redisClearTelemetry();
+    addWorkflowPublishCount('Report');
+    await awaitUntilCondition(async () => (await redisGetTelemetry('workflowPublishCount:report:global')) === 1, 3000, { message: 'Workflow publish counter was not updated in time' });
+    await fetchTelemetryData(filigranTelemetryMeterManager);
+    expect(filigranTelemetryMeterManager.workflowPublishByEntityType.find((item) => item.attributes.type === 'report' && item.attributes.scope === 'global')?.value).toBe(1);
+
+    // WHEN the telemetry counters are cleared
+    await redisClearTelemetry();
+    await fetchTelemetryData(filigranTelemetryMeterManager);
+
+    // THEN the previous counts are gone (zero-valued datapoints stay)
+    expect(filigranTelemetryMeterManager.workflowPublishByEntityType.every((item) => item.value === 0)).toBe(true);
   });
 
   test('AI and export feature entry points increment the usage counters', async () => {
@@ -256,18 +293,35 @@ describe('Telemetry manager test coverage', () => {
       const exportValue = await redisGetTelemetry(TELEMETRY_GAUGE_EXPORT_GENERATED);
       return nlqValue === 1 && exportValue === 2;
     };
-    let countersUpdated = await allCountersUpdated();
-    let pollCurrent = 0;
-    while (!countersUpdated && pollCurrent < 3) {
-      await waitInSec(1);
-      countersUpdated = await allCountersUpdated();
-      pollCurrent += 1;
-    }
+    await awaitUntilCondition(allCountersUpdated, 3000, { message: 'Ask AI and export telemetry counters were not updated in time' });
     for (let featureIndex = 0; featureIndex < ASK_AI_FEATURES.length; featureIndex += 1) {
       const feature = ASK_AI_FEATURES[featureIndex];
       expect(await redisGetTelemetry(`${TELEMETRY_GAUGE_ASK_AI_QUERY}:${feature}`), `feature ${feature} should be counted once`).toBe(1);
     }
     expect(await redisGetTelemetry(TELEMETRY_GAUGE_NLQ)).toBe(1);
     expect(await redisGetTelemetry(TELEMETRY_GAUGE_EXPORT_GENERATED)).toBe(2);
+  });
+
+  describe('Verify investigation telemetry metrics get collected', () => {
+    let investigationId: string;
+
+    beforeAll(async () => {
+      const investigation = await addWorkspace(testContext, ADMIN_USER, { name: 'telemetry-investigation', type: 'investigation' });
+      investigationId = investigation.id;
+    });
+
+    afterAll(async () => {
+      await workspaceDelete(testContext, ADMIN_USER, investigationId);
+    });
+
+    test('investigation gauge is read by the telemetry manager', async () => {
+      // WHEN telemetry data is fetched
+      await awaitUntilCondition(async () => {
+        await fetchTelemetryData(filigranTelemetryMeterManager);
+        return filigranTelemetryMeterManager.investigationCount >= 1;
+      }, 3000, { message: 'Investigation telemetry data was not updated in time' });
+      // THEN the investigation workspaces are counted
+      expect(filigranTelemetryMeterManager.investigationCount).toBeGreaterThanOrEqual(1);
+    });
   });
 });

@@ -51,7 +51,18 @@ export interface NodeInstance<T extends object> {
   configuration: T;
 }
 
-export interface PlaybookExecution { output_port: string | undefined; forceBundleTracking?: boolean; bundle: StixBundle }
+export interface PlaybookExecution {
+  output_port: string | undefined;
+  forceBundleTracking?: boolean;
+  bundle: StixBundle;
+  // The step failed, and the execution still goes on through `output_port`:
+  // the trace shows the step as failed, with this error.
+  error?: string;
+}
+
+// What an asynchronous step started: the trace shows the step as waiting
+// with this message until the outside party resumes the execution.
+export interface PlaybookNotification { message: string }
 
 export interface PlaybookExecutionStep<T extends object> {
   component: PlaybookComponent<T>;
@@ -70,11 +81,11 @@ export interface ExecutorParameters<T extends object> {
   event?: StreamDataEvent;
 }
 
-export type PlaybookCategory
-  = | 'start_playbook'
-    | 'transform_and_enrich'
-    | 'share_and_access'
-    | 'end_playbook';
+export type PlaybookCategory =
+  | 'start_playbook'
+  | 'transform_and_enrich'
+  | 'share_and_access'
+  | 'end_playbook';
 
 export interface PlaybookComponent<T extends object> {
   id: string;
@@ -88,7 +99,7 @@ export interface PlaybookComponent<T extends object> {
   configuration_schema: JSONSchemaType<T> | undefined;
   schema: () => Promise<JSONSchemaType<T>> | Promise<undefined>;
   executor: (parameters: ExecutorParameters<T>) => Promise<PlaybookExecution>;
-  notify?: (parameters: ExecutorParameters<T>) => Promise<void>;
+  notify?: (parameters: ExecutorParameters<T>) => Promise<void | PlaybookNotification>;
 }
 
 export interface PortDefinition {

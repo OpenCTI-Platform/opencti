@@ -6,7 +6,7 @@ import { createStreamProcessor } from '../database/stream/stream-handler';
 import { redisGetManagerEventState, redisSetManagerEventState } from '../database/redis';
 import { lockResources } from '../lock/master-lock';
 import conf, { booleanConf, logApp } from '../config/conf';
-import { createEntity, patchAttribute, stixLoadById, storeLoadByIdWithRefs } from '../database/middleware';
+import { createEntity, patchAttribute, stixLoadById, stixLoadByIds, storeLoadByIdWithRefs } from '../database/middleware';
 import {
   EVENT_TYPE_CREATE,
   EVENT_TYPE_DELETE,
@@ -71,12 +71,15 @@ export const buildInternalEvent = (type: StreamDataEventType, stix: StixCoreObje
   };
 };
 
-const ruleMergeHandler = async (event: MergeEvent): Promise<Array<BaseEvent>> => {
+export const ruleMergeHandler = async (event: MergeEvent): Promise<Array<BaseEvent>> => {
   const { data, context: eventContext } = event;
   const events: Array<BaseEvent> = [];
   // region 01 - Generate events for sources deletion
   // -- sources
-  const sourceDeleteEvents = (eventContext.sources || []).map((s) => buildInternalEvent(EVENT_TYPE_DELETE, s));
+  // An entity changed in place is published as a merge of its previous identity into itself: that source isn't deleted (opencti#3571)
+  const targetId = data.extensions[STIX_EXT_OCTI].id;
+  const deletedSources = (eventContext.sources || []).filter((s) => s.extensions[STIX_EXT_OCTI].id !== targetId);
+  const sourceDeleteEvents = deletedSources.map((s) => buildInternalEvent(EVENT_TYPE_DELETE, s));
   pushAll(events, sourceDeleteEvents);
   // endregion
   // region 03 - Generate event for merged entity
@@ -147,6 +150,9 @@ const isMatchRuleFilters = (rule: RuleDefinition, element: StixCoreObject): bool
   // Handle types filtering
   const evaluations = [];
   const scopeFilters = rule.scopes ?? [];
+  if (scopeFilters.length === 0) {
+    return false;
+  }
   for (let index = 0; index < scopeFilters.length; index += 1) {
     const scopeFilter = scopeFilters[index];
     evaluations.push(isMatchRuleScope(scopeFilter, element));
@@ -236,6 +242,80 @@ export const rulesApplyHandler = async (context: AuthContext, user: AuthUser, ev
   }
 };
 
+// region change of type (opencti#3571)
+// A change of type converts relations in place, silently: the rule manager never sees them in the stream.
+// The change of type calls these helpers itself, for the relations it touched only.
+// Each dependency id is one clause on every i_rule_* field: they are queried by small batches.
+const DEPENDENCIES_PER_QUERY = 100;
+const RELATIONS_PER_LOAD = 1000;
+
+// Deletes, or rebuilds without them, the inferences that depend on these elements
+export const cleanupInferencesOfDependencies = async (dependencyIds: Array<string>, rules: Array<RuleRuntime>) => {
+  if (rules.length === 0 || dependencyIds.length === 0) {
+    return;
+  }
+  for (let index = 0; index < dependencyIds.length; index += DEPENDENCIES_PER_QUERY) {
+    await applyCleanupOnDependencyIds(dependencyIds.slice(index, index + DEPENDENCIES_PER_QUERY), rules);
+  }
+};
+
+// Applies the rules on relations as if they were just created. Unlike rulesApplyHandler, a failure is thrown by default:
+// the change of type keeps what is left to apply and applies it when resumed. onError can skip a failure instead.
+export const applyRulesOnRelations = async (
+  relationIds: Array<string>,
+  rules: Array<RuleRuntime>,
+  onError: (error: unknown, relationId: string, ruleId: string) => void = (error) => {
+    throw error;
+  },
+) => {
+  if (rules.length === 0 || relationIds.length === 0) {
+    return;
+  }
+  const context = executionContext(RULE_MANAGER_NAME, RULE_MANAGER_USER);
+  for (let index = 0; index < relationIds.length; index += RELATIONS_PER_LOAD) {
+    const ids = relationIds.slice(index, index + RELATIONS_PER_LOAD);
+    const relations = await stixLoadByIds(context, RULE_MANAGER_USER, ids) as Array<StixCoreObject>;
+    for (const relation of relations) {
+      for (const rule of rules) {
+        if (isMatchRuleFilters(rule, relation)) {
+          try {
+            await rule.insert(relation);
+          } catch (error) {
+            onError(error, relation.extensions[STIX_EXT_OCTI].id, rule.id);
+          }
+        }
+      }
+    }
+  }
+};
+
+// Rules that don't treat a relation the same way once one of its ends changed type: some filter on the types of the ends.
+// toClean: the relation matched the rule and doesn't anymore. toApply: it didn't and now does.
+export const rulesImpactedByEndTypeChange = (
+  rules: Array<RuleRuntime>,
+  relation: { relationshipType: string; side: 'from' | 'to'; otherType: string },
+  previousType: string,
+  newType: string,
+) => {
+  const { relationshipType, side, otherType } = relation;
+  const relationWithEnd = (entityType: string) => ({
+    extensions: {
+      [STIX_EXT_OCTI]: {
+        type: relationshipType,
+        source_type: side === 'from' ? entityType : otherType,
+        target_type: side === 'from' ? otherType : entityType,
+      },
+    },
+  }) as unknown as StixCoreObject;
+  const previous = relationWithEnd(previousType);
+  const current = relationWithEnd(newType);
+  return {
+    toClean: rules.filter((rule) => isMatchRuleFilters(rule, previous) && !isMatchRuleFilters(rule, current)),
+    toApply: rules.filter((rule) => !isMatchRuleFilters(rule, previous) && isMatchRuleFilters(rule, current)),
+  };
+};
+// endregion
+
 export const rulesCleanHandler = async (
   context: AuthContext,
   user: AuthUser,
@@ -257,8 +337,8 @@ export const rulesCleanHandler = async (
           }
         }
       } catch (err: any) {
-        if (err.name !== ALREADY_DELETED_ERROR) {
-          logApp.error('[OPENCTI-MODULE] Rule manager clean error', { cause: err, manager: 'RULE_ENGINE' });
+        if (err.extensions?.code !== ALREADY_DELETED_ERROR) {
+          logApp.error('[OPENCTI-MODULE] Rule manager clean error', { cause: err, manager: 'RULE_ENGINE', ruleId: rule.id, id: instance.internal_id });
         }
       }
     }
@@ -382,6 +462,11 @@ export const ruleApply = async (context: AuthContext, user: AuthUser, elementId:
   return executeRuleApply(context, user, rule, elementId);
 };
 
+// One application of a rule on an element at a time, whatever the message (execution) that asked for it
+export const ruleApplyLockId = (elementId: string, ruleId: string): string => uuidv5(jsonCanonicalize({ elementId, ruleId }) as string, OPENCTI_NAMESPACE);
+// One rescan of an element at a time, whatever the message (execution) that asked for it
+export const ruleRescanLockId = (elementId: string): string => uuidv5(jsonCanonicalize({ elementId }) as string, OPENCTI_NAMESPACE);
+
 export const ruleApplyAsync = async (context: AuthContext, user: AuthUser, elementId: string, ruleId: string, executionId: string): Promise<boolean> => {
   const rule = await getRule(context, user, ruleId) as RuleRuntime;
   if (!rule) {
@@ -392,7 +477,7 @@ export const ruleApplyAsync = async (context: AuthContext, user: AuthUser, eleme
   const ruleApplyFunction = async () => {
     await executeRuleApply(context, user, rule, elementId);
   };
-  return runFunctionAsLongRunning(context, user, ruleApplyFunction, ruleApplyId);
+  return runFunctionAsLongRunning(context, user, ruleApplyFunction, ruleApplyId, ruleApplyLockId(elementId, ruleId));
 };
 
 export const ruleClear = async (context: AuthContext, user: AuthUser, elementId: string, ruleId: string) => {
@@ -452,7 +537,7 @@ export const rulesRescanAsync = async (context: AuthContext, user: AuthUser, ele
     const ruleRescanFunction = async () => {
       await executeRuleElementRescan(context, user, elem);
     };
-    return runFunctionAsLongRunning(context, user, ruleRescanFunction, ruleRescanId);
+    return runFunctionAsLongRunning(context, user, ruleRescanFunction, ruleRescanId, ruleRescanLockId(elementId));
   }
   // If the element is not found, we consider that the rescan is done (nothing to do)
   return true;

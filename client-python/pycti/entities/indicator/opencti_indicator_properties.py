@@ -1,4 +1,15 @@
 INDICATOR_PROPERTIES = """
+    customFieldValues {
+        field_id
+        field_name
+        int_value
+        float_value
+        string_value
+        boolean_value
+        date_value
+        select_value
+        select_values
+    }
     id
     standard_id
     entity_type
@@ -122,6 +133,17 @@ INDICATOR_PROPERTIES = """
     }
 """
 INDICATOR_PROPERTIES_WITH_FILES = """
+    customFieldValues {
+        field_id
+        field_name
+        int_value
+        float_value
+        string_value
+        boolean_value
+        date_value
+        select_value
+        select_values
+    }
     id
     standard_id
     entity_type
@@ -206,6 +228,17 @@ INDICATOR_PROPERTIES_WITH_FILES = """
                             metaData {
                                 mimetype
                                 version
+                            }
+                            objectMarking {
+                                id
+                                standard_id
+                                entity_type
+                                definition_type
+                                definition
+                                created
+                                modified
+                                x_opencti_order
+                                x_opencti_color
                             }
                         }
                     }
