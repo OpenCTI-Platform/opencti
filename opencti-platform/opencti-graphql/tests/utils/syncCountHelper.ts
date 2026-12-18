@@ -23,7 +23,8 @@ testCreatedCounter.artifact = 5;
 // +1 by change-type-test (opencti#3571)
 // +2 by change-type-inferences-test (opencti#3571)
 // +1 by change-type-preview-test (opencti#3571)
-testCreatedCounter['attack-pattern'] = 66;
+// +2 created and deleted by rule-component-test (security coverage resolution)
+testCreatedCounter['attack-pattern'] = 68;
 // 2 created and deleted by upsert-limit-dates-test
 // Includes 1 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 // +1 by change-type-test (opencti#3571)
@@ -142,7 +143,8 @@ testCreatedCounter['ssh-key'] = 1;
 // +47 by change-type-test (opencti#3571)
 // +24 by change-type-inferences-test (opencti#3571)
 // +32 by change-type-preview-test (opencti#3571)
-testCreatedCounter.relationship = 311;
+// +2 has-covered created by rule-component-test (security coverage resolution), removed in cascade with their security coverage results
+testCreatedCounter.relationship = 313;
 // Includes 11 created and deleted by stixCoreObject-test and 5 by publicDashboard-test (time series breakdown), and 1 by audit-test (audits breakdown)
 // Plus 3 created and deleted by workflow-entity-write-test
 // Includes 5 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
@@ -151,7 +153,8 @@ testCreatedCounter.relationship = 311;
 // Plus 1 created and deleted by workflow-reset-authorized-members-test
 // +10 by change-type-test (opencti#3571)
 // +7 by change-type-preview-test (opencti#3571)
-testCreatedCounter.report = 106;
+// Plus 2 created and deleted by rule-component-test (security coverage resolution)
+testCreatedCounter.report = 108;
 // +7 by change-type-inferences-test (opencti#3571)
 testCreatedCounter.sighting = 17; // 3 created and deleted by relations-deduplication-test, 2 by the status distribution tests of stixCoreObject-test
 // 1 created and deleted by stixCyberObservable-test (software purl)
@@ -184,11 +187,13 @@ testCreatedCounter.vulnerability = 28;
 // - 2 created and deleted by securityCoverage-results-filters-test and vocabulary-coverage-usages-test, with 3 results (2 + 1)
 // - 2 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
 // - 1 created and deleted by securityCoverage-domain-test (results restricted by marking)
-testCreatedCounter['security-coverage'] = 42;
+// - 2 created and deleted by rule-component-test (security coverage resolution)
+testCreatedCounter['security-coverage'] = 44;
 // Includes 10 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 // - 3 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
 // - 3 created and deleted by securityCoverage-domain-test (results restricted by marking)
-testCreatedCounter['security-coverage-result'] = 41;
+// - 2 created and deleted by rule-component-test (security coverage resolution)
+testCreatedCounter['security-coverage-result'] = 43;
 
 export const testUpdatedCounter: Record<string, number> = {};
 // Counts for:
@@ -304,7 +309,8 @@ testDeletedCounter.artifact = 4;
 // +1 by change-type-test (opencti#3571)
 // +2 by change-type-inferences-test (opencti#3571)
 // +1 by change-type-preview-test (opencti#3571)
-testDeletedCounter['attack-pattern'] = 61;
+// +2 by rule-component-test (security coverage resolution)
+testDeletedCounter['attack-pattern'] = 63;
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test
 // +1 by change-type-test (opencti#3571)
 // +1 by change-type-inferences-test (opencti#3571)
@@ -413,7 +419,8 @@ testDeletedCounter.relationship = 25; // includes 5 created and deleted by stixR
 // Plus 1 created and deleted by workflow-reset-authorized-members-test
 // +10 by change-type-test (opencti#3571)
 // +7 by change-type-preview-test (opencti#3571)
-testDeletedCounter.report = 97;
+// Plus 2 by rule-component-test (security coverage resolution)
+testDeletedCounter.report = 99;
 testDeletedCounter.sighting = 7; // 3 created and deleted by relations-deduplication-test, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['ssh-key'] = 1;
 testDeletedCounter.task = 1;
@@ -448,11 +455,13 @@ testDeletedCounter.imsi = 1;
 // - 2 by securityCoverage-results-filters-test and vocabulary-coverage-usages-test, with 3 results (2 + 1)
 // - 2 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
 // - 1 created and deleted by securityCoverage-domain-test (results restricted by marking)
-testDeletedCounter['security-coverage'] = 40;
+// - 2 by rule-component-test (security coverage resolution)
+testDeletedCounter['security-coverage'] = 42;
 // Includes 10 by the has-covered cleanup tests of securityCoverage-utils-test
 // - 3 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
 // - 3 created and deleted by securityCoverage-domain-test (results restricted by marking)
-testDeletedCounter['security-coverage-result'] = 39;
+// - 2 by rule-component-test (security coverage resolution)
+testDeletedCounter['security-coverage-result'] = 41;
 
 export const doTotal = (eventCounter: Record<string, number>) => {
   const allRecordKeys = Object.keys(eventCounter);

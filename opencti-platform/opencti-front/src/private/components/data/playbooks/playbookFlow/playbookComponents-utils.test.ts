@@ -3,6 +3,7 @@ import {
   computeInitialComponentConfigValues,
   filterPlaybookComponentGroups,
   groupAndSortPlaybookComponents,
+  isConfigurationFieldHidden,
   isRequiredChoiceMissing,
   missingRequiredChoices,
   NodeData,
@@ -11,6 +12,24 @@ import {
 import { PlaybookBundleElementsToApply, type PlaybookComponent, type PlaybookComponentConfigSchema, type PlaybookConfig } from '../types/playbook-types';
 
 describe('playbookComponents-utils', () => {
+  describe('isConfigurationFieldHidden', () => {
+    it('shows include_tested_entities and hides inferences for the security coverage rule', () => {
+      const values = { rule: 'resolve_security_coverage' };
+      expect(isConfigurationFieldHidden('include_tested_entities', values)).toBe(false);
+      expect(isConfigurationFieldHidden('inferences', values)).toBe(true);
+      expect(isConfigurationFieldHidden('rule', values)).toBe(false);
+    });
+
+    it.each([
+      { rule: 'resolve_neighbors' },
+      { rule: undefined },
+    ])('hides include_tested_entities and shows inferences for the rule $rule', (values) => {
+      expect(isConfigurationFieldHidden('include_tested_entities', values)).toBe(true);
+      expect(isConfigurationFieldHidden('inferences', values)).toBe(false);
+      expect(isConfigurationFieldHidden('rule', values)).toBe(false);
+    });
+  });
+
   describe('required choices (#8353)', () => {
     const schema = {
       type: 'object',
