@@ -243,6 +243,20 @@ input PirExplanationInput {
     dependencies: [PirDependencyInput!]!
 }
 
+# The decision of one source: the explanations replace the ones of their criteria, the unflagged criteria are dropped
+input PirDecisionInput {
+    sourceId: ID!
+    explanations: [PirExplanationInput!]!
+    unflagCriterionIds: [ID!]!
+}
+
+type PirApplyDecisionsResult {
+    # Entries written: in-pir relationship created, updated or deleted, or source repaired or cleaned
+    applied: Int!
+    # Entries whose source no longer exists
+    skipped: Int!
+}
+
 input PirAddInput {
     name: String! @constraint(minLength: 2, format: "not-blank")
     pir_type: PirType!
@@ -297,4 +311,5 @@ type Mutation {
     pirDelete(id: ID!): ID @auth(for: [PIRAPI_PIRUPDATE])
     pirFlagElement(id: ID!, input: PirFlagElementInput!): ID @auth(for: [BYPASS])
     pirUnflagElement(id: ID!, input: PirUnflagElementInput!): ID @auth(for: [BYPASS])
+    pirApplyDecisions(id: ID!, input: [PirDecisionInput!]!): PirApplyDecisionsResult @auth(for: [BYPASS])
 }
