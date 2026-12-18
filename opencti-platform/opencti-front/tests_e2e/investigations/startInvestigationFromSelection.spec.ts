@@ -1,5 +1,6 @@
-import { Page } from '@playwright/test';
+import { Page, PlaywrightWorkerArgs } from '@playwright/test';
 import { expect, test } from '../fixtures/baseFixtures';
+import { graphqlRequest } from '../dataForTesting/graphql.data';
 import GraphPage from '../model/graph.pageModel';
 import DataTablePage from '../model/DataTable.pageModel';
 import DraftsPage from '../model/drafts.pageModel';
@@ -29,9 +30,23 @@ test.describe('Start an investigation from a selection', { tag: ['@ce', '@groupf
     await search.press('Enter');
   };
 
-  // Starts the investigation, then returns the id of the investigation opened and the ids drawn in its graph.
-  const startInvestigation = async (page: Page, minNodes: number) => {
+  const dialog = (page: Page) => page.getByTestId('start-investigation-dialog');
+
+  // The default name starts with the first selected entity, whose name holds the fixture suffix
+  const countInvestigationsOfFixture = (playwright: PlaywrightWorkerArgs['playwright']) => withApiRequest(playwright, async (request) => {
+    const data = await graphqlRequest<{ workspaces: { edges: unknown[] } }>(
+      request,
+      `{ workspaces(search: "${fixture.suffix}", filters: { mode: and, filterGroups: [], filters: [{ key: "type", values: ["investigation"] }] }) { edges { node { id } } } }`,
+      'investigations of the fixture',
+    );
+    return data.workspaces.edges.length;
+  });
+
+  // Starts the investigation from its dialog, then returns the id of the investigation opened and the ids drawn in its graph.
+  const startInvestigation = async (page: Page, minNodes: number, name?: string) => {
     await startButton(page).click();
+    if (name) await dialog(page).getByRole('textbox', { name: /Name/ }).fill(name);
+    await dialog(page).getByRole('button', { name: 'Add', exact: true }).click();
     await page.waitForURL(/\/dashboard\/workspaces\/investigations\/[0-9a-f-]{36}$/);
     const investigationId = new URL(page.url()).pathname.split('/').pop() ?? '';
     const graph = new GraphPage(page);
@@ -53,6 +68,37 @@ test.describe('Start an investigation from a selection', { tag: ['@ce', '@groupf
     } finally {
       await withApiRequest(playwright, (request) => deleteInvestigation(request, investigationId));
     }
+  });
+
+  test('names the investigation as written in the dialog', async ({ page, playwright }) => {
+    const name = `Investigation from selection E2E ${fixture.suffix}`;
+    await searchEntities(page, fixture.suffix);
+    await row(page, fixture.malware.name).getByRole('checkbox').click();
+    await row(page, fixture.attackPattern.name).getByRole('checkbox').click();
+    await row(page, fixture.intrusionSet.name).getByRole('checkbox').click();
+
+    const { investigationId, nodeIds } = await startInvestigation(page, 3, name);
+    try {
+      expect(nodeIds).toEqual(expect.arrayContaining([fixture.malware.id, fixture.attackPattern.id, fixture.intrusionSet.id]));
+      await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    } finally {
+      await withApiRequest(playwright, (request) => deleteInvestigation(request, investigationId));
+    }
+  });
+
+  test('creates nothing when the dialog is cancelled', async ({ page, playwright }) => {
+    const investigationsBefore = await countInvestigationsOfFixture(playwright);
+    // The fixture's own investigation is found: the count would see a new one
+    expect(investigationsBefore).toBeGreaterThan(0);
+    await searchEntities(page, fixture.suffix);
+    await row(page, fixture.malware.name).getByRole('checkbox').click();
+    await startButton(page).click();
+    await expect(dialog(page)).toBeVisible();
+
+    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(page).toHaveURL(/\/dashboard\/data\/entities/);
+    expect(await countInvestigationsOfFixture(playwright)).toBe(investigationsBefore);
   });
 
   test('adds the source and target of a relationship selected in a Knowledge tab', async ({ page, playwright }) => {

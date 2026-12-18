@@ -10,6 +10,7 @@ import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types
 import { addFilter, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
 import useDraftContext from '../../../../utils/hooks/useDraftContext';
 import useStartInvestigation from './useStartInvestigation';
+import StartInvestigationDialog from './StartInvestigationDialog';
 import { hasPostFilteredKey, investigationDefaultName, investigationEntityIds, InvestigationSelectionElement, knowledgeRelationshipTypes } from './investigationFromSelection';
 import type { StartInvestigationFromSelectionQuery } from './__generated__/StartInvestigationFromSelectionQuery.graphql';
 import type { StartInvestigationFromSelectionLinksQuery } from './__generated__/StartInvestigationFromSelectionLinksQuery.graphql';
@@ -145,6 +146,8 @@ const StartInvestigationFromSelection = ({
   const draftContext = useDraftContext();
   const { startInvestigation, creating } = useStartInvestigation();
   const [fetching, setFetching] = useState(false);
+  const [pending, setPending] = useState<{ name: string; entityIds: string[] } | null>(null);
+  const [creationError, setCreationError] = useState<string>();
   const request = useRef<Subscription | null>(null);
 
   // Leaving the list while the selection or its links are fetched creates no investigation
@@ -158,17 +161,17 @@ const StartInvestigationFromSelection = ({
     tooltip = t_i18n('An investigation can be started from {max} elements at most', { values: { max: maxNumberOfElements } });
   }
 
-  // `firstElement` gives the name: the selected element itself, or the first one fetched on select all
+  // `firstElement` gives the default name: the selected element itself, or the first one fetched on select all
   const start = (elements: InvestigationSelectionElement[], firstElement: unknown, linkIds: string[] = []) => {
     if (!startInvestigation || elements.length === 0) {
       return;
     }
     const fallbackName = t_i18n('entity_Investigation');
     const firstName = getMainRepresentative(firstElement, fallbackName) || fallbackName;
-    startInvestigation(
-      investigationDefaultName(firstName, elements.length, smhd(new Date())),
-      investigationEntityIds([...elements, ...linkIds.map((id) => ({ id }))], knowledgeEntityId),
-    );
+    setPending({
+      name: investigationDefaultName(firstName, elements.length, smhd(new Date())),
+      entityIds: investigationEntityIds([...elements, ...linkIds.map((id) => ({ id }))], knowledgeEntityId),
+    });
   };
 
   const finish = () => {
@@ -259,15 +262,32 @@ const StartInvestigationFromSelection = ({
   };
 
   return (
-    <IconButton
-      tooltip={tooltip}
-      aria-label={t_i18n('Start an investigation')}
-      disabled={disabled || !startInvestigation || tooManyElements || numberOfSelectedElements === 0 || creating || fetching}
-      onClick={handleClick}
-      size="small"
-    >
-      <ExploreOutlined fontSize="small" />
-    </IconButton>
+    <>
+      <IconButton
+        tooltip={tooltip}
+        aria-label={t_i18n('Start an investigation')}
+        disabled={disabled || !startInvestigation || tooManyElements || numberOfSelectedElements === 0 || creating || fetching}
+        onClick={handleClick}
+        size="small"
+      >
+        <ExploreOutlined fontSize="small" />
+      </IconButton>
+      {pending && startInvestigation && (
+        <StartInvestigationDialog
+          defaultName={pending.name}
+          creating={creating}
+          error={creationError}
+          onAdd={(name, description) => {
+            setCreationError(undefined);
+            startInvestigation(name, pending.entityIds, description, setCreationError);
+          }}
+          onClose={() => {
+            setPending(null);
+            setCreationError(undefined);
+          }}
+        />
+      )}
+    </>
   );
 };
 

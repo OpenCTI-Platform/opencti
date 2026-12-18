@@ -5,6 +5,7 @@ import useStartInvestigation from './useStartInvestigation';
 type CommitConfig = {
   variables: unknown;
   onCompleted: (response: { workspaceAdd: { id: string } | null }, errors?: readonly { message: string }[] | null) => void;
+  onError?: (error: Error) => void;
 };
 
 const mocks = vi.hoisted(() => ({
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   inFlight: false,
   navigate: vi.fn(),
   notifyError: vi.fn(),
+  onError: vi.fn(),
   granted: true,
   draft: null as unknown,
 }));
@@ -28,20 +30,37 @@ describe('useStartInvestigation', () => {
     mocks.commit.mockReset();
     mocks.navigate.mockReset();
     mocks.notifyError.mockReset();
+    mocks.onError.mockReset();
     mocks.inFlight = false;
     mocks.granted = true;
     mocks.draft = null;
   });
 
-  const start = (name = 'Investigation of Emotet') => {
+  const start = (name = 'Investigation of Emotet', description?: string) => {
     const { result } = renderHook(() => useStartInvestigation());
-    result.current.startInvestigation?.(name, ['malware--1']);
+    result.current.startInvestigation?.(name, ['malware--1'], description, mocks.onError);
     return mocks.commit.mock.calls[0][0];
   };
+
+  it('creates the investigation with its description, and without one when it is blank', () => {
+    expect(start('Emotet review', 'Seen in **two** campaigns').variables).toEqual({
+      input: { type: 'investigation', name: 'Emotet review', investigated_entities_ids: ['malware--1'], description: 'Seen in **two** campaigns' },
+    });
+    mocks.commit.mockReset();
+    expect(start('Emotet review', '  ').variables).toEqual({
+      input: { type: 'investigation', name: 'Emotet review', investigated_entities_ids: ['malware--1'] },
+    });
+  });
 
   it('names the investigation after an entity of one character with its type, the platform taking two at least', () => {
     expect(start('X').variables).toEqual({
       input: { type: 'investigation', name: 'Investigation X', investigated_entities_ids: ['malware--1'] },
+    });
+  });
+
+  it('counts an emoji as one character, as the platform does', () => {
+    expect(start('🔎').variables).toEqual({
+      input: { type: 'investigation', name: 'Investigation 🔎', investigated_entities_ids: ['malware--1'] },
     });
   });
 
@@ -59,7 +78,23 @@ describe('useStartInvestigation', () => {
     const config = start();
     config.onCompleted({ workspaceAdd: null }, [{ message: 'You are not allowed to do this.' }]);
     expect(mocks.notifyError).toHaveBeenCalledWith('You are not allowed to do this.');
+    expect(mocks.onError).toHaveBeenCalledWith('You are not allowed to do this.');
     expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it('gives the reason of a rejected creation, from the platform or else from the error', () => {
+    const config = start();
+    config.onError?.(Object.assign(new Error('Request failed'), { res: { errors: [{ message: 'Must be at least 2 characters in length' }] } }));
+    expect(mocks.onError).toHaveBeenLastCalledWith('Must be at least 2 characters in length');
+    config.onError?.(new Error('Network unreachable'));
+    expect(mocks.onError).toHaveBeenLastCalledWith('Network unreachable');
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the default error handling for the graph, which asks for no reason', () => {
+    const { result } = renderHook(() => useStartInvestigation());
+    result.current.startInvestigation?.('Investigation of Emotet', ['malware--1']);
+    expect(mocks.commit.mock.calls[0][0].onError).toBeUndefined();
   });
 
   it('says when the investigation is being created', () => {

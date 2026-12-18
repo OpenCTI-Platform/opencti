@@ -72,6 +72,13 @@ export const isInvestigableSelection = (selectedTypes: string[], investigableTyp
   return selectedTypes.every((type) => INVESTIGABLE_ABSTRACT_TYPES.includes(type) || investigableTypes.includes(type));
 };
 
+// Counted as the platform validates it: an emoji, or a character and its variation selector, is one character
+export const investigationNameLength = (name: string): number => {
+  const surrogatePairs = name.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g) ?? [];
+  const presentationSequences = name.match(/[^\uFE0F\uFE0E][\uFE0F\uFE0E]/g) ?? [];
+  return name.length - surrogatePairs.length - presentationSequences.length;
+};
+
 // "APT28 +299 (12/14/2026 11:32 AM)": the first element and how many others were selected.
 export const investigationDefaultName = (firstName: string, numberOfElements: number, date: string): string => {
   const others = numberOfElements > 1 ? ` +${numberOfElements - 1}` : '';
