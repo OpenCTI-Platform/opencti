@@ -1150,6 +1150,17 @@
       "files": [
         "opencti-platform/opencti-front/src/private/components/workspaces/investigations/StartInvestigationDialog.tsx"
       ]
+    },
+    {
+      "component": "Alert",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "start an investigation from a selection: the reason a creation failed, shown inside the dialog so that it is announced (role alert) while the dialog is open; the page notification is outside the modal. Default elevation, on the dialog's layer-0 surface.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/workspaces/investigations/StartInvestigationDialog.tsx"
+      ]
     }
   ]
 }

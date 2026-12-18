@@ -284,7 +284,7 @@ describe('StartInvestigationFromSelection', () => {
     fireEvent.change(screen.getByRole('textbox', { name: /Description/ }), { target: { value: 'Seen in **two** campaigns' } });
     await addInDialog();
 
-    expect(mocks.startInvestigation).toHaveBeenCalledWith('Cobalt Strike review', ['tool-1', 'rel-1', 'malware-1'], 'Seen in **two** campaigns');
+    expect(mocks.startInvestigation).toHaveBeenCalledWith('Cobalt Strike review', ['tool-1', 'rel-1', 'malware-1'], 'Seen in **two** campaigns', expect.any(Function));
   });
 
   it('creates nothing when the dialog is cancelled, and proposes the default name again when started again', async () => {
@@ -300,15 +300,28 @@ describe('StartInvestigationFromSelection', () => {
     expect(nameAgain.value).toMatch(/^Cobalt Strike \+1 \(.+\)$/);
   });
 
-  it('keeps the dialog open after a failed creation, so that it can be retried', async () => {
-    // The hook reports the failure itself: the dialog only sees the creation end without leaving the page
+  it('keeps the dialog open after a failed creation, says why, and lets it be retried', async () => {
+    mocks.startInvestigation.mockImplementationOnce((_name, _ids, _description, onError) => onError('You are not allowed to do this.'));
     fireEvent.click(button().startButton);
     await addInDialog();
 
-    expect(mocks.startInvestigation).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('start-investigation-dialog')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('You are not allowed to do this.');
     await addInDialog();
     expect(mocks.startInvestigation).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('forgets a failed creation once the dialog is cancelled', async () => {
+    mocks.startInvestigation.mockImplementationOnce((_name, _ids, _description, onError) => onError('You are not allowed to do this.'));
+    const { startButton } = button();
+    fireEvent.click(startButton);
+    await addInDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    fireEvent.click(startButton);
+    await screen.findByTestId('start-investigation-dialog');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('cannot be started twice while the investigation is being created', () => {

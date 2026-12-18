@@ -147,6 +147,7 @@ const StartInvestigationFromSelection = ({
   const { startInvestigation, creating } = useStartInvestigation();
   const [fetching, setFetching] = useState(false);
   const [pending, setPending] = useState<{ name: string; entityIds: string[] } | null>(null);
+  const [creationError, setCreationError] = useState<string>();
   const request = useRef<Subscription | null>(null);
 
   // Leaving the list while the selection or its links are fetched creates no investigation
@@ -275,8 +276,15 @@ const StartInvestigationFromSelection = ({
         <StartInvestigationDialog
           defaultName={pending.name}
           creating={creating}
-          onAdd={(name, description) => startInvestigation(name, pending.entityIds, description)}
-          onClose={() => setPending(null)}
+          error={creationError}
+          onAdd={(name, description) => {
+            setCreationError(undefined);
+            startInvestigation(name, pending.entityIds, description, setCreationError);
+          }}
+          onClose={() => {
+            setPending(null);
+            setCreationError(undefined);
+          }}
         />
       )}
     </>

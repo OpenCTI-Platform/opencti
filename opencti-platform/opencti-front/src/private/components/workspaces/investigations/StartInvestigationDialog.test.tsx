@@ -49,6 +49,15 @@ describe('StartInvestigationDialog', () => {
     expect(screen.getByText('Name must be at least 2 characters')).toBeInTheDocument();
     fireEvent.keyDown(name, { key: 'Enter' });
     expect(onAdd).not.toHaveBeenCalled();
+
+    // One character for the platform, though two for JavaScript
+    fireEvent.change(name, { target: { value: '🔎' } });
+    expect(add).toBeDisabled();
+  });
+
+  it('says why the creation failed inside the dialog', () => {
+    dialog({ error: 'You are not allowed to do this.' });
+    expect(screen.getByRole('alert')).toHaveTextContent('You are not allowed to do this.');
   });
 
   it('closes on Cancel and on Escape', () => {

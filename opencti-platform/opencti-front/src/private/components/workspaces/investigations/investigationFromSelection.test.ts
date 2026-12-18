@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { hasPostFilteredKey, investigationDefaultName, investigationEntityIds, isInvestigableSelection, knowledgeRelationshipTypes } from './investigationFromSelection';
+import {
+  hasPostFilteredKey,
+  investigationDefaultName,
+  investigationEntityIds,
+  investigationNameLength,
+  isInvestigableSelection,
+  knowledgeRelationshipTypes,
+} from './investigationFromSelection';
 
 describe('investigationEntityIds', () => {
   it('adds the source and target of relationships and sightings, so the graph can draw them', () => {
@@ -41,6 +48,15 @@ describe('isInvestigableSelection', () => {
   it('refuses a selection holding any other type', () => {
     expect(isInvestigableSelection(['Malware', 'Label'], investigableTypes)).toBe(false);
     expect(isInvestigableSelection(['User'], investigableTypes)).toBe(false);
+  });
+});
+
+describe('investigationNameLength', () => {
+  it('counts the characters of a name as the platform does', () => {
+    expect(investigationNameLength('APT28')).toBe(5);
+    expect(investigationNameLength('🔎')).toBe(1);
+    expect(investigationNameLength('❤️')).toBe(1);
+    expect(investigationNameLength('🔎 APT28')).toBe(7);
   });
 });
 

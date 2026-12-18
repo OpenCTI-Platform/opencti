@@ -1,24 +1,26 @@
 import React, { useState } from 'react';
 import Button from '@common/button/Button';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle, Input, MarkdownField, Text } from '@filigran/design-system';
+import { Alert, Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle, Input, MarkdownField, Text } from '@filigran/design-system';
 import { useFormatter } from '../../../../components/i18n';
 import MarkdownDisplay from '../../../../components/markdownDisplay/MarkdownDisplay';
 import useMarkdownFieldLabels from '../../../../components/fields/useMarkdownFieldLabels';
 import { isImeComposing } from '../../../../utils/domEvent';
+import { investigationNameLength } from './investigationFromSelection';
 
 interface StartInvestigationDialogProps {
   defaultName: string;
   creating: boolean;
+  error?: string;
   onAdd: (name: string, description: string) => void;
   onClose: () => void;
 }
 
-const StartInvestigationDialog = ({ defaultName, creating, onAdd, onClose }: StartInvestigationDialogProps) => {
+const StartInvestigationDialog = ({ defaultName, creating, error, onAdd, onClose }: StartInvestigationDialogProps) => {
   const { t_i18n } = useFormatter();
   const markdownLabels = useMarkdownFieldLabels();
   const [name, setName] = useState(defaultName);
   const [description, setDescription] = useState('');
-  const nameError = name.trim().length < 2 ? t_i18n('Name must be at least 2 characters') : undefined;
+  const nameError = investigationNameLength(name.trim()) < 2 ? t_i18n('Name must be at least 2 characters') : undefined;
 
   const add = () => {
     if (!nameError && !creating) onAdd(name.trim(), description);
@@ -37,6 +39,8 @@ const StartInvestigationDialog = ({ defaultName, creating, onAdd, onClose }: Sta
         </DialogTitle>
         <DialogBody>
           <div className="flex flex-col gap-4">
+            {/* Inside the dialog, where a screen reader announces it: the page notification is outside */}
+            {error && <Alert severity="error" title={error} />}
             <Input
               label={t_i18n('Name')}
               name="investigation-name"
