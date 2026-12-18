@@ -1,5 +1,5 @@
 import { environment, getStoppingState, logApp, setStoppingState } from './config/conf';
-import platformInit, { checkFeatureFlags, checkSystemDependencies } from './initialization';
+import platformInit, { checkFeatureFlags, checkGraphqlSecurity, checkSystemDependencies } from './initialization';
 import cacheManager from './manager/cacheManager';
 import { shutdownRedisClients } from './database/redis';
 import { shutdownModules, startModules } from './managers';
@@ -12,6 +12,7 @@ export const platformStart = async () => {
   logApp.info('[OPENCTI] Starting platform', { environment });
   try {
     checkFeatureFlags();
+    checkGraphqlSecurity();
     // Check all dependencies access
     try {
       await checkSystemDependencies();

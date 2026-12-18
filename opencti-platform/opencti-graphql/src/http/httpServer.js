@@ -14,7 +14,7 @@ import passport from 'passport';
 import conf, { basePath, booleanConf, loadCert, logApp, PORT } from '../config/conf';
 import rateLimit from 'express-rate-limit';
 import createApp from './httpPlatform';
-import createApolloServer from '../graphql/graphql';
+import createApolloServer, { createSubscriptionServerOptions } from '../graphql/graphql';
 import { applicationSession } from '../database/session';
 import { executionContext, SYSTEM_USER } from '../utils/access';
 import { ForbiddenAccess, WorkNotALiveError } from '../config/errors';
@@ -41,7 +41,7 @@ const createHttpServer = async () => {
   app.use(rateLimit(buildRateLimiterOptions()));
   app.use(applicationSession.session);
   app.use(passport.initialize({}));
-  const { schema, apolloServer } = createApolloServer();
+  const { schema, apolloServer, protection } = createApolloServer();
   let httpServer;
   if (CERT_KEY_PATH && CERT_KEY_CERT) {
     try {
@@ -72,40 +72,38 @@ const createHttpServer = async () => {
   wsServer.on('error', (e) => {
     throw e;
   });
-  const serverCleanup = useServer({
-    schema,
-    context: async (ctx) => {
-      const req = ctx.extra.request;
-      const webSocket = ctx.extra.socket;
-      // This will be run every time the client sends a subscription request
-      const wsSession = await new Promise((resolve) => {
-        // use same session parser as normal gql queries
-        const { session } = applicationSession;
-        session(req, {}, () => {
-          if (req.session) {
-            resolve(req.session);
-          }
-          return false;
-        });
+  const extractWsSessionContext = async (ctx) => {
+    const req = ctx.extra.request;
+    const webSocket = ctx.extra.socket;
+    // This will be run every time the client sends a subscription request
+    const wsSession = await new Promise((resolve) => {
+      // use same session parser as normal gql queries
+      const { session } = applicationSession;
+      session(req, {}, () => {
+        if (req.session) {
+          resolve(req.session);
+        }
+        return false;
       });
-      // We have a good session. attach to context
-      if (wsSession?.user) {
-        const context = executionContext('api');
-        const origin = {
-          socket: 'subscription',
-          ip: webSocket._socket.remoteAddress,
-          user_id: wsSession.user?.id,
-          group_ids: wsSession.user?.groups?.map((g) => g.internal_id) ?? [],
-          organization_ids: wsSession.user?.organizations?.map((o) => o.internal_id) ?? [],
-        };
-        const platformUsers = await getEntitiesMapFromCache(context, SYSTEM_USER, ENTITY_TYPE_USER);
-        const logged = platformUsers.get(wsSession?.user.id);
-        context.user = { ...wsSession?.user, ...logged, origin };
-        return context;
-      }
-      throw ForbiddenAccess('User must be authenticated');
-    },
-  }, wsServer);
+    });
+    // We have a good session. attach to context
+    if (wsSession?.user) {
+      const context = executionContext('api');
+      const origin = {
+        socket: 'subscription',
+        ip: webSocket._socket.remoteAddress,
+        user_id: wsSession.user?.id,
+        group_ids: wsSession.user?.groups?.map((g) => g.internal_id) ?? [],
+        organization_ids: wsSession.user?.organizations?.map((o) => o.internal_id) ?? [],
+      };
+      const platformUsers = await getEntitiesMapFromCache(context, SYSTEM_USER, ENTITY_TYPE_USER);
+      const logged = platformUsers.get(wsSession?.user.id);
+      context.user = { ...wsSession?.user, ...logged, origin };
+      return context;
+    }
+    throw ForbiddenAccess('User must be authenticated');
+  };
+  const serverCleanup = useServer(createSubscriptionServerOptions({ schema, protection, context: extractWsSessionContext }), wsServer);
 
   apolloServer.addPlugin(ApolloServerPluginDrainHttpServer({ httpServer }));
   apolloServer.addPlugin({
