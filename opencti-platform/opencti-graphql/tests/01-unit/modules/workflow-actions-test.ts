@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActionRegistry } from '../../../src/modules/workflow/registry/workflow-actions';
 
 vi.mock('../../../src/modules/draftWorkspace/draftWorkspace-domain', () => ({
-  validateDraftWorkspace: vi.fn(),
+  publishDraftWorkspaceFromWorkflow: vi.fn(),
   draftWorkspaceEditAuthorizedMembers: vi.fn(),
 }));
 
@@ -188,7 +188,7 @@ describe('ActionRegistry.updateAuthorizedMembers (AUTHOR)', () => {
     vi.resetModules();
     vi.doMock('../../../src/utils/authorizedMembers', () => ({ editAuthorizedMembers: vi.fn() }));
     vi.doMock('../../../src/modules/draftWorkspace/draftWorkspace-domain', () => ({
-      validateDraftWorkspace: vi.fn(),
+      publishDraftWorkspaceFromWorkflow: vi.fn(),
       draftWorkspaceEditAuthorizedMembers: vi.fn(),
     }));
     vi.doMock('../../../src/config/conf', async () => {
@@ -273,7 +273,7 @@ describe('ActionRegistry.updateAuthorizedMembers (CREATORS)', () => {
     vi.doMock('../../../src/utils/authorizedMembers', () => ({ editAuthorizedMembers: vi.fn() }));
     vi.doMock('../../../src/schema/stixRefRelationship', () => ({ RELATION_CREATED_BY: 'created-by', RELATION_OBJECT_ASSIGNEE: 'object-assignee', RELATION_OBJECT_PARTICIPANT: 'object-participant' }));
     vi.doMock('../../../src/modules/draftWorkspace/draftWorkspace-domain', () => ({
-      validateDraftWorkspace: vi.fn(),
+      publishDraftWorkspaceFromWorkflow: vi.fn(),
       draftWorkspaceEditAuthorizedMembers: vi.fn(),
     }));
     vi.doMock('../../../src/config/conf', async () => {
@@ -353,7 +353,7 @@ describe('ActionRegistry.updateAuthorizedMembers (ASSIGNEES)', () => {
     vi.doMock('../../../src/utils/authorizedMembers', () => ({ editAuthorizedMembers: vi.fn() }));
     vi.doMock('../../../src/schema/stixRefRelationship', () => ({ RELATION_CREATED_BY: 'created-by', RELATION_OBJECT_ASSIGNEE: 'object-assignee', RELATION_OBJECT_PARTICIPANT: 'object-participant' }));
     vi.doMock('../../../src/modules/draftWorkspace/draftWorkspace-domain', () => ({
-      validateDraftWorkspace: vi.fn(),
+      publishDraftWorkspaceFromWorkflow: vi.fn(),
       draftWorkspaceEditAuthorizedMembers: vi.fn(),
     }));
     vi.doMock('../../../src/config/conf', async () => {
@@ -434,7 +434,7 @@ describe('ActionRegistry.updateAuthorizedMembers (PARTICIPANTS)', () => {
     vi.doMock('../../../src/utils/authorizedMembers', () => ({ editAuthorizedMembers: vi.fn() }));
     vi.doMock('../../../src/schema/stixRefRelationship', () => ({ RELATION_CREATED_BY: 'created-by', RELATION_OBJECT_ASSIGNEE: 'object-assignee', RELATION_OBJECT_PARTICIPANT: 'object-participant' }));
     vi.doMock('../../../src/modules/draftWorkspace/draftWorkspace-domain', () => ({
-      validateDraftWorkspace: vi.fn(),
+      publishDraftWorkspaceFromWorkflow: vi.fn(),
       draftWorkspaceEditAuthorizedMembers: vi.fn(),
     }));
     vi.doMock('../../../src/config/conf', async () => {
@@ -516,7 +516,7 @@ describe('ActionRegistry.validateDraft', () => {
     vi.resetModules();
     mockValidateDraftWorkspace = vi.fn().mockResolvedValue(undefined);
     vi.doMock('../../../src/modules/draftWorkspace/draftWorkspace-domain', () => ({
-      validateDraftWorkspace: mockValidateDraftWorkspace,
+      publishDraftWorkspaceFromWorkflow: mockValidateDraftWorkspace,
       draftWorkspaceEditAuthorizedMembers: vi.fn(),
     }));
     vi.doMock('../../../src/config/conf', async () => {
@@ -536,7 +536,7 @@ describe('ActionRegistry.validateDraft', () => {
     vi.restoreAllMocks();
   });
 
-  it('calls validateDraftWorkspace with the entity id', async () => {
+  it('calls publishDraftWorkspaceFromWorkflow with the entity id', async () => {
     const ctx = {
       user: { id: 'user-id' },
       entity: { id: 'draft-entity-id', internal_id: 'draft-entity-id', entity_type: 'DraftWorkspace' },
@@ -546,7 +546,7 @@ describe('ActionRegistry.validateDraft', () => {
     expect(mockValidateDraftWorkspace).toHaveBeenCalledWith(ctx.context, ctx.user, 'draft-entity-id');
   });
 
-  it('propagates errors thrown by validateDraftWorkspace', async () => {
+  it('propagates errors thrown by publishDraftWorkspaceFromWorkflow', async () => {
     mockValidateDraftWorkspace.mockRejectedValue(new Error('Validation failed'));
     const ctx = {
       user: { id: 'user-id' },
@@ -572,7 +572,7 @@ describe('ActionRegistry.updateAuthorizedMembers (skipAdminValidation)', () => {
     mockDraftWorkspaceEditAuthorizedMembers = vi.fn().mockResolvedValue(undefined);
     vi.doMock('../../../src/utils/authorizedMembers', () => ({ editAuthorizedMembers: mockEditAuthorizedMembers }));
     vi.doMock('../../../src/modules/draftWorkspace/draftWorkspace-domain', () => ({
-      validateDraftWorkspace: vi.fn(),
+      publishDraftWorkspaceFromWorkflow: vi.fn(),
       draftWorkspaceEditAuthorizedMembers: mockDraftWorkspaceEditAuthorizedMembers,
     }));
     vi.doMock('../../../src/config/conf', async () => {

@@ -11,6 +11,7 @@ import { updateAttribute } from '../../../database/middleware';
 import { storeLoadById } from '../../../database/middleware-loader';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { bypassDraftContext } from '../../../utils/draftContext';
+import { WORKFLOW_MANAGER_USER } from '../../../utils/access';
 import { ActionRegistry } from '../registry/workflow-actions';
 import { ENTITY_TYPE_WORKFLOW_INSTANCE, type WorkflowPendingTransition } from '../types/workflow-types';
 
@@ -92,8 +93,10 @@ export const reportWorkflowAsyncActionResult = async (
       logApp.warn('[workflow-async-completion] Failed to load full entity, falling back to stub', { entityId: instanceEntity.entity_id, error: err });
       return null;
     });
+  // Actions run as the workflow manager, as in phase 1: whoever reports the async result (worker, connector)
+  // must not change what they are allowed to do
   const workflowContext = {
-    user: executionUser,
+    user: WORKFLOW_MANAGER_USER,
     entity: fullEntity ?? { id: instanceEntity.entity_id },
     context: executionContext,
     runtimeParams: pendingTransition.runtimeParams ?? {},
