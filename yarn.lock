@@ -11033,10 +11033,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"convert@npm:8.2.1":
-  version: 8.2.1
-  resolution: "convert@npm:8.2.1"
-  checksum: 10c0/7d128e961d72e9fb592bfc9a886084815e922dd1e6f7464af5a7a34ff21bc3aa225bb0bf8fbcd8032b70bd1cf7ed2802ed47e5a48aa45ef316824b93816fd506
+"convert@npm:8.3.0":
+  version: 8.3.0
+  resolution: "convert@npm:8.3.0"
+  checksum: 10c0/cd51167863b6bbfcf738ff411dd02a722a146087d311b15151dbccd734e3d1a90fd00e0ac65c71979dbe40d5a0cfe969ad9caadf72ae3a589af3af9adc75b5f7
   languageName: node
   linkType: hard
 
@@ -18586,7 +18586,7 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:5.1.2"
     analytics: "npm:0.8.19"
     apexcharts: "npm:4.7.0"
-    convert: "npm:8.2.1"
+    convert: "npm:8.3.0"
     d3-scale: "npm:4.0.3"
     d3-timer: "npm:3.0.2"
     date-fns: "npm:4.4.0"
@@ -18773,7 +18773,7 @@ __metadata:
     compression: "npm:1.8.2"
     content-disposition: "npm:3.1.0"
     content-type: "npm:3.1.1"
-    convert: "npm:8.2.1"
+    convert: "npm:8.3.0"
     cors: "npm:2.8.6"
     csv-parse: "npm:7.0.3"
     dataloader: "npm:2.2.3"
