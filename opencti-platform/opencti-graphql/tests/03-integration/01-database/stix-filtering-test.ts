@@ -168,6 +168,11 @@ describe('Stix Filtering', () => {
     }
   });
 
+  it.each(['coverage_last_result', 'coverage_valid_from', 'coverage_valid_to'])('accepts the %s date key of a security coverage result', async (key) => {
+    const dateFilter = { mode: 'and', filterGroups: [], filters: [{ key: [key], operator: 'within', mode: 'or', values: ['now-7d', 'now'] }] } as FilterGroup;
+    await expect(validateFilterGroupForStixMatch(testContext, ADMIN_USER, dateFilter)).resolves.toBeUndefined();
+  });
+
   it('matches stix objects with basic filter groups', async () => {
     let filterGroup = {
       mode: 'and',

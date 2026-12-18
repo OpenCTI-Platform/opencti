@@ -245,6 +245,9 @@ const STATIC_STIX_FILTERS = [
   'x_opencti_ssvc_automatable',
   'x_opencti_ssvc_technical_impact',
   'x_opencti_closing_reason',
+  'coverage_last_result',
+  'coverage_valid_from',
+  'coverage_valid_to',
 ];
 const customFieldStixFilterKeysQuery = graphql`
   query filtersUtilsCustomFieldStixFilterKeysQuery($entityType: String) {

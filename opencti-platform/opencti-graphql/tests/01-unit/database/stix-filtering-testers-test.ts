@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // import modules to be able to test correctly types
 import '../../../src/modules/index';
 
@@ -1252,6 +1252,67 @@ describe('Stix filter testers', () => {
     it('should not match has_changed without an event', () => {
       expect(testers.testCoverageInformation(hasCovered, coverageFilter([], 'has_changed'))).toEqual(false);
       expect(testers.testCoverageInformation(hasCovered, coverageFilter([], 'not_has_changed'))).toEqual(true);
+    });
+  });
+
+  describe.each([
+    { key: 'coverage_last_result', tester: testers.testCoverageLastResult },
+    { key: 'coverage_valid_from', tester: testers.testCoverageValidFrom },
+    { key: 'coverage_valid_to', tester: testers.testCoverageValidTo },
+  ])('by Security Coverage Result date (key=$key)', ({ key, tester }) => {
+    const NOW = '2026-12-17T12:00:00.000Z';
+    const stixRecent = { type: 'security-coverage-result', [key]: '2026-12-15T10:00:00.000Z' };
+    const stixOld = { type: 'security-coverage-result', [key]: '2025-01-01T00:00:00.000Z' };
+    // an empty date is null in the stored entity, and the converter exports it as is
+    const stixNull = { type: 'security-coverage-result', [key]: null };
+    const stixWithout = { type: 'security-coverage-result' };
+    const dateFilter = (operator: string, values: string[] = [], mode = 'or') => ({ key: [key], mode, operator, values } as Filter);
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(NOW));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('should compare to an absolute date', () => {
+      expect(tester(stixRecent, dateFilter('gt', ['2026-01-01T00:00:00.000Z']))).toEqual(true);
+      expect(tester(stixOld, dateFilter('gt', ['2026-01-01T00:00:00.000Z']))).toEqual(false);
+      expect(tester(stixOld, dateFilter('lt', ['2026-01-01T00:00:00.000Z']))).toEqual(true);
+      expect(tester(stixWithout, dateFilter('gt', ['2026-01-01T00:00:00.000Z']))).toEqual(false);
+      expect(tester(stixNull, dateFilter('lt', ['2026-01-01T00:00:00.000Z']))).toEqual(false);
+    });
+
+    it('should compare to a relative date', () => {
+      expect(tester(stixRecent, dateFilter('gte', ['now-7d']))).toEqual(true);
+      expect(tester(stixOld, dateFilter('gte', ['now-7d']))).toEqual(false);
+      expect(tester(stixOld, dateFilter('lt', ['now-7d']))).toEqual(true);
+    });
+
+    it('should test a date within a range, bounds included', () => {
+      expect(tester(stixRecent, dateFilter('within', ['now-7d', 'now']))).toEqual(true);
+      expect(tester(stixOld, dateFilter('within', ['now-7d', 'now']))).toEqual(false);
+      expect(tester(stixWithout, dateFilter('within', ['now-7d', 'now']))).toEqual(false);
+      expect(tester(stixRecent, dateFilter('within', ['2026-12-15T10:00:00.000Z', '2026-12-15T10:00:00.000Z']))).toEqual(true);
+    });
+
+    it('should test an empty date with nil and not_nil', () => {
+      expect(tester(stixWithout, dateFilter('nil'))).toEqual(true);
+      expect(tester(stixNull, dateFilter('nil'))).toEqual(true);
+      expect(tester(stixRecent, dateFilter('nil'))).toEqual(false);
+      expect(tester(stixWithout, dateFilter('not_nil'))).toEqual(false);
+      expect(tester(stixNull, dateFilter('not_nil'))).toEqual(false);
+      expect(tester(stixRecent, dateFilter('not_nil'))).toEqual(true);
+    });
+
+    it('should test has_changed and not_has_changed with the changed attributes of the event', () => {
+      const changed = { filterKey: key, eventContext: { changedAttributes: [key, 'description'] } };
+      const notChanged = { filterKey: key, eventContext: { changedAttributes: ['description'] } };
+      expect(tester(stixRecent, dateFilter('has_changed'), changed)).toEqual(true);
+      expect(tester(stixRecent, dateFilter('has_changed'), notChanged)).toEqual(false);
+      expect(tester(stixRecent, dateFilter('not_has_changed'), changed)).toEqual(false);
+      expect(tester(stixRecent, dateFilter('not_has_changed'), notChanged)).toEqual(true);
     });
   });
 });

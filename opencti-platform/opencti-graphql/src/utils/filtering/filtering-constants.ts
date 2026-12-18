@@ -79,6 +79,9 @@ export const SSVC_EXPLOITATION_FILTER = 'x_opencti_ssvc_exploitation';
 export const SSVC_AUTOMATABLE_FILTER = 'x_opencti_ssvc_automatable';
 export const SSVC_TECHNICAL_IMPACT_FILTER = 'x_opencti_ssvc_technical_impact';
 export const CLOSING_REASON_FILTER = 'x_opencti_closing_reason';
+export const COVERAGE_LAST_RESULT_FILTER = 'coverage_last_result';
+export const COVERAGE_VALID_FROM_FILTER = 'coverage_valid_from';
+export const COVERAGE_VALID_TO_FILTER = 'coverage_valid_to';
 
 // special cases
 export const IDS_FILTER = 'ids';
