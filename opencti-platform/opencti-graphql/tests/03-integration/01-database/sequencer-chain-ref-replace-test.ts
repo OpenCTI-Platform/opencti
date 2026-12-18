@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createEntity, createRelation, deleteElementById } from '../../../src/database/middleware';
 import { elFlushSequencerWrites, elRefreshIndices } from '../../../src/database/engine';
-import { fullRelationsList } from '../../../src/database/middleware-loader';
+import { fullRelationsList, storeLoadById } from '../../../src/database/middleware-loader';
 import { ES_INDEX_PREFIX } from '../../../src/database/utils';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
@@ -301,5 +301,92 @@ describe('Sequencer chain: a step replacing a ref written by the previous step o
     await elFlushSequencerWrites(testContext, ADMIN_USER, writes);
     sequencerIdentityMap.clearWritten();
     await elRefreshIndices([`${ES_INDEX_PREFIX}*`]);
+  });
+
+  // The other claim sites: an upsert of the entity found by its standard id among several (upsertElement), and the merge
+  // a creation does when its stix id names another entity (both merged entities claimed before the merge). Each refusal
+  // is thrown where its caller holds it: none may reject a promise nobody holds yet (unhandled rejection) while the
+  // caller's finally awaits its unlock. written: elements an earlier apply of the batch wrote (no basis left in the map).
+  const refusedWhileHeld = async (heldIds: string[], input: Record<string, unknown>, written: string[] = []) => {
+    const running: object[] = [];
+    const writes = new SequencerWriteBuffer();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    sequencerIdentityMap.beginBatch(Date.now());
+    written.forEach((id) => sequencerIdentityMap.markWrittenInBatch(id));
+    setCurrentWriteBuffer(writes);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      heldIds.forEach((id) => expect(claimElement(running, id)).toBe(true));
+      const context = { ...testContext, sequencer: { scope: 'applying', resolutions: sequencerIdentityMap, stripSink: [] } } as AuthContext;
+      const refused = await createEntity(context, ADMIN_USER, input, ENTITY_TYPE_MALWARE).then(() => undefined, (error) => error);
+      await new Promise((resolve) => {
+        setTimeout(resolve, 50);
+      });
+      expect(unhandled, 'no unhandled rejection').toEqual([]);
+      return { refused, buffered: writes.writeCount() };
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+      setCurrentWriteBuffer(null);
+      clearClaims();
+      sequencerIdentityMap.clearWritten();
+    }
+  };
+
+  it('should refuse the upsert of the entity found by its standard id among several while another apply holds it', async () => {
+    const target = await createEntity(testContext, ADMIN_USER, { name: 'CLAIMED_STANDARD' }, ENTITY_TYPE_MALWARE);
+    const other = await createEntity(testContext, ADMIN_USER, { name: 'CLAIMED_ALIAS' }, ENTITY_TYPE_MALWARE);
+    created.push({ id: target.internal_id, type: ENTITY_TYPE_MALWARE }, { id: other.internal_id, type: ENTITY_TYPE_MALWARE });
+    const { refused, buffered } = await refusedWhileHeld([target.internal_id], { name: 'CLAIMED_STANDARD', aliases: ['CLAIMED_ALIAS'], description: 'second' });
+    expect(refused?.extensions?.data?.key).toEqual(SEQUENCER_CONCURRENT_APPLY_KEY);
+    expect(refused?.extensions?.data?.id).toEqual(target.internal_id);
+    expect(buffered, 'nothing buffered by the refused apply').toEqual(0);
+  });
+
+  it('should refuse the merge of a creation while another apply holds one of the merged entities, before merging', async () => {
+    const target = await createEntity(testContext, ADMIN_USER, { name: 'MERGE_STANDARD' }, ENTITY_TYPE_MALWARE);
+    const source = await createEntity(testContext, ADMIN_USER, { name: 'MERGE_SOURCE' }, ENTITY_TYPE_MALWARE);
+    created.push({ id: target.internal_id, type: ENTITY_TYPE_MALWARE }, { id: source.internal_id, type: ENTITY_TYPE_MALWARE });
+    const input = { name: 'MERGE_STANDARD', aliases: ['MERGE_SOURCE'], stix_id: source.standard_id };
+    const { refused, buffered } = await refusedWhileHeld([source.internal_id], input);
+    expect(refused?.extensions?.data?.key).toEqual(SEQUENCER_CONCURRENT_APPLY_KEY);
+    expect(refused?.extensions?.data?.id).toEqual(source.internal_id);
+    expect(buffered).toEqual(0);
+    expect((await storeLoadById(testContext, ADMIN_USER, source.internal_id, ENTITY_TYPE_MALWARE))?.internal_id, 'not merged').toEqual(source.internal_id);
+  });
+
+  it('should refuse the forced merge (update) of a creation while another apply holds one of the merged entities, before merging', async () => {
+    const first = await createEntity(testContext, ADMIN_USER, { name: 'FORCED_FIRST' }, ENTITY_TYPE_MALWARE);
+    const second = await createEntity(testContext, ADMIN_USER, { name: 'FORCED_SECOND' }, ENTITY_TYPE_MALWARE);
+    created.push({ id: first.internal_id, type: ENTITY_TYPE_MALWARE }, { id: second.internal_id, type: ENTITY_TYPE_MALWARE });
+    const input = { name: 'FORCED_NEW', aliases: ['FORCED_FIRST', 'FORCED_SECOND'], update: true };
+    const { refused, buffered } = await refusedWhileHeld([second.internal_id], input);
+    expect(refused?.extensions?.data?.key).toEqual(SEQUENCER_CONCURRENT_APPLY_KEY);
+    expect(refused?.extensions?.data?.id).toEqual(second.internal_id);
+    expect(buffered).toEqual(0);
+    const kept = await Promise.all([first, second].map(({ internal_id }) => storeLoadById(testContext, ADMIN_USER, internal_id, ENTITY_TYPE_MALWARE)));
+    expect(kept.map((element) => element?.internal_id), 'not merged').toEqual([first.internal_id, second.internal_id]);
+  });
+
+  it('should refuse the upsert of the target picked among several found by aliases while another apply holds it', async () => {
+    const first = await createEntity(testContext, ADMIN_USER, { name: 'PICKED_FIRST' }, ENTITY_TYPE_MALWARE);
+    const second = await createEntity(testContext, ADMIN_USER, { name: 'PICKED_SECOND' }, ENTITY_TYPE_MALWARE);
+    created.push({ id: first.internal_id, type: ENTITY_TYPE_MALWARE }, { id: second.internal_id, type: ENTITY_TYPE_MALWARE });
+    // neither is found by the standard id of the input, no merge asked: one of them is picked and upserted
+    const { refused, buffered } = await refusedWhileHeld([first.internal_id, second.internal_id], { name: 'PICKED_NEW', aliases: ['PICKED_FIRST', 'PICKED_SECOND'] });
+    expect(refused?.extensions?.data?.key).toEqual(SEQUENCER_CONCURRENT_APPLY_KEY);
+    expect([first.internal_id, second.internal_id]).toContain(refused?.extensions?.data?.id);
+    expect(buffered).toEqual(0);
+  });
+
+  it('should refuse the upsert after a forced merge when an earlier apply of the batch wrote the target', async () => {
+    const first = await createEntity(testContext, ADMIN_USER, { name: 'STALE_FIRST' }, ENTITY_TYPE_MALWARE);
+    const second = await createEntity(testContext, ADMIN_USER, { name: 'STALE_SECOND' }, ENTITY_TYPE_MALWARE);
+    created.push({ id: first.internal_id, type: ENTITY_TYPE_MALWARE }, { id: second.internal_id, type: ENTITY_TYPE_MALWARE });
+    const input = { name: 'STALE_NEW', aliases: ['STALE_FIRST', 'STALE_SECOND'], update: true };
+    // the merge itself writes directly: the upsert behind it is the one refused, the intent replays on the merged element
+    const { refused } = await refusedWhileHeld([], input, [first.internal_id, second.internal_id]);
+    expect(refused?.extensions?.code).toEqual(SEQUENCER_REF_CHANGE_IN_BATCH_ERROR);
+    expect(refused?.extensions?.data?.key).toEqual(SEQUENCER_UPSERT_BASIS_KEY);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeApplyLevels, groupIndicesByLevel, producerOutcome, refusalReason, runBounded } from '../../../src/database/sequencer/sequencer-apply-levels';
+import { computeApplyLevels, groupIndicesByLevel, producerOutcome, refusalReason, runBounded, runLevel } from '../../../src/database/sequencer/sequencer-apply-levels';
 import { SequencerRefChangeInBatchError, SEQUENCER_UPSERT_BASIS_KEY } from '../../../src/config/errors';
 
 describe('sequencer apply levels', () => {
@@ -68,6 +68,46 @@ describe('sequencer apply levels', () => {
       seen.push(i);
     });
     expect(seen).toEqual([3, 1, 2]);
+  });
+
+  // task 0050: a group refused before for an element another running apply held applies alone, after the others
+  it('runLevel applies the solo groups one by one, each alone, after the others of the level', async () => {
+    let inFlight = 0;
+    const events: string[] = [];
+    await runLevel([0, 1, 2, 3, 4], 4, (i) => i === 1 || i === 3, async (i) => {
+      inFlight += 1;
+      events.push(`start ${i} with ${inFlight}`);
+      await new Promise((resolve) => {
+        setTimeout(resolve, 5);
+      });
+      inFlight -= 1;
+    });
+    expect(events.slice(0, 3).map((e) => e.split(' ')[1]).sort()).toEqual(['0', '2', '4']);
+    expect(events.slice(1, 3).some((e) => !e.endsWith('with 1')), 'the others overlap').toBe(true);
+    expect(events.slice(3)).toEqual(['start 1 with 1', 'start 3 with 1']);
+  });
+
+  it('runLevel without a solo group overlaps them all, and with only solo groups applies them one by one in order', async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const seen: number[] = [];
+    const task = async (i: number) => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => {
+        setTimeout(resolve, 5);
+      });
+      seen.push(i);
+      inFlight -= 1;
+    };
+    await runLevel([0, 1, 2], 4, () => false, task);
+    expect(maxInFlight).toBe(3);
+    expect(seen.sort()).toEqual([0, 1, 2]);
+    maxInFlight = 0;
+    seen.length = 0;
+    await runLevel([2, 0, 1], 4, () => true, task);
+    expect(maxInFlight).toBe(1);
+    expect(seen).toEqual([2, 0, 1]);
   });
 });
 

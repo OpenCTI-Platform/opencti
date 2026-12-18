@@ -14,10 +14,16 @@ export const claimElement = (owner: object, internalId: string): boolean => {
   return true;
 };
 
-export const releaseClaims = (owner: object) => {
+// the elements the apply held
+export const releaseClaims = (owner: object): string[] => {
+  const released: string[] = [];
   claims.forEach((holder, internalId) => {
-    if (holder === owner) claims.delete(internalId);
+    if (holder === owner) {
+      claims.delete(internalId);
+      released.push(internalId);
+    }
   });
+  return released;
 };
 
 export const clearClaims = () => claims.clear();

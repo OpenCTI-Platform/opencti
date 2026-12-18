@@ -59,6 +59,10 @@ export interface SequencerIntent {
   parkedAt?: number;
   parkDeadline?: number;
   expired?: boolean;
+  // task 0050: refused once because another running apply held an element it upserts (concurrent_apply): it applies
+  // alone from then on (runLevel), so two applies claiming in opposite orders cannot refuse each other again. Best
+  // effort: kept on this intent object until it settles, never cleared, lost if the intent is built again (one more refusal)
+  concurrentRefused?: boolean;
   // stripSink: the loop's per-apply sink, set on the applying context (sequencer-strip-sink.ts);
   // noopSink: the elements the apply upserted without change, by internal id (sequencer-noop-memo.ts);
   // basisSink: the with-refs bases of the elements the apply created or upserted, by internal id (task 0050)

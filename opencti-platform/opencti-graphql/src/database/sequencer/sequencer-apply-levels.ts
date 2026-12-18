@@ -111,3 +111,13 @@ export const runBounded = async <T, R>(items: T[], limit: number, fn: (item: T, 
   await Promise.all(Array.from({ length: width }, () => worker()));
   return results;
 };
+
+// task 0050: one apply level: the groups at most `limit` at a time, then the solo ones (refused before for an element
+// another running apply held, sequencer-apply-claims.ts) one by one, each alone in the node once the others are done.
+// A solo group may come after a group that preceded it in the plan: the groups of one level share no candidate id, and two
+// of them meeting on an element found at apply time only had no defined order before either
+export const runLevel = async (indices: number[], limit: number, soloOf: (index: number) => boolean, fn: (index: number) => Promise<unknown>) => {
+  const solo = indices.filter(soloOf);
+  await runBounded(indices.filter((index) => !soloOf(index)), limit, fn);
+  await runBounded(solo, 1, fn);
+};

@@ -2719,14 +2719,22 @@ const refuseStaleBasisInBatch = (context: AuthContext, internalId: string) => {
     throw SequencerRefChangeInBatchError({ id: internalId, key: SEQUENCER_UPSERT_BASIS_KEY });
   }
 };
-// task 0050: the element an apply of the batch is about to upsert, claimed before its basis is read
-// (sequencer-apply-claims.ts): another running apply holding it, this one is refused before any write and goes back to
-// its lane. Entity upserts only: a relationship upsert and a creation are not claimed.
+// task 0050: the element an apply of the batch is about to upsert or merge, claimed before its basis is read or the merge
+// written (sequencer-apply-claims.ts): another running apply holding it, this one is refused before any write on that
+// element and goes back to its lane. What the apply wrote before (its nested creations and upserts) stays buffered, as
+// for the guards above. Entity upserts and merges only: a relationship upsert and a creation are not claimed.
 const claimUpsertTargetInBatch = (context: AuthContext, internalId: string) => {
   const apply = context.sequencer?.scope === 'applying' ? context.sequencer.stripSink : undefined;
   if (apply && !claimElement(apply, internalId)) {
     throw SequencerRefChangeInBatchError({ id: internalId, key: SEQUENCER_CONCURRENT_APPLY_KEY });
   }
+};
+// task 0050: both upsert guards, run by a caller inside its own try before it returns upsertElement unawaited: thrown at
+// the start of upsertElement, the refusal would reject a promise nobody holds yet while the caller's finally awaits its
+// unlock (an unhandled rejection, logged as an engine error)
+const guardUpsertTargetInBatch = (context: AuthContext, internalId: string) => {
+  claimUpsertTargetInBatch(context, internalId);
+  refuseStaleBasisInBatch(context, internalId);
 };
 export const updateAttributeMetaResolved = async <T extends StoreObject>(
   context: AuthContext,
@@ -4384,8 +4392,7 @@ const internalCreateEntityRaw = async (
       }
       if (filteredEntities.length === 1) {
         const upsertEntityOpts = { ...opts, locks: participantIds, bypassIndividualUpdate: true, elementAlreadyResolved: true };
-        claimUpsertTargetInBatch(context, filteredEntities[0].internal_id);
-        refuseStaleBasisInBatch(context, filteredEntities[0].internal_id);
+        guardUpsertTargetInBatch(context, filteredEntities[0].internal_id);
         const element = await storeLoadByIdWithRefs(context, user, filteredEntities[0].internal_id, { type });
         if (!element) {
           throw FunctionalError('Cant find element to resolve', { id: filteredEntities[0].internal_id });
@@ -4445,12 +4452,15 @@ const internalCreateEntityRaw = async (
               merge_target: mergeTarget,
             };
             logApp.info('[OPENCTI] [MERGE] Auto merging during creation', mergeInformation);
+            // task 0050: the merge writes on both elements, claimed before it like an upsert target
+            [mergeTarget, mergeSource].forEach((id) => claimUpsertTargetInBatch(context, id));
             await mergeEntities(context, user, mergeTarget, [mergeSource], { locks: participantIds });
           }
         }
         // In this mode we can safely consider this entity like the existing one.
         const otherEntities = filteredEntities.filter((e) => e.standard_id !== standardId);
         const cleanInputPatch = cleanEntityForIdsCollision(resolvedInput, type, existingByStandard, otherEntities);
+        guardUpsertTargetInBatch(context, existingByStandard.internal_id);
         return upsertElement(context, user, existingByStandard, type, cleanInputPatch, { ...opts, locks: participantIds });
       }
       if (resolvedInput.update === true) {
@@ -4461,7 +4471,10 @@ const internalCreateEntityRaw = async (
         hashMergeValidation([target, ...sources]);
         const sourceEntityIds = sources.map((s) => s.internal_id);
         logApp.info('[OPENCTI] [MERGE] Force merging (update=true) during creation', { target: target.internal_id, sources: sourceEntityIds });
+        // task 0050: the merge writes on the target and every source, claimed before it like an upsert target
+        [target.internal_id, ...sourceEntityIds].forEach((id) => claimUpsertTargetInBatch(context, id));
         await mergeEntities(context, user, target.internal_id, sourceEntityIds, { locks: participantIds });
+        guardUpsertTargetInBatch(context, target.internal_id);
         return upsertElement(context, user, target, type, resolvedInput, { ...opts, locks: participantIds });
       }
       // We can't merge, so we need at least to upsert one element.
@@ -4475,6 +4488,7 @@ const internalCreateEntityRaw = async (
         }
       }
       const cleanInputPatch = cleanEntityForIdsCollision(resolvedInput, type, selectedTarget, filteredEntities);
+      guardUpsertTargetInBatch(context, selectedTarget.internal_id);
       return upsertElement(context, user, selectedTarget, type, cleanInputPatch, { ...opts, locks: participantIds });
     }
     // Create the object

@@ -205,6 +205,16 @@ export class SequencerIdentityMap {
     entry.keys.forEach((k) => this.writtenIndex.set(k, internalId));
   }
 
+  // task 0050: an element an apply upserted or merged besides its own result (nested: the observables an indicator
+  // creates, the indicator of an observable), its writes buffered: written in the batch for the guards, and its with-refs
+  // copy, which does not hold those writes, no longer a basis
+  markWrittenInBatch(internalId: string) {
+    if (this.batchStartedAt <= 0) return;
+    this.writtenInBatch.add(internalId);
+    const entry = this.byInternalId.get(internalId);
+    if (entry) entry.withRefs = null;
+  }
+
   clearWritten() {
     this.written.clear();
     this.writtenIndex.clear();

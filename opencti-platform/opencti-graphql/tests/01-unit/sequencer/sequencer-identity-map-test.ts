@@ -266,6 +266,21 @@ describe('sequencer identity map: creations of the running batch (2026-09-25)', 
     expect(map.wasWrittenInBatch('wrote')).toBe(false);
   });
 
+  it('marks an element an apply wrote besides its result as written in the batch, its with-refs copy no longer a basis (task 0050)', () => {
+    const map = new SequencerIdentityMap();
+    map.ingestWithRefs(element('nested', 'malware--nested'));
+    map.markWrittenInBatch('nested');
+    expect(map.wasWrittenInBatch('nested'), 'outside a batch').toBe(false);
+    expect(map.hasWithRefs('nested')).toBe(true);
+    map.beginBatch(Date.now());
+    map.markWrittenInBatch('nested');
+    map.markWrittenInBatch('unknown');
+    expect(map.wasWrittenInBatch('nested')).toBe(true);
+    expect(map.hasWithRefs('nested')).toBe(false);
+    expect(map.resolveInternalId('malware--nested'), 'still known').toEqual('nested');
+    expect(map.wasWrittenInBatch('unknown')).toBe(true);
+  });
+
   it('reports an element whose id was marked absent by the pre-resolution, and no other', () => {
     const map = new SequencerIdentityMap();
     map.beginBatch(Date.now());

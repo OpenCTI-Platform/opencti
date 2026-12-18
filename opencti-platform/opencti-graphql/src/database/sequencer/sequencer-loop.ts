@@ -38,7 +38,7 @@ import {
 } from './sequencer-multi-writer';
 import { buildPendingRecords, fireReconcile, initPendingRefs, matchCreatedElement, persistPendingRecords, registerPendingRefsEsOps } from './sequencer-pending-refs';
 import type { StrippedRef, StrippedRefInput } from './sequencer-pending-refs';
-import { computeApplyLevels, groupIndicesByLevel, producerOutcome, refusalReason, runBounded } from './sequencer-apply-levels';
+import { computeApplyLevels, groupIndicesByLevel, producerOutcome, refusalReason, runLevel } from './sequencer-apply-levels';
 import { deferIntents, fireResubmit, initPendingIntents, matchLandedIntents, pendingIntentsAccepting, registerPendingIntentsEsOps } from './sequencer-pending-intents';
 import { DeferredMissingReferenceError, SEQUENCER_REF_CHANGE_IN_BATCH_ERROR } from '../../config/errors';
 import { flushSequencerEvents } from '../stream/stream-handler';
@@ -824,7 +824,8 @@ interface PendingResolution {
 // not resolve it) or at plan time (member dead), handed to the loop for origin classification
 type StripProbeInput = { targetRef: string; relType: string; ownerType: string; phase: 'apply' | 'plan' };
 
-const applyGroup = async (
+// exported for its tests (task 0050: the claims of an apply are released on every exit)
+export const applyGroup = async (
   group: CoalesceGroup,
   writtenIds: string[],
   pendings: PendingResolution[],
@@ -848,10 +849,12 @@ const applyGroup = async (
   // task 0050: whether the apply buffered writes (wroteSince)
   const writes = getCurrentWriteBuffer();
   const writesBefore = writes?.writeCount() ?? 0;
+  let settledId: string | undefined;
   try {
     const result = await leader.apply(stripSink, SEQUENCER_CONFIG.noopMemo ? noopSink : undefined, basisSink);
     const element = result?.element ?? result;
     if (element?.internal_id) {
+      settledId = element.internal_id;
       // task 0040: an upsert that changed nothing wrote nothing, its target is not re-ingested and
       // it may be memoized
       const noopBasis = SEQUENCER_CONFIG.noopMemo ? isNoopOfServedBasis(noopSink, element.internal_id, (id) => sequencerIdentityMap.withRefsBasisOf(id)) : null;
@@ -933,9 +936,18 @@ const applyGroup = async (
   } catch (err) {
     success = false;
     onFailure(group, err);
+  } finally {
+    // task 0050: settled (its result ingested, or failed, even if onFailure throws): the elements it claimed are free
+    // for the next applies. Those other than its result, when it buffered writes, count as written in the batch: a
+    // later upsert of one is refused (stale basis) instead of diffing against a basis without those writes. The buffer
+    // is shared by the running applies: another one's writes count too (more refusals, never a missed write). A merge
+    // writes directly, not counted: the merge evicts the merged elements from the map before it runs
+    // (sequencerIdentityBarrier in mergeEntities)
+    const released = releaseClaims(stripSink);
+    if (wroteSince(writes, writesBefore)) {
+      released.filter((id) => id !== settledId).forEach((id) => sequencerIdentityMap.markWrittenInBatch(id));
+    }
   }
-  // task 0050: settled (its result ingested, or failed): the elements it claimed are free for the next applies
-  releaseClaims(stripSink);
   if (recordPhase) sequencerMetrics.phase('apply', (Date.now() - t0) / 1000, m0);
   return success;
 };
@@ -1104,9 +1116,9 @@ const runBatchLoop = async () => {
       }
     }
     // 2. pre-resolve (optimization: on failure the batch still applies through ES)
+    sequencerIdentityMap.beginBatch(Date.now());
+    clearClaims();
     try {
-      sequencerIdentityMap.beginBatch(Date.now());
-      clearClaims();
       await preResolveBatch(batch);
     } catch (err) {
       logApp.error('[SEQUENCER] batch pre-resolution failed, applying without it', { cause: err });
@@ -1420,6 +1432,7 @@ const runBatchLoop = async () => {
           deferToLane(intent);
           sequencerMetrics.intent('deferred', intent.kind);
           sequencerMetrics.deferReason(refusalReason(err));
+          if (refusalReason(err) === 'concurrent_apply') intent.concurrentRefused = true;
         });
         return;
       }
@@ -1588,7 +1601,7 @@ const runBatchLoop = async () => {
         }));
         for (let lvl = 0; lvl < byLevel.length; lvl += 1) {
           const indices = byLevel[lvl] ?? [];
-          if (indices.length > 0) await runBounded(indices, applyConcurrency, (i) => processGroup(i));
+          if (indices.length > 0) await runLevel(indices, applyConcurrency, (i) => groupIntents(i).some((it) => it.concurrentRefused), (i) => processGroup(i));
         }
         sequencerMetrics.applyLevels(byLevel.length);
         sequencerMetrics.phase('apply', (Date.now() - tApply) / 1000, mApply);
