@@ -386,6 +386,13 @@ const defaultColumns: DataTableProps['dataColumns'] = {
     isSortable: true,
     render: ({ definition_type }) => defaultRender(definition_type),
   },
+  content: {
+    id: 'content',
+    label: 'Content',
+    percentWidth: 25,
+    isSortable: false,
+    render: ({ content }) => defaultRender(content),
+  },
   description: {
     id: 'description',
     label: 'Description',

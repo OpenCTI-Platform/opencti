@@ -73,10 +73,11 @@ const addNotesAttachedQuery = graphql`
 `;
 
 const dataColumns: DataTableProps['dataColumns'] = {
-  attribute_abstract: { percentWidth: 40 },
-  createdBy: { percentWidth: 20, isSortable: false },
-  objectMarking: { percentWidth: 20, isSortable: false },
-  created: { percentWidth: 20 },
+  attribute_abstract: { percentWidth: 25 },
+  content: { percentWidth: 30 },
+  createdBy: { percentWidth: 15, isSortable: false },
+  objectMarking: { percentWidth: 15, isSortable: false },
+  created: { percentWidth: 15 },
 };
 
 interface AddNotesTableProps {
@@ -109,7 +110,8 @@ const AddNotesTable = ({
 
   if (!queryRef) return <Loader variant={LoaderVariant.inElement} />;
   return (
-    <div style={{ flex: '1 0 0', overflow: 'hidden' }} ref={setTableRootRef}>
+    // The padding keeps the focus ring of the search and filters from being cut by the hidden overflow
+    <div style={{ flex: '1 0 0', overflow: 'hidden', padding: '4px 4px 0' }} ref={setTableRootRef}>
       <Suspense fallback={<Loader variant={LoaderVariant.inElement} />}>
         <DataTable
           disableToolBar
