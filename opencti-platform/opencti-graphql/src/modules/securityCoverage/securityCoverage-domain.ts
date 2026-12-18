@@ -239,6 +239,42 @@ export const getSecurityCoverageResultIds = (securityCoverage: BasicStoreEntityS
   return securityCoverage[RELATION_RESULT_OF] ?? [];
 };
 
+/**
+ * Results of a security coverage, read from the database.
+ * The STIX of a security coverage does not carry them: result-of goes from the result to the coverage,
+ * and the STIX loader only resolves the refs going out of an element.
+ *
+ * @returns Internal ids. Empty when the coverage is not found or has no result.
+ */
+export const findSecurityCoverageResultIds = async (
+  context: AuthContext,
+  user: AuthUser,
+  securityCoverageId: string,
+): Promise<string[]> => {
+  const securityCoverage = await findById(context, user, securityCoverageId);
+  return securityCoverage ? getSecurityCoverageResultIds(securityCoverage) : [];
+};
+
+/**
+ * Entities tested by security coverage results: their has-covered relationships and the targets of these relationships.
+ *
+ * @returns Internal ids of the relationships and of their targets, without duplicates.
+ */
+export const findTestedEntityIds = async (
+  context: AuthContext,
+  user: AuthUser,
+  resultIds: string[],
+): Promise<string[]> => {
+  if (resultIds.length === 0) {
+    return [];
+  }
+  const hasCoveredRelations = await fullRelationsList<BasicStoreRelation>(context, user, RELATION_HAS_COVERED, { fromId: resultIds, baseData: true });
+  return Array.from(new Set([
+    ...hasCoveredRelations.map((relation) => relation.id),
+    ...hasCoveredRelations.map((relation) => relation.toId),
+  ]));
+};
+
 export const findCoveredEntitiesDistribution = async (
   context: AuthContext,
   user: AuthUser,
