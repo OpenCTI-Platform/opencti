@@ -13,6 +13,7 @@
   "Import a workflow": "ワークフローをインポート",
   "workflows": "ワークフロー",
   "A workflow transition of this entity is still running.": "このエンティティのワークフロー遷移がまだ実行中です。",
+  "The types this entity can change into could not be loaded": "このエンティティの変更先となるタイプを読み込めませんでした",
   "A restricted entity of this type already exists": "この種類の制限付きエンティティが既に存在します",
   "A {type} named {name} already exists": "{name} という名前の {type} が既に存在します",
   "Between the merged entities": "マージされたエンティティ間",

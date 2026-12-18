@@ -14,12 +14,13 @@ const mocks = vi.hoisted(() => ({
   readTask: vi.fn(),
   // Answers the preview
   readPreview: vi.fn(),
+  // Answers the types the entity can change into
+  readTargets: vi.fn(),
 }));
 
 vi.mock('react-relay', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-relay')>()),
   graphql: (query: TemplateStringsArray) => query,
-  useLazyLoadQuery: () => ({ stixDomainObjectChangeTypeTargets: ['Tool'] }),
 }));
 
 vi.mock('react-router', async (importOriginal) => ({
@@ -45,7 +46,10 @@ const preview = {
 vi.mock('../../../../../relay/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../relay/environment')>()),
   fetchQuery: (_query: unknown, variables: Variables) => ({
-    toPromise: () => ('newType' in variables ? mocks.readPreview(variables) : mocks.readTask(variables)),
+    toPromise: () => {
+      if ('entityType' in variables) return mocks.readTargets(variables);
+      return 'newType' in variables ? mocks.readPreview(variables) : mocks.readTask(variables);
+    },
   }),
 }));
 
@@ -79,6 +83,29 @@ describe('RFC-OCTI-0013/TST-005 StixDomainObjectChangeTypeDrawer', () => {
     vi.clearAllMocks();
     vi.useRealTimers();
     mocks.readPreview.mockResolvedValue({ stixDomainObjectChangeTypePreview: preview });
+    mocks.readTargets.mockResolvedValue({ stixDomainObjectChangeTypeTargets: ['Tool'] });
+  });
+
+  it('offers a retry when the types the entity can change into fail to load, and stays in the drawer', async () => {
+    mocks.readTargets.mockRejectedValueOnce(new Error('Network error'));
+    const { user } = testRender(<StixDomainObjectChangeTypeDrawer open onClose={vi.fn()} entity={entity} />);
+
+    expect(await screen.findByText('The types this entity can change into could not be loaded')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(mocks.readPreview).toHaveBeenCalled());
+    expect(mocks.readTargets).toHaveBeenCalledTimes(2);
+  });
+
+  it('follows the task that resumes a change stopped by a transient error, then opens the entity', async () => {
+    const resumedTaskId = '5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a';
+    mocks.readTask
+      .mockResolvedValueOnce(task({ work: { errors: [{ message: `Lock timeout (resumed by the task ${resumedTaskId})` }] } }))
+      .mockResolvedValueOnce(task({ id: resumedTaskId }));
+    await confirmChange();
+
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/dashboard/arsenal/tools/malware-1'), { timeout: 5000 });
+    expect(mocks.readTask).toHaveBeenLastCalledWith({ id: resumedTaskId });
+    expect(screen.queryByText('The change of type failed')).not.toBeInTheDocument();
   });
 
   it('offers to open the existing entity of the new type, and keeps the change disabled (AC-013)', async () => {

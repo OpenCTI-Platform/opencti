@@ -13,6 +13,7 @@
   "Import a workflow": "Importer un workflow",
   "workflows": "workflows",
   "A workflow transition of this entity is still running.": "Une transition de workflow de cette entité est encore en cours.",
+  "The types this entity can change into could not be loaded": "Les types vers lesquels cette entité peut changer n'ont pas pu être chargés",
   "A restricted entity of this type already exists": "Une entité restreinte de ce type existe déjà",
   "A {type} named {name} already exists": "Un(e) {type} nommé(e) {name} existe déjà",
   "Between the merged entities": "Entre les entités fusionnées",

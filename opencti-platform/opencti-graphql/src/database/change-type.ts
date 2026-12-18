@@ -42,6 +42,7 @@ import type { BasicStoreEntityCustomFieldDefinition, CustomFieldValue } from '..
 import { cleanupEntityWorkflow, hasPendingWorkflowTransition } from '../modules/workflow/domain/workflow-domain';
 import { StatusScope } from '../generated/graphql';
 import { FROM_START_STR, now, UNTIL_END_STR } from '../utils/format';
+import { dateForEndAttributes, dateForStartAttributes } from '../schema/fieldDataAdapter';
 import { ENTITY_TYPE_CONTAINER_NOTE } from '../schema/stixDomainObject';
 import { getActivatedRules } from '../domain/rules';
 import { isModuleActivated } from './cluster-module';
@@ -239,6 +240,10 @@ export interface DroppedValue {
   kind: 'attribute' | 'ref' | 'custom';
   // As shown to a user: names of the objects for a ref
   display: string;
+  // A ref only: the markings of its objects, and, for objects restricted to organizations that don't cover every reader of
+  // the entity, those organizations (the value then goes into a note of its own, restricted to them)
+  markingIds?: string[];
+  organizationIds?: string[];
 }
 
 export const formatDisplayValue = (value: unknown): string => {
@@ -259,13 +264,17 @@ export const formatCustomFieldValue = (value: CustomFieldValue) => {
   return [int_value, float_value, string_value, boolean_value, date_value, select_value, select_values].find((v) => v !== null && v !== undefined);
 };
 
-// The dates a date attribute gets when it has no value (first seen, last seen...): nothing to keep or to write in the note
-const DEFAULT_DATES = [FROM_START_STR, UNTIL_END_STR];
-const isDefaultDate = (value: unknown) => (typeof value === 'string' && DEFAULT_DATES.includes(value))
-  || (value instanceof Date && !Number.isNaN(value.getTime()) && DEFAULT_DATES.includes(value.toISOString()));
-
 export const isEmptyValue = (value: unknown) => value === null || value === undefined || value === ''
-  || (Array.isArray(value) && value.length === 0) || isDefaultDate(value);
+  || (Array.isArray(value) && value.length === 0);
+
+// The dates that bound an interval (first seen, last seen...) hold a default when they have no value: nothing to keep or to
+// write in the note. Only for them: elsewhere, 1970-01-01 is a real value (a date of birth, for example).
+const isIntervalDefaultDate = (name: string, value: unknown) => {
+  const date = value instanceof Date && !Number.isNaN(value.getTime()) ? value.toISOString() : value;
+  return (dateForStartAttributes.includes(name) && date === FROM_START_STR) || (dateForEndAttributes.includes(name) && date === UNTIL_END_STR);
+};
+
+export const isEmptyFieldValue = (name: string, value: unknown) => isEmptyValue(value) || isIntervalDefaultDate(name, value);
 
 // The note keeps the values the new type has no field for, with the entity's markings and author, plus the markings of
 // the objects whose names it copies (a sample marked more strictly than the entity, for example).
@@ -274,25 +283,43 @@ export const isEmptyValue = (value: unknown) => value === null || value === unde
 // (see mergeAsChangeOfType).
 const createDroppedValuesNote = async (context: AuthContext, entity: StoreEntity, targetType: string, dropped: DroppedValues) => {
   const name = extractEntityRepresentativeName(entity);
-  const rows = dropped.values.map(({ label, display }) => `| ${label} | ${formatNoteCell(display)} |`);
-  const content = [
-    `\`${name}\` changed from ${entity.entity_type} to ${targetType}. ${targetType} has no field for these values:`,
-    '',
-    '| Field | Value |',
-    '|---|---|',
-    ...rows,
-  ].join('\n');
-  const input = {
-    attribute_abstract: `Values from ${entity.entity_type} ${name}`,
-    content,
-    objects: [entity.internal_id],
-    objectMarking: unique([...(entity[INPUT_MARKINGS] ?? []).map((m) => m.internal_id), ...dropped.refsMarkingIds]),
-    createdBy: entity[INPUT_CREATED_BY]?.internal_id,
-    // The entity's organizations: on a platform that segregates by organization, its users still see the values
-    objectOrganization: (entity[INPUT_GRANTED_REFS] ?? []).map((o) => o.internal_id),
-    created: now(),
+  const entityMarkingIds = (entity[INPUT_MARKINGS] ?? []).map((m) => m.internal_id);
+  const createNote = (values: DroppedValue[], organizationIds: string[]) => {
+    const rows = values.map(({ label, display }) => `| ${label} | ${formatNoteCell(display)} |`);
+    const content = [
+      `\`${name}\` changed from ${entity.entity_type} to ${targetType}. ${targetType} has no field for these values:`,
+      '',
+      '| Field | Value |',
+      '|---|---|',
+      ...rows,
+    ].join('\n');
+    const input = {
+      attribute_abstract: `Values from ${entity.entity_type} ${name}`,
+      content,
+      objects: [entity.internal_id],
+      objectMarking: unique([...entityMarkingIds, ...values.flatMap((value) => value.markingIds ?? [])]),
+      createdBy: entity[INPUT_CREATED_BY]?.internal_id,
+      objectOrganization: organizationIds,
+      created: now(),
+    };
+    return createEntity(context, SYSTEM_USER, input, ENTITY_TYPE_CONTAINER_NOTE) as Promise<BasicStoreEntity>;
   };
-  return createEntity(context, SYSTEM_USER, input, ENTITY_TYPE_CONTAINER_NOTE) as Promise<BasicStoreEntity>;
+  // The entity's organizations: on a platform that segregates by organization, its users still see the values
+  const notes: BasicStoreEntity[] = [];
+  const shared = dropped.values.filter((value) => !value.organizationIds);
+  if (shared.length > 0) {
+    notes.push(await createNote(shared, (entity[INPUT_GRANTED_REFS] ?? []).map((o) => o.internal_id)));
+  }
+  // Values of objects restricted to other organizations: a note per audience, restricted as they are
+  const restricted = new Map<string, DroppedValue[]>();
+  dropped.values.filter((value) => value.organizationIds).forEach((value) => {
+    const key = (value.organizationIds as string[]).join(',');
+    restricted.set(key, [...(restricted.get(key) ?? []), value]);
+  });
+  for (const values of restricted.values()) {
+    notes.push(await createNote(values, values[0].organizationIds as string[]));
+  }
+  return notes[0];
 };
 // endregion
 
@@ -812,13 +839,38 @@ export const computeDroppedValues = async (context: AuthContext, entity: StoreEn
   };
   const droppedCustomFields = customFieldValues.filter(isDroppedCustomField);
   const droppedRefs = getDroppedRefs(sourceType, targetType);
+  // The objects of the refs, with their markings and organizations
+  const refTargetIds = droppedRefs.flatMap((ref) => [(entity as any)[ref.name]].flat().filter(Boolean)).map((target: BasicStoreBase) => target.internal_id);
+  const refTargets = refTargetIds.length > 0 ? await storeLoadByIdsWithRefs(context, SYSTEM_USER, refTargetIds) : [];
+  const refTargetsById = new Map(refTargets.map((target) => [target.internal_id, target as StoreEntity]));
+  const entityOrganizationIds = (entity[INPUT_GRANTED_REFS] ?? []).map((o) => o.internal_id);
+  // An object restricted to organizations that don't cover every reader of the entity: its value can't share the note
+  const audienceOf = (targetId: string) => {
+    const organizationIds = (refTargetsById.get(targetId)?.[INPUT_GRANTED_REFS] ?? []).map((o) => o.internal_id).sort();
+    const isCovered = organizationIds.length === 0 || (entityOrganizationIds.length > 0 && entityOrganizationIds.every((id) => organizationIds.includes(id)));
+    return isCovered ? '' : organizationIds.join(',');
+  };
+  const refValues = (ref: { name: string; label: string }): DroppedValue[] => {
+    const targets = [(entity as any)[ref.name]].flat().filter(Boolean) as BasicStoreBase[];
+    const byAudience = new Map<string, BasicStoreBase[]>();
+    targets.forEach((target) => {
+      const audience = audienceOf(target.internal_id);
+      byAudience.set(audience, [...(byAudience.get(audience) ?? []), target]);
+    });
+    return Array.from(byAudience.entries()).map(([audience, group]) => ({
+      name: ref.name,
+      label: ref.label,
+      kind: 'ref' as const,
+      display: formatDisplayValue(Array.isArray((entity as any)[ref.name]) ? group : group[0]),
+      markingIds: unique(group.flatMap((target) => (refTargetsById.get(target.internal_id)?.[INPUT_MARKINGS] ?? []).map((m) => m.internal_id))),
+      ...(audience ? { organizationIds: audience.split(',') } : {}),
+    }));
+  };
   const values: DroppedValue[] = [
     ...droppedAttributes
-      .filter((attribute) => !isEmptyValue((entity as any)[attribute.name]))
+      .filter((attribute) => !isEmptyFieldValue(attribute.name, (entity as any)[attribute.name]))
       .map((attribute) => ({ name: attribute.name, label: attribute.label, kind: 'attribute' as const, display: formatDisplayValue((entity as any)[attribute.name]) })),
-    ...droppedRefs
-      .filter((ref) => !isEmptyValue((entity as any)[ref.name]))
-      .map((ref) => ({ name: ref.name, label: ref.label, kind: 'ref' as const, display: formatDisplayValue((entity as any)[ref.name]) })),
+    ...droppedRefs.flatMap(refValues),
     ...droppedCustomFields
       .filter((value) => !isEmptyValue(formatCustomFieldValue(value)))
       .map((value) => ({
@@ -828,13 +880,8 @@ export const computeDroppedValues = async (context: AuthContext, entity: StoreEn
         display: formatDisplayValue(formatCustomFieldValue(value)),
       })),
   ];
-  // Markings of the objects whose names go into the note
-  const refTargetIds = droppedRefs.flatMap((ref) => [(entity as any)[ref.name]].flat().filter(Boolean)).map((target: BasicStoreBase) => target.internal_id);
-  const refTargets = refTargetIds.length > 0 ? await storeLoadByIdsWithRefs(context, SYSTEM_USER, refTargetIds) : [];
-  const refsMarkingIds = refTargets.flatMap((target) => ((target as StoreEntity)[INPUT_MARKINGS] ?? []).map((marking) => marking.internal_id));
   return {
     values,
-    refsMarkingIds: unique(refsMarkingIds) as string[],
     attributeNames: droppedAttributes.map((attribute) => attribute.name),
     keptCustomFieldValues: customFieldValues.filter((value) => !isDroppedCustomField(value)),
     hasDroppedCustomFields: droppedCustomFields.length > 0,

@@ -724,6 +724,7 @@ export const changeTypeOperationCallback = (context, user, task, operations) => 
             ids: [element.internal_id],
             scope: task.scope,
           });
+          // The change type drawer reads the resuming task's id from this message to follow it
           message = `${error.message} (resumed by the task ${retry.id})`;
         }
         errors.push({ error: message, source: element.internal_id });

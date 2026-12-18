@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { graphql, useLazyLoadQuery } from 'react-relay';
+import { graphql } from 'react-relay';
 import { useNavigate } from 'react-router';
 import { Alert, Paper, ProgressBar, Select, SelectContent, SelectHelperText, SelectItem, SelectLabel, SelectTrigger, SelectValue, Text } from '@filigran/design-system';
 import Button from '@common/button/Button';
@@ -100,8 +100,17 @@ const taskQuery = graphql`
 const TASK_POLL_INTERVAL = 2000;
 // Reads of the task that can fail in a row (network) before the drawer stops following it
 const TASK_MAX_READ_FAILURES = 5;
-// A preview that takes longer is given up: the user can try again
+// A preview, or the list of the new types, that takes longer is given up: the user can try again
 export const PREVIEW_TIMEOUT = 30000;
+// A change of type stopped by a transient error is resumed by a new task, whose id the task manager writes in the error
+// (changeTypeOperationCallback): the drawer follows it instead of reporting a failure
+const RESUMED_BY_TASK = /\(resumed by the task ([0-9a-f-]{36})\)/;
+
+// Runs a query that gives up after PREVIEW_TIMEOUT: the drawer then offers a retry
+const fetchWithTimeout = <T, >(request: Promise<T>) => new Promise<T>((resolve, reject) => {
+  const timeout = setTimeout(() => reject(new Error('timeout')), PREVIEW_TIMEOUT);
+  request.then(resolve, reject).finally(() => clearTimeout(timeout));
+});
 
 type Preview = NonNullable<StixDomainObjectChangeTypeDrawerPreviewQuery$data['stixDomainObjectChangeTypePreview']>;
 
@@ -213,12 +222,11 @@ interface ChangeTypeContentProps {
 const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeContentProps) => {
   const { t_i18n } = useFormatter();
   const navigate = useNavigate();
-  const { stixDomainObjectChangeTypeTargets: targets } = useLazyLoadQuery<StixDomainObjectChangeTypeDrawerTargetsQuery>(
-    targetsQuery,
-    { entityType: entity.entity_type },
-    { fetchPolicy: 'store-or-network' },
-  );
-  const [newType, setNewType] = useState<string>(targets.length === 1 ? targets[0] : '');
+  // The types of its group, loaded in the drawer: a failure or a stalled request offers a retry, never leaves the page
+  const [targets, setTargets] = useState<readonly string[] | null>(null);
+  const [targetsFailed, setTargetsFailed] = useState(false);
+  const [targetsAttempt, setTargetsAttempt] = useState(0);
+  const [newType, setNewType] = useState<string>('');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [block, setBlock] = useState<TypeChangeBlock | null>(null);
   const [loading, setLoading] = useState(false);
@@ -230,6 +238,26 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
   const polling = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Set when the drawer closes: a read of the task still in flight then neither reads it again nor opens the entity
   const closed = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setTargetsFailed(false);
+    const request = fetchQuery<StixDomainObjectChangeTypeDrawerTargetsQuery>(targetsQuery, { entityType: entity.entity_type }, { fetchPolicy: 'store-or-network' })
+      .toPromise();
+    fetchWithTimeout(request)
+      .then((data) => {
+        if (cancelled) return;
+        const types = data?.stixDomainObjectChangeTypeTargets ?? [];
+        setTargets(types);
+        if (types.length === 1) setNewType(types[0]);
+      })
+      .catch(() => {
+        if (!cancelled) setTargetsFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [entity.entity_type, targetsAttempt]);
 
   // The preview is computed again for each new type: it also says whether the change is refused
   useEffect(() => {
@@ -287,6 +315,12 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
         }
         // The work's errors are written before the task completes: a completed task without one changed the entity
         const error = current.work?.errors?.find((e) => e?.message)?.message ?? undefined;
+        const resumedBy = error?.match(RESUMED_BY_TASK)?.[1];
+        if (resumedBy) {
+          setTask({ id: resumedBy, processed, expected });
+          polling.current = setTimeout(() => followTask(resumedBy), TASK_POLL_INTERVAL);
+          return;
+        }
         if (error) {
           setTask({ id: taskId, processed, expected, error });
           return;
@@ -321,6 +355,22 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
   const sourceLabel = t_i18n(`entity_${entity.entity_type}`);
   const targetLabel = newType ? t_i18n(`entity_${newType}`) : '';
 
+  if (targetsFailed) {
+    return (
+      <Alert
+        severity="error"
+        title={t_i18n('The types this entity can change into could not be loaded')}
+        action={(
+          <Button variant="secondary" size="small" onClick={() => setTargetsAttempt((attempt) => attempt + 1)}>
+            {t_i18n('Retry')}
+          </Button>
+        )}
+      />
+    );
+  }
+  if (!targets) {
+    return <Loader variant={LoaderVariant.inElement} />;
+  }
   if (targets.length === 0) {
     return <Alert severity="info" title={t_i18n('The type of this entity can\'t be changed')} />;
   }

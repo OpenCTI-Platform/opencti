@@ -8,9 +8,9 @@ import { fetchQuery } from '../../../../../relay/environment';
 import { relationGroupAfter, relationGroupBefore } from './typeChangePreviewUtils';
 import { TypeChangePreviewRelationsQuery, TypeChangePreviewRelationsQuery$data } from './__generated__/TypeChangePreviewRelationsQuery.graphql';
 
-// The relations behind each group of the preview, loaded only when the user asks for them
+// The relations behind each group of the preview, loaded only when the user asks for them, a page more at each request
 
-const RELATIONS_PER_GROUP = 50;
+export const RELATIONS_PER_GROUP = 50;
 
 const relationsQuery = graphql`
   query TypeChangePreviewRelationsQuery($id: String!, $newType: String!, $first: Int!) {
@@ -66,23 +66,40 @@ const TypeChangePreviewRelations = ({ entityId, newType }: TypeChangePreviewRela
   const [groups, setGroups] = useState<Groups | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  // How many relations each group shows: "Show more" asks for the next page of every group
+  const [first, setFirst] = useState(RELATIONS_PER_GROUP);
 
-  const load = () => {
+  const load = (count: number) => {
     setLoading(true);
     setError(false);
-    fetchQuery<TypeChangePreviewRelationsQuery>(relationsQuery, { id: entityId, newType, first: RELATIONS_PER_GROUP }, { fetchPolicy: 'network-only' })
+    fetchQuery<TypeChangePreviewRelationsQuery>(relationsQuery, { id: entityId, newType, first: count }, { fetchPolicy: 'network-only' })
       .toPromise()
-      .then((data) => setGroups(data?.stixDomainObjectChangeTypePreview?.relationGroups ?? []))
+      .then((data) => {
+        setGroups(data?.stixDomainObjectChangeTypePreview?.relationGroups ?? []);
+        setFirst(count);
+      })
       .catch(() => setError(true))
       .finally(() => setLoading(false));
   };
 
   if (loading) return <Loader variant={LoaderVariant.inElement} />;
-  if (error) return <Alert severity="error" title={t_i18n('The relations could not be loaded')} />;
+  if (error) {
+    return (
+      <Alert
+        severity="error"
+        title={t_i18n('The relations could not be loaded')}
+        action={(
+          <Button variant="secondary" size="small" onClick={() => load(groups ? first + RELATIONS_PER_GROUP : first)}>
+            {t_i18n('Retry')}
+          </Button>
+        )}
+      />
+    );
+  }
   if (!groups) {
     return (
       <div style={{ marginTop: 8 }}>
-        <Button variant="tertiary" size="small" onClick={load}>{t_i18n('View all relations')}</Button>
+        <Button variant="tertiary" size="small" onClick={() => load(first)}>{t_i18n('View all relations')}</Button>
       </div>
     );
   }
@@ -108,7 +125,10 @@ const TypeChangePreviewRelations = ({ entityId, newType }: TypeChangePreviewRela
               })}
             </ul>
             {total > edges.length && (
-              <Text variant="content-caption">{t_i18n('and {count} more', { values: { count: total - edges.length } })}</Text>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Text variant="content-caption">{t_i18n('and {count} more', { values: { count: total - edges.length } })}</Text>
+                <Button variant="tertiary" size="small" onClick={() => load(first + RELATIONS_PER_GROUP)}>{t_i18n('Show more')}</Button>
+              </div>
             )}
           </div>
         );

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
-import { ADMIN_USER, getAuthUser, getUserIdByEmail, TEST_ORGANIZATION, testContext, USER_EDITOR } from '../../utils/testQuery';
+import { ADMIN_USER, getAuthUser, getUserIdByEmail, PLATFORM_ORGANIZATION, TEST_ORGANIZATION, testContext, USER_EDITOR } from '../../utils/testQuery';
 import { queryAsAdmin, queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
 import { createEntity, createRelation, deleteElementById, storeLoadByIdWithRefs } from '../../../src/database/middleware';
 import { fullEntitiesList, fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
@@ -10,7 +10,7 @@ import { getClientBase, redisGetChangeTypePendingEvent, redisSetChangeTypePendin
 import { LIVE_STREAM_NAME } from '../../../src/database/stream/stream-utils';
 import { ACTION_TYPE_CHANGE_TYPE, createListTask } from '../../../src/domain/backgroundTask-common';
 import { createQueryTask } from '../../../src/domain/backgroundTask';
-import { BackgroundTaskScope } from '../../../src/generated/graphql';
+import { BackgroundTaskScope, FilterMode } from '../../../src/generated/graphql';
 import { stixObjectMerge } from '../../../src/domain/stix';
 import { STIX_EXT_OCTI } from '../../../src/types/stix-2-1-extensions';
 import { resolveRelationConversion } from '../../../src/database/type-conversion';
@@ -325,6 +325,47 @@ describe('RFC-OCTI-0013/TST-002 Change of type in place', () => {
     expect(note.objectMarking.map((m: any) => m.internal_id)).toContain(redMarking.internal_id);
     // And the entity's organizations, so that its users keep seeing the values
     expect(note.objectOrganization.map((o: any) => o.standard_id)).toEqual([TEST_ORGANIZATION.id]);
+  });
+
+  it('puts the values of an object restricted to other organizations into a note of their own', async () => {
+    const restrictedSample = track(await createEntity(testContext, ADMIN_USER, {
+      name: `ct-restricted-sample-${suffix}.exe`, hashes: { MD5: `${suffix}1`.padStart(32, '0') }, objectOrganization: [PLATFORM_ORGANIZATION.id],
+    }, ENTITY_HASHED_OBSERVABLE_STIX_FILE) as BasicStoreEntity);
+    const sharedSample = track(await createEntity(testContext, ADMIN_USER, {
+      name: `ct-shared-sample-${suffix}.exe`, hashes: { MD5: `${suffix}2`.padStart(32, '0') },
+    }, ENTITY_HASHED_OBSERVABLE_STIX_FILE) as BasicStoreEntity);
+    const malware = track(await createEntity(testContext, ADMIN_USER, {
+      name: `CT restricted sample ${suffix}`, is_family: true, samples: [restrictedSample.internal_id, sharedSample.internal_id], objectOrganization: [TEST_ORGANIZATION.id],
+    }, ENTITY_TYPE_MALWARE) as BasicStoreEntity);
+
+    await changeEntityType(testContext, ADMIN_USER, malware.internal_id, { fromType: ENTITY_TYPE_MALWARE, toType: ENTITY_TYPE_TOOL });
+
+    const notes = await fullEntitiesList<any>(testContext, ADMIN_USER, [ENTITY_TYPE_CONTAINER_NOTE], {
+      filters: { mode: FilterMode.And, filters: [{ key: ['objects'], values: [malware.internal_id] }], filterGroups: [] },
+    });
+    const loaded = await Promise.all(notes.map((note) => storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, note.internal_id)));
+    loaded.forEach((note) => track(note));
+    const organizationsOf = (note: any) => (note.objectOrganization ?? []).map((o: any) => o.standard_id);
+    // Readers of the tool's organization never see the hash of the sample restricted to another one
+    const shared = loaded.find((note) => organizationsOf(note).includes(TEST_ORGANIZATION.id));
+    expect(shared.content).toContain(`${suffix}2`.padStart(32, '0'));
+    expect(shared.content).not.toContain(`${suffix}1`.padStart(32, '0'));
+    const restricted = loaded.find((note) => organizationsOf(note).includes(PLATFORM_ORGANIZATION.id));
+    expect(organizationsOf(restricted)).toEqual([PLATFORM_ORGANIZATION.id]);
+    expect(restricted.content).toContain(`${suffix}1`.padStart(32, '0'));
+    expect(loaded).toHaveLength(2);
+  });
+
+  it('keeps a real date equal to a default one in the note, outside the dates that bound an interval', async () => {
+    const individual = track(await createEntity(testContext, ADMIN_USER, {
+      name: `CT date of birth ${suffix}`, date_of_birth: '1970-01-01T00:00:00.000Z',
+    }, ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL) as BasicStoreEntity);
+
+    const result = await changeEntityType(testContext, ADMIN_USER, individual.internal_id, { fromType: ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL, toType: ENTITY_TYPE_INTRUSION_SET });
+
+    const note = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, result.noteId as string);
+    track(note);
+    expect(note.content).toContain('1970-01-01');
   });
 
   it('refuses when an entity of the new type already exists', async () => {
