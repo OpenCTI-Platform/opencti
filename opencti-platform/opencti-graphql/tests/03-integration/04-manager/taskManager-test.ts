@@ -107,7 +107,7 @@ describe('TaskManager query task on a PIR list', () => {
   const entityTypeFilter = () => ({ key: ['entity_type'], values: [ENTITY_TYPE_MALWARE], operator: 'eq', mode: 'or' });
 
   const flag = async (sourceId: string, criterionToId: string, weight: number) => {
-    await pirFlagElement(adminContext, adminContext.user, pirId, {
+    await pirFlagElement(adminContext, ADMIN_USER, pirId, {
       relationshipId: `relationship-${sourceId}`,
       sourceId,
       matchingCriteria: [{
@@ -124,7 +124,7 @@ describe('TaskManager query task on a PIR list', () => {
       weight,
       filters: { mode: FilterMode.And, filterGroups: [], filters: [{ key: ['toId'], values: [toId] }] },
     });
-    const pir = await pirAdd(adminContext, adminContext.user, {
+    const pir = await pirAdd(adminContext, ADMIN_USER, {
       name: 'pir-task-test',
       pir_type: PirType.ThreatLandscape,
       pir_rescan_days: 0,
@@ -144,7 +144,7 @@ describe('TaskManager query task on a PIR list', () => {
   });
 
   afterAll(async () => {
-    if (pirId) await deletePir(adminContext, adminContext.user, pirId);
+    if (pirId) await deletePir(adminContext, ADMIN_USER, pirId);
     for (const id of [highScoreId, lowScoreId, excludedHighScoreId, outsidePirId]) {
       if (id) await stixDomainObjectDelete(adminContext, adminContext.user, id, ENTITY_TYPE_MALWARE);
     }
