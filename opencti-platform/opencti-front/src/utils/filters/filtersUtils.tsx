@@ -145,6 +145,7 @@ const NOT_CLEANABLE_FILTER_KEYS = [
   'bulkSearchKeywords',
   'draft_ids',
   'draft_change',
+  'regardingOf', // scopes the PIR lists: a select all task must never lose it
   PIR_SCORE_FILTER,
   LAST_PIR_SCORE_DATE_FILTER,
 ];

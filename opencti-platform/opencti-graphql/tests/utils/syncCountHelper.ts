@@ -82,7 +82,8 @@ testCreatedCounter.infrastructure = 1;
 testCreatedCounter['intrusion-set'] = 73;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 // 1 created and deleted by rule-component-test (observable an indicator is based on)
-testCreatedCounter['ipv4-addr'] = 3;
+// 1 created and deleted by the PIR query task tests of taskManager-test
+testCreatedCounter['ipv4-addr'] = 4;
 // Counts for:
 // - 1 created and deleted by form-submission-test
 // - 3 created and deleted by killChainPhase-import-test
@@ -114,7 +115,9 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // Includes 1 created and deleted by manipulate-knowledge-component-test (creator)
 // +3 by change-type-inferences-test (opencti#3571)
 // +6 by change-type-preview-test (opencti#3571)
-testCreatedCounter.malware = 106; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test,
+// 4 created and deleted by the PIR query task tests of taskManager-test
+testCreatedCounter.malware = 110;
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -358,7 +361,7 @@ testDeletedCounter.infrastructure = 1;
 testDeletedCounter['intrusion-set'] = 75;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 // 1 created and deleted by rule-component-test (observable an indicator is based on)
-testDeletedCounter['ipv4-addr'] = 3;
+testDeletedCounter['ipv4-addr'] = 4; // 1 by the PIR query task tests of taskManager-test
 // Counts for:
 // - 1 created and deleted by form-submission-test
 // - 3 deleted by killChainPhase-import-test
@@ -388,7 +391,9 @@ testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // Includes 1 created and deleted by manipulate-knowledge-component-test (creator)
 // +6 by change-type-inferences-test (opencti#3571)
 // +5 by change-type-preview-test (opencti#3571)
-testDeletedCounter.malware = 76; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test,
+// 4 by the PIR query task tests of taskManager-test
+testDeletedCounter.malware = 80;
 testDeletedCounter['malware-analysis'] = 2;
 testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;
