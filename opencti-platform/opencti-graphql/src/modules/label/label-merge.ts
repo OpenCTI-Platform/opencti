@@ -10,7 +10,7 @@ import { BUS_TOPICS, isFeatureEnabled, LABEL_MERGE_FEATURE_FLAG, logApp } from '
 import { ForbiddenAccess, FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../../config/errors';
 import { enforceEnableFeatureFlag, isUserHasCapability, SETTINGS_SETLABELS, SYSTEM_USER } from '../../utils/access';
 import { getDraftContext } from '../../utils/draftContext';
-import { internalFindByIds } from '../../database/middleware-loader';
+import { internalFindByIds, internalFindByIdsMapped } from '../../database/middleware-loader';
 import { elDeleteInstances, elRawCount, elRawSearch, elReplace } from '../../database/engine';
 import { storeLoadByIdsWithRefs, storeLoadByIdWithRefs } from '../../database/middleware';
 import { type BulkRefProgress, redirectRefsInBulk } from '../../database/meta-ref-bulk';
@@ -198,15 +198,19 @@ export const executeLabelMerge = async (
     let pending = await loadPendingLabelMerge(targetId);
     let previousSourceIds: string[] = [];
     if (pending) {
-      // Another merge into this label stopped and ran out of retries. Every label of it that still exists must be named
-      // here: a request that leaves one out would merge and delete a label it never asked for, so it is refused and
+      // Another merge into this label stopped and ran out of retries. While any label of it is still there, this
+      // request must name exactly those: one left out would be merged and deleted although it was never named here,
+      // and one added would be merged under the previous event, which does not name it either. Both are refused, and
       // that merge is run again first. Once they are all deleted the merge is done but for its last steps, which this
       // one finishes: its event is published before the new merge builds its own.
-      const previousLeft = await loadExistingLabels(context, pending.sourceIds);
-      if (previousLeft.some((label) => !sourceIds.includes(label.internal_id))) {
+      const pendingSourceIds = pending.sourceIds;
+      const previousLeft = await loadExistingLabels(context, pendingSourceIds);
+      const leavesOneOut = previousLeft.some((label) => !sourceIds.includes(label.internal_id));
+      const addsAnother = !sourceIds.every((id) => pendingSourceIds.includes(id));
+      if (previousLeft.length > 0 && (leavesOneOut || addsAnother)) {
         throw FunctionalError('A previous merge into this label is not finished: merge its labels again first', {
           targetId,
-          sourceIds: pending.sourceIds,
+          sourceIds: pendingSourceIds,
         });
       }
       if (previousLeft.length === 0 && !sourceIds.every((id) => pending?.sourceIds.includes(id))) {
@@ -270,7 +274,10 @@ export const mergeAsLabelMerge = async (context: AuthContext, user: AuthUser, ta
     return undefined;
   }
   const requestedIds = [...new Set(sourceIds)];
-  const sources = await internalFindByIds(context, user, requestedIds) as unknown as BasicStoreEntityLabel[];
+  // Mapped by every id a label answers to: labels already merged into the target all resolve to it through their
+  // former ids, so a merge replayed from another platform's stream finds them instead of failing on the count below
+  const sourcesById = await internalFindByIdsMapped(context, user, requestedIds, { mapWithAllIds: true }) as unknown as Record<string, BasicStoreEntityLabel>;
+  const sources = requestedIds.map((id) => sourcesById[id]).filter((source) => source !== undefined);
   // Nothing to merge, or not labels: the generic merge takes it, and says itself what it cannot read
   if (sources.length === 0 || sources.some((source) => source.entity_type !== ENTITY_TYPE_LABEL)) {
     return undefined;
@@ -285,7 +292,7 @@ export const mergeAsLabelMerge = async (context: AuthContext, user: AuthUser, ta
   if (!isUserHasCapability(user, SETTINGS_SETLABELS)) {
     throw ForbiddenAccess('You are not allowed to merge labels.', { capability: SETTINGS_SETLABELS });
   }
-  await checkLabelsNotMerging(context, [target.internal_id, ...sources.map((source) => source.internal_id)]);
+  await checkLabelsNotMerging(context, [...new Set([target.internal_id, ...sources.map((source) => source.internal_id)])]);
   // A source already merged resolves to the target through its former id: the merge resumes with the others, if any
   const sourceInternalIds = [...new Set(sources.map((source) => source.internal_id))].filter((id) => id !== target.internal_id);
   return executeLabelMerge(context, user, target.internal_id, sourceInternalIds);

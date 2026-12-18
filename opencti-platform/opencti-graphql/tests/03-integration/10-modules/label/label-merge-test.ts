@@ -341,7 +341,7 @@ describe('Label merge: resume, fallbacks and drafts', () => {
   };
 
   beforeAll(async () => {
-    for (const name of ['kept', 'stoppedA', 'stoppedB', 'flagOffKept', 'flagOffMerged', 'mixed', 'staleKept', 'staleGone', 'staleNext', 'orphanKept', 'orphanGone', 'unfinishedKept', 'unfinishedSource', 'unfinishedOther', 'lastPassKept', 'lastPassGone', 'subsetKept', 'subsetLeftOut', 'subsetNamed']) {
+    for (const name of ['kept', 'stoppedA', 'stoppedB', 'flagOffKept', 'flagOffMerged', 'mixed', 'staleKept', 'staleGone', 'staleNext', 'orphanKept', 'orphanGone', 'unfinishedKept', 'unfinishedSource', 'unfinishedOther', 'lastPassKept', 'lastPassGone', 'subsetKept', 'subsetLeftOut', 'subsetNamed', 'supersetKept', 'supersetLeft1', 'supersetLeft2', 'supersetAdded', 'replayKept', 'replayGoneA', 'replayGoneB']) {
       labels[name] = await addLabel(testContext, ADMIN_USER, { value: `merge-resume-${name}-${suffix}` });
     }
     const { kept, stoppedA, stoppedB, flagOffKept, flagOffMerged, staleNext, orphanGone, lastPassGone } = labels;
@@ -464,6 +464,47 @@ describe('Label merge: resume, fallbacks and drafts', () => {
     expect(await internalLoadById(testContext, ADMIN_USER, subsetLeftOut.internal_id)).toBeUndefined();
     expect(await internalLoadById(testContext, ADMIN_USER, subsetNamed.internal_id)).toBeUndefined();
     expect((await mergeEventsOf(subsetKept.standard_id)).length).toBe(1);
+  });
+
+  it('refuses a merge that adds a label to the ones a stopped merge left, so it is not merged under the stopped event', async () => {
+    const { supersetKept, supersetLeft1, supersetLeft2, supersetAdded } = labels;
+    // What a stopped merge of two labels left: both are still there, and its event names those two alone
+    const keptStore = await storeLoadByIdWithRefs<StoreObject>(testContext, ADMIN_USER, supersetKept.internal_id) as StoreObject;
+    const stoppedSources = await storeLoadByIdsWithRefs(testContext, ADMIN_USER, [supersetLeft1.internal_id, supersetLeft2.internal_id]);
+    const event = await buildMergeEvent(ADMIN_USER, keptStore, keptStore, stoppedSources);
+    await redisSetLabelMergePendingEvent(supersetKept.internal_id, {
+      sourceIds: [supersetLeft1.internal_id, supersetLeft2.internal_id],
+      event,
+    });
+
+    await expect(executeLabelMerge(testContext, ADMIN_USER, supersetKept.internal_id, [
+      supersetLeft1.internal_id,
+      supersetLeft2.internal_id,
+      supersetAdded.internal_id,
+    ])).rejects.toThrowError('A previous merge into this label is not finished');
+    // The label the request added is untouched: merging it here would delete it under an event that never names it
+    expect(await internalLoadById(testContext, ADMIN_USER, supersetAdded.internal_id)).toBeDefined();
+    expect(await internalLoadById(testContext, ADMIN_USER, supersetLeft1.internal_id)).toBeDefined();
+    expect(await mergeEventsOf(supersetKept.standard_id)).toEqual([]);
+    // Naming the stopped merge's labels alone runs it, and leaves the added one out
+    await executeLabelMerge(testContext, ADMIN_USER, supersetKept.internal_id, [supersetLeft1.internal_id, supersetLeft2.internal_id]);
+    expect(await internalLoadById(testContext, ADMIN_USER, supersetLeft1.internal_id)).toBeUndefined();
+    expect(await internalLoadById(testContext, ADMIN_USER, supersetLeft2.internal_id)).toBeUndefined();
+    expect(await internalLoadById(testContext, ADMIN_USER, supersetAdded.internal_id)).toBeDefined();
+    expect((await mergeEventsOf(supersetKept.standard_id)).length).toBe(1);
+  });
+
+  it('replays a generic merge of several labels already merged without failing on their former ids', async () => {
+    const { replayKept, replayGoneA, replayGoneB } = labels;
+    await executeLabelMerge(testContext, ADMIN_USER, replayKept.internal_id, [replayGoneA.internal_id, replayGoneB.internal_id]);
+    expect(await internalLoadById(testContext, ADMIN_USER, replayGoneA.internal_id)).toBeUndefined();
+    expect(await internalLoadById(testContext, ADMIN_USER, replayGoneB.internal_id)).toBeUndefined();
+    const eventsAfterMerge = (await mergeEventsOf(replayKept.standard_id)).length;
+
+    // The stream of another platform replays it: both former ids now lead to the kept label, and it changes nothing
+    await mergeAsLabelMerge(testContext, ADMIN_USER, replayKept.internal_id, [replayGoneA.standard_id, replayGoneB.standard_id]);
+    expect(await internalLoadById(testContext, ADMIN_USER, replayKept.internal_id)).toBeDefined();
+    expect((await mergeEventsOf(replayKept.standard_id)).length).toBe(eventsAfterMerge);
   });
 
   it('finishes, through a generic merge named by former ids, the last pass of a merge whose labels were just deleted', async () => {
