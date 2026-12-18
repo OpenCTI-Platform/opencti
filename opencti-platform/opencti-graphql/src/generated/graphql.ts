@@ -18409,6 +18409,7 @@ export type Mutation = {
   otpUserDeactivation?: Maybe<MeUser>;
   pingConnector?: Maybe<Connector>;
   pirAdd?: Maybe<Pir>;
+  pirApplyDecisions?: Maybe<PirApplyDecisionsResult>;
   pirDelete?: Maybe<Scalars['ID']['output']>;
   pirEditAuthorizedMembers?: Maybe<Pir>;
   pirFieldPatch?: Maybe<Pir>;
@@ -20382,6 +20383,12 @@ export type MutationPingConnectorArgs = {
 
 export type MutationPirAddArgs = {
   input: PirAddInput;
+};
+
+
+export type MutationPirApplyDecisionsArgs = {
+  id: Scalars['ID']['input'];
+  input: Array<PirDecisionInput>;
 };
 
 
@@ -24854,6 +24861,12 @@ export type PirAddInput = {
   pir_type: PirType;
 };
 
+export type PirApplyDecisionsResult = {
+  __typename?: 'PirApplyDecisionsResult';
+  applied: Scalars['Int']['output'];
+  skipped: Scalars['Int']['output'];
+};
+
 export type PirConnection = {
   __typename?: 'PirConnection';
   edges: Array<PirEdge>;
@@ -24876,6 +24889,12 @@ export type PirCriterionInput = {
   name: Scalars['String']['input'];
   rules: Array<PirRuleInput>;
   weight: Scalars['Int']['input'];
+};
+
+export type PirDecisionInput = {
+  explanations: Array<PirExplanationInput>;
+  sourceId: Scalars['ID']['input'];
+  unflagCriterionIds: Array<Scalars['ID']['input']>;
 };
 
 export type PirDependency = {
@@ -43315,9 +43334,11 @@ export type ResolversTypes = ResolversObject<{
   PhoneNumberAddInput: PhoneNumberAddInput;
   Pir: ResolverTypeWrapper<BasicStoreEntityPir>;
   PirAddInput: PirAddInput;
+  PirApplyDecisionsResult: ResolverTypeWrapper<PirApplyDecisionsResult>;
   PirConnection: ResolverTypeWrapper<Omit<PirConnection, 'edges'> & { edges: Array<ResolversTypes['PirEdge']> }>;
   PirCriterion: ResolverTypeWrapper<PirCriterion>;
   PirCriterionInput: PirCriterionInput;
+  PirDecisionInput: PirDecisionInput;
   PirDependency: ResolverTypeWrapper<PirDependency>;
   PirDependencyInput: PirDependencyInput;
   PirEdge: ResolverTypeWrapper<Omit<PirEdge, 'node'> & { node: ResolversTypes['Pir'] }>;
@@ -44511,9 +44532,11 @@ export type ResolversParentTypes = ResolversObject<{
   PhoneNumberAddInput: PhoneNumberAddInput;
   Pir: BasicStoreEntityPir;
   PirAddInput: PirAddInput;
+  PirApplyDecisionsResult: PirApplyDecisionsResult;
   PirConnection: Omit<PirConnection, 'edges'> & { edges: Array<ResolversParentTypes['PirEdge']> };
   PirCriterion: PirCriterion;
   PirCriterionInput: PirCriterionInput;
+  PirDecisionInput: PirDecisionInput;
   PirDependency: PirDependency;
   PirDependencyInput: PirDependencyInput;
   PirEdge: Omit<PirEdge, 'node'> & { node: ResolversParentTypes['Pir'] };
@@ -51678,6 +51701,7 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   otpUserDeactivation?: Resolver<Maybe<ResolversTypes['MeUser']>, ParentType, ContextType, RequireFields<MutationOtpUserDeactivationArgs, 'id'>>;
   pingConnector?: Resolver<Maybe<ResolversTypes['Connector']>, ParentType, ContextType, RequireFields<MutationPingConnectorArgs, 'id'>>;
   pirAdd?: Resolver<Maybe<ResolversTypes['Pir']>, ParentType, ContextType, RequireFields<MutationPirAddArgs, 'input'>>;
+  pirApplyDecisions?: Resolver<Maybe<ResolversTypes['PirApplyDecisionsResult']>, ParentType, ContextType, RequireFields<MutationPirApplyDecisionsArgs, 'id' | 'input'>>;
   pirDelete?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationPirDeleteArgs, 'id'>>;
   pirEditAuthorizedMembers?: Resolver<Maybe<ResolversTypes['Pir']>, ParentType, ContextType, RequireFields<MutationPirEditAuthorizedMembersArgs, 'id' | 'input'>>;
   pirFieldPatch?: Resolver<Maybe<ResolversTypes['Pir']>, ParentType, ContextType, RequireFields<MutationPirFieldPatchArgs, 'id' | 'input'>>;
@@ -52877,6 +52901,11 @@ export type PirResolvers<ContextType = any, ParentType extends ResolversParentTy
   standard_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   updated_at?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
+export type PirApplyDecisionsResultResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirApplyDecisionsResult'] = ResolversParentTypes['PirApplyDecisionsResult']> = ResolversObject<{
+  applied?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  skipped?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type PirConnectionResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirConnection'] = ResolversParentTypes['PirConnection']> = ResolversObject<{
@@ -58384,6 +58413,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   Persona?: PersonaResolvers<ContextType>;
   PhoneNumber?: PhoneNumberResolvers<ContextType>;
   Pir?: PirResolvers<ContextType>;
+  PirApplyDecisionsResult?: PirApplyDecisionsResultResolvers<ContextType>;
   PirConnection?: PirConnectionResolvers<ContextType>;
   PirCriterion?: PirCriterionResolvers<ContextType>;
   PirDependency?: PirDependencyResolvers<ContextType>;

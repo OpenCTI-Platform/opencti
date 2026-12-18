@@ -9978,6 +9978,7 @@ type Mutation {
   otpUserDeactivation(id: ID!): MeUser
   pingConnector(connectorInfo: ConnectorInfoInput, id: ID!, state: String): Connector
   pirAdd(input: PirAddInput!): Pir
+  pirApplyDecisions(id: ID!, input: [PirDecisionInput!]!): PirApplyDecisionsResult
   pirDelete(id: ID!): ID
   pirEditAuthorizedMembers(id: ID!, input: [MemberAccessInput!]!): Pir
   pirFieldPatch(id: ID!, input: [EditInput!]!): Pir
@@ -11652,6 +11653,11 @@ input PirAddInput {
   pir_type: PirType!
 }
 
+type PirApplyDecisionsResult {
+  applied: Int!
+  skipped: Int!
+}
+
 type PirConnection {
   edges: [PirEdge!]!
   pageInfo: PageInfo!
@@ -11672,6 +11678,12 @@ input PirCriterionInput {
   name: String!
   rules: [PirRuleInput!]!
   weight: Int!
+}
+
+input PirDecisionInput {
+  explanations: [PirExplanationInput!]!
+  sourceId: ID!
+  unflagCriterionIds: [ID!]!
 }
 
 type PirDependency {
