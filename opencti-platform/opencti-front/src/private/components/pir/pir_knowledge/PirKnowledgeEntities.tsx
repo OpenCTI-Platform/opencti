@@ -237,8 +237,7 @@ const PirKnowledgeEntities = ({ pirId, localStorage, initialValues, additionalHe
     <>
       {queryRef && (
         <DataTable
-          removeSelectAll
-          disableLineSelection
+          deleteDisable
           dataColumns={dataColumns}
           resolvePath={(d: PirKnowledgeEntities_SourcesFlaggedFragment$data) => {
             return d.stixDomainObjects?.edges?.map((e) => e?.node);
