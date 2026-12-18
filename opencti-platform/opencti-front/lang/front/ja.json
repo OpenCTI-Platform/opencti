@@ -7290,5 +7290,13 @@
   "Zoom out": "ズームアウト",
   "Export the overview layout": "概要レイアウトをエクスポート",
   "Import an overview layout": "概要レイアウトをインポート",
-  "overview layouts": "概要レイアウト"
+  "overview layouts": "概要レイアウト",
+  "Export the attribute settings": "属性設定をエクスポート",
+  "Import attribute settings": "属性設定をインポート",
+  "attribute settings": "属性設定",
+  "Import an attribute settings file": "属性設定ファイルをインポート",
+  "The attribute settings of this entity type exported as a JSON file": "JSONファイルとしてエクスポートされたこのエンティティタイプの属性設定",
+  "Select the attribute settings of this entity type from a full configuration bundle (zip)": "完全な構成バンドル (zip) からこのエンティティタイプの属性設定を選択",
+  "Attribute settings imported": "属性設定をインポートしました",
+  "Attribute settings already up to date": "属性設定はすでに最新です"
 }

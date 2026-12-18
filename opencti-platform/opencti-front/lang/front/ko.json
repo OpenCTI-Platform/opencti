@@ -7290,5 +7290,13 @@
   "Zoom out": "축소",
   "Export the overview layout": "개요 레이아웃 내보내기",
   "Import an overview layout": "개요 레이아웃 가져오기",
-  "overview layouts": "개요 레이아웃"
+  "overview layouts": "개요 레이아웃",
+  "Export the attribute settings": "속성 설정 내보내기",
+  "Import attribute settings": "속성 설정 가져오기",
+  "attribute settings": "속성 설정",
+  "Import an attribute settings file": "속성 설정 파일 가져오기",
+  "The attribute settings of this entity type exported as a JSON file": "JSON 파일로 내보낸 이 엔터티 유형의 속성 설정",
+  "Select the attribute settings of this entity type from a full configuration bundle (zip)": "전체 구성 번들(zip)에서 이 엔터티 유형의 속성 설정 선택",
+  "Attribute settings imported": "속성 설정을 가져왔습니다",
+  "Attribute settings already up to date": "속성 설정이 이미 최신 상태입니다"
 }

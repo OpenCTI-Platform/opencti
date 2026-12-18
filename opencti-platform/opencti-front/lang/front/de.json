@@ -7290,5 +7290,13 @@
   "Zoom out": "Verkleinern",
   "Export the overview layout": "Übersichtslayout exportieren",
   "Import an overview layout": "Ein Übersichtslayout importieren",
-  "overview layouts": "Übersichtslayouts"
+  "overview layouts": "Übersichtslayouts",
+  "Export the attribute settings": "Die Attributeinstellungen exportieren",
+  "Import attribute settings": "Attributeinstellungen importieren",
+  "attribute settings": "Attributeinstellungen",
+  "Import an attribute settings file": "Eine Datei mit Attributeinstellungen importieren",
+  "The attribute settings of this entity type exported as a JSON file": "Die Attributeinstellungen dieses Entitätstyps als JSON-Datei exportiert",
+  "Select the attribute settings of this entity type from a full configuration bundle (zip)": "Wählen Sie die Attributeinstellungen dieses Entitätstyps aus einem vollständigen Konfigurationspaket (zip) aus",
+  "Attribute settings imported": "Attributeinstellungen importiert",
+  "Attribute settings already up to date": "Attributeinstellungen bereits aktuell"
 }
