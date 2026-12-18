@@ -15,10 +15,6 @@ on:
         type: string
         required: false
         default: '["elasticsearch8"]'
-    secrets:
-      CODECOV_TOKEN:
-        description: "Token used to upload coverage reports to Codecov"
-        required: false
 
 jobs:
   run-opencti-integration-test:
@@ -118,17 +114,13 @@ jobs:
         '
         docker cp api-tests:/opt/opencti/opencti-platform/opencti-graphql/coverage opencti-platform/opencti-graphql/
 
-    - name: Upload coverage to Codecov
+    - name: Upload coverage for aggregation
       # Once per run, so coverage stays comparable whatever the matrix
       if: matrix.engine == 'elasticsearch8'
-      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        token: ${{ secrets.CODECOV_TOKEN }}
-        files: ${{ github.workspace }}/opencti-platform/opencti-graphql/coverage/coverage-final.json
-        flags: opencti-graphql-integration
-        fail_ci_if_error: false
-        override_branch: ${{ github.head_ref || github.ref_name }}
-        override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
+        name: coverage-opencti-graphql-integration
+        path: ${{ github.workspace }}/opencti-platform/opencti-graphql/coverage/coverage-final.json
 
     - name: Collect backend test result
       if: always()
@@ -268,17 +260,13 @@ jobs:
           '
         docker cp api-tests:/opt/opencti/opencti-platform/opencti-graphql/coverage opencti-platform/opencti-graphql/
 
-    - name: Upload coverage to Codecov
+    - name: Upload coverage for aggregation
       # Once per run, so coverage stays comparable whatever the matrix
       if: matrix.engine == 'elasticsearch8'
-      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        token: ${{ secrets.CODECOV_TOKEN }}
-        files: ${{ github.workspace }}/opencti-platform/opencti-graphql/coverage/coverage-final.json
-        flags: opencti-graphql-rules
-        fail_ci_if_error: false
-        override_branch: ${{ github.head_ref || github.ref_name }}
-        override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
+        name: coverage-opencti-graphql-rules
+        path: ${{ github.workspace }}/opencti-platform/opencti-graphql/coverage/coverage-final.json
 
     # Output all logs used during the job
     - name: Log backends (RustFS, search engine, RabbitMQ, Redis)
@@ -360,15 +348,11 @@ jobs:
         '
         docker cp unit-tests:/opt/opencti/opencti-platform/opencti-graphql/coverage opencti-platform/opencti-graphql/
 
-    - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+    - name: Upload coverage for aggregation
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        token: ${{ secrets.CODECOV_TOKEN }}
-        files: ${{ github.workspace }}/opencti-platform/opencti-graphql/coverage/coverage-final.json
-        flags: opencti-graphql-unit
-        fail_ci_if_error: false
-        override_branch: ${{ github.head_ref || github.ref_name }}
-        override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
+        name: coverage-opencti-graphql-unit
+        path: ${{ github.workspace }}/opencti-platform/opencti-graphql/coverage/coverage-final.json
 
     - name: Print resources stats
       if: always()
