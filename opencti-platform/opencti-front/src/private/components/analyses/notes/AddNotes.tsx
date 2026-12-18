@@ -20,7 +20,7 @@ import useApiMutation from 'src/utils/hooks/useApiMutation';
 import { usePaginationLocalStorage } from 'src/utils/hooks/useLocalStorage';
 import { UsePreloadedPaginationFragment } from 'src/utils/hooks/usePreloadedPaginationFragment';
 import useQueryLoading from 'src/utils/hooks/useQueryLoading';
-import { deleteNode, insertNode } from 'src/utils/store';
+import { deleteNodeFromId, insertNode } from 'src/utils/store';
 import { AddNotesAttachedQuery } from './__generated__/AddNotesAttachedQuery.graphql';
 import { AddNotesRelationAddMutation } from './__generated__/AddNotesRelationAddMutation.graphql';
 import { AddNotesRelationDeleteMutation } from './__generated__/AddNotesRelationDeleteMutation.graphql';
@@ -244,7 +244,15 @@ const AddNotes: FunctionComponent<AddNotesProps> = ({
           toId: stixCoreObjectOrStixCoreRelationshipId,
           relationship_type: 'object',
         },
-        updater: (store) => deleteNode(store, 'Pagination_notes', paginationOptions, noteId),
+        // The note leaves the panel, and its total, even if the panel has not loaded it: the "Show more" count stays right
+        updater: (store) => deleteNodeFromId(
+          store,
+          store.getRoot().getDataID(),
+          'Pagination_notes',
+          paginationOptions,
+          noteId,
+          { decrementWhenNotLoaded: true },
+        ),
         onCompleted: () => {
           release();
           markToggled(noteId, false);
