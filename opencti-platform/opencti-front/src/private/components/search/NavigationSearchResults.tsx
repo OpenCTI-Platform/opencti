@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Box, List, ListItemButton } from '@mui/material';
 import { Text } from '@filigran/design-system';
 import { ChevronRightOutlined } from '@mui/icons-material';
-import Button from '@common/button/Button';
+import ShowMoreButton from '@common/button/ShowMoreButton';
 import { useFormatter } from '../../../components/i18n';
 import { focusMainContent } from '../../../utils/focusMainContent';
 import useNavSearch, { PLATFORM_SEARCH_PAGE_MAX_RESULTS } from '../nav/useNavSearch';
@@ -50,11 +50,12 @@ const NavigationSearchResults = ({ keyword }: { keyword?: string | null }) => {
           {t_i18n('Showing at most {max} pages, refine your search to narrow them down', { values: { max: PLATFORM_SEARCH_PAGE_MAX_RESULTS } })}
         </Text>
       )}
-      {hidden > 0 && (
-        <Button variant="tertiary" size="small" onClick={() => setShowAll(!showAll)} sx={{ mt: 1 }}>
-          {showAll ? t_i18n('Show less') : `${t_i18n('Show more')} (${hidden})`}
-        </Button>
-      )}
+      <ShowMoreButton
+        expanded={showAll}
+        onToggle={() => setShowAll(!showAll)}
+        hiddenCount={hidden}
+        sx={{ mt: 1 }}
+      />
     </Box>
   );
 };

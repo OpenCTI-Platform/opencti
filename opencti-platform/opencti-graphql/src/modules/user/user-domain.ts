@@ -12,6 +12,7 @@ import conf, {
   ACCOUNT_STATUS_LOCKED,
   ACCOUNT_STATUSES,
   BUS_TOPICS,
+  DATATABLE_COLUMNS_FEATURE_FLAG,
   DEFAULT_ACCOUNT_STATUS,
   ENABLED_DEMO_MODE,
   getRequestAuditHeaders,
@@ -87,6 +88,7 @@ import {
   BYPASS,
   CAPABILITIES_IN_DRAFT_NAMES,
   DEFAULT_INVALID_CONF_VALUE,
+  enforceEnableFeatureFlag,
   executionContext,
   FilterMembersMode,
   filterMembersUsersWithUsersOrgs,
@@ -192,9 +194,11 @@ import { logAuthInfo } from '../authenticationProvider/providers-logger';
 import { hashSHA256 } from '../../utils/hash';
 import { normalizeEmail } from '../../utils/email';
 import { withoutUserSecrets } from './user-secrets';
+import { validateViewPreferences } from './user-viewPreferences';
 import { checkPasswordNotReused, computeNextPasswordHistory, consumePasswordChangeAttempt, isLocalUser, readPasswordHistoryCount } from './user-password-history';
 import { getPlatformCrypto } from '../../utils/platformCrypto';
 import { memoize } from '../../utils/memoize';
+import { ENTITY_TYPE_DATATABLE_VIEW } from '../dataTableView/dataTableView-types';
 
 const BEARER = 'Bearer ';
 const BASIC = 'Basic ';
@@ -233,6 +237,7 @@ const ME_USER_MODIFIABLE_ATTRIBUTES = [
   'submenu_auto_collapse',
   'monochrome_labels',
   'unsubscribed_news_feed_types',
+  'datatable_view_preferences',
   'password',
   'draft_context',
 ];
@@ -1630,6 +1635,11 @@ export const meEditField = async (context: AuthContext, user: AuthUser & Partial
     if (key === 'bootstrap_wizard_skipped' && !isUserHasCapability(user, BYPASS)) {
       throw ForbiddenAccess();
     }
+    // The view of each list that holds the columns of the user is saved only when the feature is enabled, and must have the expected structure
+    if (key === 'datatable_view_preferences') {
+      enforceEnableFeatureFlag(DATATABLE_COLUMNS_FEATURE_FLAG);
+      validateViewPreferences(Array.isArray(input.value) && input.value.length === 1 ? input.value[0] : undefined);
+    }
   });
   const hasPasswordInput = inputs.some((i) => i.key === 'password');
   // On a password change, confirm with the current password unless the session is flagged for a forced change.
@@ -1721,6 +1731,27 @@ export const deleteAllTriggerAndDigestByUser = async (userId: string) => {
     throw DatabaseError('[DELETE] Error deleting Trigger for user', { cause: err, user_id: userId });
   });
 };
+// The table views of a user are private: once the user is deleted, nobody can read or delete them. They are the views the user
+// created, not the ones shared with the user.
+export const deleteAllDataTableViewsCreatedByUser = async (userId: string) => {
+  return await elRawDeleteByQuery({
+    index: READ_INDEX_INTERNAL_OBJECTS,
+    refresh: true,
+    body: {
+      query: {
+        bool: {
+          must: [
+            { term: { 'entity_type.keyword': { value: ENTITY_TYPE_DATATABLE_VIEW } } },
+            { term: { 'creator_id.keyword': { value: userId } } },
+          ],
+        },
+      },
+    },
+  }).catch((err) => {
+    throw DatabaseError('[DELETE] Error deleting table views for user', { cause: err, user_id: userId });
+  });
+};
+
 export const deleteAllNotificationByUser = async (userId: string) => {
   return await elRawDeleteByQuery({
     index: READ_INDEX_INTERNAL_OBJECTS,
@@ -1774,6 +1805,7 @@ export const userDelete = async (context: AuthContext, user: AuthUser, userId: s
   await deleteAllTriggerAndDigestByUser(userId);
   await deleteAllNotificationByUser(userId);
   await deleteAllWorkspaceForUser(context, user, userId);
+  await deleteAllDataTableViewsCreatedByUser(userId);
   await disablePublicSharingForDeletedUser(context, userId);
   await deleteAllIngestionDeduplicationRulesForUser(context, user, userId);
 
@@ -1988,7 +2020,7 @@ export const loginFromProvider = async (userInfo: ProviderUserInfo, opts: LoginF
   // A local user switching to SSO has no local password history to keep
   const clearsPasswordHistory = isNotEmptyField(user.password_history);
   const patch = { name, firstname, lastname, external: true, ...(clearsPasswordHistory ? { password_history: [] } : {}) };
-  await patchAttribute(context, SYSTEM_USER, user.id, ENTITY_TYPE_USER, patch);
+  const { element } = await patchAttribute<StoreEntityUser>(context, SYSTEM_USER, user.id, ENTITY_TYPE_USER, patch);
   // region Update the groups
   // If groups are specified here, that overwrite the default assignation
   if (providerGroups.length > 0) {
@@ -2041,7 +2073,8 @@ export const loginFromProvider = async (userInfo: ProviderUserInfo, opts: LoginF
     }
   }
   // endregion
-  return { ...user, provider_metadata: userInfo.provider_metadata };
+  await notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, element, SYSTEM_USER);
+  return { ...element, provider_metadata: userInfo.provider_metadata };
 };
 
 export const getUserByEmail = async (email: string) => {

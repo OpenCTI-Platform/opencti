@@ -90,7 +90,12 @@ const clusterOptions = async (provider: string): Promise<ClusterOptions> => {
   };
 };
 
+// After a Sentinel failover, a connection can still reach the old master for a few milliseconds after it became a replica.
+// Reconnecting asks the sentinels for the new master, and returning 2 makes ioredis resend the failed command there.
+export const reconnectOnReadOnly = (error: Error) => (error.message.startsWith('READONLY') ? 2 : false);
+
 const sentinelOptions = async (provider: string, clusterNodes: Partial<SentinelAddress>[]): Promise<SentinelConnectionOptions & CommonRedisOptions> => {
+  const role = conf.get('redis:sentinel_role');
   const baseAuth = {
     sentinelUsername: conf.get('redis:sentinel_username'),
     sentinelPassword: conf.get('redis:sentinel_password'),
@@ -104,7 +109,9 @@ const sentinelOptions = async (provider: string, clusterNodes: Partial<SentinelA
     keyPrefix: REDIS_PREFIX,
     protocol: 2,
     name: conf.get('redis:sentinel_master_name'),
-    role: conf.get('redis:sentinel_role'),
+    role,
+    // A replica answers READONLY to every write, so reconnecting would loop forever.
+    reconnectOnError: role === 'slave' ? null : reconnectOnReadOnly,
     preferredSlaves: conf.get('redis:sentinel_preferred_slaves'),
     sentinels: clusterNodes,
     enableTLSForSentinelMode: conf.get('redis:sentinel_tls') ?? false,
@@ -1462,6 +1469,26 @@ export const redisGetChangeTypePendingEvent = async (entityId: string): Promise<
 
 export const redisDeleteChangeTypePendingEvent = async (entityId: string) => {
   await getClientBase().del(changeTypePendingEventKey(entityId));
+};
+
+// The rules a change of type applies once the entity is unlocked, queued while the relations are converted: a run that
+// stops before they are all applied applies the rest when resumed. Same TTL as the pending event.
+const changeTypePendingRulesKey = (entityId: string) => `change_type_pending_rules_${entityId}`;
+
+export const redisPushChangeTypePendingRules = async (entityId: string, application: { ids: string[]; ruleIds: string[] }) => {
+  const key = changeTypePendingRulesKey(entityId);
+  await getClientBase().rpush(key, JSON.stringify(application));
+  await getClientBase().expire(key, CHANGE_TYPE_PENDING_EVENT_TTL);
+};
+
+// The oldest application still to run, left in the queue until it has run
+export const redisPeekChangeTypePendingRules = async (entityId: string): Promise<{ ids: string[]; ruleIds: string[] } | null> => {
+  const raw = await getClientBase().lindex(changeTypePendingRulesKey(entityId), 0);
+  return raw ? JSON.parse(raw) : null;
+};
+
+export const redisShiftChangeTypePendingRules = async (entityId: string) => {
+  await getClientBase().lpop(changeTypePendingRulesKey(entityId));
 };
 // endregion - change of type pending event
 

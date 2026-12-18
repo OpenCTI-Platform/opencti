@@ -1,5 +1,5 @@
 import React, { ComponentProps } from 'react';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender, { createMockUserContext } from '../../../utils/tests/test-render';
 import DataTableToolBar from './DataTableToolBar';
@@ -203,6 +203,75 @@ describe('DataTableToolBar', () => {
           context: { field, type: 'RELATION', values: [{ value: 'user-2' }] },
         }],
       });
+    });
+  });
+
+  describe('start an investigation', () => {
+    const investigationContext = (featureFlagEnabled = true, capabilities = [{ name: 'BYPASS' }]) => createMockUserContext({
+      me: { id: 'user-1', capabilities, draftContext: null },
+      settings: {
+        platform_enterprise_edition: { license_validated: false },
+        platform_feature_flags: featureFlagEnabled ? [{ id: 'INVESTIGATION_FROM_SELECTION', enable: true }] : [],
+        platform_user_statuses: [],
+      },
+      platformModuleHelpers: { isRuleEngineEnable: () => true },
+      schema: { scos: [{ id: 'IPv4-Addr', label: 'IPv4-Addr' }], sdos: [{ id: 'Tool', label: 'Tool' }], scrs: [{ id: 'uses', label: 'uses' }], filterKeysSchema: new Map() },
+    });
+    const startButton = () => within(screen.getByTestId('opencti-toolbar')).queryByRole('button', { name: 'Start an investigation' });
+
+    it('is offered on knowledge lists, for entities, observables, relationships and sightings', () => {
+      testRender(toolbar({
+        numberOfSelectedElements: 4,
+        selectedElements: {
+          'tool-1': { id: 'tool-1', entity_type: 'Tool' },
+          'ip-1': { id: 'ip-1', entity_type: 'IPv4-Addr' },
+          'rel-1': { id: 'rel-1', entity_type: 'uses' },
+          'sighting-1': { id: 'sighting-1', entity_type: 'stix-sighting-relationship' },
+        },
+        taskScope: 'KNOWLEDGE',
+      }), { userContext: investigationContext() });
+
+      expect(startButton()).toBeEnabled();
+    });
+
+    it('is offered on select all', () => {
+      testRender(toolbar({ selectAll: true, selectedElements: {}, numberOfSelectedElements: 1000 }), { userContext: investigationContext() });
+
+      expect(startButton()).toBeEnabled();
+    });
+
+    it('is offered on select all in a Knowledge tab listing an abstract type', () => {
+      testRender(toolbar({
+        selectAll: true,
+        selectedElements: {},
+        numberOfSelectedElements: 4,
+        filters: { mode: 'and', filters: [{ id: 'f-1', key: 'entity_type', values: ['Threat-Actor'], operator: 'eq', mode: 'or' }], filterGroups: [] },
+      }), { userContext: investigationContext() });
+
+      expect(startButton()).toBeEnabled();
+    });
+
+    it('is disabled while a task of the toolbar is being launched', () => {
+      testRender(toolbar(), { userContext: investigationContext() });
+      fireEvent.click(toolbarButton('delete'));
+
+      act(() => lastTask().onLaunch());
+
+      expect(startButton()).toBeDisabled();
+    });
+
+    it.each([
+      ['the feature flag is off', {}, investigationContext(false)],
+      ['the user may not update investigations', {}, investigationContext(true, [{ name: 'KNOWLEDGE_KNUPDATE' }])],
+      ['the list is the trash', { trashOperationsEnabled: true }, investigationContext()],
+      ['the list belongs to a dashboard', { taskScope: 'DASHBOARD' }, investigationContext()],
+      ['the list is a list of users', { taskScope: 'USER' }, investigationContext()],
+      ['access restrictions are being removed', { removeAuthMembersEnabled: true }, investigationContext()],
+      ['a selected type cannot be investigated', { selectedElements: { 'label-1': { id: 'label-1', entity_type: 'Label' } } }, investigationContext()],
+    ])('is not offered when %s', (_case, props, context) => {
+      testRender(toolbar(props), { userContext: context });
+
+      expect(startButton()).not.toBeInTheDocument();
     });
   });
 });

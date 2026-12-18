@@ -364,6 +364,14 @@ describe('Config preset exportable types query', () => {
         itemsPageInfo: onePage(0),
       },
       {
+        key: 'savedFilters',
+        label: 'Saved searches',
+        description: 'Saved filters shared with groups, organizations or the whole platform',
+        group: { key: 'customization', label: 'Customization' },
+        items: [],
+        itemsPageInfo: onePage(0),
+      },
+      {
         key: 'connectors',
         label: 'Connectors',
         description: 'Managed connectors and their parameters, without their secrets',
@@ -507,7 +515,7 @@ describe('Config preset exportable types query', () => {
     expect(types.map((type) => [type.key, type.lockedByEnterpriseEdition])).toEqual([
       ['platform', false], ['branding', false], ['messages', false], ['whitemark', true], ['hiddenEntityTypes', false],
       ['markings', false], ['roles', false], ['groups', false], ['policies', false], ['emailTemplates', true], ['disseminationLists', true], ['labels', false], ['exclusionLists', false], ['killChainPhases', false],
-      ['vocabularies', false], ['statusTemplates', false], ['caseTemplates', false], ['dashboards', false], ['overviewLayouts', false], ['attributes', false], ['customViews', false], ['workflows', false], ['connectors', true],
+      ['vocabularies', false], ['statusTemplates', false], ['caseTemplates', false], ['dashboards', false], ['overviewLayouts', false], ['attributes', false], ['customViews', false], ['workflows', false], ['savedFilters', false], ['connectors', true],
       ['rssFeeds', false], ['csvFeeds', false], ['jsonFeeds', false], ['taxiiFeeds', false], ['formIntakes', false], ['playbooks', true], ['ruleEngine', false], ['fintelDesigns', true], ['fintelTemplates', true],
     ]);
     expect(types.find((type) => type.key === 'emailTemplates')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
@@ -567,6 +575,7 @@ describe('Config preset exportable types query', () => {
       ['attributes', 'customization'],
       ['customViews', 'customization'],
       ['workflows', 'customization'],
+      ['savedFilters', 'customization'],
       ['connectors', 'integrations'],
       ['rssFeeds', 'integrations'],
       ['csvFeeds', 'integrations'],

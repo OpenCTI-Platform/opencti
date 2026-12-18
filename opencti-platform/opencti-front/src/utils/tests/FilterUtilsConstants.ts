@@ -2375,7 +2375,7 @@ filterKeysSchema.set('Stix-Core-Object', new Map([
     'bornIn',
     {
       filterKey: 'bornIn',
-      label: 'Born In',
+      label: 'Place of birth',
       type: 'id',
       multiple: false,
       subEntityTypes: [

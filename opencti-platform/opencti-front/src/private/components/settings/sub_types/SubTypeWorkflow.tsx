@@ -1,4 +1,5 @@
 import Workflow from './workflow/Workflow';
+import useCanvasHeight from './workflow/hooks/useCanvasHeight';
 import { REQUEST_ACCESS_AUTHOR_KEY, REQUEST_ACCESS_ENTITY_TYPE } from './workflow/utils';
 import { ReactFlowProvider } from 'reactflow';
 import { ErrorBoundary } from '../../Error';
@@ -7,7 +8,7 @@ import useQueryLoading, { useQueryLoadingWithLoadQuery } from '../../../../utils
 import { SubTypeWorkflowQuery, SubTypeWorkflowQuery$data } from './__generated__/SubTypeWorkflowQuery.graphql';
 import { SubTypeWorkflowDependenciesQuery } from './__generated__/SubTypeWorkflowDependenciesQuery.graphql';
 import Loader from '../../../../components/Loader';
-import { Suspense, useCallback, useState } from 'react';
+import { startTransition, Suspense, useCallback, useState } from 'react';
 
 export const workflowQuery = graphql`
   query SubTypeWorkflowQuery($entityType: String!, $allowDraft: Boolean, $scope: StatusScope) {
@@ -176,15 +177,23 @@ interface ScopedSubTypeWorkflowProps {
 }
 
 const ScopedSubTypeWorkflow = ({ entityType, scope, onScopeChange, heightOffset }: ScopedSubTypeWorkflowProps) => {
+  // State, not a ref object: the canvas mounts after Suspense resolves, and the effect must re-run then.
+  const [canvasElement, setCanvasElement] = useState<HTMLDivElement | null>(null);
   const [workflowQueryRef, loadWorkflowQuery] = useQueryLoadingWithLoadQuery<SubTypeWorkflowQuery>(
     workflowQuery,
     { entityType, allowDraft: true, scope },
     { fetchPolicy: 'network-only' },
   );
 
+  // In a transition: the editor stays on screen (full screen included) while the new data loads,
+  // instead of Suspense swapping it for a Loader.
   const handleRefetch = useCallback(() => {
-    loadWorkflowQuery({ entityType, allowDraft: true, scope }, { fetchPolicy: 'network-only' });
+    startTransition(() => {
+      loadWorkflowQuery({ entityType, allowDraft: true, scope }, { fetchPolicy: 'network-only' });
+    });
   }, [loadWorkflowQuery, entityType, scope]);
+
+  const canvasHeight = useCanvasHeight(canvasElement);
 
   if (!workflowQueryRef) {
     return <Loader />;
@@ -193,7 +202,10 @@ const ScopedSubTypeWorkflow = ({ entityType, scope, onScopeChange, heightOffset 
   return (
     <Suspense fallback={<Loader />}>
       <ErrorBoundary>
-        <div style={{ width: '100%', height: `calc(100vh - ${heightOffset}px)`, marginBottom: '-50px' }}>
+        <div
+          ref={setCanvasElement}
+          style={{ width: '100%', height: canvasHeight ?? `calc(100vh - ${heightOffset}px)`, marginBottom: canvasHeight ? 0 : '-50px' }}
+        >
           <ReactFlowProvider>
             <WorkflowWithDependencies
               queryRef={workflowQueryRef}

@@ -65,6 +65,7 @@ import {
 import { editAuthorizedMembers, sanitizeAuthorizedMembers } from '../../utils/authorizedMembers';
 import { bypassDraftContext, getDraftContext } from '../../utils/draftContext';
 import { addFilter } from '../../utils/filtering/filtering-utils';
+import { hasPublishedWorkflowDefinition } from '../workflow/domain/workflow-domain';
 import { now } from '../../utils/format';
 import { DRAFT_OPERATION_CREATE, DRAFT_OPERATION_DELETE, DRAFT_OPERATION_UPDATE } from './draftOperations';
 import { DRAFT_STATUS_OPEN, DRAFT_STATUS_VALIDATED } from './draftStatuses';
@@ -468,7 +469,13 @@ export const draftWorkspaceDeleteRelation = async (context: AuthContext, user: A
   return notify(BUS_TOPICS[ENTITY_TYPE_DRAFT_WORKSPACE].EDIT_TOPIC, draftUpdated, executionUser);
 };
 
+// Only publishDraftWorkspace writes them
+const DRAFT_VALIDATION_KEYS = ['draft_status', 'validation_work_id'];
+
 export const draftWorkspaceEditField = async (context: AuthContext, user: AuthUser, draftId: string, input: EditInput[]) => {
+  if (input.some((i) => DRAFT_VALIDATION_KEYS.includes(i.key))) {
+    throw ForbiddenAccess('The draft status can only change by validating the draft');
+  }
   const executionContext = bypassDraftContext(context);
   const executionUser = executionContext.user ?? user;
   // The status of a draft is owned by its workflow: a written status would diverge from the instance
@@ -541,13 +548,16 @@ const deleteDraftContextFromWorks = async (context: AuthContext, user: AuthUser,
   }
 };
 
+// Edit or manage access on the draft. Every user has it on a draft without authorized members.
+const hasDraftEditAccess = (user: AuthUser, draft: BasicStoreEntityDraftWorkspace) => {
+  const userAccessRight = getUserAccessRight(user, draft);
+  return userAccessRight === MEMBER_ACCESS_RIGHT_EDIT || userAccessRight === MEMBER_ACCESS_RIGHT_ADMIN;
+};
+
 export const deleteDraftWorkspace = async (context: AuthContext, user: AuthUser, id: string) => {
   if (getDraftContext(context, user)) throw UnsupportedError('Cannot delete draft while in draft context');
   const draft = await checkAndReturnDraft(context, user, id);
-  const userAccessRight = getUserAccessRight(user, draft);
-  const hasEditOrManage = userAccessRight === MEMBER_ACCESS_RIGHT_EDIT || userAccessRight === MEMBER_ACCESS_RIGHT_ADMIN;
-  const hasDeleteCapability = isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNDELETE);
-  if (!hasEditOrManage || !hasDeleteCapability) {
+  if (!hasDraftEditAccess(user, draft) || !isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNDELETE)) {
     throw ForbiddenAccess();
   }
   await deleteAllDraftFiles(context, user, id);
@@ -645,8 +655,11 @@ export const buildDraftValidationBundle = async (context: AuthContext, user: Aut
   return buildStixBundle([...createStixEntities, ...deleteStixEntitiesModified, ...updateStixEntitiesWithPatch]);
 };
 
-export const validateDraftWorkspace = async (context: AuthContext, user: AuthUser, draft_id: string) => {
+const publishDraftWorkspace = async (context: AuthContext, user: AuthUser, draft_id: string) => {
   const draftWorkspace = await checkAndReturnDraft(context, user, draft_id);
+  if (!hasDraftEditAccess(user, draftWorkspace) || !isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNDELETE)) {
+    throw ForbiddenAccess();
+  }
   if (draftWorkspace.draft_status !== DRAFT_STATUS_OPEN) {
     throw FunctionalError('Draft workspace cannot be validated in this state', { draftId: draft_id, status: draftWorkspace.draft_status });
   }
@@ -673,6 +686,19 @@ export const validateDraftWorkspace = async (context: AuthContext, user: AuthUse
 
   return work;
 };
+
+// Validation asked by a user (draftWorkspaceValidate). While a draft workflow is published, only its transition
+// carrying the validateDraft action publishes a draft. Checked as SYSTEM_USER: the caller's read rights never
+// turn a published workflow into "no workflow".
+export const validateDraftWorkspace = async (context: AuthContext, user: AuthUser, draftId: string) => {
+  if (await hasPublishedWorkflowDefinition(context, SYSTEM_USER, ENTITY_TYPE_DRAFT_WORKSPACE)) {
+    throw FunctionalError('This draft must be approved through the draft workflow', { draftId });
+  }
+  return publishDraftWorkspace(context, user, draftId);
+};
+
+// For the workflow validateDraft action only: the published workflow already decided the validation
+export const publishDraftWorkspaceFromWorkflow = publishDraftWorkspace;
 
 export const listDraftContainerObjects = async (context: AuthContext, user: AuthUser, args: { draftId: string; containerId: string }) => {
   const { draftId, containerId } = args;
