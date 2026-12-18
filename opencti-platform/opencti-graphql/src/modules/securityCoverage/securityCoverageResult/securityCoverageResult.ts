@@ -102,5 +102,6 @@ const SECURITY_COVERAGE_RESULT_DEFINITION: ModuleDefinition<StoreEntitySecurityC
 };
 
 registerDefinition(SECURITY_COVERAGE_RESULT_DEFINITION);
-// The coverage information and the last result date of a tested entity are carried by its has-covered relationship only
-schemaAttributesDefinition.registerAttributes(RELATION_HAS_COVERED, [coverageInformation, coverageLastResult]);
+// The coverage information and the last result date of a tested entity are carried by its has-covered relationship only.
+// The last result date can be filtered on in the has-covered lists (Result tab of a security coverage).
+schemaAttributesDefinition.registerAttributes(RELATION_HAS_COVERED, [coverageInformation, { ...coverageLastResult, isFilterable: true }]);
