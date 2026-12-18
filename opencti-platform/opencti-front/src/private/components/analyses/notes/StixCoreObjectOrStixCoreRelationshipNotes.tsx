@@ -72,6 +72,7 @@ const StixCoreObjectOrStixCoreRelationshipNotes: FunctionComponent<StixCoreObjec
           )}
         >
           <StixCoreObjectOrStixCoreRelationshipNotesCards
+            key={stixCoreObjectOrStixCoreRelationshipId}
             id={stixCoreObjectOrStixCoreRelationshipId}
             queryRef={queryRef}
             marginTop={marginTop}
