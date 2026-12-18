@@ -76,7 +76,8 @@ export const countRelabelledEntities = async (targetId: string, sourceIds: strin
         },
       },
     },
-  });
+    // A shard that fails must fail the count: the number announced to the user has to be the real one
+  }, { failOnShardFailures: true });
 };
 
 // Labels ranked for the merge: the most used first, then the oldest by platform creation date, then the smallest id so
@@ -230,7 +231,7 @@ export const executeLabelMerge = async (
       pending = { sourceIds: allSourceIds, event };
       await redisSetLabelMergePendingEvent(targetId, pending);
     }
-    await redirectRefsInBulk(context, RELATION_OBJECT_LABEL, allSourceIds, bulkTarget, onProgress);
+    await redirectRefsInBulk(context, RELATION_OBJECT_LABEL, allSourceIds, bulkTarget, onProgress, currentLock.signal);
     if (sources.length > 0) {
       currentLock.signal.throwIfAborted();
       await elReplace(context, target._index, target.internal_id, { doc });
@@ -242,7 +243,7 @@ export const executeLabelMerge = async (
       await publishPendingLabelMerge(context, user, targetId, pending);
     }
     // Refs added to a source since the first pass. The merge is forgotten only once this pass is done.
-    await redirectRefsInBulk(context, RELATION_OBJECT_LABEL, allSourceIds, bulkTarget);
+    await redirectRefsInBulk(context, RELATION_OBJECT_LABEL, allSourceIds, bulkTarget, undefined, currentLock.signal);
     await redisDeleteLabelMergePendingEvent(targetId);
     const mergedTarget = await storeLoadByIdWithRefs<StoreObject>(context, SYSTEM_USER, targetId, { type: ENTITY_TYPE_LABEL });
     await notify(BUS_TOPICS[ENTITY_TYPE_LABEL].EDIT_TOPIC, mergedTarget, user);
@@ -268,9 +269,15 @@ export const mergeAsLabelMerge = async (context: AuthContext, user: AuthUser, ta
   if (!target) {
     return undefined;
   }
-  const sources = await internalFindByIds(context, user, sourceIds) as unknown as BasicStoreEntityLabel[];
-  if (sources.some((source) => source.entity_type !== ENTITY_TYPE_LABEL)) {
+  const requestedIds = [...new Set(sourceIds)];
+  const sources = await internalFindByIds(context, user, requestedIds) as unknown as BasicStoreEntityLabel[];
+  // Nothing to merge, or not labels: the generic merge takes it, and says itself what it cannot read
+  if (sources.length === 0 || sources.some((source) => source.entity_type !== ENTITY_TYPE_LABEL)) {
     return undefined;
+  }
+  // A label merge whose ids do not all resolve stops here, as the generic merge would, instead of merging the rest
+  if (sources.length !== requestedIds.length) {
+    throw FunctionalError('Cannot access all the labels to merge', { targetId, sourceIds: requestedIds });
   }
   if (getDraftContext(context, user)) {
     throw FunctionalError('Labels cannot be merged in a draft');

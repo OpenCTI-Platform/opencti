@@ -7,7 +7,7 @@ import conf, { logApp } from '../config/conf';
 import { DatabaseError } from '../config/errors';
 import { now } from '../utils/format';
 import { buildRefRelationKey, buildRefRelationSearchKey, ID_INFERRED, ID_INTERNAL } from '../schema/general';
-import { elDeleteInstances, elGetTask, elRawCount, elRawDeleteByQuery, elRawSearch, elRawUpdateByQuery } from './engine';
+import { elDeleteInstances, elGetTask, elRawCount, elRawDeleteByQuery, elRawSearch, elRawUpdateByQuery, elRefreshIndices } from './engine';
 import { READ_DATA_INDICES, READ_INDEX_INFERRED_RELATIONSHIPS, READ_INDEX_STIX_META_RELATIONSHIPS, waitInSec } from './utils';
 import type { AuthContext } from '../types/user';
 import type { BasicStoreBase } from '../types/store';
@@ -107,7 +107,7 @@ const deleteSourceRelations = async (relationType: string, sourceId: string, ent
     const response = await elRawDeleteByQuery({
       index: RELATION_INDICES,
       conflicts: 'proceed',
-      refresh: true,
+      refresh: attempt > 1,
       requests_per_second: REQUESTS_PER_SECOND,
       body: { query: relationsToQuery(relationType, [sourceId], entityIds) },
     });
@@ -125,11 +125,15 @@ const deleteSourceRelations = async (relationType: string, sourceId: string, ent
 // 1. An entity may carry several of the merged objects: it must keep a single ref. The ref to the target is kept when the
 // entity has it, else the ref to the first source in the given order; the relations of the others are deleted.
 // The entities themselves are not changed here, so the pages stay the same when the step runs again.
+// Only the direct refs: an inferred one belongs to the rule engine, which rebuilds it, so it is not deleted ahead of
+// the redirection. The duplicates a redirected inferred ref leaves are removed by removeDuplicateTargetRelations,
+// which reads both stores.
 const removeDuplicateRelations = async (context: AuthContext, relationType: string, sourceIds: string[], target: BulkRefTarget) => {
   const mergedIds = [target.id, ...sourceIds];
   const field = buildRefRelationSearchKey(relationType);
   let searchAfter: string[] | undefined;
   let hasMore = true;
+  let deleted = false;
   while (hasMore) {
     const data = await elRawSearch(context, SYSTEM_USER, null, {
       index: READ_DATA_INDICES,
@@ -148,14 +152,24 @@ const removeDuplicateRelations = async (context: AuthContext, relationType: stri
       const carried: string[] = hit._source[buildRefRelationKey(relationType)] ?? [];
       const kept = mergedIds.find((id) => carried.includes(id));
       sourceIds.filter((id) => id !== kept && carried.includes(id)).forEach((sourceId) => {
-        toDelete.set(sourceId, [...(toDelete.get(sourceId) ?? []), hit._id]);
+        const forSource = toDelete.get(sourceId);
+        if (forSource) {
+          forSource.push(hit._id);
+        } else {
+          toDelete.set(sourceId, [hit._id]);
+        }
       });
     });
     for (const [sourceId, entityIds] of toDelete.entries()) {
       await deleteSourceRelations(relationType, sourceId, entityIds);
+      deleted = true;
     }
     hasMore = hits.length === DUPLICATES_PAGE_SIZE;
     searchAfter = hasMore ? hits[hits.length - 1].sort : undefined;
+  }
+  if (deleted) {
+    // Once for the whole step, since the next one reads the relations this one left
+    await elRefreshIndices(RELATION_INDICES);
   }
 };
 
@@ -307,11 +321,19 @@ export const redirectRefsInBulk = async (
   sourceIds: string[],
   target: BulkRefTarget | null,
   onProgress: (progress: BulkRefProgress) => Promise<void> = async () => {},
+  signal?: AbortSignal,
 ) => {
   if (target && sourceIds.includes(target.id)) {
     throw DatabaseError('The target of a bulk ref operation cannot be one of its sources', { sourceIds, targetId: target.id });
   }
+  // The caller's lock can be lost while a pass runs: the steps report their progress often, so the writes stop there
+  // rather than at the end of an operation that takes tens of minutes.
+  const progress = async (bulkProgress: BulkRefProgress) => {
+    signal?.throwIfAborted();
+    await onProgress(bulkProgress);
+  };
   for (let pass = 1; pass <= MAX_PASSES; pass += 1) {
+    signal?.throwIfAborted();
     const relationsCount = await countRelationsTo(relationType, sourceIds);
     const entitiesCount = await countEntitiesWithRefs(relationType, sourceIds);
     if (relationsCount === 0 && entitiesCount === 0) {
@@ -322,14 +344,14 @@ export const redirectRefsInBulk = async (
     }
     logApp.info('[OPENCTI] Bulk ref operation', { relationType, sourceIds, targetId: target?.id ?? null, pass, relationsCount, entitiesCount });
     const expected = relationsCount + entitiesCount;
-    await onProgress({ processed: 0, expected });
+    await progress({ processed: 0, expected });
     if (target) {
       await removeDuplicateRelations(context, relationType, sourceIds, target);
     }
-    await redirectRelations(relationType, sourceIds, target, (done) => onProgress({ processed: Math.min(done, relationsCount), expected }));
-    await rewriteEntities(relationType, sourceIds, target, (done) => onProgress({ processed: relationsCount + Math.min(done, entitiesCount), expected }));
+    await redirectRelations(relationType, sourceIds, target, (done) => progress({ processed: Math.min(done, relationsCount), expected }));
+    await rewriteEntities(relationType, sourceIds, target, (done) => progress({ processed: relationsCount + Math.min(done, entitiesCount), expected }));
     // The duplicates deleted in step 1 are not counted by step 2: the pass is complete anyway
-    await onProgress({ processed: expected, expected });
+    await progress({ processed: expected, expected });
   }
   // The last pass can be the one that moves the last ref: it leaves the loop here, not through the check at its start,
   // so the duplicates it created are removed here as well.
