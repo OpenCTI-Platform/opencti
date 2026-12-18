@@ -16694,9 +16694,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"markdown-to-jsx@npm:9.11.0, markdown-to-jsx@npm:^9.10.3":
-  version: 9.11.0
-  resolution: "markdown-to-jsx@npm:9.11.0"
+"markdown-to-jsx@npm:9.12.0, markdown-to-jsx@npm:^9.10.3":
+  version: 9.12.0
+  resolution: "markdown-to-jsx@npm:9.12.0"
   peerDependencies:
     react: ">= 16.0.0"
     solid-js: ">=1.0.0"
@@ -16710,7 +16710,7 @@ __metadata:
       optional: true
     vue:
       optional: true
-  checksum: 10c0/6198c073443b4239929e63f0b6bf5e1c4e1d1b83acdb706a88461babde090d0a73447147893de67d1b3030b61a3d98f0c745eea43b834b0a8e8810c364dd1fe9
+  checksum: 10c0/b5018bbcd6d1202bb22743189b08405a9c6b67f518925e5e8147a5315371441b7a82774f7c6745c61c9fb7b4503990a65a92d526bfa048fa784f2d3f93d2bebb
   languageName: node
   linkType: hard
 
@@ -18624,7 +18624,7 @@ __metadata:
     knip: "npm:6.55.0"
     license-checker-rseidelsohn: "npm:5.0.1"
     maplibre-gl: "npm:6.22.0"
-    markdown-to-jsx: "npm:9.11.0"
+    markdown-to-jsx: "npm:9.12.0"
     marked: "npm:18.4.1"
     mdi-material-ui: "npm:8.0.0"
     moment: "npm:2.31.0"
