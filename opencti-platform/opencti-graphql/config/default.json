@@ -127,8 +127,6 @@
       "noop_memo_size": 50000,
       "noop_tag_caps": false,
       "noop_tag_ceiling_ratio": 5,
-      "noop_fast_lane": false,
-      "noop_fast_lane_group": 3000,
       "noop_skip_notify": false,
       "coalesce": true,
       "chain_creations": true,
