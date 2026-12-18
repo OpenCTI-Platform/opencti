@@ -1,9 +1,12 @@
 import React, { Suspense, useState } from 'react';
+import { useLocation } from 'react-router';
 import { graphql, PreloadedQuery, usePreloadedQuery } from 'react-relay';
 import Card from '@common/card/Card';
 import { useFormatter } from '../../../../components/i18n';
 import DataTableWithoutFragment from '../../../../components/dataGrid/DataTableWithoutFragment';
 import { DataTableVariant } from '../../../../components/dataGrid/dataTableTypes';
+import ViewAllButton from '../../../../components/common/button/ViewAllButton';
+import { stringifyFilterGroupForUrl } from '../../../../utils/filters/filtersUtils';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import { Filter, FilterGroup, StixCoreObjectOrStixRelationshipLastContainersQuery } from './__generated__/StixCoreObjectOrStixRelationshipLastContainersQuery.graphql';
@@ -23,6 +26,9 @@ const stixCoreObjectOrStixRelationshipLastContainersQuery = graphql`
       orderMode: $orderMode
       filters: $filters
     ) {
+      pageInfo {
+        globalCount
+      }
       edges {
         node {
           id
@@ -274,13 +280,16 @@ const dataColumns = {
 interface LastContainersTableProps {
   queryRef: PreloadedQuery<StixCoreObjectOrStixRelationshipLastContainersQuery>;
   storageKey: string;
+  // Page listing every container, behind the "View all" button
+  viewAllLink: string;
 }
 
-const LastContainersTable = ({ queryRef, storageKey }: LastContainersTableProps) => {
+const LastContainersTable = ({ queryRef, storageKey, viewAllLink }: LastContainersTableProps) => {
   const { t_i18n } = useFormatter();
   const [ref, setRef] = useState<HTMLDivElement | undefined>();
   const data = usePreloadedQuery(stixCoreObjectOrStixRelationshipLastContainersQuery, queryRef);
   const containers = (data.containers?.edges ?? []).map((edge) => edge.node);
+  const totalCount = data.containers?.pageInfo.globalCount ?? containers.length;
   if (containers.length === 0) {
     return (
       <div
@@ -305,39 +314,52 @@ const LastContainersTable = ({ queryRef, storageKey }: LastContainersTableProps)
     );
   }
   return (
-    <div
-      style={{ height: containers.length * ROW_HEIGHT }}
-      ref={(r) => setRef(r ?? undefined)}
-    >
-      <DataTableWithoutFragment
-        dataColumns={dataColumns}
-        data={containers}
-        globalCount={containers.length}
-        rootRef={ref}
-        storageKey={storageKey}
-        hideHeaders
-        variant={DataTableVariant.inline}
+    <>
+      <div
+        style={{ height: containers.length * ROW_HEIGHT }}
+        ref={(r) => setRef(r ?? undefined)}
+      >
+        <DataTableWithoutFragment
+          dataColumns={dataColumns}
+          data={containers}
+          globalCount={containers.length}
+          rootRef={ref}
+          storageKey={storageKey}
+          hideHeaders
+          variant={DataTableVariant.inline}
+        />
+      </div>
+      <ViewAllButton
+        to={viewAllLink}
+        totalCount={totalCount}
+        sx={{ display: 'flex', mx: 'auto', mt: 1 }}
       />
-    </div>
+    </>
   );
 };
 
 interface StixCoreObjectOrStixRelationshipLastContainersProps {
   stixCoreObjectOrStixRelationshipId?: string | null;
   authorId?: string | null;
+  // The id is the one of a relationship or a sighting, which have no Analyses tab
+  isRelationship?: boolean;
 }
+
+const CONTAINER_TYPES = ['Report', 'Case', 'Observed-Data', 'Grouping', 'Task'];
 
 const StixCoreObjectOrStixRelationshipLastContainers = ({
   stixCoreObjectOrStixRelationshipId = null,
   authorId = null,
+  isRelationship = false,
 }: StixCoreObjectOrStixRelationshipLastContainersProps) => {
   const { t_i18n } = useFormatter();
+  const { pathname } = useLocation();
   const STORAGE_KEY = `last-containers-${authorId ?? stixCoreObjectOrStixRelationshipId}`;
 
   const filtersContent: Filter[] = [
     {
       key: ['entity_type'],
-      values: ['Report', 'Case', 'Observed-Data', 'Grouping', 'Task'],
+      values: CONTAINER_TYPES,
     },
   ];
   if (authorId) {
@@ -354,6 +376,11 @@ const StixCoreObjectOrStixRelationshipLastContainers = ({
     filters: filtersContent,
     filterGroups: [],
   };
+  // The Analyses tab of an entity lists the containers about it. For the containers authored by an entity, or about
+  // a relationship, the entities list is opened with the same filters as the card.
+  const viewAllLink = authorId || isRelationship
+    ? `/dashboard/data/entities?${new URLSearchParams({ filters: stringifyFilterGroupForUrl(filters) }).toString()}`
+    : `${pathname.replace(/\/$/, '')}/analyses`;
   const queryRef = useQueryLoading<StixCoreObjectOrStixRelationshipLastContainersQuery>(
     stixCoreObjectOrStixRelationshipLastContainersQuery,
     {
@@ -374,7 +401,7 @@ const StixCoreObjectOrStixRelationshipLastContainers = ({
     >
       {queryRef ? (
         <Suspense fallback={loader}>
-          <LastContainersTable queryRef={queryRef} storageKey={STORAGE_KEY} />
+          <LastContainersTable queryRef={queryRef} storageKey={STORAGE_KEY} viewAllLink={viewAllLink} />
         </Suspense>
       ) : loader}
     </Card>
