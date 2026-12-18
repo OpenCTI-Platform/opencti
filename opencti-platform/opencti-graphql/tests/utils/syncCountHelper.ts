@@ -69,7 +69,8 @@ testCreatedCounter.infrastructure = 1;
 // - 4 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 // - 9 created and deleted by the investigation status tests of investigation-enrichment-test
 // +2 by change-type-test (opencti#3571)
-testCreatedCounter['intrusion-set'] = 92;
+// - 1 created and deleted by pir-apply-decisions-test
+testCreatedCounter['intrusion-set'] = 93;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 // 1 created and deleted by rule-component-test (observable an indicator is based on)
 testCreatedCounter['ipv4-addr'] = 3;
@@ -98,7 +99,8 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // and 2 by upsert-limit-dates-test, and 1 by the investigation status tests of investigation-enrichment-test
 // +12 by change-type-test (opencti#3571)
 // Includes 1 created and deleted by manipulate-knowledge-component-test (creator)
-testCreatedCounter.malware = 151; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// Includes 65 created and deleted by pir-apply-decisions-test
+testCreatedCounter.malware = 216; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -311,7 +313,8 @@ testDeletedCounter.infrastructure = 1;
 // - 4 by the has-covered cleanup tests of securityCoverage-utils-test
 // - 9 by the investigation status tests of investigation-enrichment-test
 // +3 by change-type-test (opencti#3571)
-testDeletedCounter['intrusion-set'] = 91;
+// - 1 created and deleted by pir-apply-decisions-test
+testDeletedCounter['intrusion-set'] = 92;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 // 1 created and deleted by rule-component-test (observable an indicator is based on)
 testDeletedCounter['ipv4-addr'] = 3;
@@ -338,7 +341,8 @@ testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // and 5 by ingestionDeduplication-domain-test, and 2 by upsert-limit-dates-test, and 1 by the investigation status tests of investigation-enrichment-test
 // +7 by change-type-test (opencti#3571)
 // Includes 1 created and deleted by manipulate-knowledge-component-test (creator)
-testDeletedCounter.malware = 119; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// Includes 65 created and deleted by pir-apply-decisions-test
+testDeletedCounter.malware = 184; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['malware-analysis'] = 2;
 testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;
