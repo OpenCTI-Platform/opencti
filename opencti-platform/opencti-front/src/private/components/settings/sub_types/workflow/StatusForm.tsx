@@ -24,9 +24,9 @@ import ItemCopy from '../../../../../components/ItemCopy';
 // The library Select has no empty item, so "None" is a value of its own.
 const NO_OUTCOME = 'NONE';
 
-type StatusFormProps = { entityType: string; scope?: WorkflowScope; workflowStatusIds?: Record<string, string> };
+type StatusFormProps = { entityType: string; scope?: WorkflowScope; workflowStatusIds?: Record<string, string>; usedStatusTemplateIds?: string[] };
 
-const StatusForm = ({ entityType, scope, workflowStatusIds = {} }: StatusFormProps) => {
+const StatusForm = ({ entityType, scope, workflowStatusIds = {}, usedStatusTemplateIds }: StatusFormProps) => {
   const { t_i18n } = useFormatter();
   const isEnterpriseEdition = useEnterpriseEdition();
   const { values, setFieldValue } = useFormikContext<WorkflowEditionFormValues>();
@@ -103,6 +103,7 @@ const StatusForm = ({ entityType, scope, workflowStatusIds = {} }: StatusFormPro
         label="Status"
         setFieldValue={(field, { value, label, color }) => setFieldValue(field, { id: value, name: label, color })}
         helpertext=""
+        disabledTemplateIds={usedStatusTemplateIds}
       />
       {selectedTemplateId && (
         <Box data-testid="workflow-status-id" sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, marginTop: 1 }}>

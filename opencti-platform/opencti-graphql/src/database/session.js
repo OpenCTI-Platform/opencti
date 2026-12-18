@@ -40,6 +40,7 @@ const createApplicationSession = async () => {
       // the store interface allows an array or an object of sessions, depending on the implementation
       all: async () => Object.values(await promisify(store.all.bind(store))()),
       get: promisify(store.get.bind(store)),
+      exists: promisify(store.exists.bind(store)),
       destroy: promisify(store.destroy.bind(store)),
     },
     session: session({
@@ -136,6 +137,12 @@ export const killSession = async (sessionId) => {
 export const findSessionByRawId = async (rawSessionId) => {
   const store = await getSessionStore();
   return store.get(rawSessionId);
+};
+
+// Whether a session is still stored (not logged out, killed or expired), without reading it nor waiting for its lock
+export const isSessionStoredByRawId = async (rawSessionId) => {
+  const store = await getSessionStore();
+  return store.exists(rawSessionId);
 };
 
 export const killSessionByRawId = async (rawSessionId) => {

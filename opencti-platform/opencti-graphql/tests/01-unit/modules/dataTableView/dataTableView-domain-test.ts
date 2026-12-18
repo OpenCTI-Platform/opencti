@@ -1,0 +1,167 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { addDataTableView, deleteDataTableView, fieldPatchDataTableView, findDataTableView } from '../../../../src/modules/dataTableView/dataTableView-domain';
+import { ENTITY_TYPE_DATATABLE_VIEW } from '../../../../src/modules/dataTableView/dataTableView-types';
+import { createInternalObject, deleteInternalObject } from '../../../../src/domain/internalObject';
+import { updateAttribute } from '../../../../src/database/middleware';
+import { storeLoadById } from '../../../../src/database/middleware-loader';
+import { enforceEnableFeatureFlag } from '../../../../src/utils/access';
+import type { AuthContext, AuthUser } from '../../../../src/types/user';
+
+vi.mock('../../../../src/utils/access', async () => {
+  const actual: any = await vi.importActual('../../../../src/utils/access');
+  return { ...actual, enforceEnableFeatureFlag: vi.fn() };
+});
+vi.mock('../../../../src/domain/internalObject', () => ({
+  createInternalObject: vi.fn().mockResolvedValue({ id: 'view-id' }),
+  deleteInternalObject: vi.fn().mockResolvedValue('view-id'),
+}));
+vi.mock('../../../../src/database/middleware', () => ({
+  updateAttribute: vi.fn().mockResolvedValue({ element: { id: 'view-id', name: 'My view' } }),
+}));
+vi.mock('../../../../src/database/middleware-loader', () => ({
+  storeLoadById: vi.fn(),
+}));
+vi.mock('../../../../src/listener/UserActionListener', () => ({ publishUserAction: vi.fn() }));
+
+const context = { user: { id: 'user-id' } } as AuthContext;
+const user = { id: 'user-id', groups: [], organizations: [], roles: [], capabilities: [] } as unknown as AuthUser;
+const columns = JSON.stringify([{ id: 'name', visible: true, percentWidth: 30 }]);
+const validInput = { name: 'My reports view', scope: 'view-reports', columns };
+
+// A view is private: its creator is its only member, as its admin.
+const viewCreatedBy = (creatorId: string, members: { id: string; access_right: string }[] = []) => ({
+  id: 'view-id',
+  creator_id: [creatorId],
+  restricted_members: [{ id: creatorId, access_right: 'admin' }, ...members],
+});
+
+describe('DataTableView domain', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  describe('when the feature is disabled', () => {
+    it.each<[string, () => Promise<unknown>]>([
+      ['find', () => findDataTableView(context, user, 'view-id')],
+      ['patch', () => fieldPatchDataTableView(context, user, { id: 'view-id', input: [] })],
+      ['delete', () => deleteDataTableView(context, user, 'view-id')],
+    ])('should refuse to %s a view', async (_name, call) => {
+      vi.mocked(enforceEnableFeatureFlag).mockImplementationOnce(() => {
+        throw new Error('Feature is disabled');
+      });
+      await expect(Promise.resolve().then(call)).rejects.toThrowError('Feature is disabled');
+      expect(enforceEnableFeatureFlag).toHaveBeenCalledWith('DATATABLE_COLUMNS');
+      expect(storeLoadById).not.toHaveBeenCalled();
+      expect(updateAttribute).not.toHaveBeenCalled();
+      expect(deleteInternalObject).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('addDataTableView', () => {
+    it('should be refused when the feature is disabled', () => {
+      vi.mocked(enforceEnableFeatureFlag).mockImplementationOnce(() => {
+        throw new Error('Feature is disabled');
+      });
+      expect(() => addDataTableView(context, user, validInput)).toThrowError('Feature is disabled');
+      expect(enforceEnableFeatureFlag).toHaveBeenCalledWith('DATATABLE_COLUMNS');
+      expect(createInternalObject).not.toHaveBeenCalled();
+    });
+
+    it('should make the view private: its creator is its only member, as admin', async () => {
+      await addDataTableView(context, user, validInput);
+      const [, , created, entityType] = vi.mocked(createInternalObject).mock.calls[0];
+      expect(entityType).toEqual(ENTITY_TYPE_DATATABLE_VIEW);
+      expect(created.restricted_members).toEqual([{ id: 'user-id', access_right: 'admin' }]);
+    });
+
+    it('should never share the view, whatever the input says', async () => {
+      await addDataTableView(context, user, { ...validInput, authorized_members: [{ id: 'other-id', access_right: 'view' }] } as never);
+      const [, , created] = vi.mocked(createInternalObject).mock.calls[0];
+      expect(created.restricted_members).toEqual([{ id: 'user-id', access_right: 'admin' }]);
+    });
+
+    it('should create the view with its sort', async () => {
+      await addDataTableView(context, user, { ...validInput, order_by: 'created_at', order_mode: 'desc' });
+      expect(vi.mocked(createInternalObject).mock.calls[0][2]).toMatchObject({ scope: 'view-reports', order_by: 'created_at', order_mode: 'desc' });
+    });
+
+    it('should create the view out of the draft', async () => {
+      await addDataTableView({ ...context, draft_context: 'draft-id' }, user, validInput);
+      expect(vi.mocked(createInternalObject).mock.calls[0][0].draft_context).toEqual('');
+    });
+
+    it('should hold the name between 2 and 255 characters', () => {
+      expect(() => addDataTableView(context, user, { ...validInput, name: 'a'.repeat(256) })).toThrowError('name must have');
+      expect(() => addDataTableView(context, user, { ...validInput, name: 'ab' })).not.toThrow();
+      expect(() => addDataTableView(context, user, { ...validInput, name: 'a'.repeat(255) })).not.toThrow();
+    });
+
+    it('should refuse an invalid name, list, columns or sort', () => {
+      expect(() => addDataTableView(context, user, { ...validInput, name: ' a ' })).toThrowError('name must have');
+      expect(() => addDataTableView(context, user, { ...validInput, scope: '' })).toThrowError('list key');
+      expect(() => addDataTableView(context, user, { ...validInput, columns: '{}' })).toThrowError('must be an array');
+      expect(() => addDataTableView(context, user, { ...validInput, order_mode: 'up' })).toThrowError('asc or desc');
+      expect(createInternalObject).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deleteDataTableView', () => {
+    it('should let the creator delete the view', async () => {
+      vi.mocked(storeLoadById).mockResolvedValue(viewCreatedBy('user-id') as never);
+      await deleteDataTableView(context, user, 'view-id');
+      expect(deleteInternalObject).toHaveBeenCalled();
+    });
+
+    it('should refuse another user', async () => {
+      vi.mocked(storeLoadById).mockResolvedValue(viewCreatedBy('other-id') as never);
+      await expect(deleteDataTableView(context, user, 'view-id')).rejects.toThrowError('permission to delete');
+      expect(deleteInternalObject).not.toHaveBeenCalled();
+    });
+
+    it('should refuse a view that cannot be seen', async () => {
+      vi.mocked(storeLoadById).mockResolvedValue(undefined as never);
+      await expect(deleteDataTableView(context, user, 'view-id')).rejects.toThrowError('permission to delete');
+    });
+  });
+
+  describe('fieldPatchDataTableView', () => {
+    const patch = (input: { key: string; value: unknown[] }[]) => fieldPatchDataTableView(context, user, { id: 'view-id', input: input as never });
+
+    it('should update the columns and the sort of a view for its creator', async () => {
+      vi.mocked(storeLoadById).mockResolvedValue(viewCreatedBy('user-id') as never);
+      await patch([{ key: 'columns', value: [columns] }, { key: 'order_by', value: ['created_at'] }, { key: 'order_mode', value: ['asc'] }]);
+      expect(updateAttribute).toHaveBeenCalled();
+    });
+
+    it('should refuse another user', async () => {
+      vi.mocked(storeLoadById).mockResolvedValue(viewCreatedBy('other-id') as never);
+      await expect(patch([{ key: 'name', value: ['Renamed view'] }])).rejects.toThrowError('permission to update');
+      expect(updateAttribute).not.toHaveBeenCalled();
+    });
+
+    it('should refuse a member who can only see the view', async () => {
+      vi.mocked(storeLoadById).mockResolvedValue(viewCreatedBy('other-id', [{ id: 'user-id', access_right: 'view' }]) as never);
+      await expect(patch([{ key: 'name', value: ['Renamed view'] }])).rejects.toThrowError('permission to update');
+      expect(updateAttribute).not.toHaveBeenCalled();
+    });
+
+    it('should refuse an attribute that cannot be updated', async () => {
+      vi.mocked(storeLoadById).mockResolvedValue(viewCreatedBy('user-id') as never);
+      await expect(patch([{ key: 'scope', value: ['another-list'] }])).rejects.toThrowError('cannot be updated');
+      await expect(patch([{ key: 'restricted_members', value: ['{}'] }])).rejects.toThrowError('cannot be updated');
+      expect(updateAttribute).not.toHaveBeenCalled();
+    });
+
+    it('should refuse invalid values', async () => {
+      vi.mocked(storeLoadById).mockResolvedValue(viewCreatedBy('user-id') as never);
+      await expect(patch([{ key: 'columns', value: ['not json'] }])).rejects.toThrowError('not a JSON');
+      await expect(patch([{ key: 'name', value: [''] }])).rejects.toThrowError('name must have');
+      expect(updateAttribute).not.toHaveBeenCalled();
+    });
+
+    it('should refuse a view that cannot be seen', async () => {
+      vi.mocked(storeLoadById).mockResolvedValue(undefined as never);
+      await expect(patch([{ key: 'name', value: ['Renamed view'] }])).rejects.toThrowError('cannot be found');
+    });
+  });
+});

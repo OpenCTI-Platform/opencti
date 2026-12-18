@@ -1,0 +1,69 @@
+type DataTableView implements InternalObject & BasicObject {
+    id: ID!
+    standard_id: String!
+    entity_type: String!
+    representative: Representative!
+    parent_types: [String!]!
+    metrics: [Metric]
+    # DataTableView
+    name: String!
+    scope: String!
+    columns: String!
+    order_by: String
+    order_mode: String
+    creator_id: String
+}
+
+input DataTableViewAddInput {
+    name: String! @constraint(minLength: 2, format: "not-blank")
+    scope: String!
+    columns: String!
+    order_by: String
+    order_mode: String
+}
+
+# An object referenced by an attribute of a row (e.g. a kill chain phase): what a cell shows of it.
+# Not named id, so that Relay does not merge it with the object itself.
+type DataTableAttributeRef {
+    ref_id: ID!
+    entity_type: String!
+    name: String!
+    # The color of a label or a marking.
+    color: String
+}
+
+# An attribute of an entity type that a list can display in a column.
+type DataTableAttributeDefinition {
+    name: String!
+    # The label of a custom field, as its definition gives it (null for the other attributes: their label comes from the data model).
+    label: String
+    # Whether the lists of the entity type can be sorted by this attribute (orderBy = the id of its column).
+    sortable: Boolean!
+}
+
+# The value of an attribute of a row: value for a value of its own, refs for references.
+type DataTableAttributeValue {
+    name: String!
+    value: JSON
+    refs: [DataTableAttributeRef!]
+}
+
+# The attributes of a row of a list, loaded for the columns displayed.
+type DataTableRowAttributes {
+    entity_id: ID!
+    values: [DataTableAttributeValue!]!
+}
+
+type Query {
+    dataTableView(id: ID!): DataTableView @auth @ff(flags: ["DATATABLE_COLUMNS"])
+    # The attributes of an entity type that a list can display in its columns.
+    dataTableAttributes(entityType: String!): [DataTableAttributeDefinition!]! @auth(for: [KNOWLEDGE]) @ff(flags: ["DATATABLE_COLUMNS"])
+    # The values of these attributes for these rows (the rows displayed of a list).
+    dataTableAttributeValues(ids: [ID!]!, attributes: [String!]!): [DataTableRowAttributes!]! @auth(for: [KNOWLEDGE]) @ff(flags: ["DATATABLE_COLUMNS"])
+}
+
+type Mutation {
+    dataTableViewAdd(input: DataTableViewAddInput!): DataTableView @auth @ff(flags: ["DATATABLE_COLUMNS"])
+    dataTableViewDelete(id: ID!): ID @auth @ff(flags: ["DATATABLE_COLUMNS"])
+    dataTableViewFieldPatch(id: ID!, input: [EditInput!]): DataTableView @auth @ff(flags: ["DATATABLE_COLUMNS"])
+}

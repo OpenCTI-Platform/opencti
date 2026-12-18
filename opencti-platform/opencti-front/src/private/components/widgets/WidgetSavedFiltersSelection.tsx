@@ -16,6 +16,7 @@ export const widgetSavedFiltersSelectionQuery = graphql`
       edges {
         node {
           id
+          standard_id
           name
           filters
           scope

@@ -822,7 +822,7 @@ export const bornIn: RefAttribute = {
   isRefExistingForTypes(this, fromType, toType) {
     return ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL === fromType && this.toTypes.includes(toType);
   },
-  label: 'Born In',
+  label: 'Place of birth',
   datable: false,
   isFilterable: true,
   toTypes: [ENTITY_TYPE_LOCATION_COUNTRY],

@@ -305,4 +305,38 @@ describe('PublishButton', () => {
       expect(restoreItem).toHaveAttribute('aria-disabled', 'true');
     });
   });
+
+  describe('Escape', () => {
+    const openDropdown = async () => {
+      const user = userEvent.setup();
+      renderWithTheme(
+        <PublishButton
+          validationStatus={{ hasUnpublishedChanges: true, validationErrors: [] }}
+          onPublish={mockOnPublish}
+          onReset={mockOnReset}
+          onRestore={mockOnRestore}
+          hasPublishedVersion={true}
+        />,
+      );
+      const toggle = screen.getByRole('button', { name: /More workflow options/i });
+      await user.click(toggle);
+      return { user, toggle };
+    };
+
+    it('closes the dropdown on Escape and marks the key handled, so full screen stays open', async () => {
+      const onKeyDown = vi.fn();
+      document.addEventListener('keydown', onKeyDown);
+      const { user } = await openDropdown();
+      await user.keyboard('{Escape}');
+      document.removeEventListener('keydown', onKeyDown);
+      expect(screen.queryByRole('menuitem', { name: /Reset workflow/i })).not.toBeInTheDocument();
+      expect(onKeyDown.mock.calls[0][0].defaultPrevented).toBe(true);
+    });
+
+    it('gives the focus back to the button that opened the menu', async () => {
+      const { user, toggle } = await openDropdown();
+      await user.keyboard('{Escape}');
+      expect(toggle).toHaveFocus();
+    });
+  });
 });

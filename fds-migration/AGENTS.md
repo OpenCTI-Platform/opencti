@@ -33,8 +33,9 @@ served by the docs site).
    every commit. No push to any remote without explicit human validation.
 4. **Missing component → flag, never fork.** If a design-system component
    doesn't exist yet for something you're migrating, report the gap
-   (filigran-design-system's `process/AI-BACKLOG.md` or `ROADMAP.json`)
-   and move on — never build a local approximation.
+   through a *Component gap* issue on the design-system repository
+   (label `consumer:gap`, one gap per issue, RULE-GAPS-05) and move on —
+   never build a local approximation.
 5. **The component phase has started — declare every adoption.** Wiring
    token *values* into the product's MUI theme (IMPLEMENTATION-ROADMAP.md,
    "Phase 1") is no longer the only workstream: products now replace their
@@ -61,8 +62,8 @@ served by the docs site).
    4. the adoption is **declared** in `libComponentUsage` in the same
       change set as the code.
 
-   If any of the four fails, stop and report the gap (this repo's
-   `process/AI-BACKLOG.md`) rather than approximate it locally. Rule 4
+   If any of the four fails, stop and report the gap (a *Component gap*
+   issue, as in rule 4) rather than approximate it locally. Rule 4
    above still applies in full: a missing component is flagged, never
    forked.
 

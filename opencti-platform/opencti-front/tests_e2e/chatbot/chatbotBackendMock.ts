@@ -159,4 +159,12 @@ export const mockChatbotBackend = async (page: Page) => {
     contentType: 'text/event-stream',
     body: MESSAGES_STREAM,
   }));
+
+  // The conversation's event stream, followed once the turn gave the panel a
+  // conversation id. XTM One never sends a client the frames of its own turn,
+  // and no other client runs one here, so the real stream stays open with
+  // keep-alives only. A fulfilled body would end it and the panel would reopen
+  // it, reading the conversation back each time: the request is held instead,
+  // until the panel aborts it (a new chat, the page closing).
+  await page.route(`**/chatbot/conversations/${CONVERSATION_ID}/events**`, () => new Promise<void>(() => {}));
 };

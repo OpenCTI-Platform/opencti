@@ -13,6 +13,7 @@ import { useSubTypeOutletContext } from '../SubTypeOutletContext';
 import type { PreloadedQuery } from 'react-relay';
 import { SubTypeWorkflowQuery } from '../__generated__/SubTypeWorkflowQuery.graphql';
 import { SubTypeWorkflowDependenciesQuery } from '../__generated__/SubTypeWorkflowDependenciesQuery.graphql';
+import { OVERLAY_POPUP_Z_INDEX } from '../../../../../components/graph/utils/useGraphFullscreen';
 
 // Mock ResizeObserver
 global.ResizeObserver = class ResizeObserver {
@@ -37,6 +38,8 @@ const renderWithTheme = (component: React.ReactElement) => {
 
 // Mock ReactFlow and its hooks
 const mockFitView = vi.fn();
+const mockZoomIn = vi.fn();
+const mockZoomOut = vi.fn();
 const mockGetNode = vi.fn();
 let mockSetNodes = vi.fn();
 let mockSetEdges = vi.fn();
@@ -51,6 +54,8 @@ vi.mock('reactflow', async () => {
     ...actual,
     useReactFlow: () => ({
       fitView: mockFitView,
+      zoomIn: mockZoomIn,
+      zoomOut: mockZoomOut,
       getNode: mockGetNode,
       getNodes: () => mockNodes,
       getEdges: () => mockEdges,
@@ -194,9 +199,9 @@ vi.mock('./hooks/useStatusConnection', () => ({
 
 // Mock child components
 vi.mock('./WorkflowEditionDrawer', () => ({
-  default: ({ open, onClose, workflowStatusIds }: { open: boolean; onClose: () => void; workflowStatusIds?: Record<string, string> }) => (
+  default: ({ open, onClose, workflowStatusIds, popupZIndex }: { open: boolean; onClose: () => void; workflowStatusIds?: Record<string, string>; popupZIndex?: number }) => (
     open ? (
-      <div data-testid="workflow-edition-drawer" data-workflow-status-ids={JSON.stringify(workflowStatusIds)}>
+      <div data-testid="workflow-edition-drawer" data-workflow-status-ids={JSON.stringify(workflowStatusIds)} data-popup-z-index={String(popupZIndex)}>
         <button onClick={onClose}>Close Drawer</button>
       </div>
     ) : null
@@ -210,7 +215,7 @@ vi.mock('./PublishButton', () => ({
     onReset?: () => void;
     onRestore?: () => void;
   }) => (
-    <div>
+    <div data-testid="publish-wrapper">
       <button
         data-testid="publish-button"
         onClick={onPublish}
@@ -255,6 +260,11 @@ vi.mock('../global_workflow_request_access/EntityStatusSyncSetting', () => ({
 
 vi.mock('./RequestAccessValidatorGroup', () => ({
   default: () => <div data-testid="validator-group-field" />,
+}));
+
+vi.mock('./WorkflowConfigPresetActions', () => ({
+  default: () => null,
+  WorkflowConfigPresetImportDialog: () => null,
 }));
 
 vi.mock('./WorkflowMigrationDialog', () => ({
@@ -335,9 +345,12 @@ describe('Workflow Component', () => {
       expect(screen.getByText('Add Status')).toBeInTheDocument();
     });
 
-    it('should call fitView on mount', () => {
+    it('should call fitView on mount, once the layout has run (next frame)', async () => {
       renderWithTheme(<Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />);
-      expect(mockFitView).toHaveBeenCalled();
+      // Not in the same commit as the change: the layout moves the nodes after it, and a refit
+      // framing the positions from before it leaves a new status outside the view.
+      expect(mockFitView).not.toHaveBeenCalled();
+      await waitFor(() => expect(mockFitView).toHaveBeenCalled());
     });
   });
 
@@ -636,13 +649,16 @@ describe('Workflow Component', () => {
       mockNodes = [status('S'), status('R')];
       const { rerender } = renderWithTheme(workflow());
       expect(lastSaved()).toBe('S');
+      const completeSave = () => act(() => mockSaveWorkflowDefinition.mock.calls.at(-1)![0].onCompleted({ workflowDefinitionSet: { errors: [] } }));
+      completeSave();
       // Delete S: R becomes the initial state.
       mockNodes = [status('R')];
-      rerender(<ThemeProvider theme={testTheme}>{workflow()}</ThemeProvider>);
+      rerender(<ThemeProvider theme={testTheme}><TooltipProvider>{workflow()}</TooltipProvider></ThemeProvider>);
       expect(lastSaved()).toBe('R');
+      completeSave();
       // Add S back: R stays initial, and the layout draws R on top.
       mockNodes = [status('S'), status('R')];
-      rerender(<ThemeProvider theme={testTheme}>{workflow()}</ThemeProvider>);
+      rerender(<ThemeProvider theme={testTheme}><TooltipProvider>{workflow()}</TooltipProvider></ThemeProvider>);
       expect(lastSaved()).toBe('R');
       expect(lastLayoutOptions()).toEqual(expect.objectContaining({ initialStatusId: 'R' }));
     });
@@ -665,13 +681,13 @@ describe('Workflow Component', () => {
         // Delete S and t: R becomes the initial state.
         mockNodes = [published.initialNodes[2]];
         mockEdges = [];
-        rerender(<ThemeProvider theme={testTheme}>{workflow()}</ThemeProvider>);
+        rerender(<ThemeProvider theme={testTheme}><TooltipProvider>{workflow()}</TooltipProvider></ThemeProvider>);
         expect(JSON.parse(mockSaveWorkflowDefinition.mock.calls.at(-1)![0].variables.definition).initialState).toBe('R');
         const saves = mockSaveWorkflowDefinition.mock.calls.length;
 
         await user.click(screen.getByTestId('restore-button'));
         act(() => mockRestoreWorkflowDefinition.mock.calls[0][0].onCompleted());
-        rerender(<ThemeProvider theme={testTheme}>{workflow()}</ThemeProvider>);
+        rerender(<ThemeProvider theme={testTheme}><TooltipProvider>{workflow()}</TooltipProvider></ThemeProvider>);
 
         // The restored graph is the saved one: nothing to send, and S is on top again.
         expect(mockSaveWorkflowDefinition.mock.calls.length).toBe(saves);
@@ -771,10 +787,33 @@ describe('Workflow Component', () => {
       expect(mockSetEdges).toHaveBeenCalledWith([]);
     });
 
-    it('should call fitView with correct options', () => {
+    it('should call fitView with correct options', async () => {
       renderWithTheme(<Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />);
 
-      expect(mockFitView).toHaveBeenCalled();
+      await waitFor(() => expect(mockFitView).toHaveBeenCalledWith({ padding: 0.12 }));
+    });
+
+    it('should refit once, on the last graph, when the layout moves the nodes right after a change', async () => {
+      const node = (id: string, x: number) => ({ id, type: WorkflowNodeType.status, data: { statusTemplate: { id, name: id, color: '#ffffff' }, onEnter: [], onExit: [] }, position: { x, y: 0 } });
+      mockNodes = [node('A', 0)];
+      mockEdges = [];
+      const tree = () => (
+        <ThemeProvider theme={testTheme}>
+          <TooltipProvider>
+            <Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />
+          </TooltipProvider>
+        </ThemeProvider>
+      );
+      const { rerender } = render(tree());
+      // The layout rewrites the positions in the frame of the change: the refit of the first graph is dropped.
+      mockNodes = [node('A', 0), node('B', 200)];
+      rerender(tree());
+      mockNodes = [node('A', 0), node('B', 400)];
+      rerender(tree());
+
+      await waitFor(() => expect(mockFitView).toHaveBeenCalled());
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(mockFitView).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -1344,6 +1383,116 @@ describe('Workflow Component', () => {
 
         expect(screen.queryByRole('button', { name: 'Migrate request access statuses' })).not.toBeInTheDocument();
       });
+    });
+  });
+
+  describe('Full screen', () => {
+    const requestFullscreen = vi.fn().mockResolvedValue(undefined);
+    const renderWorkflow = () => renderWithTheme(<Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />);
+    const rootOf = (container: HTMLElement) => container.querySelector('.react-flow')!.parentElement as HTMLElement;
+
+    beforeEach(() => {
+      requestFullscreen.mockClear();
+      Object.defineProperty(document.documentElement, 'requestFullscreen', { value: requestFullscreen, configurable: true });
+      Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true });
+    });
+
+    it('offers zoom and fit-view next to the full-screen button', async () => {
+      const user = userEvent.setup();
+      renderWorkflow();
+      await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+      await user.click(screen.getByRole('button', { name: 'Zoom out' }));
+      // The view also fits itself on mount, possibly after the first clicks: count from here.
+      const fitsBefore = mockFitView.mock.calls.length;
+      await user.click(screen.getByRole('button', { name: 'Fit view' }));
+      expect(mockZoomIn).toHaveBeenCalledTimes(1);
+      expect(mockZoomOut).toHaveBeenCalledTimes(1);
+      expect(mockFitView.mock.calls.length).toBeGreaterThan(fitsBefore);
+    });
+
+    it('shows a full-screen button when the workflow has statuses', () => {
+      renderWorkflow();
+      expect(screen.getByRole('button', { name: 'Set full screen' })).toBeInTheDocument();
+    });
+
+    it('enters full screen and offers to leave it', async () => {
+      const user = userEvent.setup();
+      const { container } = renderWorkflow();
+      await user.click(screen.getByRole('button', { name: 'Set full screen' }));
+
+      expect(requestFullscreen).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: 'Leave full screen' })).toBeInTheDocument();
+      expect(rootOf(container).style.position).toBe('fixed');
+    });
+
+    it('leaves full screen from the same button', async () => {
+      const user = userEvent.setup();
+      const { container } = renderWorkflow();
+      const before = rootOf(container).style.position;
+      await user.click(screen.getByRole('button', { name: 'Set full screen' }));
+      await user.click(screen.getByRole('button', { name: 'Leave full screen' }));
+
+      expect(screen.getByRole('button', { name: 'Set full screen' })).toBeInTheDocument();
+      expect(rootOf(container).style.position).toBe(before);
+    });
+
+    it('gives the edit drawer the popup layer in full screen only', async () => {
+      const user = userEvent.setup();
+      renderWorkflow();
+      await user.click(screen.getByRole('button', { name: 'Set full screen' }));
+
+      await user.click(screen.getByText('Add Status'));
+      expect(screen.getByTestId('workflow-edition-drawer')).toHaveAttribute('data-popup-z-index', String(OVERLAY_POPUP_Z_INDEX));
+    });
+
+    it('refits the view after toggling full screen', async () => {
+      const user = userEvent.setup();
+      renderWorkflow();
+      mockFitView.mockClear();
+      await user.click(screen.getByRole('button', { name: 'Set full screen' }));
+      await waitFor(() => expect(mockFitView).toHaveBeenCalled());
+    });
+
+    it('refits the view when the browser changes its own full-screen state', async () => {
+      renderWorkflow();
+      mockFitView.mockClear();
+      act(() => {
+        document.dispatchEvent(new Event('fullscreenchange'));
+      });
+      await waitFor(() => expect(mockFitView).toHaveBeenCalled());
+    });
+
+    it('leaves the overlay with Escape when the browser did not go full screen', async () => {
+      const user = userEvent.setup();
+      renderWorkflow();
+      await user.click(screen.getByRole('button', { name: 'Set full screen' }));
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('button', { name: 'Set full screen' })).toBeInTheDocument();
+    });
+
+    it('keeps full screen when an Escape was already handled by a drawer or menu', async () => {
+      const user = userEvent.setup();
+      renderWorkflow();
+      await user.click(screen.getByRole('button', { name: 'Set full screen' }));
+      const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      escape.preventDefault();
+      act(() => {
+        document.body.dispatchEvent(escape);
+      });
+      expect(screen.getByRole('button', { name: 'Leave full screen' })).toBeInTheDocument();
+    });
+
+    it('leaves full screen when the workflow is emptied', async () => {
+      const user = userEvent.setup();
+      const workflow = () => <Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />;
+      const { container, rerender } = renderWithTheme(workflow());
+      const before = rootOf(container).style.position;
+      await user.click(screen.getByRole('button', { name: 'Set full screen' }));
+      mockNodes = [];
+      mockEdges = [];
+      rerender(<ThemeProvider theme={testTheme}><TooltipProvider>{workflow()}</TooltipProvider></ThemeProvider>);
+      expect(rootOf(container).style.position).toBe(before);
+      expect(screen.queryByRole('button', { name: 'Leave full screen' })).not.toBeInTheDocument();
     });
   });
 });

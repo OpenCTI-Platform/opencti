@@ -36,7 +36,7 @@ export const findById = (context, user, stixCoreRelationshipId) => {
   return storeLoadById(context, user, stixCoreRelationshipId, ABSTRACT_STIX_CORE_RELATIONSHIP);
 };
 
-const buildStixCoreRelationshipTypes = (relationshipTypes) => {
+export const buildStixCoreRelationshipTypes = (relationshipTypes) => {
   if (isEmptyField(relationshipTypes)) {
     return [ABSTRACT_STIX_CORE_RELATIONSHIP];
   }
@@ -75,8 +75,10 @@ export const stixCoreRelationshipsMultiTimeSeries = async (context, user, args) 
   const relationship_type = buildStixCoreRelationshipTypes(args.relationship_type);
   return Promise.all(args.timeSeriesParameters.map(async (timeSeriesParameter) => {
     const filters = addDynamicFromAndToToFilters(timeSeriesParameter);
-    const fullArgs = { ...timeSeriesParameter, filters };
-    return { data: timeSeriesRelations(context, user, { ...args, relationship_type, ...fullArgs }) };
+    // A parameter type is validated like the global one, and replaces it only when given
+    const parameterTypes = isEmptyField(timeSeriesParameter.relationship_type) ? relationship_type : buildStixCoreRelationshipTypes(timeSeriesParameter.relationship_type);
+    const fullArgs = { ...timeSeriesParameter, filters, relationship_type: parameterTypes };
+    return { data: timeSeriesRelations(context, user, { ...args, ...fullArgs }) };
   }));
 };
 // endregion

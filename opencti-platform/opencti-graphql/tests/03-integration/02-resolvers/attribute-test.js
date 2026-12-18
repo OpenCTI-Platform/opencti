@@ -48,10 +48,18 @@ describe('Attribute resolver standard behavior', () => {
   it('should retrieve runtime attribute for an entity', async () => {
     const queryResult = await queryAsAdmin({
       query: RUNTIME_ATTRIBUTES_QUERY,
-      variables: { attributeName: 'priority' },
+      variables: { attributeName: 'kill_chain_name' },
     });
-    const attributes = queryResult.data.runtimeAttributes.edges;
-    expect(attributes.length).toEqual(0);
+    expect(queryResult.errors).toBeUndefined();
+    expect(queryResult.data.runtimeAttributes.edges).toBeDefined();
+  });
+  it('should reject a runtime attribute that is not allowed', async () => {
+    const queryResult = await queryAsAdmin({
+      query: RUNTIME_ATTRIBUTES_QUERY,
+      variables: { attributeName: 'x_opencti_graph_data' },
+    });
+    expect(queryResult.errors?.length).toEqual(1);
+    expect(queryResult.errors[0].extensions.code).toEqual('BAD_USER_INPUT_ERROR');
   });
   it('should retrieve schema attribute for an object', async () => {
     // Internal Object
@@ -70,7 +78,7 @@ describe('Attribute resolver standard behavior', () => {
       variables: { elementType: ENTITY_TYPE_VULNERABILITY },
     });
     attributes = queryResult.data.schemaAttributeNames.edges.map((edgeNode) => edgeNode.node);
-    expect(attributes.length).toEqual(83);
+    expect(attributes.length).toEqual(84);
     expect(attributes.map((node) => node.value).includes('x_opencti_stix_ids')).toBeTruthy(); // Inherit attribute
     expect(attributes.map((node) => node.value).includes('revoked')).toBeTruthy(); // Inherit attribute
     expect(attributes.map((node) => node.value).includes('description')).toBeTruthy(); // Direct attribute
@@ -100,7 +108,7 @@ describe('Attribute resolver standard behavior', () => {
       variables: { elementType: ENTITY_TYPE_IDENTITY_INDIVIDUAL },
     });
     attributes = queryResult.data.schemaAttributeNames.edges.map((edgeNode) => edgeNode.node);
-    expect(attributes.length).toEqual(38);
+    expect(attributes.length).toEqual(39);
     expect(attributes.map((node) => node.value).includes('lang')).toBeTruthy(); // Inherit attribute
     expect(attributes.map((node) => node.value).includes('contact_information')).toBeTruthy(); // Inherit attribute
     expect(attributes.map((node) => node.value).includes('x_opencti_firstname')).toBeTruthy(); // Direct attribute
@@ -111,7 +119,7 @@ describe('Attribute resolver standard behavior', () => {
       variables: { elementType: ENTITY_TYPE_LOCATION_POSITION },
     });
     attributes = queryResult.data.schemaAttributeNames.edges.map((edgeNode) => edgeNode.node);
-    expect(attributes.length).toEqual(38);
+    expect(attributes.length).toEqual(39);
     expect(attributes.map((node) => node.value).includes('lang')).toBeTruthy(); // Inherit attribute
     expect(attributes.map((node) => node.value).includes('precision')).toBeTruthy(); // Inherit attribute
     expect(attributes.map((node) => node.value).includes('postal_code')).toBeTruthy(); // Direct attribute
