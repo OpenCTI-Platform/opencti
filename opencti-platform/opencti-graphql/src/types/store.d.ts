@@ -259,6 +259,7 @@ interface BasicStoreRelation extends StoreRawRelation {
   toType: string;
   toName: string;
   coverage_information?: Array<{ coverage_name: string; coverage_score: number }>;
+  coverage_last_result?: string;
 }
 
 interface StoreRelation extends BasicStoreRelation, StoreCommon {

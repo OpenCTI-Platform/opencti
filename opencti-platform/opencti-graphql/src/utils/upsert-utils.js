@@ -12,7 +12,7 @@ import { generateStandardId } from '../schema/identifier';
 import { ENTITY_TYPE_INDICATOR } from '../modules/indicator/indicator-types';
 import { isObjectAttribute, schemaAttributesDefinition } from '../schema/schema-attributes';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
-import { isStixCoreRelationship } from '../schema/stixCoreRelationship';
+import { isStixCoreRelationship, RELATION_HAS_COVERED } from '../schema/stixCoreRelationship';
 import { ENTITY_TYPE_CONTAINER_OBSERVED_DATA } from '../schema/stixDomainObject';
 import { externalReferences, objectLabel, RELATION_CREATED_BY, RELATION_GRANTED_TO } from '../schema/stixRefRelationship';
 import { INPUT_MARKINGS } from '../schema/general';
@@ -252,6 +252,11 @@ export const buildUpdatePatchForUpsert = (user, resolvedElement, type, basePatch
     const { date: cStopTime } = computeExtendedDateValues(updatePatch.stop_time, resolvedElement.stop_time, ALIGN_NEWEST);
     updatePatch.start_time = cStartTime;
     updatePatch.stop_time = cStopTime;
+  }
+  // The date of the latest test of a tested entity: a simulation processed late must not replace a more recent one
+  if (type === RELATION_HAS_COVERED && isNotEmptyField(updatePatch.coverage_last_result)) {
+    const { date: cLastResult } = computeExtendedDateValues(updatePatch.coverage_last_result, resolvedElement.coverage_last_result, ALIGN_NEWEST);
+    updatePatch.coverage_last_result = cLastResult;
   }
   if (isStixSightingRelationship(type)) {
     const { date: cFs, updated: isCFsUpdated } = computeExtendedDateValues(updatePatch.first_seen, resolvedElement.first_seen, ALIGN_OLDEST);

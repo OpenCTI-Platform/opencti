@@ -769,6 +769,8 @@ class StixCoreRelationship:
         :type external_uri: str
         :param coverage_information: (optional) coverage information
         :type coverage_information: list
+        :param coverage_last_result: (optional) date of the latest test of the tested entity (has-covered)
+        :type coverage_last_result: str
         :param update: (optional) whether to update if exists (default: False)
         :type update: bool
         :param custom_field_values: (optional) list of custom field name/value inputs
@@ -799,6 +801,7 @@ class StixCoreRelationship:
         x_opencti_modified_at = kwargs.get("x_opencti_modified_at", None)
         external_uri = kwargs.get("external_uri", None)
         coverage_information = kwargs.get("coverage_information", None)
+        coverage_last_result = kwargs.get("coverage_last_result", None)
         update = kwargs.get("update", False)
         upsert_operations = kwargs.get("upsert_operations", None)
         custom_field_values = build_custom_field_values_input(
@@ -852,6 +855,7 @@ class StixCoreRelationship:
                     "x_opencti_modified_at": x_opencti_modified_at,
                     "external_uri": external_uri,
                     "coverage_information": coverage_information,
+                    "coverage_last_result": coverage_last_result,
                     "update": update,
                     "upsertOperations": upsert_operations,
                     "customFieldValues": custom_field_values,
@@ -1488,6 +1492,9 @@ class StixCoreRelationship:
                 ),
                 external_uri=external_uri,
                 coverage_information=coverage_information,
+                coverage_last_result=stix_relation.get(
+                    "x_opencti_coverage_last_result"
+                ),
                 revoked=(
                     stix_relation["revoked"] if "revoked" in stix_relation else None
                 ),

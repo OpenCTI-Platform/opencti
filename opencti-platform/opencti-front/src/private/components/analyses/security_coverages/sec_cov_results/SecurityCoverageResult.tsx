@@ -199,7 +199,7 @@ const securityCoverageResultLineFragment = graphql`
                 name
             }
         }
-        updated_at
+        coverage_last_result
         coverage_information{
             coverage_name
             coverage_score
@@ -351,7 +351,7 @@ const SecurityCoverageResultComponent = ({
       percentWidth: 12,
     },
     coverage: {},
-    coverage_last_modified_date: {},
+    coverage_last_result: { isSortable: false },
     security_coverage_result_name: {},
   };
 

@@ -24,7 +24,8 @@ testCreatedCounter.artifact = 5;
 // +2 by change-type-inferences-test (opencti#3571)
 // +1 by change-type-preview-test (opencti#3571)
 // +2 created and deleted by rule-component-test (security coverage resolution)
-testCreatedCounter['attack-pattern'] = 68;
+// +6 created and deleted by securityCoverage-has-covered-last-result-test (tested entities)
+testCreatedCounter['attack-pattern'] = 74;
 // 2 created and deleted by upsert-limit-dates-test
 // Includes 1 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 // +1 by change-type-test (opencti#3571)
@@ -144,7 +145,8 @@ testCreatedCounter['ssh-key'] = 1;
 // +24 by change-type-inferences-test (opencti#3571)
 // +32 by change-type-preview-test (opencti#3571)
 // +2 has-covered created by rule-component-test (security coverage resolution), removed in cascade with their security coverage results
-testCreatedCounter.relationship = 313;
+// +6 has-covered created by securityCoverage-has-covered-last-result-test, removed in cascade with their security coverage result
+testCreatedCounter.relationship = 319;
 // Includes 11 created and deleted by stixCoreObject-test and 5 by publicDashboard-test (time series breakdown), and 1 by audit-test (audits breakdown)
 // Plus 3 created and deleted by workflow-entity-write-test
 // Includes 5 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
@@ -154,7 +156,8 @@ testCreatedCounter.relationship = 313;
 // +10 by change-type-test (opencti#3571)
 // +7 by change-type-preview-test (opencti#3571)
 // Plus 2 created and deleted by rule-component-test (security coverage resolution)
-testCreatedCounter.report = 108;
+// +2 created and deleted by securityCoverage-has-covered-last-result-test (covered entities)
+testCreatedCounter.report = 110;
 // +7 by change-type-inferences-test (opencti#3571)
 testCreatedCounter.sighting = 17; // 3 created and deleted by relations-deduplication-test, 2 by the status distribution tests of stixCoreObject-test
 // 1 created and deleted by stixCyberObservable-test (software purl)
@@ -188,18 +191,21 @@ testCreatedCounter.vulnerability = 28;
 // - 2 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
 // - 1 created and deleted by securityCoverage-domain-test (results restricted by marking)
 // - 2 created and deleted by rule-component-test (security coverage resolution)
-testCreatedCounter['security-coverage'] = 44;
+// - 2 created and deleted by securityCoverage-has-covered-last-result-test
+testCreatedCounter['security-coverage'] = 46;
 // Includes 10 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 // - 3 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
 // - 3 created and deleted by securityCoverage-domain-test (results restricted by marking)
 // - 2 created and deleted by rule-component-test (security coverage resolution)
-testCreatedCounter['security-coverage-result'] = 43;
+// - 2 created and deleted by securityCoverage-has-covered-last-result-test
+testCreatedCounter['security-coverage-result'] = 45;
 
 export const testUpdatedCounter: Record<string, number> = {};
 // Counts for:
 // - 2 by configPreset-import-markings-test (a built-in marking changed then imported back)
 testUpdatedCounter['marking-definition'] = 5;
-testUpdatedCounter.relationship = 9;
+// Includes 2 has-covered updated by securityCoverage-has-covered-last-result-test (a more recent simulation, a new score)
+testUpdatedCounter.relationship = 11;
 testUpdatedCounter.campaign = 7;
 // 5 by user-test: an organization administrator added then removed by the deletion of the user (2),
 // two administrators added then removed concurrently (3)
@@ -272,7 +278,8 @@ testUpdatedCounter.imei = 1;
 testUpdatedCounter.imsi = 1;
 // Includes 3 by the has-covered cleanup tests of securityCoverage-utils-test (covered report updated)
 testUpdatedCounter['security-coverage'] = 4;
-testUpdatedCounter['security-coverage-result'] = 4;
+// Includes 1 by securityCoverage-has-covered-last-result-test (last result of a new simulation)
+testUpdatedCounter['security-coverage-result'] = 5;
 
 export const testMergedCounter: Record<string, number> = {};
 // +8 by change-type-test (opencti#3571)
@@ -310,7 +317,8 @@ testDeletedCounter.artifact = 4;
 // +2 by change-type-inferences-test (opencti#3571)
 // +1 by change-type-preview-test (opencti#3571)
 // +2 by rule-component-test (security coverage resolution)
-testDeletedCounter['attack-pattern'] = 63;
+// +6 by securityCoverage-has-covered-last-result-test
+testDeletedCounter['attack-pattern'] = 69;
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test
 // +1 by change-type-test (opencti#3571)
 // +1 by change-type-inferences-test (opencti#3571)
@@ -420,7 +428,8 @@ testDeletedCounter.relationship = 25; // includes 5 created and deleted by stixR
 // +10 by change-type-test (opencti#3571)
 // +7 by change-type-preview-test (opencti#3571)
 // Plus 2 by rule-component-test (security coverage resolution)
-testDeletedCounter.report = 99;
+// +2 by securityCoverage-has-covered-last-result-test
+testDeletedCounter.report = 101;
 testDeletedCounter.sighting = 7; // 3 created and deleted by relations-deduplication-test, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['ssh-key'] = 1;
 testDeletedCounter.task = 1;
@@ -456,12 +465,14 @@ testDeletedCounter.imsi = 1;
 // - 2 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
 // - 1 created and deleted by securityCoverage-domain-test (results restricted by marking)
 // - 2 by rule-component-test (security coverage resolution)
-testDeletedCounter['security-coverage'] = 42;
+// - 2 by securityCoverage-has-covered-last-result-test
+testDeletedCounter['security-coverage'] = 44;
 // Includes 10 by the has-covered cleanup tests of securityCoverage-utils-test
 // - 3 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
 // - 3 created and deleted by securityCoverage-domain-test (results restricted by marking)
 // - 2 by rule-component-test (security coverage resolution)
-testDeletedCounter['security-coverage-result'] = 41;
+// - 2 by securityCoverage-has-covered-last-result-test
+testDeletedCounter['security-coverage-result'] = 43;
 
 export const doTotal = (eventCounter: Record<string, number>) => {
   const allRecordKeys = Object.keys(eventCounter);

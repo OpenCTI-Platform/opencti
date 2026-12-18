@@ -50,6 +50,7 @@ describe('resultToFormData', () => {
     external_uri: null,
     coverage_valid_from: null,
     coverage_valid_to: null,
+    coverage_last_result: null,
     coverage_information: null,
     createdBy: null,
     objectMarking: null,
@@ -63,6 +64,7 @@ describe('resultToFormData', () => {
       confidence: 75,
       coverage_valid_from: '2026-01-01T00:00:00.000Z',
       coverage_valid_to: '2026-12-31T00:00:00.000Z',
+      coverage_last_result: '2026-12-10T08:00:00.000Z',
       coverage_information: [{ coverage_name: 'detection', coverage_score: 80 }],
       createdBy: { id: 'identity-1', name: 'Filigran', entity_type: 'Organization' },
       objectMarking: [{ id: 'marking-1', definition: 'TLP:CLEAR', definition_type: 'TLP', x_opencti_color: '#fff', x_opencti_order: 1 }],
@@ -75,6 +77,7 @@ describe('resultToFormData', () => {
     expect(formData.externalUri).toEqual('');
     expect(formData.validFrom).toEqual(new Date('2026-01-01T00:00:00.000Z'));
     expect(formData.validTo).toEqual(new Date('2026-12-31T00:00:00.000Z'));
+    expect(formData.lastResult).toEqual(new Date('2026-12-10T08:00:00.000Z'));
     expect(formData.coverageInformation).toEqual([{ coverage_name: 'detection', coverage_score: 80 }]);
     expect(formData.createdBy).toEqual({ label: 'Filigran', value: 'identity-1', type: 'Organization' });
     expect(formData.objectMarking.map((m) => m.value)).toEqual(['marking-1']);
@@ -91,6 +94,7 @@ describe('resultToFormData', () => {
     expect(formData.objectLabel).toEqual([]);
     expect(formData.validFrom).toBeNull();
     expect(formData.validTo).toBeNull();
+    expect(formData.lastResult).toBeNull();
     // At least one coverage score is required by the form
     expect(formData.coverageInformation).toEqual([{ coverage_name: null, coverage_score: null }]);
   });
