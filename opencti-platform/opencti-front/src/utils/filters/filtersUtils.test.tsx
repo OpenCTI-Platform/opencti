@@ -346,8 +346,8 @@ describe('Filters utils', () => {
         ],
         filterGroups: [formatFiltersInPirContext(userFilters, pirId)],
       };
-      // regardingOf is a regular key of the toolbar, pir_score and entity_type are not cleanable keys
-      const result = removeIdAndIncorrectKeysFromFilterGroupObject(contextFilters, ['regardingOf']);
+      // pir_score, entity_type and regardingOf are not cleanable keys: they survive even without any available key
+      const result = removeIdAndIncorrectKeysFromFilterGroupObject(contextFilters, []);
       const regardingOf = result!.filters.find((f) => f.key === 'regardingOf');
       expect(regardingOf?.values).toEqual([
         { key: 'id', values: [pirId], operator: 'eq', mode: 'or' },
