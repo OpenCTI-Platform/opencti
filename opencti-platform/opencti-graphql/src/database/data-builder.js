@@ -263,9 +263,10 @@ export const buildRelationData = async (context, user, input, opts = {}) => {
   // stix-core-relationship
   if (isStixCoreRelationship(relationshipType)) {
     data.description = input.description ? input.description : '';
-    // Coverage information is registered on has-covered only: elsewhere it could not be edited
+    // Coverage information and last result are registered on has-covered only: elsewhere they could not be edited
     if (relationshipType === RELATION_HAS_COVERED) {
       data.coverage_information = input.coverage_information ? input.coverage_information : [];
+      data.coverage_last_result = isEmptyField(input.coverage_last_result) ? now() : input.coverage_last_result;
     }
     data.start_time = isEmptyField(input.start_time) ? new Date(FROM_START) : input.start_time;
     data.stop_time = isEmptyField(input.stop_time) ? new Date(UNTIL_END) : input.stop_time;

@@ -27,6 +27,7 @@ export const resultToFormData = (result: SecurityCoverageResultToEdit): Security
   externalUri: result.external_uri ?? '',
   validFrom: result.coverage_valid_from ? new Date(result.coverage_valid_from) : null,
   validTo: result.coverage_valid_to ? new Date(result.coverage_valid_to) : null,
+  lastResult: result.coverage_last_result ? new Date(result.coverage_last_result) : null,
 });
 
 // Same normalization as the backend identifier of a security coverage result:

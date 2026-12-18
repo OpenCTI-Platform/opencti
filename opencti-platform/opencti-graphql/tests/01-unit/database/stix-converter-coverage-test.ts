@@ -75,3 +75,24 @@ describe('STIX converters - scores of a has-covered relationship', () => {
     expect(stix).not.toHaveProperty('x_opencti_coverage');
   });
 });
+
+// The last result date of a has-covered must survive an export / import (sync, playbook, bundle) (#20949)
+describe('STIX converters - last result date of a has-covered relationship', () => {
+  const WITH_LAST_RESULT = { ...HAS_COVERED_INSTANCE, coverage_last_result: '2026-12-10T08:00:00.000Z' } as StoreRelation;
+
+  it('should export the last result date at the top level in STIX 2.1', () => {
+    const stix = convertStoreToStix_2_1(WITH_LAST_RESULT) as StixRelation;
+    expect(stix.x_opencti_coverage_last_result).toEqual('2026-12-10T08:00:00.000Z');
+    expect(stix.extensions[STIX_EXT_OCTI]).not.toHaveProperty('coverage_last_result');
+  });
+
+  it('should export the last result date in STIX 2.0', () => {
+    const stix = convertStoreToStix_2_0(WITH_LAST_RESULT) as Stix2Relation;
+    expect(stix.x_opencti_coverage_last_result).toEqual('2026-12-10T08:00:00.000Z');
+  });
+
+  it('should not export x_opencti_coverage_last_result without date', () => {
+    expect(convertStoreToStix_2_1(HAS_COVERED_INSTANCE)).not.toHaveProperty('x_opencti_coverage_last_result');
+    expect(convertStoreToStix_2_0(HAS_COVERED_INSTANCE)).not.toHaveProperty('x_opencti_coverage_last_result');
+  });
+});

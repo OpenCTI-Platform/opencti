@@ -258,6 +258,7 @@ export interface StixCoreRelationshipCreationFormInput {
   relationship_type: string;
   start_time?: string;
   stop_time?: string;
+  coverage_last_result?: string;
   killChainPhases: FieldOption[];
   createdBy?: FieldOption;
   objectMarking: FieldOption[];
@@ -272,6 +273,7 @@ export interface StixCoreRelationshipCreationAddInput {
   relationship_type: string;
   start_time: string | null;
   stop_time: string | null;
+  coverage_last_result?: string | null;
   killChainPhases: (string | null | undefined)[];
   createdBy?: string | null;
   objectMarking: (string | null | undefined)[];

@@ -14172,6 +14172,7 @@ input SecurityCoverageResultEditInput {
   add_related_entities: SecurityCoverageSelectedEntitiesInput
   confidence: Int
   coverage_information: [SecurityCoverageExpectation!]
+  coverage_last_result: DateTime
   coverage_valid_from: DateTime
   coverage_valid_to: DateTime
   createdBy: String
@@ -14185,6 +14186,7 @@ input SecurityCoverageResultEditInput {
 enum SecurityCoverageResultOrdering {
   _score
   confidence
+  coverage_last_result
   created
   createdBy
   created_at
@@ -14871,6 +14873,7 @@ enum StixCoreObjectsOrdering {
   content_disposition
   content_type
   context
+  coverage_last_result
   cpe
   created
   createdBy
@@ -15138,6 +15141,7 @@ type StixCoreRelationship implements BasicRelationship & StixRelationship {
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   coverage_information: [CoverageResult!]
+  coverage_last_result: DateTime
   created: DateTime
   createdBy: Identity
   created_at: DateTime!
@@ -15193,6 +15197,7 @@ input StixCoreRelationshipAddInput {
   clientMutationId: String
   confidence: Int
   coverage_information: [SecurityCoverageExpectation!]
+  coverage_last_result: DateTime
   created: DateTime
   createdBy: String
   customFieldValues: [CustomFieldValueAddInput!]
@@ -15690,6 +15695,7 @@ enum StixDomainObjectsOrdering {
   configuration_version
   contact_information
   context
+  coverage_last_result
   created
   createdBy
   created_at

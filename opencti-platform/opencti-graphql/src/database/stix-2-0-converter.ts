@@ -736,6 +736,8 @@ export const convertRelationToStix = (instance: StoreRelation): SRO.StixRelation
       x_opencti_coverage: instance.coverage_information
         .map(({ coverage_name, coverage_score }) => ({ name: coverage_name, score: coverage_score })),
     } : {}),
+    // Date of the latest test of the tested entity of a has-covered relationship
+    ...(instance.coverage_last_result ? { x_opencti_coverage_last_result: convertToStixDate(instance.coverage_last_result) } : {}),
   };
 };
 

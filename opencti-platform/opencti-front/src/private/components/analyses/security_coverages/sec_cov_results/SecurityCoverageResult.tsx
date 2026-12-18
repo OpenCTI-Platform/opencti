@@ -199,6 +199,7 @@ const securityCoverageResultLineFragment = graphql`
                 name
             }
         }
+        coverage_last_result
         updated_at
         coverage_information{
             coverage_name
@@ -334,7 +335,7 @@ const SecurityCoverageResultComponent = ({
     },
     to_name: {
       label: 'Tested entity Name',
-      percentWidth: 22,
+      percentWidth: 18,
       isSortable: false,
       render: ({ to, coverage_information }) => (
         <span style={coverage_information?.length ? {} : { color: theme.palette.text.disabled }}>
@@ -344,15 +345,17 @@ const SecurityCoverageResultComponent = ({
     },
     to_object_label: {
       label: 'Tested entity labels',
-      percentWidth: 15,
+      percentWidth: 12,
     },
     to_object_marking: {
       label: 'Tested Entity Marking',
       percentWidth: 12,
     },
     coverage: {},
-    coverage_last_modified_date: {},
-    security_coverage_result_name: {},
+    // date of the latest test of the tested entity, then date of the latest change of the relationship
+    coverage_last_result: { isSortable: false },
+    coverage_last_modified_date: { percentWidth: 12 },
+    security_coverage_result_name: { percentWidth: 11 },
   };
 
   return (
@@ -370,7 +373,7 @@ const SecurityCoverageResultComponent = ({
             setNumberOfElements: storageHelpers.handleSetNumberOfElements,
           } as UsePreloadedPaginationFragment<SecurityCoverageResultLinesPaginationQuery>}
           entityTypes={['stix-core-relationship']}
-          availableFilterKeys={['coverage_information', 'fromId', 'toId', 'toTypes', 'updated_at']}
+          availableFilterKeys={['coverage_information', 'coverage_last_result', 'fromId', 'toId', 'toTypes', 'updated_at']}
           availableRelationFilterTypes={{ fromId: ['Security-Coverage-Result'], toId: testedEntityTypes, toTypes: testedEntityTypes }}
           resolvePath={(data: SecurityCoverageResultLines_data$data) => data.securityCoverage?.stixCoreRelationshipsFromResults?.edges?.map((n) => n?.node)}
           dataColumns={dataColumns}

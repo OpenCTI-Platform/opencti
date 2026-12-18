@@ -8,6 +8,7 @@ export interface StixRelation extends StixRelationshipObject {
   start_time: StixDate;
   stop_time: StixDate;
   x_opencti_coverage?: Array<StixCoverage>;
+  x_opencti_coverage_last_result?: StixDate;
 }
 
 export interface StixSighting extends StixRelationshipObject {
