@@ -90,7 +90,12 @@ const clusterOptions = async (provider: string): Promise<ClusterOptions> => {
   };
 };
 
+// After a Sentinel failover, a connection can still reach the old master for a few milliseconds after it became a replica.
+// Reconnecting asks the sentinels for the new master, and returning 2 makes ioredis resend the failed command there.
+export const reconnectOnReadOnly = (error: Error) => (error.message.startsWith('READONLY') ? 2 : false);
+
 const sentinelOptions = async (provider: string, clusterNodes: Partial<SentinelAddress>[]): Promise<SentinelConnectionOptions & CommonRedisOptions> => {
+  const role = conf.get('redis:sentinel_role');
   const baseAuth = {
     sentinelUsername: conf.get('redis:sentinel_username'),
     sentinelPassword: conf.get('redis:sentinel_password'),
@@ -104,7 +109,9 @@ const sentinelOptions = async (provider: string, clusterNodes: Partial<SentinelA
     keyPrefix: REDIS_PREFIX,
     protocol: 2,
     name: conf.get('redis:sentinel_master_name'),
-    role: conf.get('redis:sentinel_role'),
+    role,
+    // A replica answers READONLY to every write, so reconnecting would loop forever.
+    reconnectOnError: role === 'slave' ? null : reconnectOnReadOnly,
     preferredSlaves: conf.get('redis:sentinel_preferred_slaves'),
     sentinels: clusterNodes,
     enableTLSForSentinelMode: conf.get('redis:sentinel_tls') ?? false,
@@ -285,6 +292,19 @@ export const getSession = async (key: string) => {
     return { ...JSON.parse(String(session)), expiration: ttl };
   }
   return undefined;
+};
+// Lock-free: only tells whether the session is still stored, without reading it.
+// Sent in a transaction, as getSession: with Redis Cluster, reads may go to replicas (scaleReads, see clusterOptions),
+// which may not hold a session just created yet. A transaction always goes to the primary of the key.
+export const isSessionStored = async (key: string) => {
+  const results = await redisTx(getClientBase(), async (tx) => {
+    await tx.exists(key);
+  });
+  const [error, stored] = results?.at(0) ?? [DatabaseError('Redis session check returned no result'), undefined];
+  if (error) {
+    throw DatabaseError('Redis session check error', { cause: error });
+  }
+  return Number(stored) > 0;
 };
 export const getSessionTtl = (key: string) => {
   return getClientBase().ttl(key);
@@ -702,6 +722,36 @@ export const redisAcquireWorkCompletionFlag = async (workId: string): Promise<bo
   const result = await getClientBase().set(`work_completion_counted:${workId}`, '1', 'EX', WORK_COMPLETION_FLAG_TTL, 'NX');
   return result === 'OK';
 };
+// One-time callback tokens (XTM One flow playbook step): SET NX lets exactly one
+// call use a token; the key lives as long as the token could still be valid.
+const xtmOneFlowCallbackKey = (tokenId: string) => `xtm_one_flow_callback_used:${tokenId}`;
+export const redisClaimXtmOneFlowCallback = async (tokenId: string, ttlSeconds: number): Promise<boolean> => {
+  const result = await getClientBase().set(xtmOneFlowCallbackKey(tokenId), '1', 'EX', Math.max(1, Math.ceil(ttlSeconds)), 'NX');
+  return result === 'OK';
+};
+// Flow runs a playbook step waits for, by token id: what the step resumes with
+// when the callback carries no bundle or never comes, and a schedule of when
+// to ask XTM One about each run.
+const XTM_ONE_FLOW_PENDING_SCHEDULE = 'xtm_one_flow_pending_schedule';
+const xtmOneFlowPendingKey = (tokenId: string) => `xtm_one_flow_pending:${tokenId}`;
+export const redisSetXtmOneFlowPending = async (tokenId: string, data: object, ttlSeconds: number, nextCheck: number) => {
+  await getClientBase().set(xtmOneFlowPendingKey(tokenId), JSON.stringify(data), 'EX', Math.max(1, Math.ceil(ttlSeconds)));
+  await getClientBase().zadd(XTM_ONE_FLOW_PENDING_SCHEDULE, nextCheck, tokenId);
+};
+export const redisGetXtmOneFlowPending = async <T>(tokenId: string): Promise<T | null> => {
+  const data = await getClientBase().get(xtmOneFlowPendingKey(tokenId));
+  return data ? JSON.parse(data) as T : null;
+};
+export const redisDueXtmOneFlowPending = async (now: number, limit: number): Promise<string[]> => {
+  return getClientBase().zrangebyscore(XTM_ONE_FLOW_PENDING_SCHEDULE, '-inf', now, 'LIMIT', 0, limit);
+};
+export const redisRescheduleXtmOneFlowPending = async (tokenId: string, nextCheck: number) => {
+  await getClientBase().zadd(XTM_ONE_FLOW_PENDING_SCHEDULE, nextCheck, tokenId);
+};
+export const redisDeleteXtmOneFlowPending = async (tokenId: string) => {
+  await getClientBase().zrem(XTM_ONE_FLOW_PENDING_SCHEDULE, tokenId);
+  await getClientBase().del(xtmOneFlowPendingKey(tokenId));
+};
 // endregion
 // region async calls tracking
 const ASYNC_CALL_TTL = 300;
@@ -740,11 +790,16 @@ export const getClusterInstances = async () => {
 // playbook handling
 const PLAYBOOK_EXECUTION_TTL = 90 * 24 * 60 * 60; // 90 days
 export const PLAYBOOK_EXECUTIONS_MAX_LENGTH = 20;
-export const redisPlaybookUpdate = async (envelop: ExecutionEnvelop) => {
+// With `unlessStep`, nothing is written once the execution has that step: a
+// waiting step never overwrites the step's end recorded before it.
+export const redisPlaybookUpdate = async (envelop: ExecutionEnvelop, unlessStep?: `step_${string}`) => {
   const clientBase = getClientBase();
   const id = `playbook_execution_${envelop.playbook_execution_id}`;
   const follow = await clientBase.get(id);
   const objectFollow = follow ? JSON.parse(follow) : {};
+  if (unlessStep && objectFollow[unlessStep]) {
+    return;
+  }
   const toUpdate = mergeDeepRightAll(objectFollow, envelop);
   await setKeyWithList(id, [`playbook_executions_${envelop.playbook_id}`], toUpdate, PLAYBOOK_EXECUTION_TTL, PLAYBOOK_EXECUTIONS_MAX_LENGTH); // 5 minutes
 };
@@ -776,46 +831,6 @@ export const deleteAllPlaybookExecutions = async (playbookId: string) => {
     await getClientBase().del(playbookExecutionKeys); // delete all keys
   }
   await getClientBase().del(`playbook_executions_${playbookId}`); // delete list
-};
-// Events a stream playbook received for its entity type but did not start on, with the reason (opencti #21045).
-// One Redis list per playbook, newest first, capped and expiring: bounded whatever the event rate.
-export const PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH = 50;
-export const PLAYBOOK_SKIPPED_EVENTS_TTL = 7 * 24 * 60 * 60; // 7 days
-export interface PlaybookSkippedEvent {
-  event_id: string;
-  event_date: string;
-  event_type: string;
-  entity_id: string;
-  entity_type: string;
-  entity_name: string | null;
-  reason: string;
-  filter_key: string | null;
-  filter_operator: string | null;
-}
-const playbookSkippedEventsKey = (playbookId: string) => `playbook_skipped_events_${playbookId}`;
-// One transaction per playbook: LPUSH the batch (oldest first, so the newest ends on top), LTRIM to the cap, EXPIRE.
-export const redisPushPlaybookSkippedEvents = async (playbookId: string, events: PlaybookSkippedEvent[]) => {
-  if (events.length === 0) return;
-  const key = playbookSkippedEventsKey(playbookId);
-  const values = events.slice(-PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH).map((e) => JSON.stringify(e));
-  await redisTx(getClientBase(), async (tx) => {
-    tx.lpush(key, ...values);
-    tx.ltrim(key, 0, PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH - 1);
-    tx.expire(key, PLAYBOOK_SKIPPED_EVENTS_TTL);
-  });
-};
-export const getPlaybookSkippedEvents = async (playbookId: string): Promise<PlaybookSkippedEvent[]> => {
-  const rawList = await getClientBase().lrange(playbookSkippedEventsKey(playbookId), 0, PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH - 1);
-  return rawList.map((s) => {
-    try {
-      return JSON.parse(s) as PlaybookSkippedEvent;
-    } catch {
-      return null;
-    }
-  }).filter((e): e is PlaybookSkippedEvent => e !== null);
-};
-export const deletePlaybookSkippedEvents = async (playbookId: string) => {
-  await getClientBase().del(playbookSkippedEventsKey(playbookId));
 };
 // endregion
 
@@ -1042,6 +1057,13 @@ return 1
 export const redisReleaseLocalAuthAttempt = async (emailHash: string, attempt: { attemptToken: string; windowId: string }) => {
   const keys = localAuthLockoutKeys(emailHash);
   await getClientBase().eval(LOCAL_AUTH_LOCKOUT_RELEASE_SCRIPT, 2, keys.failures, keys.lock, attempt.attemptToken, attempt.windowId);
+};
+
+// Whether the lock is still the one this attempt set: an accepted login or an administrator deletes it,
+// and a later attempt can set another one once it is lifted
+export const redisHoldsLocalAuthLock = async (emailHash: string, attemptToken: string) => {
+  const lock = await getClientBase().get(localAuthLockoutKeys(emailHash).lock);
+  return !!lock && lock.endsWith(`:${attemptToken}`);
 };
 
 export const redisClearLocalAuthLockout = async (emailHash: string) => {
@@ -1429,6 +1451,46 @@ export const redisUserMergeJournalRead = async (mergeId?: string) => {
   return keysFromList(listId, USER_MERGE_JOURNAL_TTL);
 };
 // endregion - user merge journal
+
+// region change of type pending event
+// The stream event of a change of type (opencti#3571), kept from the write of the entity until the event is published: a
+// run that stops in between publishes it when resumed. The TTL is a safety net for an entity deleted before any resume.
+const CHANGE_TYPE_PENDING_EVENT_TTL = 7 * 24 * 60 * 60; // 7 days
+const changeTypePendingEventKey = (entityId: string) => `change_type_pending_event_${entityId}`;
+
+export const redisSetChangeTypePendingEvent = async (entityId: string, event: object) => {
+  await getClientBase().set(changeTypePendingEventKey(entityId), JSON.stringify(event), 'EX', CHANGE_TYPE_PENDING_EVENT_TTL);
+};
+
+export const redisGetChangeTypePendingEvent = async (entityId: string): Promise<unknown | null> => {
+  const raw = await getClientBase().get(changeTypePendingEventKey(entityId));
+  return raw ? JSON.parse(raw) : null;
+};
+
+export const redisDeleteChangeTypePendingEvent = async (entityId: string) => {
+  await getClientBase().del(changeTypePendingEventKey(entityId));
+};
+
+// The rules a change of type applies once the entity is unlocked, queued while the relations are converted: a run that
+// stops before they are all applied applies the rest when resumed. Same TTL as the pending event.
+const changeTypePendingRulesKey = (entityId: string) => `change_type_pending_rules_${entityId}`;
+
+export const redisPushChangeTypePendingRules = async (entityId: string, application: { ids: string[]; ruleIds: string[] }) => {
+  const key = changeTypePendingRulesKey(entityId);
+  await getClientBase().rpush(key, JSON.stringify(application));
+  await getClientBase().expire(key, CHANGE_TYPE_PENDING_EVENT_TTL);
+};
+
+// The oldest application still to run, left in the queue until it has run
+export const redisPeekChangeTypePendingRules = async (entityId: string): Promise<{ ids: string[]; ruleIds: string[] } | null> => {
+  const raw = await getClientBase().lindex(changeTypePendingRulesKey(entityId), 0);
+  return raw ? JSON.parse(raw) : null;
+};
+
+export const redisShiftChangeTypePendingRules = async (entityId: string) => {
+  await getClientBase().lpop(changeTypePendingRulesKey(entityId));
+};
+// endregion - change of type pending event
 
 // region config preset import session
 // The wizard state of an administrator, one JSON document per user. Not an indexed entity, for the same reason as the user merge journal.
