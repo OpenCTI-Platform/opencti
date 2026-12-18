@@ -20,8 +20,8 @@ export interface SequencerConfig {
   identityMapSize: number;
   identityMapTtlS: number;
   coalesce: boolean;
-  // task 0050: a same-target intent chains behind a creation of the batch, the creation handing its with-refs basis to
-  // the next step (needs the written index)
+  // task 0050: a same-target intent chains behind a creation of the batch, every chain head handing its with-refs basis
+  // to the next step, and an upsert whose basis would miss the batch writes is refused (needs the written index)
   chainCreations: boolean;
   coalesceUpdateEvents: boolean;
   // A batch's stream events pushed in one Redis pipeline instead of one XADD awaited per event
@@ -112,11 +112,13 @@ export const readConfig = (): SequencerConfig => {
     throw new Error(`Invalid app:ingestion_sequencer:mode "${mode}" (expected passthrough | batch)`);
   }
   const writtenIndex = booleanConf('app:ingestion_sequencer:identity_map_written_index', true);
-  // Off until measured (task 0050)
-  const chainCreations = booleanConf('app:ingestion_sequencer:chain_creations', false);
-  // the next step reads the creation's basis through the written index, which keeps it until the commit
-  if (chainCreations && !writtenIndex) {
-    throw new Error('app:ingestion_sequencer:chain_creations needs app:ingestion_sequencer:identity_map_written_index');
+  // On by default (task 0050, measured: same estate and write window as without it): it closes the stale-basis gap of
+  // the default path (middleware refuseStaleBasisInBatch). The next step reads the head's basis through the written
+  // index, which keeps it until the commit: without the index it is off
+  const chainCreationsAsked = booleanConf('app:ingestion_sequencer:chain_creations', true);
+  const chainCreations = chainCreationsAsked && writtenIndex;
+  if (chainCreationsAsked && !writtenIndex) {
+    logApp.warn('[SEQUENCER] app:ingestion_sequencer:chain_creations is off: it needs app:ingestion_sequencer:identity_map_written_index');
   }
   return {
     enabled: booleanConf('app:ingestion_sequencer:enabled', false),

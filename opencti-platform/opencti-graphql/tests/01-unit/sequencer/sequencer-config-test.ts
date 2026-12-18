@@ -25,9 +25,9 @@ describe('sequencer configuration defaults', () => {
     expect(SEQUENCER_CONFIG.deferredWaitMaxExpiries).toBe(3);
     expect(SEQUENCER_CONFIG.deferredReadmitRatio).toBe(0.5);
   });
-  it('should keep the task 0050 knobs at the behavior before them: coalescing on, the others off', () => {
+  it('should keep coalescing on, chain_creations on, the other task 0050 knobs off', () => {
     expect(SEQUENCER_CONFIG.coalesce).toBe(true);
-    expect(SEQUENCER_CONFIG.chainCreations).toBe(false);
+    expect(SEQUENCER_CONFIG.chainCreations).toBe(true);
     expect(SEQUENCER_CONFIG.noopFastLane).toBe(false);
     expect(SEQUENCER_CONFIG.noopFastLaneGroup).toBe(3000);
     expect(SEQUENCER_CONFIG.noopSkipNotify).toBe(false);
@@ -53,12 +53,15 @@ describe('sequencer chain on a creation (task 0050)', () => {
     conf.set(WRITTEN, undefined);
   });
 
-  it('should be off by default and refuse to start without the written index', () => {
-    expect(SEQUENCER_CONFIG.chainCreations).toBe(false);
-    conf.set(CHAIN, true);
+  it('should be on by default, off when set off, and off without the written index whatever it is set to', () => {
     expect(readConfig().chainCreations).toBe(true);
+    conf.set(CHAIN, false);
+    expect(readConfig().chainCreations).toBe(false);
+    conf.set(CHAIN, true);
     conf.set(WRITTEN, false);
-    expect(() => readConfig()).toThrow(/chain_creations needs .*identity_map_written_index/);
+    expect(readConfig().chainCreations).toBe(false);
+    conf.set(CHAIN, undefined);
+    expect(readConfig().chainCreations).toBe(false);
   });
 });
 

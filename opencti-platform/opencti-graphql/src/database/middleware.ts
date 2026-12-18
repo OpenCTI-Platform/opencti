@@ -2692,8 +2692,8 @@ type UpdateAttributeMetaResolvedOpts = EventOpts & {
 // (deletes are direct, relation reads hit the search engine): a replace or a removal would miss them and keep both.
 // Refused before any write of this update, the intent goes back to its lane. Known limits:
 // - the guard reads the basis: a basis loaded from the search engine, without the buffered refs, lets the change
-//   through and both are kept; the stale-basis guard below refuses such a basis, behind chain_creations only (the
-//   default path keeps this gap);
+//   through and both are kept; the stale-basis guard below refuses such a basis with chain_creations (the default),
+//   chain_creations off keeps this gap;
 // - an observable upsert merging duplicates writes the merge before this guard, and nested creations of the apply may
 //   be written already: the intent replays on the merged element in a later batch;
 // - two applies of one level (apply_concurrency) on one element under two keys do not see each other's writes.
@@ -2708,7 +2708,8 @@ const refuseRefChangeInBatch = (context: AuthContext, initial: { internal_id: st
 // step), is built by the loader: its refs come from the search engine, which does not see the buffered relations, and
 // replace the map's copy for every ref type the element had before the batch. The upsert would add again the refs that
 // apply added. Refused before any write, the intent goes back to its lane. Seen only once the earlier apply has
-// returned: two applies of one level are not covered. Behind chain_creations: the default path keeps its behavior.
+// returned: two applies of one level are not covered. With chain_creations (the default), whose chain heads hand their
+// basis.
 const refuseStaleBasisInBatch = (context: AuthContext, internalId: string) => {
   if (SEQUENCER_CONFIG.chainCreations && context.sequencer?.scope === 'applying'
     && sequencerIdentityMap.wasWrittenInBatch(internalId) && !sequencerIdentityMap.hasWithRefs(internalId)) {

@@ -131,7 +131,7 @@
       "noop_fast_lane_group": 3000,
       "noop_skip_notify": false,
       "coalesce": true,
-      "chain_creations": false,
+      "chain_creations": true,
       "denorm_buffer": true,
       "denorm_buffer_relations": "external-reference",
       "denorm_flush_period_ms": 15000,
