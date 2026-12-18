@@ -72,7 +72,8 @@ testCreatedCounter.infrastructure = 1;
 testCreatedCounter['intrusion-set'] = 72;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 // 1 created and deleted by rule-component-test (observable an indicator is based on)
-testCreatedCounter['ipv4-addr'] = 3;
+// 1 created and deleted by the PIR query task tests of taskManager-test
+testCreatedCounter['ipv4-addr'] = 4;
 // Counts for:
 // - 1 created and deleted by form-submission-test
 // - 3 created and deleted by killChainPhase-import-test
@@ -315,7 +316,7 @@ testDeletedCounter.infrastructure = 1;
 testDeletedCounter['intrusion-set'] = 71;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 // 1 created and deleted by rule-component-test (observable an indicator is based on)
-testDeletedCounter['ipv4-addr'] = 3;
+testDeletedCounter['ipv4-addr'] = 4; // 1 by the PIR query task tests of taskManager-test
 // Counts for:
 // - 1 created and deleted by form-submission-test
 // - 3 deleted by killChainPhase-import-test

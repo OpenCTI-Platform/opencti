@@ -74,6 +74,10 @@ const DataTableBody = ({
         (n: { id: string }) => n.id === R.head(R.values(selectedElements))?.id,
         resolvedData,
       );
+      // The first selected element is not in the loaded rows (other page, changed filters): no range to build
+      if (firstIndex === -1) {
+        return onToggleEntity(currentEntity, event);
+      }
       if (currentIndex > firstIndex) {
         let entities: { id: string }[] = [];
         while (firstIndex <= currentIndex) {

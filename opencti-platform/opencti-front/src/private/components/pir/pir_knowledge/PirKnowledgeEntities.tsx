@@ -76,6 +76,129 @@ const sourceFlaggedFragment = graphql`
         }
       }
     }
+    # name and aliases are needed by the merge preview of the toolbar
+    ... on AttackPattern {
+      name
+      aliases
+    }
+    ... on Campaign {
+      name
+      aliases
+    }
+    ... on DataComponent {
+      name
+      aliases
+    }
+    ... on DataSource {
+      name
+      aliases
+    }
+    ... on IntrusionSet {
+      name
+      aliases
+    }
+    ... on Malware {
+      name
+      aliases
+    }
+    ... on ThreatActor {
+      name
+      aliases
+    }
+    ... on Tool {
+      name
+      aliases
+    }
+    ... on Incident {
+      name
+      aliases
+    }
+    ... on Event {
+      name
+      aliases
+    }
+    ... on Channel {
+      name
+      aliases
+    }
+    ... on Narrative {
+      name
+      aliases
+    }
+    ... on Language {
+      name
+      aliases
+    }
+    ... on CourseOfAction {
+      name
+      x_opencti_aliases
+    }
+    ... on Individual {
+      name
+      x_opencti_aliases
+    }
+    ... on Organization {
+      name
+      x_opencti_aliases
+    }
+    ... on Sector {
+      name
+      x_opencti_aliases
+    }
+    ... on System {
+      name
+      x_opencti_aliases
+    }
+    ... on Position {
+      name
+      x_opencti_aliases
+    }
+    ... on City {
+      name
+      x_opencti_aliases
+    }
+    ... on AdministrativeArea {
+      name
+      x_opencti_aliases
+    }
+    ... on Country {
+      name
+      x_opencti_aliases
+    }
+    ... on Region {
+      name
+      x_opencti_aliases
+    }
+    ... on Report {
+      name
+    }
+    ... on Grouping {
+      name
+    }
+    ... on ObservedData {
+      name
+    }
+    ... on Case {
+      name
+    }
+    ... on Task {
+      name
+    }
+    ... on Indicator {
+      name
+    }
+    ... on Infrastructure {
+      name
+    }
+    ... on Vulnerability {
+      name
+    }
+    ... on Identity {
+      name
+    }
+    ... on SecurityPlatform {
+      name
+    }
   }
 `;
 
@@ -166,6 +289,8 @@ const PirKnowledgeEntities = ({ pirId, localStorage, initialValues, additionalHe
   const contextFilters: FilterGroup = {
     mode: 'and',
     filters: [
+      // the list only shows domain objects: a select all task must not reach a cyber observable flagged by the PIR
+      { key: 'entity_type', operator: 'eq', mode: 'or', values: ['Stix-Domain-Object'] },
       { key: 'regardingOf',
         operator: 'eq',
         mode: 'and',

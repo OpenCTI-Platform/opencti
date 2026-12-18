@@ -9,6 +9,7 @@ import { executeRemoveAuthMembers } from '../../../src/domain/stixCoreObject';
 import { ENTITY_TYPE_CONTAINER_REPORT, ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { taskQuery } from '../../../src/manager/taskManager';
 import { addMalware } from '../../../src/domain/malware';
+import { addStixCyberObservable, stixCyberObservableDelete } from '../../../src/domain/stixCyberObservable';
 import { pirAdd, pirFlagElement, deletePir } from '../../../src/modules/pir/pir-domain';
 import { FilterMode, PirType } from '../../../src/generated/graphql';
 import * as entrepriseEdition from '../../../src/enterprise-edition/ee';
@@ -74,6 +75,7 @@ describe('TaskManager query task on a PIR list', () => {
   let lowScoreId: string;
   let excludedHighScoreId: string;
   let outsidePirId: string;
+  let observableId: string;
 
   const collectTaskIds = async (filters: unknown, search: string | null, excludedIds: string[]) => {
     const ids: string[] = [];
@@ -105,6 +107,8 @@ describe('TaskManager query task on a PIR list', () => {
     ],
   });
   const entityTypeFilter = () => ({ key: ['entity_type'], values: [ENTITY_TYPE_MALWARE], operator: 'eq', mode: 'or' });
+  // the PIR Threats list only shows domain objects, the task must not reach a cyber observable flagged by the PIR
+  const domainObjectsFilter = () => ({ key: ['entity_type'], values: ['Stix-Domain-Object'], operator: 'eq', mode: 'or' });
 
   const flag = async (sourceId: string, criterionToId: string, weight: number) => {
     await pirFlagElement(adminContext, ADMIN_USER, pirId, {
@@ -137,9 +141,12 @@ describe('TaskManager query task on a PIR list', () => {
     lowScoreId = low.id;
     excludedHighScoreId = excluded.id;
     outsidePirId = outside.id;
+    const observable = await addStixCyberObservable(adminContext, ADMIN_USER, { type: 'IPv4-Addr', IPv4Addr: { value: '198.51.100.77' } });
+    observableId = observable.id;
     // weight 2 of 3 gives a score of 67, weight 1 of 3 gives a score of 33
     await flag(highScoreId, '24b6365f-dd85-4ee3-a28d-bb4b37e1619c', 2);
     await flag(excludedHighScoreId, '24b6365f-dd85-4ee3-a28d-bb4b37e1619c', 2);
+    await flag(observableId, '24b6365f-dd85-4ee3-a28d-bb4b37e1619c', 2);
     await flag(lowScoreId, 'd17360d5-0b58-4a21-bebc-84aa5a3f32b4', 1);
   });
 
@@ -148,17 +155,25 @@ describe('TaskManager query task on a PIR list', () => {
     for (const id of [highScoreId, lowScoreId, excludedHighScoreId, outsidePirId]) {
       if (id) await stixDomainObjectDelete(adminContext, adminContext.user, id, ENTITY_TYPE_MALWARE);
     }
+    if (observableId) await stixCyberObservableDelete(adminContext, ADMIN_USER, observableId);
     vi.restoreAllMocks();
   });
 
-  it('should only target the entities of the PIR, and not an entity of the same type outside of it', async () => {
-    const ids = await collectTaskIds({ mode: 'and', filters: [pirContextFilter(), entityTypeFilter()], filterGroups: [] }, null, []);
+  it('should only target the domain objects of the PIR, not an entity of the same type outside of it nor a flagged observable', async () => {
+    const ids = await collectTaskIds({ mode: 'and', filters: [pirContextFilter(), domainObjectsFilter()], filterGroups: [] }, null, []);
     expect(ids).toEqual(expect.arrayContaining([highScoreId, lowScoreId, excludedHighScoreId]));
+    expect(ids).not.toContain(outsidePirId);
+    expect(ids).not.toContain(observableId);
+  });
+
+  it('should reach a flagged observable when the domain objects restriction is missing', async () => {
+    const ids = await collectTaskIds({ mode: 'and', filters: [pirContextFilter()], filterGroups: [] }, null, []);
+    expect(ids).toContain(observableId);
     expect(ids).not.toContain(outsidePirId);
   });
 
   it('should only target the PIR entities matching the PIR score filter', async () => {
-    const filters = { mode: 'and', filters: [pirContextFilter(), entityTypeFilter()], filterGroups: [{ mode: 'and', filters: [pirScoreFilter('50')], filterGroups: [] }] };
+    const filters = { mode: 'and', filters: [pirContextFilter(), domainObjectsFilter(), entityTypeFilter()], filterGroups: [{ mode: 'and', filters: [pirScoreFilter('50')], filterGroups: [] }] };
     const ids = await collectTaskIds(filters, null, []);
     expect(ids).toEqual(expect.arrayContaining([highScoreId, excludedHighScoreId]));
     expect(ids).not.toContain(lowScoreId);
@@ -166,7 +181,7 @@ describe('TaskManager query task on a PIR list', () => {
   });
 
   it('should apply the search term and skip the excluded ids', async () => {
-    const filters = { mode: 'and', filters: [pirContextFilter(), entityTypeFilter()], filterGroups: [{ mode: 'and', filters: [pirScoreFilter('50')], filterGroups: [] }] };
+    const filters = { mode: 'and', filters: [pirContextFilter(), domainObjectsFilter(), entityTypeFilter()], filterGroups: [{ mode: 'and', filters: [pirScoreFilter('50')], filterGroups: [] }] };
     const searched = await collectTaskIds(filters, 'pir-task-high-score', [excludedHighScoreId]);
     expect(searched).toEqual([highScoreId]);
   });
