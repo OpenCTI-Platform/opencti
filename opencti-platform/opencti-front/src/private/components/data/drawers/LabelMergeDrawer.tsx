@@ -1,6 +1,6 @@
 import React, { Suspense, useState } from 'react';
 import { graphql, useLazyLoadQuery } from 'react-relay';
-import { Alert, Button, Text } from '@filigran/design-system';
+import { Alert, Button, Select, SelectContent, SelectItem, SelectLabel, SelectTrigger, SelectValue, Text } from '@filigran/design-system';
 import Drawer from '@components/common/drawer/Drawer';
 import { useFormatter } from '../../../../components/i18n';
 import { commitMutation, defaultCommitMutation, MESSAGING$ } from '../../../../relay/environment';
@@ -40,22 +40,26 @@ const labelMergeMutation = graphql`
   }
 `;
 
+// The colour is the label's own data, so it is a style and not a token
+const LabelSwatch = ({ color }: { color?: string | null }) => (
+  <span
+    aria-hidden="true"
+    className="inline-block size-3 shrink-0 rounded-full"
+    style={{ backgroundColor: color ?? undefined }}
+  />
+);
+
 interface LabelLineProps {
   value: string;
   color?: string | null;
   entitiesCount: number;
 }
 
-// The colour is the label's own data, shown as a swatch
 const LabelLine = ({ value, color, entitiesCount }: LabelLineProps) => {
   const { t_i18n, n } = useFormatter();
   return (
     <div className="flex items-center gap-3">
-      <span
-        aria-hidden="true"
-        className="inline-block size-3 shrink-0 rounded-full"
-        style={{ backgroundColor: color ?? undefined }}
-      />
+      <LabelSwatch color={color} />
       <Text variant="content-compact" className="flex-1 break-all">{value}</Text>
       <Text variant="content-compact">{`${n(entitiesCount)} ${entitiesCount === 1 ? t_i18n('entity') : t_i18n('entities')}`}</Text>
     </div>
@@ -70,6 +74,8 @@ interface LabelMergeDrawerContentProps {
 const LabelMergeDrawerContent = ({ labelIds, onClose }: LabelMergeDrawerContentProps) => {
   const { t_i18n, n } = useFormatter();
   const [submitting, setSubmitting] = useState(false);
+  // Null until the administrator picks one, so the kept label's value stays the default
+  const [chosenValue, setChosenValue] = useState<string | null>(null);
   // Read again on each opening, so the counts match the labels as they are now
   const data = useLazyLoadQuery<LabelMergeDrawerPreviewQuery>(
     labelMergePreviewQuery,
@@ -81,6 +87,10 @@ const LabelMergeDrawerContent = ({ labelIds, onClose }: LabelMergeDrawerContentP
     return null;
   }
   const { target, sources, relabelledCount } = preview;
+  const mergedValues = [target.label.value, ...sources.map((source) => source.label.value)];
+  const displayedValue = chosenValue ?? target.label.value;
+  // Every merged value but the displayed one: the kept label keeps them as its other values
+  const otherValues = mergedValues.filter((value) => value !== displayedValue);
 
   const submit = () => {
     setSubmitting(true);
@@ -110,6 +120,25 @@ const LabelMergeDrawerContent = ({ labelIds, onClose }: LabelMergeDrawerContentP
           entitiesCount={source.entitiesCount}
         />
       ))}
+      <Select value={displayedValue} onValueChange={setChosenValue}>
+        <SelectLabel>{t_i18n('Displayed value')}</SelectLabel>
+        <SelectTrigger className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent aria-label={t_i18n('Displayed value')}>
+          {mergedValues.map((value) => (
+            <SelectItem key={value} value={value}>{value}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Text as="h4" variant="title-xs">{t_i18n('Merged label')}</Text>
+      <div className="flex items-center gap-3">
+        <LabelSwatch color={target.label.color} />
+        <Text variant="content-compact" className="flex-1 break-all">{displayedValue}</Text>
+      </div>
+      <Text variant="content-compact">
+        {`${t_i18n('Other values')}: ${otherValues.join(', ')}`}
+      </Text>
       {isLabelMergeWarningNeeded(relabelledCount) && (
         <Alert
           severity="warning"

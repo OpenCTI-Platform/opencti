@@ -1130,6 +1130,17 @@
       ]
     },
     {
+      "component": "Select",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "label merge drawer (#20998): the displayed-value choice among the merged values.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/data/drawers/LabelMergeDrawer.tsx"
+      ]
+    },
+    {
       "component": "Text",
       "importFrom": "@filigran/design-system",
       "guards": [

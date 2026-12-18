@@ -32,12 +32,13 @@ const openDrawer = async (
   sources: PreviewLabel[],
   relabelledCount: number,
 ) => {
-  const { relayEnv } = testRender(
+  const { relayEnv, user } = testRender(
     <LabelMergeDrawer open onClose={() => {}} labelIds={[target.id, ...sources.map((s) => s.id)]} />,
   );
   await act(async () => {
     relayEnv.mock.resolveMostRecentOperation(preview(target, sources, relabelledCount));
   });
+  return { user };
 };
 
 describe('LabelMergeDrawer', () => {
@@ -49,7 +50,8 @@ describe('LabelMergeDrawer', () => {
     );
 
     expect(screen.getByText('Kept label')).toBeInTheDocument();
-    expect(screen.getByText('ddos attack')).toBeInTheDocument();
+    // The kept value reads three times: its own line, the displayed-value field and the preview
+    expect(screen.getAllByText('ddos attack')).toHaveLength(3);
     expect(screen.getByText('Merged into it')).toBeInTheDocument();
     expect(screen.getByText('ddos-attack')).toBeInTheDocument();
     expect(screen.getByText('DDoS_Attack')).toBeInTheDocument();
@@ -85,5 +87,31 @@ describe('LabelMergeDrawer', () => {
 
     expect(screen.getByText(/will be re-labelled/)).toBeInTheDocument();
     expect(screen.getByText(/cannot be undone/)).toBeInTheDocument();
+  });
+
+  it('shows the kept label\'s value as the displayed one, the others beside it', async () => {
+    await openDrawer(
+      { id: 'kept', value: 'ddos attack', count: 48210 },
+      [{ id: 'src1', value: 'ddos-attack', count: 18402 }, { id: 'src2', value: 'DDoS_Attack', count: 3117 }],
+      21519,
+    );
+
+    expect(screen.getByText('Displayed value')).toBeInTheDocument();
+    // The merged label the administrator will get: the chosen value, the rest kept beside it
+    expect(screen.getByText('Merged label')).toBeInTheDocument();
+    expect(screen.getByText('Other values: ddos-attack, DDoS_Attack')).toBeInTheDocument();
+  });
+
+  it('moves the value it replaces into the other values when another one is chosen', async () => {
+    const { user } = await openDrawer(
+      { id: 'kept', value: 'ddos attack', count: 48210 },
+      [{ id: 'src1', value: 'ddos-attack', count: 18402 }],
+      18402,
+    );
+
+    await user.click(screen.getByRole('combobox'));
+    await user.click(screen.getByRole('option', { name: 'ddos-attack' }));
+
+    expect(screen.getByText('Other values: ddos attack')).toBeInTheDocument();
   });
 });
