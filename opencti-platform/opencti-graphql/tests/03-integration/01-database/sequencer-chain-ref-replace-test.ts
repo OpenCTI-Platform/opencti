@@ -8,7 +8,8 @@ import { ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organization/organization-types';
 import { ENTITY_TYPE_LABEL } from '../../../src/schema/stixMetaObject';
 import { RELATION_CREATED_BY, RELATION_OBJECT_LABEL } from '../../../src/schema/stixRefRelationship';
-import { SEQUENCER_REF_CHANGE_IN_BATCH_ERROR, SEQUENCER_UPSERT_BASIS_KEY } from '../../../src/config/errors';
+import { SEQUENCER_CONCURRENT_APPLY_KEY, SEQUENCER_REF_CHANGE_IN_BATCH_ERROR, SEQUENCER_UPSERT_BASIS_KEY } from '../../../src/config/errors';
+import { claimElement, clearClaims, releaseClaims } from '../../../src/database/sequencer/sequencer-apply-claims';
 import { SequencerWriteBuffer, setCurrentWriteBuffer, wroteSince } from '../../../src/database/sequencer/sequencer-write-buffer';
 import { sequencerIdentityMap } from '../../../src/database/sequencer/sequencer-identity-map';
 import { SEQUENCER_CONFIG } from '../../../src/database/sequencer/sequencer-config';
@@ -268,5 +269,37 @@ describe('Sequencer chain: a step replacing a ref written by the previous step o
     const entitySink = new Map<string, object>();
     await createEntity(applyingContext(entitySink), ADMIN_USER, { name: 'BASIS_REL_FROM', description: 'upserted' }, ENTITY_TYPE_MALWARE);
     expect(entitySink.has(from.internal_id), 'the entity hands its basis').toBe(true);
+  });
+
+  // Two applies of one level meeting on one element (found at apply time under two keys): the second is refused before
+  // any write while the first runs, and applies once it is settled. An apply is known by its strip sink.
+  it('should refuse the upsert of an element another running apply holds, and apply it once released', async () => {
+    const malware = await createEntity(testContext, ADMIN_USER, { name: 'CLAIMED_MALWARE' }, ENTITY_TYPE_MALWARE);
+    created.push({ id: malware.internal_id, type: ENTITY_TYPE_MALWARE });
+    const running: object[] = [];
+    const applyOf = (stripSink: object[]) => ({ ...testContext, sequencer: { scope: 'applying', resolutions: sequencerIdentityMap, stripSink } } as AuthContext);
+    const writes = new SequencerWriteBuffer();
+    sequencerIdentityMap.beginBatch(Date.now());
+    setCurrentWriteBuffer(writes);
+    try {
+      expect(claimElement(running, malware.internal_id)).toBe(true);
+      const other: object[] = [];
+      const refused = await createEntity(applyOf(other), ADMIN_USER, { name: 'CLAIMED_MALWARE', description: 'second' }, ENTITY_TYPE_MALWARE)
+        .then(() => undefined, (error) => error);
+      expect(refused?.extensions?.code).toEqual(SEQUENCER_REF_CHANGE_IN_BATCH_ERROR);
+      expect(refused?.extensions?.data?.key).toEqual(SEQUENCER_CONCURRENT_APPLY_KEY);
+      expect(writes.writeCount(), 'nothing buffered by the refused apply').toEqual(0);
+      // the apply holding it goes on
+      const own = await createEntity(applyOf(running), ADMIN_USER, { name: 'CLAIMED_MALWARE', description: 'first' }, ENTITY_TYPE_MALWARE);
+      expect(own.description).toEqual('first');
+      releaseClaims(running);
+      expect(claimElement(other, malware.internal_id)).toBe(true);
+    } finally {
+      setCurrentWriteBuffer(null);
+      clearClaims();
+    }
+    await elFlushSequencerWrites(testContext, ADMIN_USER, writes);
+    sequencerIdentityMap.clearWritten();
+    await elRefreshIndices([`${ES_INDEX_PREFIX}*`]);
   });
 });

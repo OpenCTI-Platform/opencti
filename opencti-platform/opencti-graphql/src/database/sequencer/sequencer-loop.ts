@@ -46,6 +46,7 @@ import { lockResources } from '../../lock/master-lock';
 import { bumpLockStamps, lockedResources, readLockStamps } from '../redis';
 import { getCurrentWriteBuffer, SequencerWriteBuffer, setCurrentWriteBuffer, wroteSince } from './sequencer-write-buffer';
 import { SEQUENCER_CONFIG } from './sequencer-config';
+import { clearClaims, releaseClaims } from './sequencer-apply-claims';
 import { DeferredLanes } from './sequencer-lanes';
 import { ParkBook } from './sequencer-park-book';
 import { sequencerMetrics } from './sequencer-metrics';
@@ -981,6 +982,8 @@ const applyGroup = async (
     success = false;
     onFailure(group, err);
   }
+  // task 0050: settled (its result ingested, or failed): the elements it claimed are free for the next applies
+  releaseClaims(stripSink);
   if (recordPhase) sequencerMetrics.phase('apply', (Date.now() - t0) / 1000, m0);
   return success;
 };
@@ -1152,6 +1155,7 @@ const runBatchLoop = async () => {
     // 2. pre-resolve (optimization: on failure the batch still applies through ES)
     try {
       sequencerIdentityMap.beginBatch(Date.now());
+      clearClaims();
       await preResolveBatch(batch);
     } catch (err) {
       logApp.error('[SEQUENCER] batch pre-resolution failed, applying without it', { cause: err });

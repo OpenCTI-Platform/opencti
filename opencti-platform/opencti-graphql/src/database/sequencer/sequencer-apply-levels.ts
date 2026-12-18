@@ -5,7 +5,7 @@
 // when the previous one has fully settled, so the failure-aware skip reads settled state exactly
 // as the sequential path does. Pure helpers, unit-tested on their own.
 
-import { SEQUENCER_UPSERT_BASIS_KEY } from '../../config/errors';
+import { SEQUENCER_CONCURRENT_APPLY_KEY, SEQUENCER_UPSERT_BASIS_KEY } from '../../config/errors';
 
 // Three ordering rules complete the plan's recorded edges, because the sequential path carried
 // dependencies the plan does NOT record and that concurrency exposed (2026-09-21, MITRE):
@@ -75,9 +75,14 @@ export const producerOutcome = (dependsOn: number[] | undefined, refusedAt: bool
   return 'apply';
 };
 
-// Why a group was refused before any write (task 0050): its upsert basis would miss the batch writes, or it changes a
-// ref an earlier apply of the batch wrote
-export const refusalReason = (err: unknown) => ((err as any)?.extensions?.data?.key === SEQUENCER_UPSERT_BASIS_KEY ? 'stale_basis_in_batch' : 'ref_change_in_batch');
+// Why a group was refused before any write (task 0050): its upsert basis would miss the batch writes, another running
+// apply upserts its element, or it changes a ref an earlier apply of the batch wrote
+export const refusalReason = (err: unknown) => {
+  const key = (err as any)?.extensions?.data?.key;
+  if (key === SEQUENCER_UPSERT_BASIS_KEY) return 'stale_basis_in_batch';
+  if (key === SEQUENCER_CONCURRENT_APPLY_KEY) return 'concurrent_apply';
+  return 'ref_change_in_batch';
+};
 
 export const groupIndicesByLevel = (levels: number[]): number[][] => {
   const byLevel: number[][] = [];

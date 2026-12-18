@@ -19,6 +19,7 @@ import {
   FunctionalError,
   LockTimeoutError,
   MissingReferenceError,
+  SEQUENCER_CONCURRENT_APPLY_KEY,
   SEQUENCER_UPSERT_BASIS_KEY,
   SequencerRefChangeInBatchError,
   TYPE_LOCK_ERROR,
@@ -115,6 +116,7 @@ import { registerReconcileAssert, stripSinkOf } from './sequencer/sequencer-pend
 import { pendingIntentContext, pendingRecordInput, registerPendingIntentResubmit } from './sequencer/sequencer-pending-intents';
 import { sequencerIdentityBarrier } from './sequencer/sequencer-barrier';
 import { sequencerIdentityMap } from './sequencer/sequencer-identity-map';
+import { claimElement } from './sequencer/sequencer-apply-claims';
 import { isDedupStampedRelation, relationBasisContext } from './sequencer/sequencer-multi-writer';
 import { markMergeSources, type MergeMark, shareRelationEndpoints, stampWrittenRelations, unmarkMergeSources } from './sequencer/sequencer-endpoint-shares';
 import { createInputCompletionOf } from './create-input-completion';
@@ -2696,7 +2698,8 @@ type UpdateAttributeMetaResolvedOpts = EventOpts & {
 //   chain_creations off keeps this gap;
 // - an observable upsert merging duplicates writes the merge before this guard, and nested creations of the apply may
 //   be written already: the intent replays on the merged element in a later batch;
-// - two applies of one level (apply_concurrency) on one element under two keys do not see each other's writes.
+// - two applies of one level (apply_concurrency) on one element under two keys do not see each other's writes: the
+//   second entity upsert is refused (claimUpsertTargetInBatch); relationship upserts are not covered.
 const refuseRefChangeInBatch = (context: AuthContext, initial: { internal_id: string }, key: string) => {
   // the identity map itself, not the context resolutions: a relation basis context drops them (sequencer-multi-writer.ts)
   if (context.sequencer?.scope === 'applying' && sequencerIdentityMap.wasWrittenInBatch(initial.internal_id)) {
@@ -2708,12 +2711,21 @@ const refuseRefChangeInBatch = (context: AuthContext, initial: { internal_id: st
 // step), is built by the loader: its refs come from the search engine, which does not see the buffered relations, and
 // replace the map's copy for every ref type the element had before the batch. The upsert would add again the refs that
 // apply added. Refused before any write, the intent goes back to its lane. Seen only once the earlier apply has
-// returned: two applies of one level are not covered. With chain_creations (the default), whose chain heads hand their
-// basis.
+// returned: two applies of one level are held apart by claimUpsertTargetInBatch. With chain_creations (the default),
+// whose chain heads hand their basis.
 const refuseStaleBasisInBatch = (context: AuthContext, internalId: string) => {
   if (SEQUENCER_CONFIG.chainCreations && context.sequencer?.scope === 'applying'
     && sequencerIdentityMap.wasWrittenInBatch(internalId) && !sequencerIdentityMap.hasWithRefs(internalId)) {
     throw SequencerRefChangeInBatchError({ id: internalId, key: SEQUENCER_UPSERT_BASIS_KEY });
+  }
+};
+// task 0050: the element an apply of the batch is about to upsert, claimed before its basis is read
+// (sequencer-apply-claims.ts): another running apply holding it, this one is refused before any write and goes back to
+// its lane. Entity upserts only: a relationship upsert and a creation are not claimed.
+const claimUpsertTargetInBatch = (context: AuthContext, internalId: string) => {
+  const apply = context.sequencer?.scope === 'applying' ? context.sequencer.stripSink : undefined;
+  if (apply && !claimElement(apply, internalId)) {
+    throw SequencerRefChangeInBatchError({ id: internalId, key: SEQUENCER_CONCURRENT_APPLY_KEY });
   }
 };
 export const updateAttributeMetaResolved = async <T extends StoreObject>(
@@ -3565,7 +3577,10 @@ const upsertElement = async (
   // -- Independent update
   let resolvedElement = element as StoreObject;
   if (!opts.elementAlreadyResolved) {
-    if (element?.internal_id) refuseStaleBasisInBatch(context, element.internal_id);
+    if (element?.internal_id) {
+      claimUpsertTargetInBatch(context, element.internal_id);
+      refuseStaleBasisInBatch(context, element.internal_id);
+    }
     const finalResolvedElement = await storeLoadByIdWithRefs(context, user, element?.internal_id, { type });
     if (!finalResolvedElement) {
       throw FunctionalError('Cant find element to resolve', { id: element?.internal_id });
@@ -4369,6 +4384,7 @@ const internalCreateEntityRaw = async (
       }
       if (filteredEntities.length === 1) {
         const upsertEntityOpts = { ...opts, locks: participantIds, bypassIndividualUpdate: true, elementAlreadyResolved: true };
+        claimUpsertTargetInBatch(context, filteredEntities[0].internal_id);
         refuseStaleBasisInBatch(context, filteredEntities[0].internal_id);
         const element = await storeLoadByIdWithRefs(context, user, filteredEntities[0].internal_id, { type });
         if (!element) {

@@ -216,6 +216,8 @@ export const SequencerRefChangeInBatchError = (data?: any) => error(SEQUENCER_RE
 });
 // The same refusal for an upsert whose basis would be read from the search engine (middleware refuseStaleBasisInBatch)
 export const SEQUENCER_UPSERT_BASIS_KEY = 'upsert_basis';
+// The same refusal for an upsert of an element another running apply of the batch upserts (middleware claimUpsertTargetInBatch)
+export const SEQUENCER_CONCURRENT_APPLY_KEY = 'concurrent_apply';
 
 export const VALIDATION_ERROR = 'VALIDATION_ERROR';
 export const ValidationError = (message: string, field?: string | number, data?: any) => error(VALIDATION_ERROR, message, {
