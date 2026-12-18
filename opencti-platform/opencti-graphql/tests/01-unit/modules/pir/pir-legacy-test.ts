@@ -6,10 +6,9 @@ import {
   findCriterionForLegacyFilters,
   isLegacyCriterion,
   legacyCriterionName,
-  toLegacyFlagExplanations,
 } from '../../../../src/modules/pir/pir-legacy';
 import type { ParsedPir, ParsedPirCriterion } from '../../../../src/modules/pir/pir-types';
-import { type FilterGroup, type PirFlagElementInput, PirType } from '../../../../src/generated/graphql';
+import { type FilterGroup, PirType } from '../../../../src/generated/graphql';
 
 /**
  * Build the filters of a relationship rule, shaped like the criteria of the previous version.
@@ -158,52 +157,6 @@ describe('Pir legacy: findCriterionForLegacyFilters()', () => {
   it('returns null when no criterion has the type', () => {
     const pir = buildPir([buildRelationshipCriterion('criterion-A', buildRelationshipFilters('uses', 'id-1'))]);
     expect(findCriterionForLegacyFilters(pir, buildRelationshipFilters('targets', 'id-1'))).toBeNull();
-  });
-});
-
-describe('Pir legacy: toLegacyFlagExplanations()', () => {
-  const filtersA = buildRelationshipFilters('targets', 'id-1');
-  const filtersB = buildRelationshipFilters('uses', 'id-2');
-  const pir = buildPir([
-    buildRelationshipCriterion('criterion-A', filtersA),
-    buildRelationshipCriterion('criterion-B', filtersB),
-  ]);
-
-  it('maps each matching criterion to an explanation holding the relationship as dependency', () => {
-    const input = {
-      sourceId: 'source-id',
-      relationshipId: 'relationship-1',
-      relationshipAuthorId: 'author-1',
-      matchingCriteria: [
-        { weight: 1, filters: filtersA },
-        { weight: 1, filters: filtersB },
-      ],
-    } as PirFlagElementInput;
-    expect(toLegacyFlagExplanations(pir, input)).toEqual({
-      explanations: [
-        { criterion: { id: 'criterion-A' }, dependencies: [{ element_id: 'relationship-1', author_id: 'author-1' }] },
-        { criterion: { id: 'criterion-B' }, dependencies: [{ element_id: 'relationship-1', author_id: 'author-1' }] },
-      ],
-      unmatched: 0,
-    });
-  });
-
-  it('counts the criteria it cannot map and keeps one explanation per criterion', () => {
-    const input = {
-      sourceId: 'source-id',
-      relationshipId: 'relationship-1',
-      matchingCriteria: [
-        { weight: 1, filters: filtersA },
-        { weight: 1, filters: filtersA },
-        { weight: 1, filters: buildRelationshipFilters('related-to', 'id-3') },
-      ],
-    } as PirFlagElementInput;
-    expect(toLegacyFlagExplanations(pir, input)).toEqual({
-      explanations: [
-        { criterion: { id: 'criterion-A' }, dependencies: [{ element_id: 'relationship-1', author_id: undefined }] },
-      ],
-      unmatched: 1,
-    });
   });
 });
 

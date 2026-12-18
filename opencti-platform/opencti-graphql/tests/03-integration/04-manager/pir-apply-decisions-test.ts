@@ -16,7 +16,7 @@ import { fetchStreamEventsRangeFromEventId, fetchStreamInfo, storeDeleteEvent } 
 import * as masterLock from '../../../src/lock/master-lock';
 import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
 import { unregisterConnector } from '../../../src/modules/connector/connector-rabbitmq';
-import { deletePir, pirAdd, pirFlagElement, pirUnflagElement, updatePir } from '../../../src/modules/pir/pir-domain';
+import { deletePir, pirAdd, updatePir } from '../../../src/modules/pir/pir-domain';
 import { PIR_GROUP_DEADLINE_MS, pirApplyDecisions, pirGroupClock } from '../../../src/modules/pir/pir-apply-decisions';
 import { PIR_MANAGER_USER } from '../../../src/utils/access';
 import { logApp } from '../../../src/config/conf';
@@ -177,11 +177,10 @@ describe('PIR apply decisions in batches', () => {
   const malwares: Record<string, BasicStoreEntity> = {};
   let a1: BasicStoreEntity;
   let pir: BasicStoreEntityPir;
-  // A PIR with the same criteria, written through the single-entity mutations.
+  // A PIR with the same criteria, whose criterion ids are unknown to the first one.
   let twin: BasicStoreEntityPir;
-  // Two PIRs whose light criterion alone scores 0, the second one written through the single-entity mutations.
+  // A PIR whose light criterion alone scores 0.
   let tiny: BasicStoreEntityPir;
-  let tinyTwin: BasicStoreEntityPir;
 
   /**
    * The decision flagging an entity for some criteria of a PIR, A1 as the dependency of each one.
@@ -213,43 +212,6 @@ describe('PIR apply decisions in batches', () => {
     explanations: [],
     unflagCriterionIds: criteria.map((criterion) => target.pir_criteria[criterion].id),
   });
-
-  /**
-   * Apply decisions one by one through the single-entity mutations, as the worker did before the batches.
-   *
-   * @param target The PIR.
-   * @param decisions The decisions.
-   */
-  const applyOneByOne = async (target: BasicStoreEntityPir, decisions: PirDecisionInput[]) => {
-    for (const {
-      sourceId,
-      explanations,
-      unflagCriterionIds,
-    } of decisions) {
-      if (unflagCriterionIds.length > 0) {
-        await pirUnflagElement(
-          testContext,
-          PIR_MANAGER_USER,
-          target.id,
-          {
-            sourceId,
-            criterionIds: unflagCriterionIds,
-          },
-        );
-      }
-      if (explanations.length > 0) {
-        await pirFlagElement(
-          testContext,
-          PIR_MANAGER_USER,
-          target.id,
-          {
-            sourceId,
-            explanations,
-          },
-        );
-      }
-    }
-  };
 
   /**
    * The in-pir relationships between an entity and a PIR.
@@ -366,39 +328,6 @@ describe('PIR apply decisions in batches', () => {
       sourceId: relationship.extensions[STIX_EXT_OCTI].source_ref,
     }));
 
-  /**
-   * The shape of the in-pir events of a PIR, by event type: what two PIRs written the same way have in common.
-   *
-   * @param events The stream events.
-   * @param target The PIR.
-   * @returns For each event type: its message, its keys, the keys of its STIX data and of its extension, the keys of
-   * its context, the operations of its patch and the fields of its changes.
-   */
-  const inPirEventShapes = (events: SseEvent<DataEvent>[], target: BasicStoreEntityPir) => {
-    const shapes = events
-      .map((event) => event.data as UpdateEvent)
-      .filter((data) => (data.data as unknown as StixRelation).relationship_type === RELATION_IN_PIR
-        && (data.data as unknown as StixRelation).extensions[STIX_EXT_OCTI].target_ref === target.id)
-      .map((data) => {
-        const extension = (data.data as unknown as StixRelation).extensions[STIX_EXT_OCTI];
-
-        return [data.type, {
-          message: data.message.replaceAll(target.name, '<pir>'),
-          keys: Object.keys(data).sort(),
-          stixKeys: Object.keys(data.data).sort(),
-          // The in-pir refs of the source depend on the other PIR, flagged by the other path: left out.
-          extensionKeys: Object.keys(extension)
-            .filter((key) => key !== 'source_ref_pir_refs')
-            .sort(),
-          contextKeys: Object.keys(data.context ?? {}).sort(),
-          patch: (data.context?.patch ?? []).map((operation) => `${operation.op} ${operation.path}`).sort(),
-          changes: (data.context?.changes ?? []).map((change) => change.field).sort(),
-        }] as const;
-      });
-
-    return Object.fromEntries(shapes);
-  };
-
   beforeAll(async () => {
     // PIRs are an Enterprise Edition feature.
     vi.spyOn(enterpriseEdition, 'checkEnterpriseEdition').mockResolvedValue();
@@ -409,7 +338,7 @@ describe('PIR apply decisions in batches', () => {
       'M1', 'M2', 'M3', 'U1', 'U2', 'I1', 'D1', 'D2', 'R1', 'R2', 'R3', 'R4', 'K1', 'Z1', 'Z2', 'G1',
       'L1', 'L2', 'L3', 'L4', 'P1', 'P2', 'W1', 'W2', 'W3', 'W4', 'X1', 'E1', 'E2', 'G2', 'C1', 'C2',
       'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'N1', 'F1', 'Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6',
-      'J1', 'J2', 'O1', 'O2',
+      'J1', 'J2', 'O1', 'O2', 'RS1', 'RS2', 'RS3', 'RS4', 'RS5',
     ];
     for (const name of names) {
       malwares[name] = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} ${name}` }, ENTITY_TYPE_MALWARE);
@@ -457,12 +386,11 @@ describe('PIR apply decisions in batches', () => {
     twin = await addPir('twin', 3);
     // 1 out of 301 rounds down to a score of 0.
     tiny = await addPir('tiny', 300);
-    tinyTwin = await addPir('tiny twin', 300);
     resetCacheForEntity(ENTITY_TYPE_PIR);
   });
 
   afterAll(async () => {
-    for (const created of [pir, twin, tiny, tinyTwin]) {
+    for (const created of [pir, twin, tiny]) {
       if (created) {
         await deletePir(testContext, ADMIN_USER, created.id);
       }
@@ -480,7 +408,7 @@ describe('PIR apply decisions in batches', () => {
     vi.restoreAllMocks();
   });
 
-  it('creates, updates and deletes as the single-entity mutations do, with one event per written entry', async () => {
+  it('creates, updates and deletes, with one event per written entry', async () => {
     const {
       M1,
       M2,
@@ -489,7 +417,6 @@ describe('PIR apply decisions in batches', () => {
     // M1 and M2 are flagged for the light criterion.
     expect(await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [flag(pir, M1.id, [0]), flag(pir, M2.id, [0])]))
       .toEqual({ applied: 2, skipped: 0 });
-    await applyOneByOne(twin, [flag(twin, M1.id, [0]), flag(twin, M2.id, [0])]);
     const [flaggedM1] = await inPirOf(pir, M1.id);
     const cursor = await currentCursor();
 
@@ -499,26 +426,13 @@ describe('PIR apply decisions in batches', () => {
       unflag(pir, M2.id, [0]),
       flag(pir, M3.id, [0, 1]),
     ]);
-    await applyOneByOne(twin, [
-      flag(twin, M1.id, [1]),
-      unflag(twin, M2.id, [0]),
-      flag(twin, M3.id, [0, 1]),
-    ]);
 
     expect(result).toEqual({ applied: 3, skipped: 0 });
     expect(await storedStateOf(pir, M1.id)).toEqual(flaggedState([0, 1], 100));
     expect(await storedStateOf(pir, M2.id)).toEqual(NOT_FLAGGED);
     expect(await storedStateOf(pir, M3.id)).toEqual(flaggedState([0, 1], 100));
-    for (const source of [M1, M2, M3]) {
-      expect(await storedStateOf(pir, source.id)).toEqual(await storedStateOf(twin, source.id));
-    }
 
-    // The created relationship holds the same fields as the one created by the single-entity flag.
-    const [batchCreated] = await inPirOf(pir, M3.id);
-    const [singleCreated] = await inPirOf(twin, M3.id);
-    expect(Object.keys(await internalLoadById(testContext, ADMIN_USER, batchCreated.id)).sort())
-      .toEqual(Object.keys(await internalLoadById(testContext, ADMIN_USER, singleCreated.id)).sort());
-    // As the single-entity path, an update of an in-pir relationship does not move its update date.
+    // An update of an in-pir relationship does not move its update date.
     const [updatedM1] = await inPirOf(pir, M1.id);
     expect(updatedM1.updated_at).toEqual(flaggedM1.updated_at);
 
@@ -528,11 +442,6 @@ describe('PIR apply decisions in batches', () => {
       { type: 'update', sourceId: M1.id },
       { type: 'delete', sourceId: M2.id },
     ]);
-    // The single-entity mutations emit the same events, with the same content.
-    expect(inPirEvents(events, twin).map(({ type }) => type).sort()).toEqual(['create', 'delete', 'update']);
-    const batchShapes = inPirEventShapes(events, pir);
-    expect(batchShapes.update.changes).toEqual(['in-pir--pir_explanation', 'in-pir--pir_score']);
-    expect(batchShapes).toEqual(inPirEventShapes(events, twin));
   });
 
   it('applied twice, writes nothing and emits nothing the second time', async () => {
@@ -582,6 +491,18 @@ describe('PIR apply decisions in batches', () => {
     expect(secondO1.updated_at).toEqual(firstO1.updated_at);
     expect(await storedStateOf(pir, O1.id)).toEqual(flaggedState([0], 25));
     expect(await storedStateOf(pir, O2.id)).toEqual(NOT_FLAGGED);
+  });
+
+  it('an unflag-only entry on a source never flagged writes nothing and emits nothing', async () => {
+    // K1 is never flagged for the PIR by this file.
+    const { K1 } = malwares;
+    const cursor = await currentCursor();
+
+    const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [unflag(pir, K1.id, [0, 1])]);
+
+    expect(result).toEqual({ applied: 0, skipped: 0 });
+    expect(await storedStateOf(pir, K1.id)).toEqual(NOT_FLAGGED);
+    expect(inPirEvents(await readEventsSince(cursor), pir)).toEqual([]);
   });
 
   it('applies once a source sent under its standard id and its internal id', async () => {
@@ -822,6 +743,135 @@ describe('PIR apply decisions in batches', () => {
     expect(await storedStateOf(pir, T3.id)).toEqual(flaggedState([0], 25));
   });
 
+  describe('the guards of the rescan entries', () => {
+    /**
+     * Create an entity to be a dependency, then delete it: its id stands for evidence deleted since the scan read it.
+     *
+     * @param name The name of the entity.
+     * @returns The id of the deleted entity.
+     */
+    const deletedDependencyId = async (name: string): Promise<string> => {
+      const element = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} ${name}` }, ENTITY_TYPE_MALWARE);
+      await deleteElementById(testContext, ADMIN_USER, element.id, ENTITY_TYPE_MALWARE);
+
+      return element.id;
+    };
+
+    it('a rescan flag drops the evidence deleted since the scan read it', async () => {
+      const { RS1 } = malwares;
+      const deletedId = await deletedDependencyId('RS1 evidence');
+
+      const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        sourceId: RS1.id,
+        explanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: a1.id }, { element_id: deletedId }],
+        }],
+        unflagCriterionIds: [],
+        fromRescan: true,
+      }]);
+
+      expect(result).toEqual({ applied: 1, skipped: 0 });
+      expect(await storedStateOf(pir, RS1.id)).toEqual(flaggedState([0], 25));
+    });
+
+    it('a rescan flag whose evidence is all deleted writes nothing', async () => {
+      const { RS2 } = malwares;
+      const deletedId = await deletedDependencyId('RS2 evidence');
+      const cursor = await currentCursor();
+
+      const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        sourceId: RS2.id,
+        explanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: deletedId }],
+        }],
+        unflagCriterionIds: [],
+        fromRescan: true,
+      }]);
+
+      expect(result).toEqual({ applied: 0, skipped: 0 });
+      expect(await storedStateOf(pir, RS2.id)).toEqual(NOT_FLAGGED);
+      expect(inPirEvents(await readEventsSince(cursor), pir)).toEqual([]);
+    });
+
+    it('a rescan unflag is skipped when a live flag changed the explanation since the scan read it', async () => {
+      const { RS3 } = malwares;
+      const other = malwares.RS5;
+      // The scan read the explanation holding A1 (E0); a live flag then stored one holding RS5 (E1).
+      await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        sourceId: RS3.id,
+        explanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: other.id }],
+        }],
+        unflagCriterionIds: [],
+      }]);
+
+      const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        ...unflag(pir, RS3.id, [0]),
+        fromRescan: true,
+        seenExplanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: a1.id }],
+        }],
+      }]);
+
+      expect(result).toEqual({ applied: 0, skipped: 0 });
+      const [relationship] = await inPirOf(pir, RS3.id);
+      expect(relationship.pir_explanation).toHaveLength(1);
+      expect(relationship.pir_explanation[0].dependencies.map(({ element_id }) => element_id)).toEqual([other.id]);
+    });
+
+    it('a rescan unflag applies when the explanation is the one the scan read', async () => {
+      const { RS4 } = malwares;
+      await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [flag(pir, RS4.id, [0])]);
+
+      const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        ...unflag(pir, RS4.id, [0]),
+        fromRescan: true,
+        seenExplanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: a1.id }],
+        }],
+      }]);
+
+      expect(result).toEqual({ applied: 1, skipped: 0 });
+      expect(await storedStateOf(pir, RS4.id)).toEqual(NOT_FLAGGED);
+    });
+
+    it('rejects a call mixing rescan and live entries, and writes nothing', async () => {
+      const { RS1 } = malwares;
+      const before = await storedStateOf(pir, RS1.id);
+
+      await expect(pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [
+        { ...flag(pir, RS1.id, [1]), fromRescan: true },
+        flag(pir, malwares.RS2.id, [1]),
+      ])).rejects.toMatchObject({ extensions: { code: FUNCTIONAL_ERROR } });
+
+      expect(await storedStateOf(pir, RS1.id)).toEqual(before);
+      expect(await storedStateOf(pir, malwares.RS2.id)).toEqual(NOT_FLAGGED);
+    });
+
+    it('a live entry is never checked against deleted evidence', async () => {
+      const { RS5 } = malwares;
+      const deletedId = await deletedDependencyId('RS5 evidence');
+
+      const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        sourceId: RS5.id,
+        explanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: deletedId }],
+        }],
+        unflagCriterionIds: [],
+      }]);
+
+      expect(result).toEqual({ applied: 1, skipped: 0 });
+      const [relationship] = await inPirOf(pir, RS5.id);
+      expect(relationship.pir_explanation[0].dependencies.map(({ element_id }) => element_id)).toEqual([deletedId]);
+    });
+  });
+
   it('writes nothing for an entry holding only criteria the PIR does not have, with a warning', async () => {
     const { K1 } = malwares;
     const warnSpy = vi.spyOn(logApp, 'warn');
@@ -845,7 +895,7 @@ describe('PIR apply decisions in batches', () => {
     expect(inPirEvents(await readEventsSince(cursor), pir)).toEqual([]);
   });
 
-  it('creates and updates to a score of 0 as the single-entity mutations do, then leaves them unchanged', async () => {
+  it('creates and updates to a score of 0, then leaves them unchanged', async () => {
     const {
       Z1,
       Z2,
@@ -853,7 +903,6 @@ describe('PIR apply decisions in batches', () => {
     // Z1 is flagged for both criteria.
     expect(await pirApplyDecisions(testContext, PIR_MANAGER_USER, tiny.id, [flag(tiny, Z1.id, [0, 1])]))
       .toEqual({ applied: 1, skipped: 0 });
-    await applyOneByOne(tinyTwin, [flag(tinyTwin, Z1.id, [0, 1])]);
 
     // Z1 keeps only the light criterion, Z2 is flagged for it: both score 0.
     /**
@@ -864,7 +913,6 @@ describe('PIR apply decisions in batches', () => {
      */
     const toZero = (target: BasicStoreEntityPir) => [unflag(target, Z1.id, [1]), flag(target, Z2.id, [0])];
     const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, tiny.id, toZero(tiny));
-    await applyOneByOne(tinyTwin, toZero(tinyTwin));
 
     expect(result).toEqual({ applied: 2, skipped: 0 });
     const atZero = {
@@ -880,7 +928,6 @@ describe('PIR apply decisions in batches', () => {
     };
     for (const source of [Z1, Z2]) {
       expect(await storedStateOf(tiny, source.id)).toEqual(atZero);
-      expect(await storedStateOf(tinyTwin, source.id)).toEqual(atZero);
     }
 
     // The same decisions again: nothing to write.
@@ -1012,29 +1059,6 @@ describe('PIR apply decisions in batches', () => {
       await held.unlock();
     }
     expect(await storedStateOf(pir, J1.id)).toEqual(flaggedState([0], 25));
-  });
-
-  it('flags one entity while the PIR itself is locked: only the decisions of the PIR are locked', async () => {
-    const { J2 } = malwares;
-    const held = await masterLock.lockResources([pir.id]);
-    const lockSpy = vi.spyOn(masterLock, 'lockResources');
-    try {
-      await pirFlagElement(
-        testContext,
-        PIR_MANAGER_USER,
-        pir.id,
-        {
-          sourceId: J2.id,
-          explanations: flag(pir, J2.id, [0]).explanations,
-        },
-      );
-
-      expect(lockSpy).toHaveBeenCalledWith([J2.id, pirDecisionsLockId(pir.id)]);
-    } finally {
-      lockSpy.mockRestore();
-      await held.unlock();
-    }
-    expect(await storedStateOf(pir, J2.id)).toEqual(flaggedState([0], 25));
   });
 
   it('updates the PIR while its decisions are locked', async () => {

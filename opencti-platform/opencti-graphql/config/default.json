@@ -416,6 +416,13 @@
     "max_concurrency": 5,
     "decisions_batch_size": 200
   },
+  "pir_rescan_manager": {
+    "enabled": true,
+    "lock_key": "pir_rescan_manager_lock",
+    "interval": 10000,
+    "max_concurrency": 3,
+    "max_queue_messages": 10
+  },
   "data_sanity_manager": {
     "enabled": true,
     "lock_key": "data_sanity_manager_lock",

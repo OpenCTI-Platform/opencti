@@ -19,14 +19,18 @@ import { logMigration } from '../../config/conf';
 import { BULK_TIMEOUT, elBulk, ES_RETRY_ON_CONFLICT } from '../../database/engine';
 import { patchAttribute } from '../../database/middleware';
 import { fullEntitiesList, fullRelationsList, internalFindByIds } from '../../database/middleware-loader';
+import { purgeConnectorQueues } from '../connector/connector-rabbitmq';
 import { extractEntityRepresentativeName } from '../../database/entity-representative';
 import { RELATION_IN_PIR } from '../../schema/internalRelationship';
 import type { BasicStoreObject } from '../../types/store';
 import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, type ParsedPir, type PirCriterion } from './pir-types';
 import { parsePir } from './pir-utils';
+import { newPirRescanState, serializePirRescanState } from './rescan/pir-rescan-state';
+import { pirRescanPeriodStart } from './rescan/pir-rescan-period';
 import { convertLegacyCriterion, convertLegacyExplanations, extractLegacyTargetIds, isLegacyCriterion, legacyCriterionName } from './pir-legacy';
 
 const message = '[MIGRATION] PIR criteria as rules';
+const rescanMessage = '[MIGRATION] PIR rescan after upgrade';
 
 /**
  * Parse stored filters, or return nothing when they are not a filter group.
@@ -125,9 +129,9 @@ const convertPirCriteria = async (context: AuthContext, user: AuthUser, pir: Bas
  * scores stay as they are.
  *
  * The explanations written by the PIR manager are copies of the criteria of the PIR, which could not be edited, so
- * each one finds its criterion. The others (written by a call to pirFlagElement with criteria the PIR does not have,
- * altered by hand, or explaining a criterion whose filters cannot be read) are dropped with a warning; the score of
- * their flag is the one the next evaluation of the PIR rewrites.
+ * each one finds its criterion. The others (a flag written with criteria the PIR does not have, data altered by hand,
+ * or explaining a criterion whose filters cannot be read) are dropped with a warning; the score of their flag is the
+ * one the next evaluation of the PIR rewrites.
  *
  * @param context The context.
  * @param user The user writing the changes.
@@ -252,4 +256,29 @@ export const migratePirCriteriaAsRules = async (
   }
 
   return result;
+};
+
+/**
+ * Request a scan of every PIR after an upgrade: each PIR gets a pending scan, even without rescan days, and
+ * the messages its stream consumer left in the queues are purged, the scan reads the Elasticsearch state instead.
+ * The live cursor (lastEventId) is left untouched. A queue that cannot be purged is logged, the migration goes on.
+ *
+ * @param context The context.
+ * @param user The user writing the changes.
+ * @returns The number of PIRs set to be scanned.
+ */
+export const migratePirRescanAfterUpgrade = async (context: AuthContext, user: AuthUser): Promise<number> => {
+  const pirs = await fullEntitiesList<BasicStoreEntityPir>(context, user, [ENTITY_TYPE_PIR]);
+
+  for (const pir of pirs) {
+    const state = newPirRescanState(pirRescanPeriodStart(pir));
+    await patchAttribute(context, user, pir.id, ENTITY_TYPE_PIR, { pir_rescan: serializePirRescanState(state) });
+    try {
+      await purgeConnectorQueues({ id: pir.id });
+    } catch (error) {
+      logMigration.warn(`${rescanMessage} > ${pir.id}: the queues cannot be purged: ${error instanceof Error ? error.message : error}`);
+    }
+  }
+
+  return pirs.length;
 };

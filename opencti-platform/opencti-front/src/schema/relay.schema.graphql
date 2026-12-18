@@ -9732,8 +9732,6 @@ type Mutation {
   pirDelete(id: ID!): ID
   pirEditAuthorizedMembers(id: ID!, input: [MemberAccessInput!]!): Pir
   pirFieldPatch(id: ID!, input: [EditInput!]!): Pir
-  pirFlagElement(id: ID!, input: PirFlagElementInput!): ID
-  pirUnflagElement(id: ID!, input: PirUnflagElementInput!): ID
   playbookAdd(input: PlaybookAddInput!): Playbook
   playbookAddLink(id: ID!, input: PlaybookAddLinkInput!): String!
   playbookAddNode(id: ID!, input: PlaybookAddNodeInput!): String!
@@ -11364,6 +11362,7 @@ type Pir implements BasicObject & InternalObject {
   pirContainers(after: ID, filters: FilterGroup, first: Int, orderBy: ContainersOrdering, orderMode: OrderingMode, search: String): ContainerConnection
   pir_criteria: [PirCriterion!]!
   pir_filters: String!
+  pir_rescan: PirRescan
   pir_rescan_days: Int!
   pir_type: PirType!
   queue_messages: Int!
@@ -11414,6 +11413,8 @@ input PirCriterionInput {
 
 input PirDecisionInput {
   explanations: [PirExplanationInput!]!
+  fromRescan: Boolean
+  seenExplanations: [PirExplanationInput!]
   sourceId: ID!
   unflagCriterionIds: [ID!]!
 }
@@ -11447,23 +11448,10 @@ input PirExplanationInput {
   dependencies: [PirDependencyInput!]!
 }
 
-input PirFlagElementInput {
-  explanations: [PirExplanationInput!]
-  matchingCriteria: [PirLegacyCriterionInput!]
-  relationshipAuthorId: ID
-  relationshipId: ID
-  sourceId: ID!
-}
-
 type PirInformation {
   last_pir_score_date: DateTime!
   pir_explanation: [PirExplanation!]!
   pir_score: Int!
-}
-
-input PirLegacyCriterionInput {
-  filters: FilterGroup!
-  weight: Int!
 }
 
 enum PirOrdering {
@@ -11530,6 +11518,30 @@ input PirRelationshipsTimeSeriesParameters {
   search: String
 }
 
+type PirRescan {
+  checked: Int!
+  ended_at: DateTime
+  error: String
+  flagged: Int!
+  out_of_period: Int!
+  period_start: DateTime!
+  refreshed: Int!
+  requested_at: DateTime!
+  started_at: DateTime
+  status: PirRescanStatus!
+  step: Int!
+  step_count: Int!
+  unchanged: Int!
+  unflagged: Int!
+}
+
+enum PirRescanStatus {
+  COMPLETED
+  FAILED
+  PENDING
+  RUNNING
+}
+
 type PirRule {
   filters: String!
   kind: PirRuleKind!
@@ -11557,12 +11569,6 @@ enum PirType {
   THREAT_CUSTOM
   THREAT_LANDSCAPE
   THREAT_ORIGIN
-}
-
-input PirUnflagElementInput {
-  criterionIds: [ID!]
-  relationshipId: ID
-  sourceId: ID!
 }
 
 enum PlatformBootstrapStatus {

@@ -15,9 +15,10 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import type { PirDecisionInput, PirExplanationInput } from '../../generated/graphql';
 import type { PirDecision } from './engine/pir-engine';
-import { arePirExplanationsUnchanged, computePirScore, replacePirExplanations } from './pir-utils';
+import { arePirExplanationsUnchanged, computePirScore, isSameExplanation, replacePirExplanations } from './pir-utils';
 import type { BasicStoreEntityPir, BasicStoreRelationPir, PirExplanation, PirInformation } from './pir-types';
 import type { BasicStoreObject } from '../../types/store';
+import { FunctionalError } from '../../config/errors';
 import { RELATION_IN_PIR } from '../../schema/internalRelationship';
 
 export interface PirDecisionWritePlan {
@@ -72,24 +73,47 @@ export const toPirDecisionInputs = (decisions: PirDecision[]): PirDecisionInput[
 };
 
 /**
+ * Refuse entries mixing the decisions of a rescan and live ones: a call carries one kind only, as the rescan
+ * ones are guarded and the live ones are not.
+ *
+ * @param inputs The entries.
+ */
+export const assertPirDecisionInputsKind = (inputs: PirDecisionInput[]) => {
+  const rescanCount = inputs.filter((input) => input.fromRescan === true).length;
+  if (rescanCount > 0 && rescanCount < inputs.length) {
+    throw FunctionalError('PIR decisions of a rescan and live decisions cannot be applied together');
+  }
+};
+
+/**
  * Merge the entries of the same entity into one, the later decision winning per criterion.
  * Inside an entry the explanations win over the unflags, as in replacePirExplanations.
  *
- * @param inputs The entries, in the order they were decided.
+ * @param inputs The entries, in the order they were decided, all from a rescan or all live.
  * @returns One entry per source, standing at the position of the first entry of that source.
  */
 export const mergePirDecisionInputs = (inputs: PirDecisionInput[]): PirDecisionInput[] => {
-  const bySource = new Map<string, { flags: Map<string, PirExplanationInput>; unflags: Set<string> }>();
+  assertPirDecisionInputsKind(inputs);
+  const fromRescan = inputs.some((input) => input.fromRescan === true);
+  const bySource = new Map<string, {
+    flags: Map<string, PirExplanationInput>;
+    unflags: Set<string>;
+    seen: Map<string, PirExplanationInput>;
+  }>();
 
   inputs.forEach((input) => {
     const merged = bySource.get(input.sourceId) ?? {
       flags: new Map<string, PirExplanationInput>(),
       unflags: new Set<string>(),
+      seen: new Map<string, PirExplanationInput>(),
     };
 
     input.unflagCriterionIds.forEach((criterionId) => {
       merged.flags.delete(criterionId);
       merged.unflags.add(criterionId);
+    });
+    (input.seenExplanations ?? []).forEach((explanation) => {
+      merged.seen.set(explanation.criterion_id, explanation);
     });
     input.explanations.forEach((explanation) => {
       merged.unflags.delete(explanation.criterion_id);
@@ -103,11 +127,85 @@ export const mergePirDecisionInputs = (inputs: PirDecisionInput[]): PirDecisionI
   return [...bySource.entries()].map(([sourceId, {
     flags,
     unflags,
+    seen,
   }]) => ({
     sourceId,
     explanations: [...flags.values()],
     unflagCriterionIds: [...unflags],
+    ...(fromRescan ? {
+      fromRescan,
+      seenExplanations: [...seen.values()],
+    } : {}),
   }));
+};
+
+/**
+ * Guard the entries of a rescan against the live writes done since the scan read the data: the dependencies whose
+ * element no longer exists are dropped, an explanation left empty is dropped, and an unflag is skipped when the
+ * stored explanation of its criterion is not the one the scan read. Live entries are returned as they are.
+ *
+ * @param entries The entries.
+ * @param existingElementIds The internal ids of the dependency elements that still exist.
+ * @param current The in-pir relationships stored, by source.
+ * @returns The guarded entries to apply, in the same order, and the number of entries the guard left with nothing
+ * to apply, which are not returned.
+ */
+export const guardPirRescanInputs = (
+  entries: PirDecisionInput[],
+  existingElementIds: Set<string>,
+  current: Map<string, BasicStoreRelationPir[]>,
+): { entries: PirDecisionInput[]; emptied: number } => {
+  let emptied = 0;
+  const guarded = entries.flatMap((entry) => {
+    if (!entry.fromRescan) {
+      return [entry];
+    }
+
+    const stored = (current.get(entry.sourceId) ?? []).flatMap((relation) => relation.pir_explanation);
+    const explanations = entry.explanations
+      .map((explanation) => ({
+        ...explanation,
+        dependencies: explanation.dependencies.filter((dependency) => existingElementIds.has(dependency.element_id)),
+      }))
+      .filter((explanation) => explanation.dependencies.length > 0);
+    const unflagCriterionIds = entry.unflagCriterionIds.filter((criterionId) => {
+      const storedExplanation = stored.find((explanation) => explanation.criterion.id === criterionId);
+      if (!storedExplanation) {
+        return true;
+      }
+      const seen = (entry.seenExplanations ?? []).find((explanation) => explanation.criterion_id === criterionId);
+
+      // Without what the scan read, nothing proves the explanation is still the one to unflag.
+      return !!seen && isSameExplanation(
+        {
+          criterion: { id: criterionId },
+          dependencies: seen.dependencies,
+        },
+        storedExplanation,
+      );
+    });
+
+    // An entry the guard emptied writes nothing, not even a repair.
+    if (
+      explanations.length + unflagCriterionIds.length === 0
+      && entry.explanations.length + entry.unflagCriterionIds.length > 0
+    ) {
+      emptied += 1;
+
+      return [];
+    }
+
+    return [{
+      ...entry,
+      explanations,
+      unflagCriterionIds,
+    }];
+  });
+
+  return {
+    entries: guarded,
+    emptied,
+  };
 };
 
 /**
