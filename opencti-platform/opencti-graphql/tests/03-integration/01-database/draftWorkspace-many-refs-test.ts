@@ -11,6 +11,7 @@ import * as masterLock from '../../../src/lock/master-lock';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../../../src/modules/draftWorkspace/draftWorkspace-types';
 import { ENTITY_TYPE_VULNERABILITY } from '../../../src/modules/vulnerability/vulnerability-types';
 import { ENTITY_TYPE_LABEL } from '../../../src/schema/stixMetaObject';
+import { EditOperation } from '../../../src/generated/graphql';
 import type { AuthContext } from '../../../src/types/user';
 import type { BasicStoreEntity } from '../../../src/types/store';
 
@@ -52,7 +53,7 @@ describe('Draft update of a live entity with many refs', () => {
   it('should resolve the draft copy of the live entity a constant number of times, not once per added ref', async () => {
     const lockSpy = vi.spyOn(masterLock, 'lockResources');
     await updateAttribute(draftContext, ADMIN_USER, vulnerabilityId, ENTITY_TYPE_VULNERABILITY, [
-      { key: 'objectLabel', value: labelIds, operation: 'add' },
+      { key: 'objectLabel', value: labelIds, operation: EditOperation.Add },
     ]);
     const draftCopyLocks = lockSpy.mock.calls.filter(([ids]) => (ids as string[]).some((id) => id.startsWith('draft_copy_')));
     lockSpy.mockRestore();
