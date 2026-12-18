@@ -240,7 +240,6 @@ const elRemoveDeleteElementFromDraft = async (context: AuthContext, user: AuthUs
 
   // We remove all those draft delete linked relations from draft index, reverting back to live index. We need to reapply denormalized refs on dependencies also
   if (draftDeletedLinkedRelationsToRemove.length > 0) {
-    // TODO: clean up UPDATE_LINKED impacted elements that no longer need to be in draft => how to know that an update_linked element can be safely removed?
     await removeDraftDeleteLinkedRelations(context, user, draftDeletedLinkedRelationsToRemove);
   }
 
@@ -252,6 +251,14 @@ const elRemoveDeleteElementFromDraft = async (context: AuthContext, user: AuthUs
     const newDraftChange = { draft_change: { draft_operation: DRAFT_OPERATION_UPDATE_LINKED } };
     await elReplace(context, element._index, element._id, { doc: newDraftChange });
   }
+
+  // A restored relation can release an endpoint that only tracked that draft relation.
+  await cascadeCleanupNowUnlinkedElements(
+    context,
+    user,
+    draftDeletedLinkedRelationsToRemove.map(({ rel }) => rel),
+    [element.internal_id],
+  );
 };
 
 export const elRemoveElementFromDraft = async (context: AuthContext, user: AuthUser, element: BasicStoreCommon) => {
