@@ -16,9 +16,14 @@ const useQueryLoading = <T extends OperationType>(
   // refetch when variables change; run as a transition so the current rows
   // stay on screen instead of suspending to the fallback
   useEffect(() => {
-    startTransition(() => {
+    // first load stays urgent so the Suspense fallback shows; only reloads transition
+    if (queryRef) {
+      startTransition(() => {
+        loadQuery(variables, { ...opts, fetchPolicy: 'store-and-network' });
+      });
+    } else {
       loadQuery(variables, { ...opts, fetchPolicy: 'store-and-network' });
-    });
+    }
   }, [varRef.current]);
 
   return queryRef;
@@ -37,9 +42,14 @@ export const useQueryLoadingWithLoadQuery = <T extends OperationType>(
   // refetch when variables change; run as a transition so the current rows
   // stay on screen instead of suspending to the fallback
   useEffect(() => {
-    startTransition(() => {
+    // first load stays urgent so the Suspense fallback shows; only reloads transition
+    if (queryLoader[0]) {
+      startTransition(() => {
+        queryLoader[1](variables, { ...opts, fetchPolicy: 'store-and-network' });
+      });
+    } else {
       queryLoader[1](variables, { ...opts, fetchPolicy: 'store-and-network' });
-    });
+    }
   }, [varRef.current]);
 
   return queryLoader;

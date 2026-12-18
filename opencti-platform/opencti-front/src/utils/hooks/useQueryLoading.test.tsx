@@ -56,6 +56,29 @@ describe('useQueryLoading', () => {
     expect(screen.getByTestId('rows').textContent).toBe('second');
   });
 
+  it('shows the loader on first load when the Suspense boundary sits above the hook', async () => {
+    const env = createMockEnvironment();
+    const Page = () => {
+      const queryRef = useQueryLoading<useVocabularyEntriesQuery>(vocabularyEntriesQuery, { category: 'case_priority_ov' });
+      return queryRef ? <Body queryRef={queryRef} /> : null;
+    };
+    render(
+      <RelayEnvironmentProvider environment={env}>
+        <Suspense fallback={<div data-testid="fallback">LOADING</div>}>
+          <Page />
+        </Suspense>
+      </RelayEnvironmentProvider>,
+    );
+    expect(screen.getByTestId('fallback')).toBeTruthy();
+    expect(screen.queryByTestId('rows')).toBeNull();
+    await act(() => {
+      env.mock.resolveMostRecentOperation((operation) => MockPayloadGenerator.generate(operation, {
+        Vocabulary: () => ({ name: 'first' }),
+      }));
+    });
+    expect(screen.getByTestId('rows').textContent).toBe('first');
+  });
+
   it('useQueryLoadingWithLoadQuery keeps the current rows while new variables are loading', async () => {
     const env = createMockEnvironment();
     const resolve = (name: string) => act(() => {
