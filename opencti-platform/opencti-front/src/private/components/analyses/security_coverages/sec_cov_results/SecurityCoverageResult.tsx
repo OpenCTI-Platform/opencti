@@ -373,7 +373,7 @@ const SecurityCoverageResultComponent = ({
             setNumberOfElements: storageHelpers.handleSetNumberOfElements,
           } as UsePreloadedPaginationFragment<SecurityCoverageResultLinesPaginationQuery>}
           entityTypes={['stix-core-relationship']}
-          availableFilterKeys={['coverage_information', 'fromId', 'toId', 'toTypes', 'updated_at']}
+          availableFilterKeys={['coverage_information', 'coverage_last_result', 'fromId', 'toId', 'toTypes', 'updated_at']}
           availableRelationFilterTypes={{ fromId: ['Security-Coverage-Result'], toId: testedEntityTypes, toTypes: testedEntityTypes }}
           resolvePath={(data: SecurityCoverageResultLines_data$data) => data.securityCoverage?.stixCoreRelationshipsFromResults?.edges?.map((n) => n?.node)}
           dataColumns={dataColumns}
