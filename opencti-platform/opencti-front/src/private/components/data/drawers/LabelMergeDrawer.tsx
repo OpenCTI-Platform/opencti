@@ -57,7 +57,7 @@ const LabelLine = ({ value, color, entitiesCount }: LabelLineProps) => {
         style={{ backgroundColor: color ?? undefined }}
       />
       <Text variant="content-compact" className="flex-1 break-all">{value}</Text>
-      <Text variant="content-compact">{`${n(entitiesCount)} ${t_i18n('entities')}`}</Text>
+      <Text variant="content-compact">{`${n(entitiesCount)} ${entitiesCount === 1 ? t_i18n('entity') : t_i18n('entities')}`}</Text>
     </div>
   );
 };
