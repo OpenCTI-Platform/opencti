@@ -16723,12 +16723,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"marked@npm:18.4.1":
-  version: 18.4.1
-  resolution: "marked@npm:18.4.1"
+"marked@npm:18.4.2":
+  version: 18.4.2
+  resolution: "marked@npm:18.4.2"
   bin:
     marked: bin/marked.js
-  checksum: 10c0/83952c7edf1c3673e314cecdada4f63953053afcc50fee1f55cddb1afabb03f73b8d4b5ae61dbbc19c40fd80023abdb78d6a22a1565fc87432356c0928d19c1a
+  checksum: 10c0/e1ac4f2f9b5db5a3bed6ab63fc18d92ecf36af6e879f5d6caeb5828b07cc822c30bc4f4e9a92e533374c8345f681cd78ef89c314ce7af513ad5c66feb444124b
   languageName: node
   linkType: hard
 
@@ -18625,7 +18625,7 @@ __metadata:
     license-checker-rseidelsohn: "npm:5.0.1"
     maplibre-gl: "npm:6.22.0"
     markdown-to-jsx: "npm:9.12.0"
-    marked: "npm:18.4.1"
+    marked: "npm:18.4.2"
     mdi-material-ui: "npm:8.0.0"
     moment: "npm:2.31.0"
     monocart-reporter: "npm:2.15.1"
@@ -18819,7 +18819,7 @@ __metadata:
     license-checker-rseidelsohn: "npm:5.0.1"
     lru-cache: "npm:11.6.0"
     luxon: "npm:3.7.2"
-    marked: "npm:18.4.1"
+    marked: "npm:18.4.2"
     migrate: "npm:2.1.0"
     mime-types: "npm:3.0.2"
     moment: "npm:2.31.0"
