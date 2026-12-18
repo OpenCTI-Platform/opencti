@@ -311,6 +311,19 @@ describe.each(['Report', 'stix-core-relationship', 'stix-sighting-relationship']
     expect(await screen.findByText('Unrelated label')).toBeInTheDocument();
     expect(screen.getByText('keep')).toBeInTheDocument();
   });
+
+  it('displays one tag per value of a multi_select field', async () => {
+    state.definitions[entityType] = [{ ...definition('tags', entityType), field_type: 'multi_select', label: 'Tags label' }];
+    render(
+      <ThemeProvider theme={createTheme(ThemeDark() as ThemeOptions)}>
+        <CustomFieldValuesDisplay entityType={entityType} values={[{ field_id: 'tags', field_name: 'tags', select_values: ['one', 'two'] }]} />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText('Tags label')).toBeInTheDocument();
+    expect(screen.getByText('one')).toBeInTheDocument();
+    expect(screen.getByText('two')).toBeInTheDocument();
+    expect(screen.queryByText('one, two')).not.toBeInTheDocument();
+  });
 });
 
 it('keeps relationship custom values when changing the relationship predicate', async () => {
