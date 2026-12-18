@@ -1,21 +1,62 @@
 import Button from '@common/button/Button';
 import Dialog from '@common/dialog/Dialog';
-import { NotesLinesPaginationQuery$variables } from '@components/analyses/__generated__/NotesLinesPaginationQuery.graphql';
+import { NotesLines_data$data } from '@components/analyses/__generated__/NotesLines_data.graphql';
+import { NotesLinesPaginationQuery, NotesLinesPaginationQuery$variables } from '@components/analyses/__generated__/NotesLinesPaginationQuery.graphql';
+import { NotesLine_node$data } from '@components/analyses/__generated__/NotesLine_node.graphql';
 import Drawer from '@components/common/drawer/Drawer';
+import { notesLineFragment, notesLinesFragment, notesLinesQuery } from '@components/analyses/Notes';
 import { Add } from '@mui/icons-material';
-import { List, ListItem, ListItemIcon, ListItemText, Skeleton } from '@mui/material';
-import { IconButton } from '@filigran/design-system';
-import { FunctionComponent, useEffect, useState } from 'react';
+import { Stack } from '@mui/material';
+import { Checkbox, IconButton } from '@filigran/design-system';
+import { FunctionComponent, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchQuery, graphql, useRelayEnvironment } from 'react-relay';
 import { RecordSourceSelectorProxy } from 'relay-runtime';
+import DataTable from 'src/components/dataGrid/DataTable';
+import { DataTableProps, DataTableVariant } from 'src/components/dataGrid/dataTableTypes';
 import { useFormatter } from 'src/components/i18n';
-import SearchInput from 'src/components/SearchInput';
-import { QueryRenderer } from 'src/relay/environment';
-import { insertNode } from 'src/utils/store';
-import { AddNotesLinesQuery$data } from './__generated__/AddNotesLinesQuery.graphql';
+import ItemIcon from 'src/components/ItemIcon';
+import Loader, { LoaderVariant } from 'src/components/Loader';
+import useApiMutation from 'src/utils/hooks/useApiMutation';
+import { usePaginationLocalStorage } from 'src/utils/hooks/useLocalStorage';
+import { UsePreloadedPaginationFragment } from 'src/utils/hooks/usePreloadedPaginationFragment';
+import useQueryLoading from 'src/utils/hooks/useQueryLoading';
+import { deleteNode, insertNode } from 'src/utils/store';
 import { AddNotesAttachedQuery } from './__generated__/AddNotesAttachedQuery.graphql';
-import AddNotesLines, { addNotesLinesQuery } from './AddNotesLines';
+import { AddNotesRelationAddMutation } from './__generated__/AddNotesRelationAddMutation.graphql';
+import { AddNotesRelationDeleteMutation } from './__generated__/AddNotesRelationDeleteMutation.graphql';
 import { NoteCreationForm } from './NoteCreation';
+
+const LOCAL_STORAGE_KEY = 'addNotes';
+
+export const noteLinesMutationRelationAdd = graphql`
+  mutation AddNotesRelationAddMutation(
+    $id: ID!
+    $input: StixRefRelationshipAddInput!
+  ) {
+    noteEdit(id: $id) {
+      relationAdd(input: $input) {
+        id
+        from {
+          ...StixCoreObjectOrStixCoreRelationshipNoteCard_node
+        }
+      }
+    }
+  }
+`;
+
+export const noteMutationRelationDelete = graphql`
+  mutation AddNotesRelationDeleteMutation(
+    $id: ID!
+    $toId: StixRef!
+    $relationship_type: String!
+  ) {
+    noteEdit(id: $id) {
+      relationDelete(toId: $toId, relationship_type: $relationship_type) {
+        id
+      }
+    }
+  }
+`;
 
 // The panel only loads its first notes: the picker asks the server which notes are attached,
 // to tick them whatever the panel has loaded. Ids only.
@@ -30,6 +71,79 @@ const addNotesAttachedQuery = graphql`
     }
   }
 `;
+
+const dataColumns: DataTableProps['dataColumns'] = {
+  attribute_abstract: { percentWidth: 40 },
+  createdBy: { percentWidth: 20, isSortable: false },
+  objectMarking: { percentWidth: 20, isSortable: false },
+  created: { percentWidth: 20 },
+};
+
+interface AddNotesTableProps {
+  paginationOptions: NotesLinesPaginationQuery$variables;
+  initialValues: Record<string, unknown>;
+  isAttached: (noteId: string) => boolean;
+  onToggle: (noteId: string, attach: boolean) => void;
+  onOpenCreation: () => void;
+}
+
+// The notes to pick from, ticked when attached to the object
+const AddNotesTable = ({
+  paginationOptions,
+  initialValues,
+  isAttached,
+  onToggle,
+  onOpenCreation,
+}: AddNotesTableProps) => {
+  const { t_i18n } = useFormatter();
+  const queryRef = useQueryLoading<NotesLinesPaginationQuery>(
+    notesLinesQuery,
+    { ...paginationOptions, count: 25 },
+  );
+  const preloadedPaginationProps = {
+    linesQuery: notesLinesQuery,
+    linesFragment: notesLinesFragment,
+    queryRef,
+  } as UsePreloadedPaginationFragment<NotesLinesPaginationQuery>;
+  const [tableRootRef, setTableRootRef] = useState<HTMLDivElement | null>(null);
+
+  if (!queryRef) return <Loader variant={LoaderVariant.inElement} />;
+  return (
+    <div style={{ flex: '1 0 0', overflow: 'hidden' }} ref={setTableRootRef}>
+      <Suspense fallback={<Loader variant={LoaderVariant.inElement} />}>
+        <DataTable
+          disableToolBar
+          disableNavigation
+          // The checkbox tells whether the note is attached
+          disableLineSelection
+          variant={DataTableVariant.inline}
+          enableInfiniteScroll
+          rootRef={tableRootRef ?? undefined}
+          dataColumns={dataColumns}
+          resolvePath={(data: NotesLines_data$data) => data.notes?.edges?.map((n) => n?.node)}
+          storageKey={LOCAL_STORAGE_KEY}
+          initialValues={initialValues}
+          preloadedPaginationProps={preloadedPaginationProps}
+          lineFragment={notesLineFragment}
+          entityTypes={['Note']}
+          createButton={(
+            <Button onClick={onOpenCreation}>
+              {t_i18n('Create')} {t_i18n('entity_Note')}
+            </Button>
+          )}
+          // The row is not focusable without navigation, so the checkbox is the keyboard entry point and needs the note name
+          icon={(note: NotesLine_node$data) => (
+            <Stack direction="row" sx={{ gap: 1, alignItems: 'center' }}>
+              <Checkbox checked={isAttached(note.id)} aria-label={note.attribute_abstract ?? note.id} />
+              <ItemIcon type="Note" size="small" />
+            </Stack>
+          )}
+          onLineClick={(note: NotesLine_node$data) => onToggle(note.id, !isAttached(note.id))}
+        />
+      </Suspense>
+    </div>
+  );
+};
 
 interface AddNotesProps {
   stixCoreObjectOrStixCoreRelationshipId: string;
@@ -46,17 +160,31 @@ const AddNotes: FunctionComponent<AddNotesProps> = ({
   const [attachedIds, setAttachedIds] = useState<string[] | null>(null);
   // Notes attached (true) or detached (false) since the picker was opened
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  // Notes being attached or detached: a second click before the server answers is ignored
+  const inFlight = useRef(new Set<string>());
   const [open, setOpen] = useState<boolean>(false);
   const [dialogOpen, setDialogOpen] = useState<boolean>(false);
-  const [search, setSearch] = useState<string>('');
-  const updater = (store: RecordSourceSelectorProxy, key: string) => {
-    // In the list of the drawer, and in the notes of the entity, where the new note is attached
-    insertNode(store, 'Pagination_notes', { search }, key);
-    insertNode(store, 'Pagination_notes', paginationOptions, key);
-  };
 
+  const initialValues = {
+    searchTerm: '',
+    sortBy: 'created',
+    orderAsc: false,
+  };
+  const { viewStorage, paginationOptions: pickerPaginationOptions, helpers } = usePaginationLocalStorage<NotesLinesPaginationQuery$variables>(
+    LOCAL_STORAGE_KEY,
+    initialValues,
+    true, // the picker lives in a drawer: keep its search and sort out of the overview URL
+  );
+
+  const [commitAdd] = useApiMutation<AddNotesRelationAddMutation>(noteLinesMutationRelationAdd);
+  const [commitDelete] = useApiMutation<AddNotesRelationDeleteMutation>(noteMutationRelationDelete);
+
+  const attachedSet = useMemo(() => new Set(attachedIds ?? []), [attachedIds]);
+  const isAttached = (noteId: string) => toggled[noteId] ?? attachedSet.has(noteId);
+
+  // Read again when the creation dialog closes: a note created from the picker is attached to the object
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open || dialogOpen) return undefined;
     let cancelled = false;
     fetchQuery<AddNotesAttachedQuery>(
       environment,
@@ -77,7 +205,13 @@ const AddNotes: FunctionComponent<AddNotesProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [open, stixCoreObjectOrStixCoreRelationshipId]);
+  }, [open, dialogOpen, stixCoreObjectOrStixCoreRelationshipId]);
+
+  const updater = (store: RecordSourceSelectorProxy, key: string) => {
+    // In the list of the drawer, and in the notes of the entity, where the new note is attached
+    insertNode(store, 'Pagination_notes', { ...pickerPaginationOptions, count: 25 }, key);
+    insertNode(store, 'Pagination_notes', paginationOptions, key);
+  };
 
   const handleOpen = () => {
     setAttachedIds(null);
@@ -87,19 +221,58 @@ const AddNotes: FunctionComponent<AddNotesProps> = ({
 
   const handleClose = () => {
     setOpen(false);
-    setSearch('');
+    // Each opening starts from an empty search
+    helpers.handleSearch('');
   };
 
-  const handleDialogOpen = () => {
-    setDialogOpen(true);
+  const markToggled = (noteId: string, attached: boolean) => {
+    setToggled((current) => ({ ...current, [noteId]: attached }));
   };
 
-  const handleDialogClose = () => {
-    setDialogOpen(false);
-  };
-
-  const handleSearch = (keyword: string) => {
-    setSearch(keyword);
+  const handleToggle = (noteId: string, attach: boolean) => {
+    if (inFlight.current.has(noteId)) return;
+    inFlight.current.add(noteId);
+    const release = () => {
+      inFlight.current.delete(noteId);
+    };
+    if (!attach) {
+      commitDelete({
+        variables: {
+          id: noteId,
+          toId: stixCoreObjectOrStixCoreRelationshipId,
+          relationship_type: 'object',
+        },
+        updater: (store) => deleteNode(store, 'Pagination_notes', paginationOptions, noteId),
+        onCompleted: () => {
+          release();
+          markToggled(noteId, false);
+        },
+        onError: release,
+      });
+      return;
+    }
+    const input = {
+      toId: stixCoreObjectOrStixCoreRelationshipId,
+      relationship_type: 'object',
+    };
+    commitAdd({
+      variables: { id: noteId, input },
+      updater: (store) => insertNode(
+        store,
+        'Pagination_notes',
+        paginationOptions,
+        'noteEdit',
+        null,
+        'relationAdd',
+        { input },
+        'from',
+      ),
+      onCompleted: () => {
+        release();
+        markToggled(noteId, true);
+      },
+      onError: release,
+    });
   };
 
   return (
@@ -120,93 +293,30 @@ const AddNotes: FunctionComponent<AddNotesProps> = ({
         open={open}
         onClose={handleClose}
         title={t_i18n('Add notes')}
-        subHeader={{
-          right: [(
-            <Button
-              onClick={handleDialogOpen}
-              key="rightButton"
-            >
-              {t_i18n('Create')} {t_i18n('entity_Note')}
-            </Button>
-
-          )],
-          left: [(
-            <SearchInput
-              variant="noAnimation"
-              onSubmit={handleSearch}
-              key="leftInput"
-            />
-          )],
-        }}
       >
-        <QueryRenderer
-          query={addNotesLinesQuery}
-          variables={{
-            search,
-            count: 20,
-          }}
-          render={({ props }: { props: AddNotesLinesQuery$data }) => {
-            if (props && attachedIds) {
-              return (
-                <AddNotesLines
-                  stixCoreObjectOrStixCoreRelationshipId={
-                    stixCoreObjectOrStixCoreRelationshipId
-                  }
-                  attachedIds={attachedIds}
-                  toggled={toggled}
-                  onToggled={(noteId: string, attached: boolean) => setToggled((current) => ({ ...current, [noteId]: attached }))}
-                  data={props}
-                  paginationOptions={paginationOptions}
+        <>
+          {open && (attachedIds
+            ? (
+                <AddNotesTable
+                  paginationOptions={pickerPaginationOptions}
+                  initialValues={initialValues}
+                  isAttached={isAttached}
+                  onToggle={handleToggle}
+                  onOpenCreation={() => setDialogOpen(true)}
                 />
-              );
-            }
-            return (
-              <List>
-                {Array.from(Array(20), (_, i) => (
-                  <ListItem key={i} divider={true}>
-                    <ListItemIcon>
-                      <Skeleton
-                        animation="wave"
-                        variant="circular"
-                        width={30}
-                        height={30}
-                      />
-                    </ListItemIcon>
-                    <ListItemText
-                      primary={(
-                        <Skeleton
-                          animation="wave"
-                          variant="rectangular"
-                          width="90%"
-                          height={15}
-                          style={{ marginBottom: 10 }}
-                        />
-                      )}
-                      secondary={(
-                        <Skeleton
-                          animation="wave"
-                          variant="rectangular"
-                          width="90%"
-                          height={15}
-                        />
-                      )}
-                    />
-                  </ListItem>
-                ))}
-              </List>
-            );
-          }}
-        />
+              )
+            : <Loader variant={LoaderVariant.inElement} />)}
+        </>
       </Drawer>
       <Dialog
         open={dialogOpen}
-        onClose={handleDialogClose}
+        onClose={() => setDialogOpen(false)}
         title={t_i18n('Create a note')}
       >
         <NoteCreationForm
-          inputValue={search}
+          inputValue={viewStorage.searchTerm}
           updater={updater}
-          onClose={handleDialogClose}
+          onClose={() => setDialogOpen(false)}
           objects={[stixCoreObjectOrStixCoreRelationshipId]}
           marginTop
         />
