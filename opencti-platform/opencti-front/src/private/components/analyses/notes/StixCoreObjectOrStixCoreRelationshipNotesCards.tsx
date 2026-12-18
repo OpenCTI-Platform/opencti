@@ -30,7 +30,6 @@ import {
   StixCoreObjectOrStixCoreRelationshipNotesCardsQuery$variables,
 } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCardsQuery.graphql';
 import {
-  StixCoreObjectOrStixCoreRelationshipNotesCards_data$data,
   StixCoreObjectOrStixCoreRelationshipNotesCards_data$key,
 } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCards_data.graphql';
 import { StixCoreObjectOrStixCoreRelationshipNotesCardsPaginationQuery } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCardsPaginationQuery.graphql';
