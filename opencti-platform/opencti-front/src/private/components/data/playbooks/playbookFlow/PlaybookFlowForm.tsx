@@ -51,7 +51,7 @@ import PlaybookFlowFieldTargets from './playbookFlowFields/PlaybookFlowFieldTarg
 import PlaybookFlowFieldTriggerTime from './playbookFlowFields/PlaybookFlowFieldTriggerTime';
 import PlaybookFlowFieldActions from './playbookFlowFields/playbookFlowFieldsActions/PlaybookFlowFieldActions';
 import { isPlaybookUpdateActionValid, PlaybookUpdateActionsForm } from './playbookFlowFields/playbookFlowFieldsActions/playbookAction-types';
-import { computeInitialComponentConfigValues, isRequiredChoiceMissing, missingRequiredChoices, requiredChoiceFields } from './playbookComponents-utils';
+import { computeInitialComponentConfigValues, isConfigurationFieldHidden, isRequiredChoiceMissing, missingRequiredChoices, requiredChoiceFields } from './playbookComponents-utils';
 
 export type PlaybookFlowFormData
   // Component: update knowledge
@@ -71,6 +71,8 @@ export type PlaybookFlowFormData
       newContainer?: boolean;
       // Component : create indicator and create observable
       wrap_in_container?: boolean;
+      // Component: apply predefined rule
+      rule?: string;
     };
 
 interface PlaybookFlowFormProps {
@@ -205,6 +207,9 @@ const PlaybookFlowForm = ({
               />
               {Object.entries(configurationSchema?.properties ?? {}).map(
                 ([propName, property]) => {
+                  if (isConfigurationFieldHidden(propName, values)) {
+                    return null;
+                  }
                   if (propName === 'access_restrictions') {
                     return <PlaybookFlowFieldAccessRestrictions key={propName} />;
                   }
