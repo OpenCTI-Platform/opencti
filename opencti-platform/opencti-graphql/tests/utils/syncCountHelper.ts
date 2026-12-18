@@ -96,8 +96,8 @@ testCreatedCounter['kill-chain-phase'] = 10;
 // - 3 created and deleted by stixCoreObject-test (time series breakdown)
 // - 14 created and deleted by the config preset import tests (apply 12, cache 1, paging 1)
 // - 1 created and deleted by draftWorkspace-copy-race-test
-// - 32 created by label-merge-test (18 deleted, the others merged) and 6 created and deleted by meta-ref-bulk-test
-testCreatedCounter.label = 77;
+// - 39 created by label-merge-test (21 deleted, the others merged) and 6 created and deleted by meta-ref-bulk-test
+testCreatedCounter.label = 84;
 testCreatedCounter.language = 1;
 // Includes 1 created and deleted by publicDashboard-test (time series breakdown)
 // and 3 created and deleted by country-alias-duplicate-test
@@ -298,8 +298,9 @@ testMergedCounter['intrusion-set'] = 9;
 testMergedCounter['case-rfi'] = 1; // requestAccess-test merge of a decided RFI
 testMergedCounter['kill-chain-phase'] = 1; // killChainPhase-merge-test
 // label-merge-test: through the task, the generic merge (2), a resumed merge, an event left by a failed merge then the
-// next one, an unfinished merge then the next one, and the merge a request naming only part of a stopped one was refused
-testMergedCounter.label = 9;
+// next one, an unfinished merge then the next one, the merge a request naming only part of a stopped one was refused,
+// the one a request adding a label to it was refused, and the merge a stream replay repeats without a second event
+testMergedCounter.label = 11;
 
 export const testDeletedCounter: Record<string, number> = {};
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test
@@ -379,8 +380,8 @@ testDeletedCounter['kill-chain-phase'] = 6;
 // - 3 created and deleted by stixCoreObject-test (time series breakdown)
 // - 14 deleted by the config preset import tests (apply 12, cache 1, paging 1)
 // - 1 by draftWorkspace-copy-race-test
-// - 18 deleted by label-merge-test (the merged labels have no delete event) and 6 by meta-ref-bulk-test
-testDeletedCounter.label = 50;
+// - 21 deleted by label-merge-test (the merged labels have no delete event) and 6 by meta-ref-bulk-test
+testDeletedCounter.label = 53;
 testDeletedCounter.language = 1;
 // Includes 1 created and deleted by publicDashboard-test (time series breakdown)
 // and 3 created and deleted by country-alias-duplicate-test
