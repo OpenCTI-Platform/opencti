@@ -144,10 +144,11 @@ describe('TaskManager query task on a PIR list', () => {
   });
 
   afterAll(async () => {
-    await deletePir(adminContext, adminContext.user, pirId);
+    if (pirId) await deletePir(adminContext, adminContext.user, pirId);
     for (const id of [highScoreId, lowScoreId, excludedHighScoreId, outsidePirId]) {
-      await stixDomainObjectDelete(adminContext, adminContext.user, id, ENTITY_TYPE_MALWARE);
+      if (id) await stixDomainObjectDelete(adminContext, adminContext.user, id, ENTITY_TYPE_MALWARE);
     }
+    vi.restoreAllMocks();
   });
 
   it('should only target the entities of the PIR, and not an entity of the same type outside of it', async () => {
