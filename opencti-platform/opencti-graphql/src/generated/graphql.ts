@@ -32270,6 +32270,7 @@ export type SecurityCoverageResultEditInput = {
   add_related_entities?: InputMaybe<SecurityCoverageSelectedEntitiesInput>;
   confidence?: InputMaybe<Scalars['Int']['input']>;
   coverage_information?: InputMaybe<Array<SecurityCoverageExpectation>>;
+  coverage_last_result?: InputMaybe<Scalars['DateTime']['input']>;
   coverage_valid_from?: InputMaybe<Scalars['DateTime']['input']>;
   coverage_valid_to?: InputMaybe<Scalars['DateTime']['input']>;
   createdBy?: InputMaybe<Scalars['String']['input']>;
