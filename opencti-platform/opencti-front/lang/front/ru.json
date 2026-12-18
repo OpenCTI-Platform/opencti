@@ -3878,6 +3878,8 @@
   "Match on any elements included in the bundle": "Сопоставление по любым элементам, включенным в пакет",
   "Match STIX bundle to filter (pass bundle to OUT if filter matches)": "Сопоставьте данные STIX в соответствии с фильтром (пропустите, если они совпадают)",
   "Matches all indicator main observable types if none is listed.": "Сопоставляет все основные наблюдаемые типы индикаторов, если ни один из них не указан.",
+  "Matches when any entry of the {filter} list changes": "Срабатывает при изменении любой записи списка {filter}",
+  "Matches when no entry of the {filter} list changes": "Срабатывает, если ни одна запись списка {filter} не изменилась",
   "matrix": "матрица",
   "Matrix in line view": "Матрица в линейном представлении",
   "Matrix toolbar": "Панель инструментов матрицы",

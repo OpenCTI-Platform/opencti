@@ -9,6 +9,8 @@ import stixBundle from '../../data/filters/DATA-TEST-FILTERS.json';
 import type { FilterGroup } from '../../../src/generated/graphql';
 import { relationsCounter } from '../../02-dataInjection/01-dataCount/entityCountHelper';
 import { ME_FILTER_VALUE } from '../../../src/utils/filtering/filtering-constants';
+import { STIX_EXT_OCTI } from '../../../src/types/stix-2-1-extensions';
+import type { StixObject } from '../../../src/types/stix-2-1-common';
 
 const stixReport = stixReports[0]; //  confidence 3, revoked=false, labels=report, TLP:TEST
 const stixIndicator = stixIndicators[0]; // confidence 75, revoked=true, no label
@@ -125,9 +127,45 @@ describe('Stix Filtering', () => {
       .rejects.toThrow('The filter key x_opencti_cf_deleted does not match any existing custom field');
   });
 
-  it('rejects the coverage_information nested key, which has no stix tester', async () => {
-    const coverageFilter = { mode: 'and', filterGroups: [], filters: [{ key: ['coverage_information'], operator: 'eq', mode: 'and', values: [{ key: 'coverage_score', operator: 'lt', values: ['20'] }] }] } as FilterGroup;
-    await expect(() => validateFilterGroupForStixMatch(testContext, ADMIN_USER, coverageFilter)).rejects.toThrow('Stix filtering is not compatible with the provided filter key');
+  it('accepts and matches the coverage_information nested key', async () => {
+    const coverageFilter = (scoreOperator: string, score: string) => ({
+      mode: 'and',
+      filterGroups: [],
+      filters: [{
+        key: ['coverage_information'],
+        operator: 'eq',
+        mode: 'and',
+        values: [
+          { key: 'coverage_name', operator: 'eq', values: ['Detection'] },
+          { key: 'coverage_score', operator: scoreOperator, values: [score] },
+        ],
+      }],
+    } as FilterGroup);
+    await expect(validateFilterGroupForStixMatch(testContext, ADMIN_USER, coverageFilter('lt', '20'))).resolves.toBeUndefined();
+
+    const coverage = [{ name: 'Detection', score: 15 }, { name: 'Prevention', score: 80 }];
+    const stixHasCovered = {
+      id: 'relationship--20000000-0000-4000-8000-000000000907',
+      type: 'relationship',
+      spec_version: '2.1',
+      relationship_type: 'has-covered',
+      source_ref: 'security-coverage--20000000-0000-4000-8000-000000000905',
+      target_ref: 'malware--20000000-0000-4000-8000-000000000906',
+      x_opencti_coverage: coverage,
+      extensions: { [STIX_EXT_OCTI]: { type: 'has-covered', extension_type: 'property-extension' } },
+    } as unknown as StixObject;
+    const stixCoverageResult = {
+      id: 'security-coverage-result--20000000-0000-4000-8000-000000000905',
+      type: 'security-coverage-result',
+      spec_version: '2.1',
+      coverage,
+      extensions: { [STIX_EXT_OCTI]: { type: 'Security-Coverage-Result', extension_type: 'property-extension' } },
+    } as unknown as StixObject;
+    for (const stix of [stixHasCovered, stixCoverageResult]) {
+      expect(await isStixMatchFilterGroup_MockableForUnitTests(testContext, ADMIN_USER, stix, coverageFilter('lt', '20'), MOCK_RESOLUTION_MAP)).toEqual(true);
+      // Prevention is 80, but the name and score sub-filters must match on the same coverage element
+      expect(await isStixMatchFilterGroup_MockableForUnitTests(testContext, ADMIN_USER, stix, coverageFilter('gt', '50'), MOCK_RESOLUTION_MAP)).toEqual(false);
+    }
   });
 
   it('matches stix objects with basic filter groups', async () => {

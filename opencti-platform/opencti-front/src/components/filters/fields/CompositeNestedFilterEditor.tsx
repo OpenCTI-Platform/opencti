@@ -1,7 +1,7 @@
-import { Chip } from '@filigran/design-system';
+import { Chip, Text } from '@filigran/design-system';
 import { Dispatch, FunctionComponent, SetStateAction } from 'react';
 import { Filter, FilterEditorInputValue } from '../../../utils/filters/filtersHelpers-types';
-import { NO_VALUES_FILTER_OPERATORS, useFilterDefinition } from '../../../utils/filters/filtersUtils';
+import { isGenericNestedFilterDefinition, NO_VALUES_FILTER_OPERATORS, useFilterDefinition } from '../../../utils/filters/filtersUtils';
 import { useFormatter } from '../../i18n';
 import { useFilterEditorContext } from './FilterEditorContext';
 import FilterOperatorSelect from './FilterOperatorSelect';
@@ -45,6 +45,15 @@ const CompositeNestedFilterEditor: FunctionComponent<CompositeNestedFilterEditor
   const subFilters = filterDefinition?.subFilters ?? [];
   // with 'nil' / 'not_nil' the nested values are not edited
   const hasSubFilterBlocks = !NO_VALUES_FILTER_OPERATORS.includes(filter?.operator ?? 'eq');
+  // Generic nested keys: has changed / has not changed apply to the whole list (any entry, whatever its sub-filter
+  // values), while they are offered in the operator select of the first sub-filter (see FilterOperatorSelect)
+  const nestedLabel = t_i18n(filterDefinition?.label ?? filterKey);
+  let listChangeHint: string | undefined;
+  if (isGenericNestedFilterDefinition(filterDefinition) && filter?.operator === 'has_changed') {
+    listChangeHint = t_i18n('Matches when any entry of the {filter} list changes', { values: { filter: nestedLabel } });
+  } else if (isGenericNestedFilterDefinition(filterDefinition) && filter?.operator === 'not_has_changed') {
+    listChangeHint = t_i18n('Matches when no entry of the {filter} list changes', { values: { filter: nestedLabel } });
+  }
   // dynamicRegardingOf: the dynamic filter needs a relationship type, which cannot change anymore once the dynamic filter is defined
   const hasRelationshipType = filter?.values.some((value) => value.key === 'relationship_type') ?? false;
   const hasDynamicFilter = filter?.values.some((value) => value.key === 'dynamic') ?? false;
@@ -100,6 +109,7 @@ const CompositeNestedFilterEditor: FunctionComponent<CompositeNestedFilterEditor
           </div>
         );
       })}
+      {listChangeHint && <Text variant="content-caption">{listChangeHint}</Text>}
     </div>
   );
 };

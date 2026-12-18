@@ -3878,6 +3878,8 @@
   "Match on any elements included in the bundle": "Übereinstimmung mit allen im Bündel enthaltenen Elementen",
   "Match STIX bundle to filter (pass bundle to OUT if filter matches)": "STIX-Daten nach Filter abgleichen (bei Übereinstimmung passieren)",
   "Matches all indicator main observable types if none is listed.": "Entspricht allen Indikator-Hauptbeobachtungstypen, wenn keiner aufgeführt ist.",
+  "Matches when any entry of the {filter} list changes": "Trifft zu, wenn sich ein beliebiger Eintrag der Liste {filter} ändert",
+  "Matches when no entry of the {filter} list changes": "Trifft zu, wenn sich kein Eintrag der Liste {filter} ändert",
   "matrix": "Matrix",
   "Matrix in line view": "Matrix in line Ansicht",
   "Matrix toolbar": "Matrix-Werkzeugleiste",
