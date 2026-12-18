@@ -275,3 +275,66 @@ describe('DataTableToolBar', () => {
     });
   });
 });
+
+describe('DataTableToolBar label merge', () => {
+  const labelContext = (capabilities: { name: string }[], featureFlags: { id: string; enable: boolean }[]) => createMockUserContext({
+    me: { id: 'user-1', capabilities, draftContext: null },
+    settings: { platform_enterprise_edition: { license_validated: false }, platform_feature_flags: featureFlags, platform_user_statuses: [] },
+    platformModuleHelpers: { isRuleEngineEnable: () => true },
+    schema: { scos: [], sdos: [], scrs: [], filterKeysSchema: new Map() },
+  });
+  const LABEL_MERGE_ON = [{ id: 'LABEL_MERGE', enable: true }];
+  const MANAGE_LABELS = [{ name: 'SETTINGS_SETLABELS' }];
+
+  const labels = (count: number) => Object.fromEntries(
+    Array.from({ length: count }, (_, index) => [`label-${index}`, { id: `label-${index}`, entity_type: 'Label', value: `label ${index}` }]),
+  );
+  const labelToolbar = (count: number) => toolbar({
+    numberOfSelectedElements: count,
+    selectedElements: labels(count),
+    taskScope: 'SETTINGS',
+  });
+  const mergeButton = () => toolbarButton('merge');
+
+  beforeEach(() => {
+    mocks.fetchQuery.mockReturnValue({ toPromise: () => Promise.resolve({}) });
+  });
+
+  afterEach(() => {
+    mocks.fetchQuery.mockReset();
+  });
+
+  it.each([
+    [1, false],
+    [2, true],
+    [5, true],
+    [6, false],
+  ])('offers the merge of %i selected labels: %s', (count, enabled) => {
+    testRender(labelToolbar(count), { userContext: labelContext(MANAGE_LABELS, LABEL_MERGE_ON) });
+
+    if (enabled) {
+      expect(mergeButton()).toBeEnabled();
+    } else {
+      expect(mergeButton()).toBeDisabled();
+    }
+  });
+
+  it('does not offer the merge of labels when the feature flag is off', () => {
+    testRender(labelToolbar(2), { userContext: labelContext(MANAGE_LABELS, []) });
+
+    expect(screen.queryByRole('button', { name: 'merge' })).not.toBeInTheDocument();
+  });
+
+  it('does not offer the merge of labels without the right to manage labels', () => {
+    testRender(labelToolbar(2), { userContext: labelContext([], LABEL_MERGE_ON) });
+
+    expect(screen.queryByRole('button', { name: 'merge' })).not.toBeInTheDocument();
+  });
+
+  it('does not enable the merge of labels when every label is selected', () => {
+    // Select all is the only way to reach the whole list: the merge stays off for it
+    testRender(toolbar({ numberOfSelectedElements: 2, selectAll: true, selectedElements: labels(2), taskScope: 'SETTINGS' }), { userContext: labelContext(MANAGE_LABELS, LABEL_MERGE_ON) });
+
+    expect(mergeButton()).toBeDisabled();
+  });
+});

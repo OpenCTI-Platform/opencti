@@ -93,6 +93,7 @@ import {
   KNOWLEDGE_KNUPDATE_KNMERGE,
   KNOWLEDGE_KNUPDATE_KNORGARESTRICT,
   SETTINGS_SETACCESSES,
+  SETTINGS_SETLABELS,
 } from '../../../utils/hooks/useGranted';
 
 import { externalReferencesQueriesSearchQuery } from '../analyses/external_references/ExternalReferencesQueries';
@@ -124,6 +125,8 @@ import { killChainPhasesSearchQuery } from '../settings/KillChainPhases';
 import { labelsSearchQuery } from '../settings/LabelsQuery';
 import UserEmailSend from '../settings/users/UserEmailSend';
 import PromoteDrawer from './drawers/PromoteDrawer';
+import LabelMergeDrawer from './drawers/LabelMergeDrawer';
+import { LABEL_MERGE_MAX_LABELS } from './drawers/labelMergeDrawer.utils';
 import { CustomFieldInput } from '../common/custom_fields/CustomFieldsInput';
 import useCustomFieldDefinitions from '../common/custom_fields/useCustomFieldDefinitions';
 import {
@@ -517,6 +520,7 @@ const DataTableToolBar = ({
   const [displayEnrichment, setDisplayEnrichment] = useState(false);
   const [displayRescan, setDisplayRescan] = useState(false);
   const [displayMerge, setDisplayMerge] = useState(false);
+  const [displayLabelMerge, setDisplayLabelMerge] = useState(false);
   const [displayAddInContainer, setDisplayAddInContainer] = useState(false);
   const [displayShare, setDisplayShare] = useState(false);
   const [displayUnshare, setDisplayUnshare] = useState(false);
@@ -729,6 +733,14 @@ const DataTableToolBar = ({
 
   const handleCloseMerge = () => {
     setDisplayMerge(false);
+  };
+
+  const handleOpenLabelMerge = () => {
+    setDisplayLabelMerge(true);
+  };
+
+  const handleCloseLabelMerge = () => {
+    setDisplayLabelMerge(false);
   };
 
   const handleAddStep = () => {
@@ -2259,7 +2271,10 @@ const DataTableToolBar = ({
     ]);
   // endregion
   // region merge
-  const typesAreNotMergable = notMergableTypes.includes(selectedTypes[0]);
+  // Labels are merged from Settings > Labels, behind LABEL_MERGE, with their own drawer; the other types keep the generic merge
+  const isLabelMerge = selectedTypes[0] === 'Label' && taskScope === 'SETTINGS' && isFeatureEnable('LABEL_MERGE');
+  const typesAreNotMergable = notMergableTypes.includes(selectedTypes[0]) && !isLabelMerge;
+  const maxMergeSelection = isLabelMerge ? LABEL_MERGE_MAX_LABELS : 4;
   const enableMerge = !typesAreNotMergable && !mergeDisable;
   const typesAreNotAddableInContainer = notAddableTypes.includes(selectedTypes[0])
     || (entityTypeFilterValues.length === 1
@@ -2486,7 +2501,7 @@ const DataTableToolBar = ({
                 )}
               </>
             </Security>
-            <Security needs={[KNOWLEDGE_KNUPDATE_KNMERGE]}>
+            <Security needs={[isLabelMerge ? SETTINGS_SETLABELS : KNOWLEDGE_KNUPDATE_KNMERGE]}>
               <>
                 {enableMerge && !removeAuthMembersEnabled && !removeFromDraftEnabled && !isInDraft && !isUserDatatable && (
                   <IconButton
@@ -2495,12 +2510,12 @@ const DataTableToolBar = ({
                     disabled={
                       typesAreDifferent
                       || numberOfSelectedElements < 2
-                      || numberOfSelectedElements > 4
+                      || numberOfSelectedElements > maxMergeSelection
                       || preventMerge
                       || selectAll
                       || processing
                     }
-                    onClick={handleOpenMerge}
+                    onClick={isLabelMerge ? handleOpenLabelMerge : handleOpenMerge}
                     size="small"
                   >
                     <MergeOutlined fontSize="small" />
@@ -2934,6 +2949,13 @@ const DataTableToolBar = ({
           </FormButtonContainer>
         </div>
       </Drawer>
+      {isLabelMerge && (
+        <LabelMergeDrawer
+          open={displayLabelMerge}
+          onClose={handleCloseLabelMerge}
+          labelIds={selectedElementsList.map((element) => element.id)}
+        />
+      )}
       <Drawer
         title={t_i18n('Entity enrichment')}
         open={displayEnrichment}
