@@ -307,7 +307,7 @@ const PirAnalyses = ({ data }: PirAnalysesProps) => {
           <DataTable
             rootRef={ref ?? undefined}
             removeSelectAll
-            disableLineSelection
+            deleteDisable
             dataColumns={dataColumns}
             storageKey={LOCAL_STORAGE_KEY}
             initialValues={initialValues}
