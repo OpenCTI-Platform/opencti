@@ -122,10 +122,9 @@ describe('importAttributesConfiguration', () => {
       key: 'attributes_configuration',
       value: [JSON.stringify([membersAttribute(member(ORG_INTERNAL, 'admin', [COPY_INTERNAL]))])],
     }]);
-    vi.mocked(entitySettingEditField).mockClear();
     const notWritten = await importAttributesConfiguration(context, user, attributes, { ...overwrite, targets: new Map([[GROUP_STANDARD, null]]) });
     expect(notWritten).toMatchObject({ status: 'failed', code: 'authorized_members_missing' });
-    expect(entitySettingEditField).not.toHaveBeenCalled();
+    expect(entitySettingEditField).toHaveBeenCalledTimes(1);
   });
 
   describe('on a dry run with the ids the earlier items create', () => {
@@ -190,13 +189,21 @@ describe('attributes round trip', () => {
   it('imports what it exported for the default confidence scale, and drops unknown scale keys', async () => {
     const scale = JSON.parse(defaultScale);
     const exported = await exportAttributesConfiguration(context, entitySetting([{ name: 'confidence', mandatory: true, scale }]) as never);
-    const legacy = { local_config: { ...scale.local_config, legacy: true, min: { ...scale.local_config.min, color: 'red', legacy: true } }, legacy: true };
+    const legacy = { local_config: { ...scale.local_config, legacy: true, min: { ...scale.local_config.min, color: '#ff980080', legacy: true } }, legacy: true };
     const withLegacy = { ...exported, attributes_configuration: [{ ...exported.attributes_configuration[0], scale: legacy }] };
     expect(await importAttributesConfiguration(context, user, exported, overwrite)).toMatchObject({ status: 'overwritten' });
     expect(entitySettingEditField).toHaveBeenLastCalledWith(context, user, 'setting-id', [{ key: 'attributes_configuration', value: [JSON.stringify([{ name: 'confidence', mandatory: true, scale }])] }]);
     expect(await importAttributesConfiguration(context, user, withLegacy, overwrite)).toMatchObject({ status: 'overwritten' });
-    const expected = { local_config: { ...scale.local_config, min: { ...scale.local_config.min, color: 'red' } } };
+    const expected = { local_config: { ...scale.local_config, min: { ...scale.local_config.min, color: '#ff980080' } } };
     expect(entitySettingEditField).toHaveBeenLastCalledWith(context, user, 'setting-id', [{ key: 'attributes_configuration', value: [JSON.stringify([{ name: 'confidence', mandatory: true, scale: expected }])] }]);
+  });
+
+  it.each(['', 'red'])('fails a scale with the color %j', async (color) => {
+    const scale = JSON.parse(defaultScale);
+    const invalid = { local_config: { ...scale.local_config, min: { ...scale.local_config.min, color } } };
+    expect(await importAttributesConfiguration(context, user, configuration([{ name: 'confidence', mandatory: true, scale: invalid }]), overwrite))
+      .toMatchObject({ status: 'failed', code: 'invalid' });
+    expect(entitySettingEditField).not.toHaveBeenCalled();
   });
 });
 

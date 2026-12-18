@@ -35,7 +35,7 @@ const MAX_REFERENCES = 5000;
 
 const scaleTickSchema = z.object({
   value: z.number(),
-  color: z.string().min(1).max(MAX_ATTRIBUTE_NAME_LENGTH),
+  color: z.string().regex(/#[a-zA-Z0-9]{6}/).max(MAX_ATTRIBUTE_NAME_LENGTH),
   label: z.string().min(1).max(MAX_ATTRIBUTE_NAME_LENGTH),
 });
 
