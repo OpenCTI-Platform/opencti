@@ -35,10 +35,10 @@ const syncManagerInstance = (syncId) => {
   // the generator is suspended, bytes are not read from the socket,
   // TCP receive buffer fills up, and flow control throttles the server.
   const streamEvents = async function* (sseUri, syncElement) {
-    const { token, ssl_verify: ssl = false } = syncElement;
+    const { token } = syncElement;
     const headers = !isEmptyField(token) ? { authorization: `Bearer ${token}` } : undefined;
     abortController = new AbortController();
-    const streamClient = getHttpClient({ headers, rejectUnauthorized: ssl, responseType: 'stream' });
+    const streamClient = getHttpClient({ headers, rejectUnauthorized: syncElement.ssl_verify, responseType: 'stream' });
     const response = await streamClient.get(sseUri, { signal: abortController.signal });
     const queue = [];
     const parser = createParser({
@@ -99,9 +99,9 @@ const syncManagerInstance = (syncId) => {
       logApp.info(`[OPENCTI] Sync ${syncId}: starting manager`);
       const sync = await storeLoadById(context, SYSTEM_USER, syncId, ENTITY_TYPE_SYNC);
       const synchronized = sync.synchronized ?? false;
-      const { token, ssl_verify: ssl = false } = sync;
+      const { token } = sync;
       const headers = !isEmptyField(token) ? { authorization: `Bearer ${token}` } : undefined;
-      const httpClientOptions = { headers, rejectUnauthorized: ssl, responseType: 'arraybuffer' };
+      const httpClientOptions = { headers, rejectUnauthorized: sync.ssl_verify, responseType: 'arraybuffer' };
       const httpClient = getHttpClient(httpClientOptions);
       lastState = sync.current_state_date;
       lastEventDate = sync.current_state_date;
