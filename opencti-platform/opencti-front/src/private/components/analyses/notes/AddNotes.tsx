@@ -5,29 +5,47 @@ import Drawer from '@components/common/drawer/Drawer';
 import { Add } from '@mui/icons-material';
 import { List, ListItem, ListItemIcon, ListItemText, Skeleton } from '@mui/material';
 import { IconButton } from '@filigran/design-system';
-import { FunctionComponent, useState } from 'react';
+import { FunctionComponent, useEffect, useState } from 'react';
+import { fetchQuery, graphql, useRelayEnvironment } from 'react-relay';
 import { RecordSourceSelectorProxy } from 'relay-runtime';
 import { useFormatter } from 'src/components/i18n';
 import SearchInput from 'src/components/SearchInput';
 import { QueryRenderer } from 'src/relay/environment';
 import { insertNode } from 'src/utils/store';
 import { AddNotesLinesQuery$data } from './__generated__/AddNotesLinesQuery.graphql';
-import { StixCoreObjectOrStixCoreRelationshipNotesCards_data$data } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCards_data.graphql';
+import { AddNotesAttachedQuery } from './__generated__/AddNotesAttachedQuery.graphql';
 import AddNotesLines, { addNotesLinesQuery } from './AddNotesLines';
 import { NoteCreationForm } from './NoteCreation';
 
+// The panel only loads its first notes: the picker asks the server which notes are attached,
+// to tick them whatever the panel has loaded. Ids only.
+const addNotesAttachedQuery = graphql`
+  query AddNotesAttachedQuery($filters: FilterGroup) {
+    notes(first: 5000, filters: $filters) {
+      edges {
+        node {
+          id
+        }
+      }
+    }
+  }
+`;
+
 interface AddNotesProps {
   stixCoreObjectOrStixCoreRelationshipId: string;
-  stixCoreObjectOrStixCoreRelationshipNotes: StixCoreObjectOrStixCoreRelationshipNotesCards_data$data;
   paginationOptions: NotesLinesPaginationQuery$variables;
 }
 
 const AddNotes: FunctionComponent<AddNotesProps> = ({
   stixCoreObjectOrStixCoreRelationshipId,
-  stixCoreObjectOrStixCoreRelationshipNotes,
   paginationOptions,
 }) => {
   const { t_i18n } = useFormatter();
+  const environment = useRelayEnvironment();
+  // Notes attached to the object, read from the server at each opening
+  const [attachedIds, setAttachedIds] = useState<string[] | null>(null);
+  // Notes attached (true) or detached (false) since the picker was opened
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<boolean>(false);
   const [dialogOpen, setDialogOpen] = useState<boolean>(false);
   const [search, setSearch] = useState<string>('');
@@ -37,7 +55,33 @@ const AddNotes: FunctionComponent<AddNotesProps> = ({
     insertNode(store, 'Pagination_notes', paginationOptions, key);
   };
 
+  useEffect(() => {
+    if (!open) return undefined;
+    let cancelled = false;
+    fetchQuery<AddNotesAttachedQuery>(
+      environment,
+      addNotesAttachedQuery,
+      {
+        filters: {
+          mode: 'and',
+          filters: [{ key: ['objects'], values: [stixCoreObjectOrStixCoreRelationshipId], operator: 'eq' }],
+          filterGroups: [],
+        },
+      },
+      { fetchPolicy: 'network-only' },
+    ).toPromise().then((data) => {
+      if (!cancelled) {
+        setAttachedIds((data?.notes?.edges ?? []).flatMap((edge) => (edge?.node ? [edge.node.id] : [])));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, stixCoreObjectOrStixCoreRelationshipId]);
+
   const handleOpen = () => {
+    setAttachedIds(null);
+    setToggled({});
     setOpen(true);
   };
 
@@ -102,15 +146,15 @@ const AddNotes: FunctionComponent<AddNotesProps> = ({
             count: 20,
           }}
           render={({ props }: { props: AddNotesLinesQuery$data }) => {
-            if (props) {
+            if (props && attachedIds) {
               return (
                 <AddNotesLines
                   stixCoreObjectOrStixCoreRelationshipId={
                     stixCoreObjectOrStixCoreRelationshipId
                   }
-                  stixCoreObjectOrStixCoreRelationshipNotes={
-                    stixCoreObjectOrStixCoreRelationshipNotes.notes?.edges ?? []
-                  }
+                  attachedIds={attachedIds}
+                  toggled={toggled}
+                  onToggled={(noteId: string, attached: boolean) => setToggled((current) => ({ ...current, [noteId]: attached }))}
                   data={props}
                   paginationOptions={paginationOptions}
                 />
