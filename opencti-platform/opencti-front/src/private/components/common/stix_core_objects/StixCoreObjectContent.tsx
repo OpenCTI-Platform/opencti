@@ -686,7 +686,7 @@ const StixCoreObjectContent: FunctionComponent<StixCoreObjectContentComponentPro
       .replaceAll(regex, '');
     const fragment = (stixCoreObject.name ?? '').split('/');
     const currentName = fragment[fragment.length - 1];
-    await htmlToPdf('content', htmlData).download(`${currentName}.pdf`);
+    (await htmlToPdf('content', htmlData)).download(`${currentName}.pdf`);
   };
 
   const files = getFiles(stixCoreObject);
