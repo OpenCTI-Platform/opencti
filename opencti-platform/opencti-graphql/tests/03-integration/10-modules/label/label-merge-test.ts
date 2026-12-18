@@ -341,7 +341,7 @@ describe('Label merge: resume, fallbacks and drafts', () => {
   };
 
   beforeAll(async () => {
-    for (const name of ['kept', 'stoppedA', 'stoppedB', 'flagOffKept', 'flagOffMerged', 'mixed', 'staleKept', 'staleGone', 'staleNext', 'orphanKept', 'orphanGone', 'unfinishedKept', 'unfinishedSource', 'unfinishedOther', 'lastPassKept', 'lastPassGone']) {
+    for (const name of ['kept', 'stoppedA', 'stoppedB', 'flagOffKept', 'flagOffMerged', 'mixed', 'staleKept', 'staleGone', 'staleNext', 'orphanKept', 'orphanGone', 'unfinishedKept', 'unfinishedSource', 'unfinishedOther', 'lastPassKept', 'lastPassGone', 'subsetKept', 'subsetLeftOut', 'subsetNamed']) {
       labels[name] = await addLabel(testContext, ADMIN_USER, { value: `merge-resume-${name}-${suffix}` });
     }
     const { kept, stoppedA, stoppedB, flagOffKept, flagOffMerged, staleNext, orphanGone, lastPassGone } = labels;
@@ -440,6 +440,30 @@ describe('Label merge: resume, fallbacks and drafts', () => {
     expect(await internalLoadById(testContext, ADMIN_USER, unfinishedSource.internal_id)).toBeUndefined();
     expect(await internalLoadById(testContext, ADMIN_USER, unfinishedOther.internal_id)).toBeUndefined();
     expect((await mergeEventsOf(unfinishedKept.standard_id)).length).toBe(2);
+  });
+
+  it('refuses a merge that names only part of the labels a stopped merge left, so none of them is deleted unasked', async () => {
+    const { subsetKept, subsetLeftOut, subsetNamed } = labels;
+    // What a stopped merge of two labels left: both are still there, so neither is merged until they are named again
+    const keptStore = await storeLoadByIdWithRefs<StoreObject>(testContext, ADMIN_USER, subsetKept.internal_id) as StoreObject;
+    const stoppedSources = await storeLoadByIdsWithRefs(testContext, ADMIN_USER, [subsetLeftOut.internal_id, subsetNamed.internal_id]);
+    const event = await buildMergeEvent(ADMIN_USER, keptStore, keptStore, stoppedSources);
+    await redisSetLabelMergePendingEvent(subsetKept.internal_id, {
+      sourceIds: [subsetLeftOut.internal_id, subsetNamed.internal_id],
+      event,
+    });
+
+    await expect(executeLabelMerge(testContext, ADMIN_USER, subsetKept.internal_id, [subsetNamed.internal_id]))
+      .rejects.toThrowError('A previous merge into this label is not finished');
+    // The label the request left out is untouched, and so is the one it named
+    expect(await internalLoadById(testContext, ADMIN_USER, subsetLeftOut.internal_id)).toBeDefined();
+    expect(await internalLoadById(testContext, ADMIN_USER, subsetNamed.internal_id)).toBeDefined();
+    expect(await mergeEventsOf(subsetKept.standard_id)).toEqual([]);
+    // Naming them both runs the merge the stopped one had started
+    await executeLabelMerge(testContext, ADMIN_USER, subsetKept.internal_id, [subsetLeftOut.internal_id, subsetNamed.internal_id]);
+    expect(await internalLoadById(testContext, ADMIN_USER, subsetLeftOut.internal_id)).toBeUndefined();
+    expect(await internalLoadById(testContext, ADMIN_USER, subsetNamed.internal_id)).toBeUndefined();
+    expect((await mergeEventsOf(subsetKept.standard_id)).length).toBe(1);
   });
 
   it('finishes, through a generic merge named by former ids, the last pass of a merge whose labels were just deleted', async () => {
