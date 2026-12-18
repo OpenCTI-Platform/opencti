@@ -3878,6 +3878,8 @@
   "Match on any elements included in the bundle": "Match on any elements included in the bundle",
   "Match STIX bundle to filter (pass bundle to OUT if filter matches)": "Match STIX bundle to filter (pass bundle to OUT if filter matches)",
   "Matches all indicator main observable types if none is listed.": "Matches all indicator main observable types if none is listed.",
+  "Matches when any entry of the {filter} list changes": "Matches when any entry of the {filter} list changes",
+  "Matches when no entry of the {filter} list changes": "Matches when no entry of the {filter} list changes",
   "matrix": "matrix",
   "Matrix in line view": "Matrix in line view",
   "Matrix toolbar": "Matrix toolbar",
