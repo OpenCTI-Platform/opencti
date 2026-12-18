@@ -293,12 +293,13 @@ const writePirExplanations = async (
     return;
   }
 
-  // The PIR itself is not locked, its decisions are: that keeps its deletion out. The relationship write must not
-  // lock the PIR either, or it would wait on any update of the PIR (its stream cursor among them).
-  const locks = [...lockIds, pir.id];
+  // The ids the relationship write must not lock: the ones already locked, and the PIR, which nobody locks here. The
+  // PIR itself is not locked, its decisions are: that keeps its deletion out. Locking the PIR would make the write
+  // wait on any update of the PIR (its stream cursor among them).
+  const idsNotToLock = [...lockIds, pir.id];
   const pirScore = computePirScore(pir, explanations);
   if (inPirRel) {
-    await patchAttribute(context, user, inPirRel.id, RELATION_IN_PIR, { pir_explanation: explanations, pir_score: pirScore }, { locks });
+    await patchAttribute(context, user, inPirRel.id, RELATION_IN_PIR, { pir_explanation: explanations, pir_score: pirScore }, { locks: idsNotToLock });
   } else {
     const addRelationshipInput = {
       relationship_type: RELATION_IN_PIR,
@@ -307,7 +308,7 @@ const writePirExplanations = async (
       pir_explanation: explanations,
       pir_score: pirScore,
     };
-    await createRelation(context, user, addRelationshipInput, { locks });
+    await createRelation(context, user, addRelationshipInput, { locks: idsNotToLock });
   }
   await updatePirInformationOnEntity(context, user, sourceId, pir.id, pirScore);
 };
