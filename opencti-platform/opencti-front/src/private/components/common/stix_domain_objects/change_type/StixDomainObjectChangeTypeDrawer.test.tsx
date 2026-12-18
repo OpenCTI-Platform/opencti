@@ -1,8 +1,9 @@
 import React from 'react';
 import { screen, waitFor } from '@testing-library/react';
+import { commitLocalUpdate } from 'relay-runtime';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender from '../../../../../utils/tests/test-render';
-import { MESSAGING$ } from '../../../../../relay/environment';
+import { environment, MESSAGING$ } from '../../../../../relay/environment';
 import StixDomainObjectChangeTypeDrawer, { PREVIEW_TIMEOUT } from './StixDomainObjectChangeTypeDrawer';
 
 type Variables = Record<string, unknown>;
@@ -169,13 +170,18 @@ describe('RFC-OCTI-0013/TST-005 StixDomainObjectChangeTypeDrawer', () => {
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
 
-  it('opens the entity under its new type once the task completes without error', async () => {
+  it('evicts the old Relay store record and opens the entity under its new type once the task completes without error', async () => {
     const notifySuccess = vi.spyOn(MESSAGING$, 'notifySuccess');
+    commitLocalUpdate(environment, (store) => {
+      store.create(entity.id, 'Malware');
+    });
+    expect(environment.getStore().getSource().get(entity.id)).toBeDefined();
     mocks.readTask.mockResolvedValue(task({}));
     const onClose = vi.fn();
     await confirmChange(onClose);
 
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/dashboard/arsenal/tools/malware-1'));
+    expect(environment.getStore().getSource().get(entity.id)).toBeNull();
     expect(onClose).toHaveBeenCalled();
     expect(notifySuccess).toHaveBeenCalled();
   });
@@ -214,5 +220,21 @@ describe('RFC-OCTI-0013/TST-005 StixDomainObjectChangeTypeDrawer', () => {
 
     expect(mocks.navigate).not.toHaveBeenCalled();
     expect(mocks.readTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores mutation completion if the drawer closed while submitting', async () => {
+    let complete: (response: unknown) => void = () => {};
+    mocks.commit.mockImplementation(({ onCompleted }) => {
+      complete = onCompleted;
+    });
+    const rendered = testRender(<StixDomainObjectChangeTypeDrawer open onClose={vi.fn()} entity={entity} />);
+    const button = await screen.findByRole('button', { name: 'Change type' });
+    await waitFor(() => expect(button).toBeEnabled());
+    await rendered.user.click(button);
+
+    rendered.rerender(<StixDomainObjectChangeTypeDrawer open={false} onClose={vi.fn()} entity={entity} />);
+    complete({ stixDomainObjectEdit: { changeType: { id: 'task-1' } } });
+
+    expect(mocks.readTask).not.toHaveBeenCalled();
   });
 });

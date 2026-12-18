@@ -64,6 +64,14 @@ const cellValue = (value: string | null | undefined, missing: string) => (
   value ? <span>{value}</span> : <span style={{ opacity: 0.6 }}>{missing}</span>
 );
 
+const changeTypeFieldValue = (field: TypeChangePreviewFieldRow) => {
+  if (field.status === 'note') return cellValue(field.sourceValue, '-');
+  if (field.status === 'reset' && field.sourceValue) {
+    return <span>{`${field.sourceValue} → ${field.value ?? '-'}`}</span>;
+  }
+  return cellValue(field.value, '-');
+};
+
 interface TypeChangePreviewDetailsProps {
   preview: TypeChangePreviewDetailsData;
   // A merge shows the survivor's and the absorbed entity's values side by side; a change of type shows one value
@@ -99,7 +107,7 @@ const TypeChangePreviewDetails = ({ preview, mode, relationsAction }: TypeChange
               </TableHead>
               <TableBody>
                 {preview.fields.map((field) => (
-                  <TableRow key={field.name}>
+                  <TableRow key={`${field.kind}-${field.name}`}>
                     <TableCell>
                       {t_i18n(field.label)}
                       {field.kind === 'custom' && <> <Chip size="sm" label={t_i18n('Custom')} /></>}
@@ -110,7 +118,7 @@ const TypeChangePreviewDetails = ({ preview, mode, relationsAction }: TypeChange
                         <TableCell>{cellValue(field.sourceValue, '-')}</TableCell>
                       </>
                     ) : (
-                      <TableCell>{cellValue(field.status === 'note' ? field.sourceValue : field.value, '-')}</TableCell>
+                      <TableCell>{changeTypeFieldValue(field)}</TableCell>
                     )}
                     <TableCell><StatusChip status={field.status} map={fieldStatus} /></TableCell>
                   </TableRow>

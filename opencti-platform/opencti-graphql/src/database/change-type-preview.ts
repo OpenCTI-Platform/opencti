@@ -445,7 +445,9 @@ const computeContentPreview = async (context: AuthContext, user: AuthUser, entit
 
 // region fields
 const isListedField = (name: string) => !name.startsWith('i_') && !UNLISTED_FIELDS.has(name);
-const displayOrNull = (value: unknown) => (isEmptyValue(value) ? null : formatDisplayValue(value));
+const displayOrNull = (value: unknown, fieldName?: string) => (
+  (fieldName ? isEmptyFieldValue(fieldName, value) : isEmptyValue(value)) ? null : formatDisplayValue(value)
+);
 
 // A ref's objects may be split between notes, by audience: one field each, their values joined
 const noteFields = (dropped: DroppedValue[]): PreviewField[] => {
@@ -505,7 +507,7 @@ const computeChangeTypeFields = async (context: AuthContext, entity: StoreEntity
   const dropped = await computeDroppedValues(context, entity, targetType);
   const droppedNames = new Set(dropped.values.filter((v) => v.kind !== 'custom').map((v) => v.name));
   const kept = (name: string, label: string, kind: PreviewField['kind'], value: unknown): PreviewField => ({
-    name, label, kind, status: PreviewFieldStatus.Kept, survivorValue: null, sourceValue: displayOrNull(value), value: displayOrNull(value),
+    name, label, kind, status: PreviewFieldStatus.Kept, survivorValue: null, sourceValue: displayOrNull(value, name), value: displayOrNull(value, name),
   });
   const attributes = Array.from(schemaAttributesDefinition.getAttributes(entity.entity_type).values())
     .filter((attribute) => isListedField(attribute.name) && !droppedNames.has(attribute.name) && !isEmptyFieldValue(attribute.name, (entity as any)[attribute.name]))
@@ -561,7 +563,15 @@ const computeMergeFields = async (context: AuthContext, survivor: StoreEntity, s
     } else {
       value = survivorValues.length > 0 ? survivorValue : sourceValue;
     }
-    fields.push({ name, label, kind, status, survivorValue: displayOrNull(survivorValue), sourceValue: displayOrNull(sourceValue), value: displayOrNull(value) });
+    fields.push({
+      name,
+      label,
+      kind,
+      status,
+      survivorValue: displayOrNull(survivorValue, name),
+      sourceValue: displayOrNull(sourceValue, name),
+      value: displayOrNull(value, name),
+    });
   };
   const sourceAttributes = schemaAttributesDefinition.getAttributes(source.entity_type);
   Array.from(schemaAttributesDefinition.getAttributes(targetType).values())

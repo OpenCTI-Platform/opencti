@@ -71,4 +71,28 @@ describe('RFC-OCTI-0013/TST-005 TypeChangePreviewRelations', () => {
     expect(mocks.readRelations).toHaveBeenLastCalledWith(expect.objectContaining({ first: 2 * RELATIONS_PER_GROUP }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument());
   });
+
+  it('keeps loaded relations visible and retries the next page when Show more fails', async () => {
+    const { user } = await openRelations();
+    expect(await screen.findByText('CVE-49')).toBeInTheDocument();
+
+    mocks.readRelations.mockRejectedValueOnce(new Error('Network error'));
+    await user.click(screen.getByRole('button', { name: 'Show more' }));
+
+    expect(await screen.findByText('The relations could not be loaded')).toBeInTheDocument();
+    expect(screen.getByText('CVE-49')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('CVE-59')).toBeInTheDocument();
+  });
+
+  it('resets loaded relations when the target type changes', async () => {
+    const { rerender } = await openRelations();
+    expect(await screen.findByText('CVE-0')).toBeInTheDocument();
+
+    rerender(<TypeChangePreviewRelations entityId="malware-1" newType="Intrusion-Set" />);
+
+    expect(screen.queryByText('CVE-0')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'View all relations' })).toBeInTheDocument();
+  });
 });

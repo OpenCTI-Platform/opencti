@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { graphql } from 'react-relay';
 import { Alert, Text } from '@filigran/design-system';
 import Button from '@common/button/Button';
@@ -11,6 +11,7 @@ import { TypeChangePreviewRelationsQuery, TypeChangePreviewRelationsQuery$data }
 // The relations behind each group of the preview, loaded only when the user asks for them, a page more at each request
 
 export const RELATIONS_PER_GROUP = 50;
+const RELATIONS_TIMEOUT = 30000;
 
 const relationsQuery = graphql`
   query TypeChangePreviewRelationsQuery($id: String!, $newType: String!, $first: Int!) {
@@ -68,28 +69,53 @@ const TypeChangePreviewRelations = ({ entityId, newType }: TypeChangePreviewRela
   const [error, setError] = useState(false);
   // How many relations each group shows: "Show more" asks for the next page of every group
   const [first, setFirst] = useState(RELATIONS_PER_GROUP);
+  const requestId = useRef(0);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => {
+    requestId.current += 1;
+    clearTimeout(timeoutRef.current);
+    setGroups(null);
+    setLoading(false);
+    setError(false);
+    setFirst(RELATIONS_PER_GROUP);
+    return () => {
+      requestId.current += 1;
+      clearTimeout(timeoutRef.current);
+    };
+  }, [entityId, newType]);
 
   const load = (count: number) => {
+    requestId.current += 1;
+    const currentRequest = requestId.current;
+    clearTimeout(timeoutRef.current);
     setLoading(true);
     setError(false);
+    const settle = (onSettled: () => void) => {
+      if (requestId.current !== currentRequest) return;
+      requestId.current += 1;
+      clearTimeout(timeoutRef.current);
+      onSettled();
+      setLoading(false);
+    };
+    timeoutRef.current = setTimeout(() => settle(() => setError(true)), RELATIONS_TIMEOUT);
     fetchQuery<TypeChangePreviewRelationsQuery>(relationsQuery, { id: entityId, newType, first: count }, { fetchPolicy: 'network-only' })
       .toPromise()
-      .then((data) => {
+      .then((data) => settle(() => {
         setGroups(data?.stixDomainObjectChangeTypePreview?.relationGroups ?? []);
         setFirst(count);
-      })
-      .catch(() => setError(true))
-      .finally(() => setLoading(false));
+      }))
+      .catch(() => settle(() => setError(true)));
   };
 
-  if (loading) return <Loader variant={LoaderVariant.inElement} />;
-  if (error) {
+  if (loading && !groups) return <Loader variant={LoaderVariant.inElement} />;
+  if (error && !groups) {
     return (
       <Alert
         severity="error"
         title={t_i18n('The relations could not be loaded')}
         action={(
-          <Button variant="secondary" size="small" onClick={() => load(groups ? first + RELATIONS_PER_GROUP : first)}>
+          <Button variant="secondary" size="small" onClick={() => load(first)}>
             {t_i18n('Retry')}
           </Button>
         )}
@@ -124,7 +150,7 @@ const TypeChangePreviewRelations = ({ entityId, newType }: TypeChangePreviewRela
                 );
               })}
             </ul>
-            {total > edges.length && (
+            {total > edges.length && !loading && !error && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Text variant="content-caption">{t_i18n('and {count} more', { values: { count: total - edges.length } })}</Text>
                 <Button variant="tertiary" size="small" onClick={() => load(first + RELATIONS_PER_GROUP)}>{t_i18n('Show more')}</Button>
@@ -133,6 +159,18 @@ const TypeChangePreviewRelations = ({ entityId, newType }: TypeChangePreviewRela
           </div>
         );
       })}
+      {loading && <Loader variant={LoaderVariant.inElement} />}
+      {error && (
+        <Alert
+          severity="error"
+          title={t_i18n('The relations could not be loaded')}
+          action={(
+            <Button variant="secondary" size="small" onClick={() => load(first + RELATIONS_PER_GROUP)}>
+              {t_i18n('Retry')}
+            </Button>
+          )}
+        />
+      )}
     </div>
   );
 };

@@ -3,8 +3,8 @@
 // in place and in bulk. Every write is silent except one update event, which gives one history entry.
 // Entry points are gated by CROSS_TYPE_MERGE_FEATURE_FLAG.
 import type { AuthContext, AuthUser } from '../types/user';
-import type { BasicStoreBase, BasicStoreEntity, BasicStoreObject, BasicStoreRelation, BasicWorkflowStatus, StoreEntity } from '../types/store';
-import { isUserHasCapability, KNOWLEDGE_KNUPDATE_KNMERGE, RULE_MANAGER_USER, SYSTEM_USER } from '../utils/access';
+import type { BasicStoreBase, BasicStoreCommon, BasicStoreEntity, BasicStoreObject, BasicStoreRelation, BasicWorkflowStatus, StoreEntity } from '../types/store';
+import { isOrganizationUnrestricted, isUserHasCapability, KNOWLEDGE_KNUPDATE_KNMERGE, RULE_MANAGER_USER, SYSTEM_USER } from '../utils/access';
 import { controlUserConfidenceAgainstElement } from '../utils/confidence-level';
 import { getDraftContext } from '../utils/draftContext';
 import { CROSS_TYPE_MERGE_FEATURE_FLAG, isFeatureEnabled, logApp } from '../config/conf';
@@ -240,11 +240,29 @@ export interface DroppedValue {
   kind: 'attribute' | 'ref' | 'custom';
   // As shown to a user: names of the objects for a ref
   display: string;
-  // A ref only: the markings of its objects, and, for objects restricted to organizations that don't cover every reader of
-  // the entity, those organizations (the value then goes into a note of its own, restricted to them)
+  // A ref only: the markings of its objects, and, when its objects are not visible to every reader of the entity,
+  // the intersection of their organizations (empty = platform organization only) for a dedicated note
   markingIds?: string[];
   organizationIds?: string[];
 }
+
+// Organizations that can see both the entity and a dropped ref target under OpenCTI's org segregation
+// (empty granted_refs = platform organization only, except for types in STIX_ORGANIZATIONS_UNRESTRICTED).
+// Returns undefined when every reader of the entity can already see the target (the value stays in the entity's note);
+// otherwise returns the intersection (possibly empty = platform organization only), for a dedicated note.
+export const refNoteOrganizations = (
+  entityOrganizationIds: string[],
+  target: { entity_type: string; organizationIds: string[] },
+): string[] | undefined => {
+  if (isOrganizationUnrestricted(target as BasicStoreCommon)) {
+    return undefined;
+  }
+  const effective = unique(entityOrganizationIds).filter((id) => target.organizationIds.includes(id)).sort();
+  if (effective.length === unique(entityOrganizationIds).length) {
+    return undefined;
+  }
+  return effective;
+};
 
 export const formatDisplayValue = (value: unknown): string => {
   const values = Array.isArray(value) ? value : [value];
@@ -306,13 +324,13 @@ const createDroppedValuesNote = async (context: AuthContext, entity: StoreEntity
   };
   // The entity's organizations: on a platform that segregates by organization, its users still see the values
   const notes: BasicStoreEntity[] = [];
-  const shared = dropped.values.filter((value) => !value.organizationIds);
+  const shared = dropped.values.filter((value) => value.organizationIds === undefined);
   if (shared.length > 0) {
-    notes.push(await createNote(shared, (entity[INPUT_GRANTED_REFS] ?? []).map((o) => o.internal_id)));
+    notes.push(await createNote(shared, unique((entity[INPUT_GRANTED_REFS] ?? []).map((o) => o.internal_id))));
   }
-  // Values of objects restricted to other organizations: a note per audience, restricted as they are
+  // Values of objects not visible to every reader of the entity: a note per narrower audience (empty = platform org only)
   const restricted = new Map<string, DroppedValue[]>();
-  dropped.values.filter((value) => value.organizationIds).forEach((value) => {
+  dropped.values.filter((value) => value.organizationIds !== undefined).forEach((value) => {
     const key = (value.organizationIds as string[]).join(',');
     restricted.set(key, [...(restricted.get(key) ?? []), value]);
   });
@@ -843,27 +861,36 @@ export const computeDroppedValues = async (context: AuthContext, entity: StoreEn
   const refTargetIds = droppedRefs.flatMap((ref) => [(entity as any)[ref.name]].flat().filter(Boolean)).map((target: BasicStoreBase) => target.internal_id);
   const refTargets = refTargetIds.length > 0 ? await storeLoadByIdsWithRefs(context, SYSTEM_USER, refTargetIds) : [];
   const refTargetsById = new Map(refTargets.map((target) => [target.internal_id, target as StoreEntity]));
-  const entityOrganizationIds = (entity[INPUT_GRANTED_REFS] ?? []).map((o) => o.internal_id);
-  // An object restricted to organizations that don't cover every reader of the entity: its value can't share the note
-  const audienceOf = (targetId: string) => {
-    const organizationIds = (refTargetsById.get(targetId)?.[INPUT_GRANTED_REFS] ?? []).map((o) => o.internal_id).sort();
-    const isCovered = organizationIds.length === 0 || (entityOrganizationIds.length > 0 && entityOrganizationIds.every((id) => organizationIds.includes(id)));
-    return isCovered ? '' : organizationIds.join(',');
+  const entityOrganizationIds = unique((entity[INPUT_GRANTED_REFS] ?? []).map((o) => o.internal_id));
+  // Each target goes to the entity's note (undefined) or a narrower audience (intersection, possibly [] for platform org only)
+  const audienceOf = (targetId: string): string[] | undefined => {
+    const loaded = refTargetsById.get(targetId);
+    if (!loaded) {
+      return entityOrganizationIds.length > 0 ? [] : undefined;
+    }
+    const organizationIds = (loaded[INPUT_GRANTED_REFS] ?? []).map((o) => o.internal_id);
+    return refNoteOrganizations(entityOrganizationIds, { entity_type: loaded.entity_type, organizationIds });
   };
   const refValues = (ref: { name: string; label: string }): DroppedValue[] => {
     const targets = [(entity as any)[ref.name]].flat().filter(Boolean) as BasicStoreBase[];
-    const byAudience = new Map<string, BasicStoreBase[]>();
+    const byAudience = new Map<string, { organizationIds?: string[]; group: BasicStoreBase[] }>();
     targets.forEach((target) => {
-      const audience = audienceOf(target.internal_id);
-      byAudience.set(audience, [...(byAudience.get(audience) ?? []), target]);
+      const organizationIds = audienceOf(target.internal_id);
+      const key = organizationIds === undefined ? 'shared' : `restricted:${organizationIds.join(',')}`;
+      const existing = byAudience.get(key);
+      if (existing) {
+        existing.group.push(target);
+      } else {
+        byAudience.set(key, { organizationIds, group: [target] });
+      }
     });
-    return Array.from(byAudience.entries()).map(([audience, group]) => ({
+    return Array.from(byAudience.values()).map(({ organizationIds, group }) => ({
       name: ref.name,
       label: ref.label,
       kind: 'ref' as const,
       display: formatDisplayValue(Array.isArray((entity as any)[ref.name]) ? group : group[0]),
       markingIds: unique(group.flatMap((target) => (refTargetsById.get(target.internal_id)?.[INPUT_MARKINGS] ?? []).map((m) => m.internal_id))),
-      ...(audience ? { organizationIds: audience.split(',') } : {}),
+      ...(organizationIds !== undefined ? { organizationIds } : {}),
     }));
   };
   const values: DroppedValue[] = [

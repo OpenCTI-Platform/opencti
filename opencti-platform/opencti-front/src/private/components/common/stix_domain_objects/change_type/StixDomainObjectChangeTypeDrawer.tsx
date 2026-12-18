@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { graphql } from 'react-relay';
+import { commitLocalUpdate } from 'relay-runtime';
 import { useNavigate } from 'react-router';
 import { Alert, Paper, ProgressBar, Select, SelectContent, SelectHelperText, SelectItem, SelectLabel, SelectTrigger, SelectValue, Text } from '@filigran/design-system';
 import Button from '@common/button/Button';
@@ -8,7 +9,7 @@ import Drawer from '../../drawer/Drawer';
 import FormButtonContainer from '../../../../../components/common/form/FormButtonContainer';
 import Loader, { LoaderVariant } from '../../../../../components/Loader';
 import { useFormatter } from '../../../../../components/i18n';
-import { fetchQuery, MESSAGING$ } from '../../../../../relay/environment';
+import { environment, fetchQuery, MESSAGING$ } from '../../../../../relay/environment';
 import useApiMutation from '../../../../../utils/hooks/useApiMutation';
 import { resolveLink } from '../../../../../utils/Entity';
 import TypeChangePreviewDetails from './TypeChangePreviewDetails';
@@ -105,12 +106,6 @@ export const PREVIEW_TIMEOUT = 30000;
 // A change of type stopped by a transient error is resumed by a new task, whose id the task manager writes in the error
 // (changeTypeOperationCallback): the drawer follows it instead of reporting a failure
 const RESUMED_BY_TASK = /\(resumed by the task ([0-9a-f-]{36})\)/;
-
-// Runs a query that gives up after PREVIEW_TIMEOUT: the drawer then offers a retry
-const fetchWithTimeout = <T, >(request: Promise<T>) => new Promise<T>((resolve, reject) => {
-  const timeout = setTimeout(() => reject(new Error('timeout')), PREVIEW_TIMEOUT);
-  request.then(resolve, reject).finally(() => clearTimeout(timeout));
-});
 
 type Preview = NonNullable<StixDomainObjectChangeTypeDrawerPreviewQuery$data['stixDomainObjectChangeTypePreview']>;
 
@@ -242,20 +237,24 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
   useEffect(() => {
     let cancelled = false;
     setTargetsFailed(false);
-    const request = fetchQuery<StixDomainObjectChangeTypeDrawerTargetsQuery>(targetsQuery, { entityType: entity.entity_type }, { fetchPolicy: 'store-or-network' })
-      .toPromise();
-    fetchWithTimeout(request)
-      .then((data) => {
-        if (cancelled) return;
+    const settle = (onSettled: () => void) => {
+      if (cancelled) return;
+      cancelled = true;
+      clearTimeout(timeout);
+      onSettled();
+    };
+    const timeout = setTimeout(() => settle(() => setTargetsFailed(true)), PREVIEW_TIMEOUT);
+    fetchQuery<StixDomainObjectChangeTypeDrawerTargetsQuery>(targetsQuery, { entityType: entity.entity_type }, { fetchPolicy: 'store-or-network' })
+      .toPromise()
+      .then((data) => settle(() => {
         const types = data?.stixDomainObjectChangeTypeTargets ?? [];
         setTargets(types);
         if (types.length === 1) setNewType(types[0]);
-      })
-      .catch(() => {
-        if (!cancelled) setTargetsFailed(true);
-      });
+      }))
+      .catch(() => settle(() => setTargetsFailed(true)));
     return () => {
       cancelled = true;
+      clearTimeout(timeout);
     };
   }, [entity.entity_type, targetsAttempt]);
 
@@ -326,6 +325,10 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
           return;
         }
         MESSAGING$.notifySuccess(t_i18n('The type of {name} is now {type}', { values: { name: entity.name, type: t_i18n(`entity_${newType}`) } }));
+        // The entity keeps its id with a new GraphQL typename: drop the old record before opening the new type
+        commitLocalUpdate(environment, (store) => {
+          store.delete(entity.id);
+        });
         onClose();
         navigate(`${resolveLink(newType)}/${entity.id}`);
       })
@@ -343,12 +346,17 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
     commitChangeType({
       variables: { id: entity.id, newType },
       onCompleted: (response) => {
+        if (closed.current) return;
         const taskId = response.stixDomainObjectEdit?.changeType?.id;
         if (!taskId) return;
+        setShowDetails(false);
         setTask({ id: taskId, processed: 0, expected: 0 });
         followTask(taskId);
       },
-      onError: (error) => setBlock(readTypeChangeBlock(error)),
+      onError: (error) => {
+        if (closed.current) return;
+        setBlock(readTypeChangeBlock(error));
+      },
     });
   };
 

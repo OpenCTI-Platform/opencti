@@ -298,7 +298,7 @@ describe('RFC-OCTI-0013/TST-002 Change of type in place', () => {
     const editor = await getAuthUser(await getUserIdByEmail(USER_EDITOR.email));
     const redMarking = await internalLoadById<any>(testContext, ADMIN_USER, MARKING_TLP_RED);
     const sample = track(await createEntity(testContext, ADMIN_USER, {
-      name: `ct-sample-${suffix}.exe`, hashes: { MD5: `${suffix}`.padStart(32, '0') }, objectMarking: [redMarking.internal_id],
+      name: `ct-sample-${suffix}.exe`, hashes: { MD5: `${suffix}`.padStart(32, '0') }, objectMarking: [redMarking.internal_id], objectOrganization: [TEST_ORGANIZATION.id],
     }, ENTITY_HASHED_OBSERVABLE_STIX_FILE) as BasicStoreEntity);
     const malware = track(await createEntity(testContext, ADMIN_USER, {
       name: `CT files ${suffix}`, is_family: true, samples: [sample.internal_id], objectOrganization: [TEST_ORGANIZATION.id],
@@ -327,12 +327,12 @@ describe('RFC-OCTI-0013/TST-002 Change of type in place', () => {
     expect(note.objectOrganization.map((o: any) => o.standard_id)).toEqual([TEST_ORGANIZATION.id]);
   });
 
-  it('puts the values of an object restricted to other organizations into a note of their own', async () => {
+  it('puts the values of an object not shared with the entity\'s organizations into a note restricted to their intersection', async () => {
     const restrictedSample = track(await createEntity(testContext, ADMIN_USER, {
       name: `ct-restricted-sample-${suffix}.exe`, hashes: { MD5: `${suffix}1`.padStart(32, '0') }, objectOrganization: [PLATFORM_ORGANIZATION.id],
     }, ENTITY_HASHED_OBSERVABLE_STIX_FILE) as BasicStoreEntity);
     const sharedSample = track(await createEntity(testContext, ADMIN_USER, {
-      name: `ct-shared-sample-${suffix}.exe`, hashes: { MD5: `${suffix}2`.padStart(32, '0') },
+      name: `ct-shared-sample-${suffix}.exe`, hashes: { MD5: `${suffix}2`.padStart(32, '0') }, objectOrganization: [TEST_ORGANIZATION.id],
     }, ENTITY_HASHED_OBSERVABLE_STIX_FILE) as BasicStoreEntity);
     const malware = track(await createEntity(testContext, ADMIN_USER, {
       name: `CT restricted sample ${suffix}`, is_family: true, samples: [restrictedSample.internal_id, sharedSample.internal_id], objectOrganization: [TEST_ORGANIZATION.id],
@@ -346,12 +346,13 @@ describe('RFC-OCTI-0013/TST-002 Change of type in place', () => {
     const loaded = await Promise.all(notes.map((note) => storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, note.internal_id)));
     loaded.forEach((note) => track(note));
     const organizationsOf = (note: any) => (note.objectOrganization ?? []).map((o: any) => o.standard_id);
-    // Readers of the tool's organization never see the hash of the sample restricted to another one
+    // Readers of the tool's organization never see the hash of the sample not shared with them
     const shared = loaded.find((note) => organizationsOf(note).includes(TEST_ORGANIZATION.id));
     expect(shared.content).toContain(`${suffix}2`.padStart(32, '0'));
     expect(shared.content).not.toContain(`${suffix}1`.padStart(32, '0'));
-    const restricted = loaded.find((note) => organizationsOf(note).includes(PLATFORM_ORGANIZATION.id));
-    expect(organizationsOf(restricted)).toEqual([PLATFORM_ORGANIZATION.id]);
+    // Disjoint organizations intersect to none (platform organization only), so neither side leaks the other's entity
+    const restricted = loaded.find((note) => organizationsOf(note).length === 0);
+    expect(restricted).toBeDefined();
     expect(restricted.content).toContain(`${suffix}1`.padStart(32, '0'));
     expect(loaded).toHaveLength(2);
   });
