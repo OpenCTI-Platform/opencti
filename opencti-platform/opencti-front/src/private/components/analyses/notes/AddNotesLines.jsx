@@ -8,7 +8,6 @@ import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import { Checkbox } from '@filigran/design-system';
 import * as PropTypes from 'prop-types';
-import * as R from 'ramda';
 import { Component } from 'react';
 import { createPaginationContainer, graphql } from 'react-relay';
 import inject18n from '../../../../components/i18n';
@@ -51,25 +50,14 @@ class AddNotesLinesContainer extends Component {
   toggleNote(note) {
     const {
       stixCoreObjectOrStixCoreRelationshipId,
-      stixCoreObjectOrStixCoreRelationshipNotes,
       paginationOptions,
+      onToggled,
     } = this.props;
-    const entityNotesIds = R.map(
-      (n) => n.node.id,
-      stixCoreObjectOrStixCoreRelationshipNotes,
-    );
-    const alreadyAdded = entityNotesIds.includes(note.id);
-    if (alreadyAdded) {
-      const existingNote = R.head(
-        R.filter(
-          (n) => n.node.id === note.id,
-          stixCoreObjectOrStixCoreRelationshipNotes,
-        ),
-      );
+    if (this.isAttached(note.id)) {
       commitMutation({
         mutation: noteMutationRelationDelete,
         variables: {
-          id: existingNote.node.id,
+          id: note.id,
           toId: stixCoreObjectOrStixCoreRelationshipId,
           relationship_type: 'object',
         },
@@ -78,9 +66,10 @@ class AddNotesLinesContainer extends Component {
             store,
             'Pagination_notes',
             paginationOptions,
-            existingNote.node.id,
+            note.id,
           );
         },
+        onCompleted: () => onToggled(note.id, false),
       });
     } else {
       const input = {
@@ -105,16 +94,18 @@ class AddNotesLinesContainer extends Component {
             'from',
           );
         },
+        onCompleted: () => onToggled(note.id, true),
       });
     }
   }
 
+  isAttached(noteId) {
+    const { attachedIds, toggled } = this.props;
+    return toggled[noteId] ?? attachedIds.includes(noteId);
+  }
+
   render() {
-    const { data, stixCoreObjectOrStixCoreRelationshipNotes } = this.props;
-    const entityNotesIds = R.map(
-      (n) => n.node.id,
-      stixCoreObjectOrStixCoreRelationshipNotes,
-    );
+    const { data } = this.props;
 
     return (
       <TableContainer>
@@ -128,7 +119,7 @@ class AddNotesLinesContainer extends Component {
           <TableBody>
             {data.notes.edges.map((noteNode) => {
               const note = noteNode.node;
-              const alreadyAdded = entityNotesIds.includes(note.id);
+              const alreadyAdded = this.isAttached(note.id);
               const noteId = note.external_id ? `(${note.external_id})` : '';
               return (
                 <TableRow
@@ -171,7 +162,9 @@ class AddNotesLinesContainer extends Component {
 
 AddNotesLinesContainer.propTypes = {
   stixCoreObjectOrStixCoreRelationshipId: PropTypes.string,
-  stixCoreObjectOrStixCoreRelationshipNotes: PropTypes.array,
+  attachedIds: PropTypes.array,
+  toggled: PropTypes.object,
+  onToggled: PropTypes.func,
   paginationOptions: PropTypes.object,
   data: PropTypes.object,
   limit: PropTypes.number,
