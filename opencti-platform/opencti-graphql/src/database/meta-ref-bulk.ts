@@ -331,9 +331,14 @@ export const redirectRefsInBulk = async (
     // The duplicates deleted in step 1 are not counted by step 2: the pass is complete anyway
     await onProgress({ processed: expected, expected });
   }
+  // The last pass can be the one that moves the last ref: it leaves the loop here, not through the check at its start,
+  // so the duplicates it created are removed here as well.
   const relationsLeft = await countRelationsTo(relationType, sourceIds);
   const entitiesLeft = await countEntitiesWithRefs(relationType, sourceIds);
   if (relationsLeft > 0 || entitiesLeft > 0) {
     throw DatabaseError('Bulk ref operation left refs behind, run it again', { relationType, sourceIds, relationsLeft, entitiesLeft });
+  }
+  if (target) {
+    await removeDuplicateTargetRelations(context, relationType, target);
   }
 };

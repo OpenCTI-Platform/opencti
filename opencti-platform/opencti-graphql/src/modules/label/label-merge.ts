@@ -196,19 +196,23 @@ export const executeLabelMerge = async (
     const bulkTarget = { id: target.internal_id, name: target.value };
     let pending = await loadPendingLabelMerge(targetId);
     let previousSourceIds: string[] = [];
-    if (pending && !sourceIds.every((id) => pending?.sourceIds.includes(id))) {
-      // Another merge into this label stopped and ran out of retries. Done but for its last steps, it is finished
-      // with this one; stopped before it deleted its labels, it must be run again first.
+    if (pending) {
+      // Another merge into this label stopped and ran out of retries. Every label of it that still exists must be named
+      // here: a request that leaves one out would merge and delete a label it never asked for, so it is refused and
+      // that merge is run again first. Once they are all deleted the merge is done but for its last steps, which this
+      // one finishes: its event is published before the new merge builds its own.
       const previousLeft = await loadExistingLabels(context, pending.sourceIds);
-      if (previousLeft.length > 0) {
+      if (previousLeft.some((label) => !sourceIds.includes(label.internal_id))) {
         throw FunctionalError('A previous merge into this label is not finished: merge its labels again first', {
           targetId,
           sourceIds: pending.sourceIds,
         });
       }
-      await publishPendingLabelMerge(context, user, targetId, pending);
-      previousSourceIds = pending.sourceIds;
-      pending = null;
+      if (previousLeft.length === 0 && !sourceIds.every((id) => pending?.sourceIds.includes(id))) {
+        await publishPendingLabelMerge(context, user, targetId, pending);
+        previousSourceIds = pending.sourceIds;
+        pending = null;
+      }
     }
     const allSourceIds = [...new Set([...sourceIds, ...(pending?.sourceIds ?? []), ...previousSourceIds])].filter((id) => id !== targetId);
     // The sources a previous run didn't delete yet

@@ -96,8 +96,8 @@ testCreatedCounter['kill-chain-phase'] = 10;
 // - 3 created and deleted by stixCoreObject-test (time series breakdown)
 // - 14 created and deleted by the config preset import tests (apply 12, cache 1, paging 1)
 // - 1 created and deleted by draftWorkspace-copy-race-test
-// - 29 created by label-merge-test (17 deleted, the others merged) and 6 created and deleted by meta-ref-bulk-test
-testCreatedCounter.label = 74;
+// - 32 created by label-merge-test (18 deleted, the others merged) and 6 created and deleted by meta-ref-bulk-test
+testCreatedCounter.label = 77;
 testCreatedCounter.language = 1;
 // Includes 1 created and deleted by publicDashboard-test (time series breakdown)
 // and 3 created and deleted by country-alias-duplicate-test
@@ -297,9 +297,9 @@ testMergedCounter['case-incident'] = 2; // 1 by workflow-closing-reason-test mer
 testMergedCounter['intrusion-set'] = 9;
 testMergedCounter['case-rfi'] = 1; // requestAccess-test merge of a decided RFI
 testMergedCounter['kill-chain-phase'] = 1; // killChainPhase-merge-test
-// label-merge-test: through the task, the generic merge (2), a resumed merge, an event left by a failed merge then the next one,
-// and an unfinished merge then the next one
-testMergedCounter.label = 8;
+// label-merge-test: through the task, the generic merge (2), a resumed merge, an event left by a failed merge then the
+// next one, an unfinished merge then the next one, and the merge a request naming only part of a stopped one was refused
+testMergedCounter.label = 9;
 
 export const testDeletedCounter: Record<string, number> = {};
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test
@@ -379,8 +379,8 @@ testDeletedCounter['kill-chain-phase'] = 6;
 // - 3 created and deleted by stixCoreObject-test (time series breakdown)
 // - 14 deleted by the config preset import tests (apply 12, cache 1, paging 1)
 // - 1 by draftWorkspace-copy-race-test
-// - 17 deleted by label-merge-test (the merged labels have no delete event) and 6 by meta-ref-bulk-test
-testDeletedCounter.label = 49;
+// - 18 deleted by label-merge-test (the merged labels have no delete event) and 6 by meta-ref-bulk-test
+testDeletedCounter.label = 50;
 testDeletedCounter.language = 1;
 // Includes 1 created and deleted by publicDashboard-test (time series breakdown)
 // and 3 created and deleted by country-alias-duplicate-test
@@ -397,8 +397,6 @@ testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // Includes 1 created and deleted by manipulate-knowledge-component-test (creator)
 // +6 by change-type-inferences-test (opencti#3571)
 // +5 by change-type-preview-test (opencti#3571)
-// +18 by label-merge-test (the merged one has no delete event) and +7 by meta-ref-bulk-test
-// +20 by label-merge-test (the merged one has no delete event) and +8 by meta-ref-bulk-test
 // +21 by label-merge-test (the merged one has no delete event) and +8 by meta-ref-bulk-test
 testDeletedCounter.malware = 105; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['malware-analysis'] = 2;
