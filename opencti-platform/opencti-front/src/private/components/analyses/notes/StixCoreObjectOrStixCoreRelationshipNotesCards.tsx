@@ -143,15 +143,13 @@ interface StixCoreObjectOrStixCoreRelationshipNotesCardsProps {
 
 type HeaderProps = {
   id: string;
-  data: StixCoreObjectOrStixCoreRelationshipNotesCards_data$data;
 } & Pick<StixCoreObjectOrStixCoreRelationshipNotesCardsProps, 'paginationOptions' | 'title'>;
 
-const Header = ({ title, id, data, paginationOptions }: HeaderProps) => {
+const Header = ({ title, id, paginationOptions }: HeaderProps) => {
   const actions = (
     <Security needs={[KNOWLEDGE_KNPARTICIPATE]}>
       <AddNotes
         stixCoreObjectOrStixCoreRelationshipId={id}
-        stixCoreObjectOrStixCoreRelationshipNotes={data}
         paginationOptions={paginationOptions}
       />
     </Security>
@@ -445,7 +443,6 @@ const StixCoreObjectOrStixCoreRelationshipNotesCards: FunctionComponent<
   return (
     <div style={{ marginTop, marginBottom: 20 }} ref={containerRef}>
       <Header
-        data={data}
         id={id}
         paginationOptions={paginationOptions}
         title={title}
