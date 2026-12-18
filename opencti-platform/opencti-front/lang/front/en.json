@@ -7285,5 +7285,10 @@
   "Zoom out": "Zoom out",
   "Export the overview layout": "Export the overview layout",
   "Import an overview layout": "Import an overview layout",
-  "overview layouts": "overview layouts"
+  "overview layouts": "overview layouts",
+  "Merge labels": "Merge labels",
+  "Kept label": "Kept label",
+  "Merged into it": "Merged into it",
+  "entities will be re-labelled. The merge runs in the background, cannot be undone, and the entities show as updated in feeds and TAXII.": "entities will be re-labelled. The merge runs in the background, cannot be undone, and the entities show as updated in feeds and TAXII.",
+  "The merge runs in the background. Follow it in Data > Processing > Tasks.": "The merge runs in the background. Follow it in Data > Processing > Tasks."
 }

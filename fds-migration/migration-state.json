@@ -1106,6 +1106,39 @@
       "files": [
         "opencti-platform/opencti-front/src/private/components/common/work/ConnectorWorkList.tsx"
       ]
+    },
+    {
+      "component": "Alert",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "label merge drawer (#20998): the warning above 10,000 re-labelled entities.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/data/drawers/LabelMergeDrawer.tsx"
+      ]
+    },
+    {
+      "component": "Button",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "label merge drawer (#20998): the Merge button of the drawer.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/data/drawers/LabelMergeDrawer.tsx"
+      ]
+    },
+    {
+      "component": "Text",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "label merge drawer (#20998): the section titles, the label values and their entity counts.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/data/drawers/LabelMergeDrawer.tsx"
+      ]
     }
   ]
 }
