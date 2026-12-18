@@ -3875,6 +3875,8 @@
   "Match on any elements included in the bundle": "バンドルに含まれる要素にマッチする",
   "Match STIX bundle to filter (pass bundle to OUT if filter matches)": "フィルターに従ってSTIXデータをマッチさせる（マッチしたらパス）",
   "Matches all indicator main observable types if none is listed.": "もし何もリストされていなければ、全ての指標となる主要な観測可能な型にマッチします。",
+  "Matches when any entry of the {filter} list changes": "{filter} リストのいずれかのエントリが変更されたときに一致します",
+  "Matches when no entry of the {filter} list changes": "{filter} リストのどのエントリも変更されないときに一致します",
   "matrix": "マトリックス",
   "Matrix in line view": "マトリックス・インライン・ビュー",
   "Matrix toolbar": "マトリックスのツールバー",

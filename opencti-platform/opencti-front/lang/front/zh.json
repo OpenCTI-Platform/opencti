@@ -3875,6 +3875,8 @@
   "Match on any elements included in the bundle": "在捆绑中包含的任何元素上匹配",
   "Match STIX bundle to filter (pass bundle to OUT if filter matches)": "根据过滤器匹配 STIX 数据（如果匹配则通过）",
   "Matches all indicator main observable types if none is listed.": "如果没有列出主要观测指标类型，则匹配所有指标类型。",
+  "Matches when any entry of the {filter} list changes": "当 {filter} 列表中的任意条目发生更改时匹配",
+  "Matches when no entry of the {filter} list changes": "当 {filter} 列表中没有任何条目发生更改时匹配",
   "matrix": "矩阵",
   "Matrix in line view": "矩阵内联视图",
   "Matrix toolbar": "矩阵工具栏",

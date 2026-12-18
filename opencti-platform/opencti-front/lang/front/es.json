@@ -3875,6 +3875,8 @@
   "Match on any elements included in the bundle": "Coincidir con cualquier elemento incluido en el paquete",
   "Match STIX bundle to filter (pass bundle to OUT if filter matches)": "Emparejar datos STIX según filtro (pasar si coinciden)",
   "Matches all indicator main observable types if none is listed.": "Coincide con todos los tipos observables principales del indicador si no se enumera ninguno.",
+  "Matches when any entry of the {filter} list changes": "Coincide cuando cambia cualquier entrada de la lista {filter}",
+  "Matches when no entry of the {filter} list changes": "Coincide cuando no cambia ninguna entrada de la lista {filter}",
   "matrix": "matriz",
   "Matrix in line view": "Vista en línea de la matriz",
   "Matrix toolbar": "Barra de herramientas de la matriz",

@@ -3875,6 +3875,8 @@
   "Match on any elements included in the bundle": "Correspondance sur tous les éléments inclus dans le bundle",
   "Match STIX bundle to filter (pass bundle to OUT if filter matches)": "Faire correspondre les données STIX selon le filtre (passer si correspondance)",
   "Matches all indicator main observable types if none is listed.": "Correspond à tous les types d'observables principaux des indicateurs si aucun n'est listé.",
+  "Matches when any entry of the {filter} list changes": "Correspond quand une entrée quelconque de la liste {filter} change",
+  "Matches when no entry of the {filter} list changes": "Correspond quand aucune entrée de la liste {filter} ne change",
   "matrix": "matrice",
   "Matrix in line view": "Vue en ligne de la matrice",
   "Matrix toolbar": "Barre d'outils de la matrice",
