@@ -332,6 +332,7 @@ jobs:
       run: |
         docker run --name backend-lint \
           -v ${{ github.workspace }}/.gitignore:/opt/opencti/.gitignore:ro \
+          -v ${{ github.workspace }}/scripts/ci/check-circular.mjs:/opt/opencti/scripts/ci/check-circular.mjs:ro \
           --env-file ${{ github.workspace }}/scripts/ci/ci-common.env \
           -e PYTHONUNBUFFERED=1  \
           filigran/builder:${{ github.sha }} \
@@ -342,7 +343,7 @@ jobs:
             # --dependencies only: the wider knip report (unused files and exports) still has a
             # large pre-existing backlog on both workspaces, so only declaration drift is enforced.
             yarn knip --dependencies
-            # Fails on new runtime import cycles only; existing ones are in .dependency-cruiser-known-violations.json.
+            # Fails on new runtime import cycles and on a stale .dependency-cruiser-circular-edges.txt.
             yarn check-circular
         '
 

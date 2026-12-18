@@ -1,11 +1,8 @@
-// Circular dependency check, run in CI with `yarn check-circular`.
-// Runtime cycles only: dynamic import() edges are dropped from the graph before cycle
-// detection, so a static cycle cannot hide behind a shorter cycle through an import().
-// Cycles through an import() are not checked.
-// Cycles that already exist are listed in .dependency-cruiser-known-violations.json and
-// ignored; only new ones fail.
-// `yarn depcruise src --config .dependency-cruiser.mjs --no-ignore-known` lists them all. Regenerate that file with `yarn check-circular:baseline`
-// after breaking a cycle, so it cannot come back.
+// Module graph for the circular dependency check, run in CI with `yarn check-circular`:
+// ../../scripts/ci/check-circular.mjs fails on circular imports missing from
+// .dependency-cruiser-circular-edges.txt and on lines of it that are no longer circular.
+// Regenerate that file with `yarn check-circular:baseline` after breaking a cycle, so it cannot come back.
+// Runtime cycles only: dynamic import() edges are left out of the graph, so cycles through an import() are not checked.
 /** @type {import('dependency-cruiser').IConfiguration} */
 export default {
   forbidden: [
