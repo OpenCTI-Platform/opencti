@@ -214,6 +214,7 @@ const rssHttpGetter = (): Getter => {
     responseType: 'text',
     headers: { 'User-Agent': RSS_FEED_USER_AGENT },
     maxContentLength: FEED_MAX_RESPONSE_SIZE,
+    feature: 'RSS feed',
   };
   const httpClient = getHttpClient(httpClientOptions);
   return async (uri: string) => {
@@ -385,7 +386,7 @@ const taxiiHttpGet = async (ingestion: BasicStoreEntityIngestionTaxii): Promise<
     certificates = { cert: ingestion.authentication_value.split(':')[0], key: ingestion.authentication_value.split(':')[1], ca: ingestion.authentication_value.split(':')[2] };
   }
 
-  const httpClientOptions: GetHttpClient = { headers: octiHeaders, responseType: 'json', certificates, maxContentLength: FEED_MAX_RESPONSE_SIZE };
+  const httpClientOptions: GetHttpClient = { headers: octiHeaders, responseType: 'json', certificates, maxContentLength: FEED_MAX_RESPONSE_SIZE, feature: 'TAXII feed' };
   const httpClient = getHttpClient(httpClientOptions);
   const preparedUri = ingestion.uri.endsWith('/') ? ingestion.uri : `${ingestion.uri}/`;
   const url = `${preparedUri}collections/${ingestion.collection}/objects/`;

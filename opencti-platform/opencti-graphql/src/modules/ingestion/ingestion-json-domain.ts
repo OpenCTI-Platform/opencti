@@ -123,7 +123,7 @@ export const executeJsonQuery = async (context: AuthContext, ingestion: BasicSto
       ca: certificateAuthenticationValue.split(':')[2],
     };
   }
-  const httpClientOptions: GetHttpClient = { headers, rejectUnauthorized: false, responseType: 'json', certificates, maxContentLength: FEED_MAX_RESPONSE_SIZE };
+  const httpClientOptions: GetHttpClient = { headers, rejectUnauthorized: false, responseType: 'json', certificates, maxContentLength: FEED_MAX_RESPONSE_SIZE, feature: 'JSON feed' };
   const httpClient = getHttpClient(httpClientOptions);
   // Prepare query params
   const queryVariables = filterVariablesForAttributes(ingestion.query_attributes ?? [], variables, 'query_param');

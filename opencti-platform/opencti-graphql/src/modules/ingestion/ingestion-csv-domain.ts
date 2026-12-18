@@ -324,6 +324,7 @@ export const fetchCsvFromUrl = async (csvMapper: CsvMapperParsed, ingestion: Bas
     responseType: limit === undefined ? 'arraybuffer' : 'stream',
     certificates,
     maxContentLength: FEED_MAX_RESPONSE_SIZE,
+    feature: 'CSV feed',
   };
   const httpClient = getHttpClient(httpClientOptions);
   const keepLine = keepCsvLine(csvMapper);
