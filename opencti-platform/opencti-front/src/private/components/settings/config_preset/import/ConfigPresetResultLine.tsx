@@ -108,6 +108,16 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
     case 'Saved filter already exists': return t_i18n('Saved filter already exists');
     case 'Saved filter name already exists': return t_i18n('Saved filter name already exists');
     case 'Dashboard variables cannot be used in a saved filter': return t_i18n('Dashboard variables cannot be used in a saved filter');
+    case 'Imported inactive: enable it manually': return t_i18n('Imported inactive: enable it manually');
+    case 'A built-in decay rule cannot be overwritten': return t_i18n('A built-in decay rule cannot be overwritten');
+    case 'Several decay rules have this name': return t_i18n('Several decay rules have this name');
+    case 'Another decay rule of the bundle has this name': return t_i18n('Another decay rule of the bundle has this name');
+    case 'Decay rule already exists': return t_i18n('Decay rule already exists');
+    case 'Decay rule name already exists': return t_i18n('Decay rule name already exists');
+    case 'Several decay exclusion rules have this name': return t_i18n('Several decay exclusion rules have this name');
+    case 'Another decay exclusion rule of the bundle has this name': return t_i18n('Another decay exclusion rule of the bundle has this name');
+    case 'Decay exclusion rule already exists': return t_i18n('Decay exclusion rule already exists');
+    case 'Decay exclusion rule name already exists': return t_i18n('Decay exclusion rule name already exists');
     case 'Several form intakes have this name': return t_i18n('Several form intakes have this name');
     case 'Another form intake of the bundle has this name': return t_i18n('Another form intake of the bundle has this name');
     case 'Form intake already exists': return t_i18n('Form intake already exists');
