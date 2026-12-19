@@ -1967,9 +1967,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@filigran/design-system@npm:1.17.0":
-  version: 1.17.0
-  resolution: "@filigran/design-system@npm:1.17.0"
+"@filigran/design-system@npm:1.18.0":
+  version: 1.18.0
+  resolution: "@filigran/design-system@npm:1.18.0"
   dependencies:
     "@dnd-kit/core": "npm:^6.3.1"
     "@dnd-kit/sortable": "npm:^10.0.0"
@@ -2010,7 +2010,7 @@ __metadata:
     react-dom: ^19.0.0
   bin:
     filigran-design-system: bin/install-skills.mjs
-  checksum: 10c0/8570eca85ac3f6e813ad34427744de3623ebd5071e26c6dd0fe21e4877e02f157e90216c376c6e1d0e9028886d3225112443d420073edc19e4e74755f91d9d43
+  checksum: 10c0/1e3db272985438998499e22abbdfda7b40eb5e98b7abe79a82a962fe05a4ca2d30f67884b1144685be4fe997df1d22d6ad9ea2b070d7a326a3a27c41c88ee7c9
   languageName: node
   linkType: hard
 
@@ -18540,7 +18540,7 @@ __metadata:
     "@faker-js/faker": "npm:10.6.0"
     "@filigran/chatbot": "npm:15.0.1"
     "@filigran/chatbot-legacy": "npm:@filigran/chatbot@1.1.2"
-    "@filigran/design-system": "npm:1.17.0"
+    "@filigran/design-system": "npm:1.18.0"
     "@fontsource/geologica": "npm:5.3.1"
     "@fontsource/ibm-plex-sans": "npm:5.3.1"
     "@fontsource/roboto": "npm:5.3.1"
