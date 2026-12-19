@@ -204,6 +204,35 @@ describe('DataTableToolBar', () => {
         }],
       });
     });
+
+    it('clears the Values search text after selecting an option', async () => {
+      mocks.fetchQuery.mockReturnValue({
+        toPromise: () => Promise.resolve({
+          members: { edges: [{ node: { id: 'user-2', name: 'Analyst', entity_type: 'User' } }] },
+        }),
+      });
+      const { user } = testRender(toolbar({ numberOfSelectedElements: 2, selectedElements: incidents }), { userContext });
+
+      await openFieldList(user, 'Add');
+      await user.click(screen.getByRole('option', { name: 'Assignees' }));
+
+      const valuesInput = screen.getByRole('combobox', { name: 'Values' });
+      await user.click(valuesInput);
+      await user.type(valuesInput, 'Anal');
+      await user.click(await screen.findByRole('option', { name: 'Analyst' }));
+
+      // The leftover search text is gone and the selection is still applied.
+      expect(valuesInput).toHaveValue('');
+
+      await user.click(screen.getByRole('button', { name: 'Update' }));
+      expect(lastTask()).toMatchObject({
+        display: true,
+        actions: [{
+          type: 'ADD',
+          context: { field: 'object-assignee', type: 'RELATION', values: [{ value: 'user-2' }] },
+        }],
+      });
+    });
   });
 
   describe('start an investigation', () => {

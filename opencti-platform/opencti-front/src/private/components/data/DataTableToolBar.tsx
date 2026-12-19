@@ -1502,6 +1502,7 @@ const DataTableToolBar = ({
               inputValue={actionsInputs[i]?.inputValue || ''}
               onInputChange={(newValue, meta) => {
                 if (meta.cause === 'type') searchContainers(i, newValue);
+                else setActionInputValue(i, newValue);
               }}
               onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
               renderOption={(option) => (
@@ -1557,6 +1558,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchMarkingDefinitions(i, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -1596,6 +1598,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchLabels(i, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -1736,6 +1739,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchExternalReferences(i, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -1775,6 +1779,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchAssignees(i, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -1814,6 +1819,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchParticipants(i, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -1890,6 +1896,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchVocabulary(i, selectedField, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -1970,6 +1977,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchKillChains(i, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -2017,6 +2025,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchActionInputOrganizations(i, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -2056,6 +2065,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchGroups(i, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -3055,6 +3065,7 @@ const DataTableToolBar = ({
           inputValue={actionsInputs[0]?.inputValue || ''}
           onInputChange={(newValue, meta) => {
             if (meta.cause === 'type') searchContainers(0, newValue);
+            else setActionInputValue(0, newValue);
           }}
           onValueChange={(next, meta) => handleChangeActionInputValues(0, next, meta.event)}
           renderOption={(option) => (
@@ -3167,6 +3178,7 @@ const DataTableToolBar = ({
           inputValue={organizationInput}
           onInputChange={(newValue, meta) => {
             if (meta.cause === 'type') searchOrganizations(newValue);
+            else setOrganizationInput(toSearch(newValue));
           }}
           onValueChange={(next) => setShareOrganizations(next as ActionOption[])}
           renderOption={(option) => (
@@ -3239,6 +3251,7 @@ const DataTableToolBar = ({
           inputValue={organizationInput}
           onInputChange={(newValue, meta) => {
             if (meta.cause === 'type') searchOrganizations(newValue);
+            else setOrganizationInput(toSearch(newValue));
           }}
           onValueChange={(next) => setShareOrganizations(next as ActionOption[])}
           renderOption={(option) => (
