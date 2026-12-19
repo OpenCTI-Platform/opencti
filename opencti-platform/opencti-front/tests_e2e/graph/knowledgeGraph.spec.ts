@@ -209,9 +209,16 @@ test.describe('Container knowledge graph', { tag: ['@ce'] }, () => {
     // clear of the details panel the selection opens.
     await graph.arrangeInMiddle([fixture.domain.id, fixture.ipv4.id]);
     await graph.waitForGraph(5);
-    await graph.clickNode(fixture.domain.id);
-    await graph.clickNode(fixture.ipv4.id, ['Shift']);
-    await expect(graph.getSelectionSummary(2)).toBeVisible();
+    // Each click is replayed until the selection it makes shows: a click the canvas does not register
+    // selects nothing, and only the IPv4 address would then be counted below (1 object instead of 2).
+    await expect(async () => {
+      await graph.clickNode(fixture.domain.id);
+      await expect(graph.getSelectionSummary(1)).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 30000 });
+    await expect(async () => {
+      await graph.clickNode(fixture.ipv4.id, ['Shift']);
+      await expect(graph.getSelectionSummary(2)).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 30000 });
     await expect(graph.getToolbarButton('Create a relationship')).toBeEnabled();
     await expect(graph.getToolbarButton('Create a sighting')).toBeEnabled();
     await graph.getToolbarButton('Create a relationship').click();
