@@ -25,7 +25,7 @@ const phase = (kill_chain_name: string, attackPatterns: { id: string; subs?: str
     name: id,
     description: null,
     x_mitre_id: null,
-    subAttackPatterns: subs.map((sub) => ({ attack_pattern_id: sub, name: sub, description: null, x_mitre_id: null })),
+    subAttackPatterns: subs.map((sub) => ({ attack_pattern_id: sub, name: sub, description: null, x_mitre_id: null, depth: sub.split('.').length - 1 })),
     subAttackPatternsSearchText: null,
     killChainPhasesIds: [],
   })),
@@ -80,6 +80,13 @@ describe('getKillChainTechniqueIds', () => {
       phase('other', [{ id: 'ap-3' }]),
     ];
     expect(getKillChainTechniqueIds(phases, 'mitre-attack')).toEqual(new Set(['ap-1', 'ap-1.1', 'ap-2']));
+  });
+});
+
+describe('getKillChainTechniqueIds with grandchildren', () => {
+  it('places a grandchild listed in the flat sub-technique list', () => {
+    const phases = [phase('disarm', [{ id: 'T1', subs: ['T1.1', 'T1.1.1', 'T1.2'] }])];
+    expect(getKillChainTechniqueIds(phases, 'disarm')).toEqual(new Set(['T1', 'T1.1', 'T1.1.1', 'T1.2']));
   });
 });
 
