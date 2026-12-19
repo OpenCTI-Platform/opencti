@@ -59,6 +59,7 @@ ERROR_TYPE_DRAFT_LOCK = "DRAFT_LOCKED"
 ERROR_TYPE_WORK_NOT_ALIVE = "WORK_NOT_ALIVE"
 ERROR_TYPE_TIMEOUT = "Request timed out"
 ERROR_TYPE_FUNCTIONAL = "FUNCTIONAL_ERROR"
+ERROR_TYPE_FORBIDDEN = "FORBIDDEN_ACCESS"
 
 #: Platform "doc_code" are a stable contract.
 EXPECTED_FUNCTIONAL_ERROR_DOC_CODES = [
@@ -1763,8 +1764,12 @@ class OpenCTIStix2:
             try:
                 self.opencti.query(mutation, {"id": entity_id, "fileRef": file_ref})
             except ValueError as error:
-                # A refused file must not keep the entity's other staged files out
-                is_refusal = ERROR_TYPE_FUNCTIONAL in str(error)
+                # A refused file must not keep the entity's other staged files out.
+                # A marking the sync user may not use is refused as forbidden access.
+                is_refusal = any(
+                    error_type in str(error)
+                    for error_type in (ERROR_TYPE_FUNCTIONAL, ERROR_TYPE_FORBIDDEN)
+                )
                 if not is_refusal:
                     raise
                 if first_refusal is None:

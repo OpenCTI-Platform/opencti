@@ -4,7 +4,7 @@ import { ATTR_DB_NAMESPACE, ATTR_DB_OPERATION_NAME, SEMATTRS_DB_NAME, SEMATTRS_D
 import * as R from 'ramda';
 import { v4 as uuidv4 } from 'uuid';
 import { ACCOUNT_STATUS_ACTIVE, isFeatureEnabled } from '../config/conf';
-import { FunctionalError, UnsupportedError } from '../config/errors';
+import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../config/errors';
 import { telemetry } from '../config/tracing';
 import { getEntitiesMapFromCache, getEntityFromCache } from '../database/cache';
 import { extractIdsFromStoreObject, isNotEmptyField, READ_INDEX_INTERNAL_RELATIONSHIPS, REDACTED_INFORMATION, RESTRICTED_INFORMATION } from '../database/utils';
@@ -1105,7 +1105,7 @@ export const controlUserRestrictDeleteAgainstElement = <T extends ObjectWithCrea
     if (noThrow) {
       return false;
     }
-    throw FunctionalError('Restricted to delete this element (not the technical creator)', { user_id: user.id, element_id: existingElement.id });
+    throw ForbiddenAccess('Restricted to delete this element (not the technical creator)', { user_id: user.id, element_id: existingElement.id });
   }
   return true;
 };
@@ -1125,7 +1125,7 @@ export const validateMarking = async (context: AuthContext, user: AuthUser, mark
   const userMarking = (user.allowed_marking || []).map((m) => markings.get(m.internal_id)).filter((m) => isNotEmptyField(m)) as BasicStoreCommon[];
   const userMarkingIds = userMarking.map((marking) => extractIdsFromStoreObject(marking)).flat();
   if (!userMarkingIds.includes(markingId)) {
-    throw FunctionalError('User trying to create the data has missing markings', { id: markingId, user_markings: userMarkingIds });
+    throw ForbiddenAccess('User trying to create the data has missing markings', { id: markingId, user_markings: userMarkingIds });
   }
 };
 
