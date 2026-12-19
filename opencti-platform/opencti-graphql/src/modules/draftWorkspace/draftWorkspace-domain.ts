@@ -422,7 +422,7 @@ export const addDraftWorkspace = async (context: AuthContext, user: AuthUser, in
     user,
     event_type: 'mutation',
     event_scope: 'create',
-    event_access: 'extended',
+    event_access: 'administration',
     message: `creates draft workspace \`${createdDraftWorkspace.name}\``,
     context_data: {
       id: createdDraftWorkspace.id,
@@ -570,7 +570,7 @@ export const deleteDraftWorkspace = async (context: AuthContext, user: AuthUser,
     user,
     event_type: 'mutation',
     event_scope: 'delete',
-    event_access: 'extended',
+    event_access: 'administration',
     message: `deletes draft workspace \`${deleted.name}\``,
     context_data: {
       id: deleted.id,
