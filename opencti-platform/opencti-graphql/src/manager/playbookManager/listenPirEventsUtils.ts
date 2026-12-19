@@ -13,6 +13,7 @@ import { isStixMatchFilterGroup } from '../../utils/filtering/filtering-stix/sti
 import { isEventCreateRelationship, isEventInPirRelationship, isEventUpdateOnEntity, isValidEventType } from './playbookManagerUtils';
 import { STIX_SPEC_VERSION } from '../../database/stix';
 import { playbookExecutor } from './playbookExecutor';
+import { dispatchPlaybookStreamExecution } from './playbookStreamDispatcher';
 import { PIR_IDS_SUBFILTER, PIR_SCORE_FILTER, PIR_SCORE_SUBFILTER } from '../../utils/filtering/filtering-constants';
 import { STIX_EXT_OCTI } from '../../types/stix-2-1-extensions';
 
@@ -199,20 +200,27 @@ export const listenPirEvents = async (
           type: 'bundle',
           objects: [stixEntity],
         };
-        await playbookExecutor({
-          eventId,
-          // Basic
-          executionId: uuidv4(),
+        const entityId = stixEntity.id;
+        // Dispatched, never run inline in the stream consumer (see PlaybookStreamDispatcher)
+        await dispatchPlaybookStreamExecution({
           playbookId: playbook.id,
-          dataInstanceId: stixEntity.id,
-          definition: def,
-          // Steps
-          previousStep: null,
-          nextStep,
-          // Data
-          previousStepBundle: null,
-          bundle,
-          event: streamEvent.data,
+          entityId,
+          eventId,
+          run: () => playbookExecutor({
+            eventId,
+            // Basic
+            executionId: uuidv4(),
+            playbookId: playbook.id,
+            dataInstanceId: entityId,
+            definition: def,
+            // Steps
+            previousStep: null,
+            nextStep,
+            // Data
+            previousStepBundle: null,
+            bundle,
+            event: streamEvent.data,
+          }),
         });
       }
     }
