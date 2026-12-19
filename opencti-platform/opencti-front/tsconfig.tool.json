@@ -3,7 +3,8 @@
   "include": [
     "script",
     "*.ts",
-    "tests_e2e/frontUrl.ts"
+    "tests_e2e/frontUrl.ts",
+    ".dependency-cruiser.mjs"
   ],
   "files": [],
   "compilerOptions": {
