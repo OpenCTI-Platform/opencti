@@ -18863,7 +18863,7 @@ __metadata:
     vitest: "npm:5.1.2"
     winston: "npm:3.19.0"
     winston-daily-rotate-file: "npm:5.0.0"
-    ws: "npm:8.23.2"
+    ws: "npm:8.23.3"
     xml2js: "npm:0.6.2"
     zod: "npm:4.6.7"
   languageName: unknown
@@ -24102,9 +24102,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ws@npm:8.23.2, ws@npm:^8.18.0, ws@npm:^8.23.0":
-  version: 8.23.2
-  resolution: "ws@npm:8.23.2"
+"ws@npm:8.23.3, ws@npm:^8.18.0, ws@npm:^8.23.0":
+  version: 8.23.3
+  resolution: "ws@npm:8.23.3"
   peerDependencies:
     bufferutil: ^4.0.1
     utf-8-validate: ">=5.0.2"
@@ -24113,7 +24113,7 @@ __metadata:
       optional: true
     utf-8-validate:
       optional: true
-  checksum: 10c0/ed6dbe8af82a68ee3cd4229ad39cd2f292543e179d0625cdb937bcc7aa9ac1978c03379c62656ed1e70c9034ad87daa839b2e2bc835bf3249ec16800addf084e
+  checksum: 10c0/ca3dae11b6a6d2f053b094c5bf3d5ecf870b6ffb871229a0e7222a52859e0e6fc67724e45c357ada3dc8a08bddcee85b38d7551be56df28516926adb4a6e1d75
   languageName: node
   linkType: hard
 
