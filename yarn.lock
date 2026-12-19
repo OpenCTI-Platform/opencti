@@ -18653,7 +18653,7 @@ __metadata:
     react-pdf: "npm:11.1.0"
     react-relay: "npm:21.0.1"
     react-relay-network-modern: "npm:6.2.2"
-    react-router: "npm:8.5.4"
+    react-router: "npm:8.5.5"
     react-syntax-highlighter: "npm:16.1.2"
     react-transition-group: "npm:4.4.5"
     react-virtualized: "npm:10.0.2"
@@ -20632,9 +20632,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-router@npm:8.5.4":
-  version: 8.5.4
-  resolution: "react-router@npm:8.5.4"
+"react-router@npm:8.5.5":
+  version: 8.5.5
+  resolution: "react-router@npm:8.5.5"
   dependencies:
     "@remix-run/route-pattern": "npm:^0.22.1"
     cookie-es: "npm:^3.1.1"
@@ -20650,7 +20650,7 @@ __metadata:
       optional: true
     react-dom:
       optional: true
-  checksum: 10c0/13eb548045aca386c7f00d5b8f079dbc8558bd05f0a52e7f1e312fa96c7a05e6a1d1ee2063a33b6c7e0e8023c18f5afe1aba4ad049d5f8c53f7266be88d548a6
+  checksum: 10c0/16c47e0022ca908e4d01b411cbe0693344f74074ca24886f385e50b77a05879d0c07f3e078e1de55891444502562eaf91dfe1feceb07eb0e51c3c20a6d500f3b
   languageName: node
   linkType: hard
 
