@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildDate,
+  buildCalendarDate,
+  calendarDateToISOString,
   dateFiltersValueForDisplay,
   dateFormat,
   dayEndDate,
@@ -61,6 +63,22 @@ describe('Time utils', () => {
       expect(buildDate('2024-06-15')).toEqual(new Date('2024-06-15'));
       expect(buildDate(null)).toBeNull();
       expect(buildDate(undefined)).toBeNull();
+    });
+  });
+
+  describe('calendar date helpers', () => {
+    it('uses the UTC calendar day when building a date for the local picker', () => {
+      const date = buildCalendarDate('1980-11-24T00:00:00.000Z');
+
+      expect(date?.getFullYear()).toBe(1980);
+      expect(date?.getMonth()).toBe(10);
+      expect(date?.getDate()).toBe(24);
+    });
+
+    it('serializes a locally selected day as UTC midnight', () => {
+      expect(calendarDateToISOString(new Date(1980, 10, 24, 15, 30)))
+        .toBe('1980-11-24T00:00:00.000Z');
+      expect(calendarDateToISOString(null)).toBeNull();
     });
   });
 

@@ -3,6 +3,7 @@ import { createIntl, IntlShape } from 'react-intl';
 import { buildDateFormatters, DateFormatters } from './dateFormatters';
 import { DEFAULT_DATE_DISPLAY } from './dateDisplay';
 import { EMPTY_VALUE } from './String';
+import { buildCalendarDate } from './Time';
 
 const intl = createIntl({ locale: 'en-us', messages: {} });
 // Built in local time, as dates are displayed in the time zone of the browser.
@@ -61,6 +62,13 @@ describe('dateFormatters', () => {
   it('should write nnd with the chosen date format and never a time', () => {
     expect(buildDateFormatters(intl, { dateFormat: 'dmy_slash', timeFormat: 'minutes' }).nnd(date)).toEqual('06/02/2024');
     expect(buildDateFormatters(intl, { dateFormat: 'iso', timeFormat: 'seconds' }).nnd(date)).toEqual('2024-02-06');
+  });
+
+  it('should display a stored UTC calendar date unchanged in the local time zone', () => {
+    const storedDate = buildCalendarDate('1980-11-24T00:00:00.000Z');
+    const dateOnly = buildDateFormatters(intl, { dateFormat: 'mdy_slash', timeFormat: 'minutes' });
+
+    expect(dateOnly.nnd(storedDate)).toBe('11/24/1980');
   });
 
   it('should write the time alone with the chosen time format', () => {
