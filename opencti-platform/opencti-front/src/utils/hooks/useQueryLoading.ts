@@ -1,6 +1,6 @@
 import { GraphQLTaggedNode, useQueryLoader, UseQueryLoaderLoadQueryOptions, VariablesOf } from 'react-relay';
 import { OperationType, PreloadableConcreteRequest } from 'relay-runtime';
-import { useEffect, useRef } from 'react';
+import { startTransition, useEffect, useRef } from 'react';
 import { equals } from 'ramda';
 
 const useQueryLoading = <T extends OperationType>(
@@ -13,9 +13,17 @@ const useQueryLoading = <T extends OperationType>(
   if (!equals(variables, varRef.current)) {
     varRef.current = variables;
   }
-  // refetch when variables change
+  // refetch when variables change; run as a transition so the current rows
+  // stay on screen instead of suspending to the fallback
   useEffect(() => {
-    loadQuery(variables, { ...opts, fetchPolicy: 'store-and-network' });
+    // first load stays urgent so the Suspense fallback shows; only reloads transition
+    if (queryRef) {
+      startTransition(() => {
+        loadQuery(variables, { ...opts, fetchPolicy: 'store-and-network' });
+      });
+    } else {
+      loadQuery(variables, { ...opts, fetchPolicy: 'store-and-network' });
+    }
   }, [varRef.current]);
 
   return queryRef;
@@ -31,9 +39,17 @@ export const useQueryLoadingWithLoadQuery = <T extends OperationType>(
   if (!equals(variables, varRef.current)) {
     varRef.current = variables;
   }
-  // refetch when variables change
+  // refetch when variables change; run as a transition so the current rows
+  // stay on screen instead of suspending to the fallback
   useEffect(() => {
-    queryLoader[1](variables, { ...opts, fetchPolicy: 'store-and-network' });
+    // first load stays urgent so the Suspense fallback shows; only reloads transition
+    if (queryLoader[0]) {
+      startTransition(() => {
+        queryLoader[1](variables, { ...opts, fetchPolicy: 'store-and-network' });
+      });
+    } else {
+      queryLoader[1](variables, { ...opts, fetchPolicy: 'store-and-network' });
+    }
   }, [varRef.current]);
 
   return queryLoader;
