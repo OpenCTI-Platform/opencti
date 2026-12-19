@@ -20,6 +20,7 @@ import {
   type DroppedValue,
   formatCustomFieldValue,
   formatDisplayValue,
+  isEmptyFieldValue,
   isEmptyValue,
   relationKey,
   resolveInitialStatus,
@@ -444,17 +445,31 @@ const computeContentPreview = async (context: AuthContext, user: AuthUser, entit
 
 // region fields
 const isListedField = (name: string) => !name.startsWith('i_') && !UNLISTED_FIELDS.has(name);
-const displayOrNull = (value: unknown) => (isEmptyValue(value) ? null : formatDisplayValue(value));
+const displayOrNull = (value: unknown, fieldName?: string) => (
+  (fieldName ? isEmptyFieldValue(fieldName, value) : isEmptyValue(value)) ? null : formatDisplayValue(value)
+);
 
-const noteFields = (dropped: DroppedValue[]): PreviewField[] => dropped.map((value) => ({
-  name: value.name,
-  label: value.label,
-  kind: value.kind,
-  status: PreviewFieldStatus.Note,
-  survivorValue: null,
-  sourceValue: value.display,
-  value: null,
-}));
+// A ref's objects may be split between notes, by audience: one field each, their values joined
+const noteFields = (dropped: DroppedValue[]): PreviewField[] => {
+  const byName = new Map<string, PreviewField>();
+  dropped.forEach((value) => {
+    const listed = byName.get(value.name);
+    if (listed) {
+      listed.sourceValue = `${listed.sourceValue}, ${value.display}`;
+      return;
+    }
+    byName.set(value.name, {
+      name: value.name,
+      label: value.label,
+      kind: value.kind,
+      status: PreviewFieldStatus.Note,
+      survivorValue: null,
+      sourceValue: value.display,
+      value: null,
+    });
+  });
+  return Array.from(byName.values());
+};
 
 // Refs the user can't see are not loaded with the entity: their count tells that something hidden moves
 const hasHiddenRefs = async (context: AuthContext, visibleEntity: StoreEntity) => {
@@ -492,10 +507,10 @@ const computeChangeTypeFields = async (context: AuthContext, entity: StoreEntity
   const dropped = await computeDroppedValues(context, entity, targetType);
   const droppedNames = new Set(dropped.values.filter((v) => v.kind !== 'custom').map((v) => v.name));
   const kept = (name: string, label: string, kind: PreviewField['kind'], value: unknown): PreviewField => ({
-    name, label, kind, status: PreviewFieldStatus.Kept, survivorValue: null, sourceValue: displayOrNull(value), value: displayOrNull(value),
+    name, label, kind, status: PreviewFieldStatus.Kept, survivorValue: null, sourceValue: displayOrNull(value, name), value: displayOrNull(value, name),
   });
   const attributes = Array.from(schemaAttributesDefinition.getAttributes(entity.entity_type).values())
-    .filter((attribute) => isListedField(attribute.name) && !droppedNames.has(attribute.name) && !isEmptyValue((entity as any)[attribute.name]))
+    .filter((attribute) => isListedField(attribute.name) && !droppedNames.has(attribute.name) && !isEmptyFieldValue(attribute.name, (entity as any)[attribute.name]))
     .map((attribute) => kept(attribute.name, attribute.label, 'attribute', (entity as any)[attribute.name]));
   const refs = schemaRelationsRefDefinition.getRelationsRef(entity.entity_type)
     .filter((ref) => !droppedNames.has(ref.name) && !isEmptyValue((entity as any)[ref.name]))
@@ -528,8 +543,8 @@ const computeMergeFields = async (context: AuthContext, survivor: StoreEntity, s
     sourceValue: unknown,
     added: unknown[] = [],
   ) => {
-    const survivorValues = [survivorValue].flat().filter((v) => !isEmptyValue(v));
-    const sourceValues = [sourceValue, ...added].flat().filter((v) => !isEmptyValue(v));
+    const survivorValues = [survivorValue].flat().filter((v) => !isEmptyFieldValue(name, v));
+    const sourceValues = [sourceValue, ...added].flat().filter((v) => !isEmptyFieldValue(name, v));
     if (survivorValues.length === 0 && sourceValues.length === 0) return;
     let value: unknown;
     let status = PreviewFieldStatus.Kept;
@@ -548,7 +563,15 @@ const computeMergeFields = async (context: AuthContext, survivor: StoreEntity, s
     } else {
       value = survivorValues.length > 0 ? survivorValue : sourceValue;
     }
-    fields.push({ name, label, kind, status, survivorValue: displayOrNull(survivorValue), sourceValue: displayOrNull(sourceValue), value: displayOrNull(value) });
+    fields.push({
+      name,
+      label,
+      kind,
+      status,
+      survivorValue: displayOrNull(survivorValue, name),
+      sourceValue: displayOrNull(sourceValue, name),
+      value: displayOrNull(value, name),
+    });
   };
   const sourceAttributes = schemaAttributesDefinition.getAttributes(source.entity_type);
   Array.from(schemaAttributesDefinition.getAttributes(targetType).values())

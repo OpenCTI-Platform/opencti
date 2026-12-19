@@ -14667,6 +14667,7 @@ type Query {
     search: String
   ): StixDomainObjectConnection @auth(for: [KNOWLEDGE])
   stixDomainObjectsExportFiles(first: Int, exportContext: ExportContext!): FileConnection @auth(for: [KNOWLEDGE_KNGETEXPORT])
+  stixDomainObjectChangeTypeTargets(entityType: String!): [String!]! @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
   stixDomainObjectChangeTypePreview(id: String!, newType: String!): TypeChangePreview @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
   stixDomainObjectsMergePreview(survivorId: String!, sourceId: String!): TypeChangePreview @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
   stixDomainObjectsTimeSeries(

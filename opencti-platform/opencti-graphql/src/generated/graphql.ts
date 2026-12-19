@@ -26280,6 +26280,7 @@ export type Query = {
   stixCyberObservablesTimeSeries?: Maybe<Array<Maybe<TimeSeries>>>;
   stixDomainObject?: Maybe<StixDomainObject>;
   stixDomainObjectChangeTypePreview?: Maybe<TypeChangePreview>;
+  stixDomainObjectChangeTypeTargets: Array<Scalars['String']['output']>;
   stixDomainObjects?: Maybe<StixDomainObjectConnection>;
   stixDomainObjectsDistribution?: Maybe<Array<Maybe<Distribution>>>;
   stixDomainObjectsExportFiles?: Maybe<FileConnection>;
@@ -29019,6 +29020,11 @@ export type QueryStixDomainObjectArgs = {
 export type QueryStixDomainObjectChangeTypePreviewArgs = {
   id: Scalars['String']['input'];
   newType: Scalars['String']['input'];
+};
+
+
+export type QueryStixDomainObjectChangeTypeTargetsArgs = {
+  entityType: Scalars['String']['input'];
 };
 
 
@@ -53627,6 +53633,7 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   stixCyberObservablesTimeSeries?: Resolver<Maybe<Array<Maybe<ResolversTypes['TimeSeries']>>>, ParentType, ContextType, Partial<QueryStixCyberObservablesTimeSeriesArgs>>;
   stixDomainObject?: Resolver<Maybe<ResolversTypes['StixDomainObject']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectArgs, 'id'>>;
   stixDomainObjectChangeTypePreview?: Resolver<Maybe<ResolversTypes['TypeChangePreview']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectChangeTypePreviewArgs, 'id' | 'newType'>>;
+  stixDomainObjectChangeTypeTargets?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectChangeTypeTargetsArgs, 'entityType'>>;
   stixDomainObjects?: Resolver<Maybe<ResolversTypes['StixDomainObjectConnection']>, ParentType, ContextType, Partial<QueryStixDomainObjectsArgs>>;
   stixDomainObjectsDistribution?: Resolver<Maybe<Array<Maybe<ResolversTypes['Distribution']>>>, ParentType, ContextType, RequireFields<QueryStixDomainObjectsDistributionArgs, 'field' | 'operation'>>;
   stixDomainObjectsExportFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectsExportFilesArgs, 'exportContext'>>;
