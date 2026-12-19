@@ -21,6 +21,7 @@ import { PlaybookEditionFormQuery } from '@components/data/playbooks/__generated
 import { PlaybookEditionForm_playbook$key } from '@components/data/playbooks/__generated__/PlaybookEditionForm_playbook.graphql';
 import { useFormatter } from '../../../../components/i18n';
 import TextField from '../../../../components/TextField';
+import SwitchField from '../../../../components/fields/SwitchField';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 
 export const playbookEditionFormQuery = graphql`
@@ -38,6 +39,7 @@ const playbookEditionFragment = graphql`
     name
     description
     playbook_running
+    playbook_debug
     playbook_definition
   }
 `;
@@ -53,6 +55,7 @@ export const playbookMutationFieldPatch = graphql`
 interface PlaybookEditionFormData {
   name: string;
   description: string | null | undefined;
+  playbook_debug: boolean;
 }
 
 interface PlaybookEditionFormProps {
@@ -68,6 +71,7 @@ const PlaybookEditionForm: FunctionComponent<PlaybookEditionFormProps> = ({ quer
   const initialValues: PlaybookEditionFormData = {
     name: playbookData.name,
     description: playbookData.description,
+    playbook_debug: playbookData.playbook_debug ?? false,
   };
 
   const playbookValidation = Yup.object().shape({
@@ -116,6 +120,23 @@ const PlaybookEditionForm: FunctionComponent<PlaybookEditionFormProps> = ({ quer
             fullWidth={true}
             className="mt-5"
             onSubmit={handleSubmitField}
+          />
+          {/* Runtime debug logs of this playbook (no restart): every event it receives is logged with the match result */}
+          <Field
+            component={SwitchField}
+            type="checkbox"
+            name="playbook_debug"
+            label={t_i18n('Debug logs')}
+            tooltip="Log every event this playbook receives, with whether its entry matched and why, in the platform logs"
+            containerstyle={{ marginTop: 20 }}
+            onChange={(_: string, value: string) => {
+              commitUpdate({
+                variables: {
+                  id: playbookData.id,
+                  input: { key: 'playbook_debug', value: [value] },
+                },
+              });
+            }}
           />
         </Form>
       )}

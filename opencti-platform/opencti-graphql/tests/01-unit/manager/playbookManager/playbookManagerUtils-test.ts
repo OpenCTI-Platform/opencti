@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildFilterEventContext,
+  buildPlaybookSkippedEvent,
+  isDebugPlaybook,
   isEventCreateRelationship,
   isEventInPirRelationship,
   isEventUpdateOnEntity,
   isPlaybookInDebugList,
   isValidEventType,
+  PlaybookSkipReason,
   StreamDataEventTypeEnum,
 } from '../../../../src/manager/playbookManager/playbookManagerUtils';
 import * as stixRelationship from '../../../../src/schema/stixRelationship';
@@ -280,6 +283,83 @@ describe('playbookManagerUtils', () => {
 
     it('should return false for an empty debug list', () => {
       expect(isPlaybookInDebugList([], 'playbook-a')).toBe(false);
+    });
+  });
+
+  describe('isDebugPlaybook', () => {
+    it('should be on when the runtime playbook_debug attribute is true', () => {
+      expect(isDebugPlaybook('playbook-not-in-config-list', true)).toBe(true);
+    });
+
+    it('should be off when the attribute is false or absent and the config list does not name the playbook', () => {
+      expect(isDebugPlaybook('playbook-not-in-config-list', false)).toBe(false);
+      expect(isDebugPlaybook('playbook-not-in-config-list')).toBe(false);
+    });
+  });
+
+  describe('buildPlaybookSkippedEvent', () => {
+    const data = {
+      id: 'report--4f5c0b7a-0000-4000-8000-000000000001',
+      type: 'report',
+      name: 'Weekly report',
+      extensions: { 'extension-definition--ea279b3e-5c71-4632-ac08-831c66a786ba': { type: 'Report' } },
+    } as any;
+    const eventId = '1765463000000-0';
+    const markingFilter = { key: ['objectMarking'], operator: 'not_has_changed', values: [], mode: 'or' } as any;
+    const typeFilter = { key: ['entity_type'], operator: 'eq', values: ['Report'], mode: 'or' } as any;
+
+    it('should return null when the event starts the playbook', () => {
+      const result = buildPlaybookSkippedEvent({ eventId, eventType: 'update', data, isValidEvent: true, explanation: { matched: true } });
+      expect(result).toBeNull();
+    });
+
+    it('should record a filter mismatch with the key and the operator of the first false filter', () => {
+      const result = buildPlaybookSkippedEvent({
+        eventId,
+        eventType: 'update',
+        data,
+        isValidEvent: true,
+        explanation: { matched: false, filter: markingFilter },
+      });
+      expect(result).toEqual({
+        event_id: eventId,
+        event_date: new Date(1765463000000).toISOString(),
+        event_type: 'update',
+        entity_id: data.id,
+        entity_type: 'Report',
+        entity_name: 'Weekly report',
+        reason: PlaybookSkipReason.FILTER_MISMATCH,
+        filter_key: 'objectMarking',
+        filter_operator: 'not_has_changed',
+      });
+    });
+
+    it('should record an event type the entry does not listen to', () => {
+      const result = buildPlaybookSkippedEvent({ eventId, eventType: 'delete', data, isValidEvent: false, explanation: { matched: true } });
+      expect(result?.reason).toBe(PlaybookSkipReason.EVENT_TYPE_DISABLED);
+      expect(result?.filter_key).toBeNull();
+    });
+
+    it('should record an element the playbook user cannot access', () => {
+      const result = buildPlaybookSkippedEvent({
+        eventId,
+        eventType: 'update',
+        data,
+        isValidEvent: true,
+        explanation: { matched: false, accessDenied: true, filter: null },
+      });
+      expect(result?.reason).toBe(PlaybookSkipReason.ACCESS_DENIED);
+    });
+
+    it('should not record an entity outside the entity types of the entry', () => {
+      const result = buildPlaybookSkippedEvent({
+        eventId,
+        eventType: 'update',
+        data,
+        isValidEvent: true,
+        explanation: { matched: false, filter: typeFilter },
+      });
+      expect(result).toBeNull();
     });
   });
 });

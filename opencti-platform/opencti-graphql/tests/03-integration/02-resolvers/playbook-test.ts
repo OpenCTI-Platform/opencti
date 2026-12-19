@@ -54,6 +54,12 @@ const READ_PLAYBOOK = gql`
       description
       playbook_running
       playbook_definition
+      playbook_debug
+      skipped_events {
+        event_id
+        reason
+        filter_key
+      }
       created_at
       updated_at
       creators {
@@ -287,6 +293,8 @@ describe('Playbook resolver standard behavior', () => {
       const playbook = queryResult.data?.playbook;
       expect(playbook?.name).toEqual('Playbook1');
       expect(playbook?.playbook_running).toEqual(false);
+      // A playbook that never received an event has no skipped events (opencti #21045)
+      expect(playbook?.skipped_events).toEqual([]);
       // created_at and updated_at should be returned and should match the original values
       expect(playbook?.created_at).toBeDefined();
       expect(playbook?.updated_at).toBeDefined();
