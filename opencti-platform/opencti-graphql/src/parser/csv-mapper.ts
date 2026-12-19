@@ -13,7 +13,7 @@ import { CsvMapperRepresentationType } from '../modules/internal/csvMapper/csvMa
 import { getHashesNames, isCsvValidRepresentationType } from '../modules/internal/csvMapper/csvMapper-utils';
 import { fillDefaultValues, getAttributesConfiguration, getEntitySettingFromCache } from '../modules/entitySetting/entitySetting-utils';
 import type { AuthContext, AuthUser } from '../types/user';
-import { UnsupportedError } from '../config/errors';
+import { BadUserInputError, UnsupportedError } from '../config/errors';
 import { internalFindByIdsMapped } from '../database/middleware-loader';
 import type { BasicStoreObject } from '../types/store';
 import { INPUT_MARKINGS } from '../schema/general';
@@ -263,7 +263,7 @@ const handleAttributes = (
     } else if (refDef || ['from', 'to'].includes(attribute.key)) {
       handleBasedOnAttribute(attribute, input, refDef, otherEntities, refEntities);
     } else {
-      throw UnsupportedError('Unknown schema for attribute:', { attribute });
+      throw BadUserInputError('Unknown schema for attribute:', { attribute });
     }
   });
 };

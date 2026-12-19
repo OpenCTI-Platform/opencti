@@ -141,9 +141,10 @@ export const InternalSubscriptionError = () => error(INTERNAL_SUBSCRIPTION_ERROR
   genre: CATEGORY_TECHNICAL,
 });
 
+// The entity exists but the user cannot see it: the client can request access to it (request access feature).
 export const ACCESS_REQUIRED = 'ACCESS_REQUIRED';
 export const AccessRequiredError = (reason?: string, data?: any) => error(ACCESS_REQUIRED, reason || 'Access required', {
-  http_status: 500,
+  http_status: 403,
   genre: CATEGORY_BUSINESS,
   ...data,
 });
@@ -202,7 +203,7 @@ export const MissingReferenceError = (data?: any) => error(MISSING_REF_ERROR, 'E
 
 export const VALIDATION_ERROR = 'VALIDATION_ERROR';
 export const ValidationError = (message: string, field?: string | number, data?: any) => error(VALIDATION_ERROR, message, {
-  http_status: 500,
+  http_status: 400,
   genre: CATEGORY_BUSINESS,
   field,
   ...(data ?? {}),
@@ -298,6 +299,7 @@ export const FUNCTIONAL_ERRORS = [
   ALREADY_DELETED_ERROR,
   MISSING_REF_ERROR,
   VALIDATION_ERROR,
+  ACCESS_REQUIRED,
   RESOURCE_NOT_FOUND_ERROR,
   LOCK_ERROR,
   CLIENT_ABORT_ERROR,
