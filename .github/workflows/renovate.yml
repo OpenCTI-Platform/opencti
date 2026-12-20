@@ -91,7 +91,7 @@ jobs:
         run: sudo chown -R 12021:0 /tmp/renovate/
 
       - name: Run Renovate
-        uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
+        uses: renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30 # v48.0.3
         with:
           token: ${{ steps.app-token.outputs.token }}
           # Renovate updates this version itself (docker image ghcr.io/renovatebot/renovate).
