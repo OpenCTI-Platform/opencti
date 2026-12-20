@@ -13333,10 +13333,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fast-json-patch@npm:3.1.4":
-  version: 3.1.4
-  resolution: "fast-json-patch@npm:3.1.4"
-  checksum: 10c0/7cb4dbe3719ad7ba2729800871eddc16242b722c46e8417b24cddcec25c098fc6bcb8e6a68f4251d37552c74ca639fd5c0d87280adc3c08f4edadb0f6c094377
+"fast-json-patch@npm:3.2.0":
+  version: 3.2.0
+  resolution: "fast-json-patch@npm:3.2.0"
+  checksum: 10c0/8e2273e13baa9e502d675542bf399e802216875f053dfac4839252f019361beb46bb3e03cc8ce5858a5c60fbe0a12f0360757d105f3e5865a5d41af47fb8e69b
   languageName: node
   linkType: hard
 
@@ -18947,7 +18947,7 @@ __metadata:
     express: "npm:5.3.0"
     express-rate-limit: "npm:8.7.6"
     express-session: "npm:1.19.0"
-    fast-json-patch: "npm:3.1.4"
+    fast-json-patch: "npm:3.2.0"
     file-type: "npm:22.3.0"
     form-data: "npm:4.0.7"
     github-api: "npm:3.4.0"
