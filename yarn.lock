@@ -941,10 +941,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cfworker/json-schema@npm:4.1.8, @cfworker/json-schema@npm:^4.1.4":
-  version: 4.1.8
-  resolution: "@cfworker/json-schema@npm:4.1.8"
-  checksum: 10c0/315cbdee20a7ef505d1e37a5e51c166e39f014f8b61c43c962dbd95c24ea182ddce84268b62ad1bfcee0cfebb8855128b3d2a576ffb5731d6b2982d874ff33e9
+"@cfworker/json-schema@npm:4.1.9, @cfworker/json-schema@npm:^4.1.4":
+  version: 4.1.9
+  resolution: "@cfworker/json-schema@npm:4.1.9"
+  checksum: 10c0/8fe234e863f19c839b6add6e627f3b090f1289edbd736e0e1db7238968896aaf2d9d34eef588d252ea8777434ec04434f405d798f657e15185a187e2bb636043
   languageName: node
   linkType: hard
 
@@ -18690,7 +18690,7 @@ __metadata:
   resolution: "opencti-front@workspace:opencti-platform/opencti-front"
   dependencies:
     "@analytics/google-analytics": "npm:1.1.0"
-    "@cfworker/json-schema": "npm:4.1.8"
+    "@cfworker/json-schema": "npm:4.1.9"
     "@emotion/react": "npm:11.14.0"
     "@emotion/styled": "npm:11.14.1"
     "@eslint/js": "npm:10.0.1"

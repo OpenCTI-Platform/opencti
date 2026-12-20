@@ -35,7 +35,7 @@
   },
   "dependencies": {
     "@analytics/google-analytics": "1.1.0",
-    "@cfworker/json-schema": "4.1.8",
+    "@cfworker/json-schema": "4.1.9",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
     "@filigran/chatbot": "15.0.1",
