@@ -5,16 +5,16 @@ __metadata:
   version: 10
   cacheKey: 10c0
 
-"3d-force-graph@npm:^1.80":
-  version: 1.80.3
-  resolution: "3d-force-graph@npm:1.80.3"
+"3d-force-graph@npm:^1.81":
+  version: 1.81.0
+  resolution: "3d-force-graph@npm:1.81.0"
   dependencies:
     accessor-fn: "npm:1"
     kapsule: "npm:^1.16"
     three: "npm:>=0.179 <1"
-    three-forcegraph: "npm:1"
-    three-render-objects: "npm:^1.41"
-  checksum: 10c0/58bcee549fab88e2100b19adbc64fedc4bfdcd89219214474e508a222c7161d9c57e1df07ea2b6b80a02fddf83e0cd2933411274e2c51c735c3e600df14b766c
+    three-forcegraph: "npm:^1.44"
+    three-render-objects: "npm:^1.46"
+  checksum: 10c0/7634ab5df0a9f0818db828c4bd7a476bf957955fbbaeb8d5c11a5b92a1740263dd1bda21c0e83c7530ea014b84ddd0887518269f1bbaadfb383f78a8cd7d101f
   languageName: node
   linkType: hard
 
@@ -18800,7 +18800,7 @@ __metadata:
     react-dom: "npm:19.3.1"
     react-draggable: "npm:4.7.2"
     react-force-graph-2d: "npm:1.29.4"
-    react-force-graph-3d: "npm:1.29.3"
+    react-force-graph-3d: "npm:1.30.0"
     react-grid-layout: "npm:2.4.0"
     react-intl: "npm:12.2.3"
     react-markdown: "npm:10.1.0"
@@ -20496,16 +20496,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-force-graph-3d@npm:1.29.3":
-  version: 1.29.3
-  resolution: "react-force-graph-3d@npm:1.29.3"
+"react-force-graph-3d@npm:1.30.0":
+  version: 1.30.0
+  resolution: "react-force-graph-3d@npm:1.30.0"
   dependencies:
-    3d-force-graph: "npm:^1.80"
+    3d-force-graph: "npm:^1.81"
     prop-types: "npm:15"
     react-kapsule: "npm:^2.6"
   peerDependencies:
     react: "*"
-  checksum: 10c0/2590892ea336a578385fe31fe3babfc5fbf02fff4552c4ab555509a1f1fe1c87b80d0d72273d014f18db63fbcc5ea4d42830726b7f184d59c6e3794fe3bba44f
+  checksum: 10c0/ef593cbd109a1c91887e8bdb8101e22d69e035a30bafe19dae398f220a833a325926df97af9a47e142479d0e95728daf02d7e5d69ba21d9ff97aac158bf42592
   languageName: node
   linkType: hard
 
@@ -22742,7 +22742,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"three-forcegraph@npm:1":
+"three-forcegraph@npm:^1.44":
   version: 1.44.1
   resolution: "three-forcegraph@npm:1.44.1"
   dependencies:
@@ -22763,7 +22763,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"three-render-objects@npm:^1.41":
+"three-render-objects@npm:^1.46":
   version: 1.46.0
   resolution: "three-render-objects@npm:1.46.0"
   dependencies:
