@@ -13532,15 +13532,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"file-type@npm:22.3.0":
-  version: 22.3.0
-  resolution: "file-type@npm:22.3.0"
+"file-type@npm:22.4.0":
+  version: 22.4.0
+  resolution: "file-type@npm:22.4.0"
   dependencies:
     "@tokenizer/inflate": "npm:^0.6.0"
-    strtok3: "npm:^10.6.3"
+    strtok3: "npm:^10.10.1"
     token-types: "npm:^6.1.2"
     uint8array-extras: "npm:^1.6.0"
-  checksum: 10c0/0b592d008da7acb89a79d91d90c9b07a367f3246da323c156180378a933f97045c27428047b167a8913d65818686181b7ca10781d5d9ef8d39c8f62dd765d484
+  checksum: 10c0/64f8b42c5a78f990c7dd6992e284d831196a532a83d51c61c569f42eac669107bf6a10cffe7b3fe35cfeaba2368fd76d87f47dac77d0c813db8620792ec49a2a
   languageName: node
   linkType: hard
 
@@ -18948,7 +18948,7 @@ __metadata:
     express-rate-limit: "npm:8.7.6"
     express-session: "npm:1.19.0"
     fast-json-patch: "npm:3.2.0"
-    file-type: "npm:22.3.0"
+    file-type: "npm:22.4.0"
     form-data: "npm:4.0.7"
     github-api: "npm:3.4.0"
     globals: "npm:17.15.0"
@@ -22561,7 +22561,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"strtok3@npm:^10.3.4, strtok3@npm:^10.6.3, strtok3@npm:^10.8.0":
+"strtok3@npm:^10.10.1, strtok3@npm:^10.3.4, strtok3@npm:^10.8.0":
   version: 10.10.1
   resolution: "strtok3@npm:10.10.1"
   dependencies:
