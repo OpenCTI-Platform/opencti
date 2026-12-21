@@ -100,7 +100,8 @@ describe('RFC-OCTI-0013/TST-005 StixDomainObjectChangeTypeDrawer', () => {
   it('follows the task that resumes a change stopped by a transient error, then opens the entity', async () => {
     const resumedTaskId = '5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a';
     mocks.readTask
-      .mockResolvedValueOnce(task({ work: { errors: [{ message: `Lock timeout (resumed by the task ${resumedTaskId})` }] } }))
+      // The resuming task is named on the task, whatever the error says
+      .mockResolvedValueOnce(task({ task_resumed_by: resumedTaskId, work: { errors: [{ message: 'Lock timeout' }] } }))
       .mockResolvedValueOnce(task({ id: resumedTaskId }));
     await confirmChange();
 
@@ -167,6 +168,8 @@ describe('RFC-OCTI-0013/TST-005 StixDomainObjectChangeTypeDrawer', () => {
     await confirmChange();
 
     expect(await screen.findByText('1 / 4')).toBeInTheDocument();
+    // As every background task launched from the UI: a link to the page of the tasks
+    expect(screen.getByRole('link', { name: 'the dedicated page' })).toHaveAttribute('href', '/dashboard/data/processing/tasks');
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
 

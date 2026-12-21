@@ -38,15 +38,19 @@ export const fieldsSummary = (fields: ReadonlyArray<TypeChangePreviewFieldData>,
   return parts.length > 0 ? join(parts) : t('None');
 };
 
+// The removed relations of the API include those combined into an identical one, which the detail lists under their group:
+// the summary tells them apart, so that both read the same
 export const relationsSummary = (
   summary: { readonly kept: number; readonly changed: number; readonly relatedTo: number; readonly removed: number },
   t: Translate,
+  combined = 0,
 ) => {
   const parts = [
     { n: summary.kept, label: t('kept') },
     { n: summary.changed, label: t('changed') },
     { n: summary.relatedTo, label: t('related to') },
-    { n: summary.removed, label: t('removed') },
+    { n: summary.removed - combined, label: t('removed') },
+    { n: combined, label: t('combined with an identical relation') },
   ].filter((p) => p.n > 0).map((p) => `${p.n} ${p.label}`);
   return parts.length > 0 ? join(parts) : t('None');
 };

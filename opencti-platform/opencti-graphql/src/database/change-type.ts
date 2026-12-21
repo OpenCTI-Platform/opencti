@@ -337,7 +337,7 @@ const createDroppedValuesNote = async (context: AuthContext, entity: StoreEntity
   for (const values of restricted.values()) {
     notes.push(await createNote(values, values[0].organizationIds as string[]));
   }
-  return notes[0];
+  return notes;
 };
 // endregion
 
@@ -685,7 +685,8 @@ export interface ChangeTypeResult {
   relationsConverted: number;
   relationsCombined: number;
   relationsRemoved: number;
-  noteId: string | undefined;
+  // The notes of dropped values: more than one when some values are restricted to other organizations
+  noteIds: string[];
   timings: Record<string, number>;
 }
 
@@ -1046,14 +1047,14 @@ export const changeEntityType = async (
     await onProgress({ processed, expected });
     endStep('plan');
     let relationsRemoved = 0;
-    let noteId: string | undefined;
+    let noteIds: string[] = [];
     let standardId: string = entity.standard_id;
     if (!isResume) {
       // The note is created before anything is deleted: a replay never loses its values, at worst creates it twice
       const dropped = await computeDroppedValues(context, entity, toType);
       if (withNote && dropped.values.length > 0) {
-        const note = await createDroppedValuesNote(context, entity, toType, dropped);
-        noteId = note.internal_id;
+        const notes = await createDroppedValuesNote(context, entity, toType, dropped);
+        noteIds = notes.map((note) => note.internal_id);
       }
       await cleanInferencesBeforeRetype(context, entityId, groups, types, rules);
       const deletion = await deleteDroppedContent(context, entity, toType, toRemove, rules);
@@ -1103,7 +1104,7 @@ export const changeEntityType = async (
       relationsConverted,
       relationsCombined,
       relationsRemoved,
-      noteId,
+      noteIds,
       timings,
     };
   } catch (err: any) {
@@ -1124,7 +1125,7 @@ export const changeEntityType = async (
     await onProgress({ processed, expected });
   }
   endStep('inferences');
-  const logged = Object.fromEntries(Object.entries(result).filter(([key]) => !['previousStandardId', 'standardId', 'noteId'].includes(key)));
+  const logged = Object.fromEntries(Object.entries(result).filter(([key]) => !['previousStandardId', 'standardId', 'noteIds'].includes(key)));
   logApp.info('[OPENCTI] Entity type changed', { ...logged, inferencesFailed, id: entityId });
   return result;
 };

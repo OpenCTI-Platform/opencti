@@ -16111,6 +16111,7 @@ export type ListTask = BackgroundTask & {
   task_expected_number?: Maybe<Scalars['Int']['output']>;
   task_ids?: Maybe<Array<Scalars['ID']['output']>>;
   task_processed_number?: Maybe<Scalars['Int']['output']>;
+  task_resumed_by?: Maybe<Scalars['String']['output']>;
   type?: Maybe<BackgroundTaskType>;
   work?: Maybe<Work>;
 };
@@ -26205,6 +26206,7 @@ export type Query = {
   stixCyberObservablesTimeSeries?: Maybe<Array<Maybe<TimeSeries>>>;
   stixDomainObject?: Maybe<StixDomainObject>;
   stixDomainObjectChangeTypePreview?: Maybe<TypeChangePreview>;
+  stixDomainObjectChangeTypePreviewRelations?: Maybe<StixCoreRelationshipConnection>;
   stixDomainObjectChangeTypeTargets: Array<Scalars['String']['output']>;
   stixDomainObjects?: Maybe<StixDomainObjectConnection>;
   stixDomainObjectsDistribution?: Maybe<Array<Maybe<Distribution>>>;
@@ -28945,6 +28947,16 @@ export type QueryStixDomainObjectArgs = {
 export type QueryStixDomainObjectChangeTypePreviewArgs = {
   id: Scalars['String']['input'];
   newType: Scalars['String']['input'];
+};
+
+
+export type QueryStixDomainObjectChangeTypePreviewRelationsArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  id: Scalars['String']['input'];
+  otherType: Scalars['String']['input'];
+  relationshipType: Scalars['String']['input'];
+  side: TypeChangePreviewSide;
 };
 
 
@@ -50453,6 +50465,7 @@ export type ListTaskResolvers<ContextType = any, ParentType extends ResolversPar
   task_expected_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   task_ids?: Resolver<Maybe<Array<ResolversTypes['ID']>>, ParentType, ContextType>;
   task_processed_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  task_resumed_by?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   type?: Resolver<Maybe<ResolversTypes['BackgroundTaskType']>, ParentType, ContextType>;
   work?: Resolver<Maybe<ResolversTypes['Work']>, ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
@@ -53519,6 +53532,7 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   stixCyberObservablesTimeSeries?: Resolver<Maybe<Array<Maybe<ResolversTypes['TimeSeries']>>>, ParentType, ContextType, Partial<QueryStixCyberObservablesTimeSeriesArgs>>;
   stixDomainObject?: Resolver<Maybe<ResolversTypes['StixDomainObject']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectArgs, 'id'>>;
   stixDomainObjectChangeTypePreview?: Resolver<Maybe<ResolversTypes['TypeChangePreview']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectChangeTypePreviewArgs, 'id' | 'newType'>>;
+  stixDomainObjectChangeTypePreviewRelations?: Resolver<Maybe<ResolversTypes['StixCoreRelationshipConnection']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectChangeTypePreviewRelationsArgs, 'id' | 'otherType' | 'relationshipType' | 'side'>>;
   stixDomainObjectChangeTypeTargets?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectChangeTypeTargetsArgs, 'entityType'>>;
   stixDomainObjects?: Resolver<Maybe<ResolversTypes['StixDomainObjectConnection']>, ParentType, ContextType, Partial<QueryStixDomainObjectsArgs>>;
   stixDomainObjectsDistribution?: Resolver<Maybe<Array<Maybe<ResolversTypes['Distribution']>>>, ParentType, ContextType, RequireFields<QueryStixDomainObjectsDistributionArgs, 'field' | 'operation'>>;

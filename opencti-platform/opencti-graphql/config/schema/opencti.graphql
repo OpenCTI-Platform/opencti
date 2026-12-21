@@ -1177,6 +1177,8 @@ type ListTask implements BackgroundTask {
   # ListTask
   task_ids: [ID!]
   work: Work
+  # A change of type stopped by a transient error is resumed by this task
+  task_resumed_by: String @ff(flags: ["CROSS_TYPE_MERGE"])
 }
 
 type QueryTask implements BackgroundTask {
@@ -14669,6 +14671,14 @@ type Query {
   stixDomainObjectsExportFiles(first: Int, exportContext: ExportContext!): FileConnection @auth(for: [KNOWLEDGE_KNGETEXPORT])
   stixDomainObjectChangeTypeTargets(entityType: String!): [String!]! @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
   stixDomainObjectChangeTypePreview(id: String!, newType: String!): TypeChangePreview @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
+  stixDomainObjectChangeTypePreviewRelations(
+    id: String!
+    relationshipType: String!
+    side: TypeChangePreviewSide!
+    otherType: String!
+    first: Int
+    after: ID
+  ): StixCoreRelationshipConnection @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
   stixDomainObjectsMergePreview(survivorId: String!, sourceId: String!): TypeChangePreview @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
   stixDomainObjectsTimeSeries(
     authorId: String

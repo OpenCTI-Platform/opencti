@@ -14,6 +14,7 @@
   "workflows": "рабочие процессы",
   "A workflow transition of this entity is still running.": "Переход рабочего процесса для этой сущности ещё выполняется.",
   "The types this entity can change into could not be loaded": "Не удалось загрузить типы, в которые можно изменить эту сущность",
+  "combined with an identical relation": "объединены с идентичной связью",
   "A restricted entity of this type already exists": "Ограниченная сущность этого типа уже существует",
   "A {type} named {name} already exists": "{type} с именем {name} уже существует",
   "Between the merged entities": "Между объединёнными сущностями",

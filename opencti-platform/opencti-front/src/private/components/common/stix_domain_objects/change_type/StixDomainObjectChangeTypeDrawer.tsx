@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { graphql } from 'react-relay';
 import { commitLocalUpdate } from 'relay-runtime';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Alert, Paper, ProgressBar, Select, SelectContent, SelectHelperText, SelectItem, SelectLabel, SelectTrigger, SelectValue, Text } from '@filigran/design-system';
 import Button from '@common/button/Button';
 import Tag from '@common/tag/Tag';
@@ -89,6 +89,9 @@ const taskQuery = graphql`
       task_processed_number
       task_expected_number
       # The task manager lists the failure of a change of type on the task's work, not on the task
+      ... on ListTask {
+        task_resumed_by
+      }
       work {
         errors {
           message
@@ -103,9 +106,6 @@ const TASK_POLL_INTERVAL = 2000;
 const TASK_MAX_READ_FAILURES = 5;
 // A preview, or the list of the new types, that takes longer is given up: the user can try again
 export const PREVIEW_TIMEOUT = 30000;
-// A change of type stopped by a transient error is resumed by a new task, whose id the task manager writes in the error
-// (changeTypeOperationCallback): the drawer follows it instead of reporting a failure
-const RESUMED_BY_TASK = /\(resumed by the task ([0-9a-f-]{36})\)/;
 
 type Preview = NonNullable<StixDomainObjectChangeTypeDrawerPreviewQuery$data['stixDomainObjectChangeTypePreview']>;
 
@@ -314,7 +314,8 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
         }
         // The work's errors are written before the task completes: a completed task without one changed the entity
         const error = current.work?.errors?.find((e) => e?.message)?.message ?? undefined;
-        const resumedBy = error?.match(RESUMED_BY_TASK)?.[1];
+        // A change stopped by a transient error is resumed by a new task, named on this one: followed instead of a failure
+        const resumedBy = current.task_resumed_by ?? undefined;
         if (resumedBy) {
           setTask({ id: resumedBy, processed, expected });
           polling.current = setTimeout(() => followTask(resumedBy), TASK_POLL_INTERVAL);
@@ -401,7 +402,17 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
           />
         )}
         {!task.error && !task.lost && (
-          <Alert severity="info" title={t_i18n('The change runs in the background. You can close this panel: it goes on.')} />
+          <Alert
+            severity="info"
+            title={t_i18n('The change runs in the background. You can close this panel: it goes on.')}
+            description={(
+              <span>
+                {t_i18n('The background task has been executed. You can monitor it on')}{' '}
+                <Link to="/dashboard/data/processing/tasks">{t_i18n('the dedicated page')}</Link>
+                .
+              </span>
+            )}
+          />
         )}
         <FormButtonContainer>
           <Button variant="secondary" onClick={onClose}>{t_i18n('Close')}</Button>
@@ -448,7 +459,7 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
             <Text variant="content-base-bold" as="h3">{t_i18n('Changes')}</Text>
             <Paper elevation={2} padding={16} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <SummaryRow label={t_i18n('Fields')} value={fieldsSummary(preview.fields, t_i18n)} />
-              <SummaryRow label={t_i18n('Relations')} value={relationsSummary(preview.relationsSummary, t_i18n)} />
+              <SummaryRow label={t_i18n('Relations')} value={relationsSummary(preview.relationsSummary, t_i18n, preview.relationGroups.reduce((total, group) => total + group.combined, 0))} />
               <SummaryRow label={t_i18n('Other content')} value={contentSummary(preview.content, t_i18n)} />
               <div>
                 <Button variant="tertiary" size="small" onClick={() => setShowDetails(!showDetails)}>
@@ -461,7 +472,7 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
             <TypeChangePreviewDetails
               preview={preview}
               mode="changeType"
-              relationsAction={<TypeChangePreviewRelations entityId={entity.id} newType={newType} />}
+              relationsAction={<TypeChangePreviewRelations entityId={entity.id} groups={preview.relationGroups} />}
             />
           )}
           <Alert

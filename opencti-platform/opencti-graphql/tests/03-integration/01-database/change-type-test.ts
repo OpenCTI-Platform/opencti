@@ -191,12 +191,12 @@ describe('RFC-OCTI-0013/TST-002 Change of type in place', () => {
     } as any);
     notes.forEach((note) => track(note));
     if (dropped.length > 0) {
-      expect(result.noteId).toBeDefined();
-      expect(notes.map((n) => n.internal_id)).toContain(result.noteId);
-      const note = notes.find((n) => n.internal_id === result.noteId);
+      expect(result.noteIds).toHaveLength(1);
+      expect(notes.map((n) => n.internal_id)).toContain(result.noteIds[0]);
+      const note = notes.find((n) => n.internal_id === result.noteIds[0]);
       expect(note.attribute_abstract).toBe(`Values from ${sourceType} ${name}`);
     } else {
-      expect(result.noteId).toBeUndefined();
+      expect(result.noteIds).toEqual([]);
       expect(notes.length).toBe(0);
     }
 
@@ -239,7 +239,7 @@ describe('RFC-OCTI-0013/TST-002 Change of type in place', () => {
 
     // Replay: nothing left to do, no second note
     const replay = await changeEntityType(testContext, ADMIN_USER, entity.internal_id, { fromType: sourceType, toType: targetType });
-    expect(replay.noteId).toBeUndefined();
+    expect(replay.noteIds).toEqual([]);
     expect(replay.relationsConverted).toBe(0);
     expect(replay.relationsCombined).toBe(0);
   });
@@ -282,7 +282,7 @@ describe('RFC-OCTI-0013/TST-002 Change of type in place', () => {
     const report = await reportOf(`CT kept duplicate report ${suffix}`, [variantOf.internal_id, exploits.internal_id]);
     const result = await changeEntityType(testContext, ADMIN_USER, malware.internal_id, { fromType: ENTITY_TYPE_MALWARE, toType: ENTITY_TYPE_TOOL });
     // "Is family" goes to a note, deleted with the rest
-    if (result.noteId) track({ internal_id: result.noteId, entity_type: ENTITY_TYPE_CONTAINER_NOTE });
+    result.noteIds.forEach((id) => track({ internal_id: id, entity_type: ENTITY_TYPE_CONTAINER_NOTE }));
     expect(result.relationsCombined).toBe(1);
     const after = await fullRelationsList<BasicStoreRelation>(testContext, ADMIN_USER, ABSTRACT_STIX_CORE_RELATIONSHIP, { fromOrToId: malware.internal_id });
     expect(after.map((r) => r.internal_id).sort()).toEqual([relatedTo.internal_id, exploits.internal_id].sort());
@@ -319,7 +319,7 @@ describe('RFC-OCTI-0013/TST-002 Change of type in place', () => {
     expect(exportFiles.map((f) => f.name)).toEqual([`ct-export-${suffix}.txt`]);
     expect(await allFilesForPaths(testContext, ADMIN_USER, [`export/${ENTITY_TYPE_MALWARE}/${malware.internal_id}`])).toEqual([]);
     // The note lists the sample (by its hash, its representative value), so it gets the sample's marking on top of the entity's
-    const note = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, result.noteId as string);
+    const note = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, result.noteIds[0]);
     track(note);
     expect(note.content).toContain(`${suffix}`.padStart(32, '0'));
     expect(note.objectMarking.map((m: any) => m.internal_id)).toContain(redMarking.internal_id);
@@ -364,7 +364,7 @@ describe('RFC-OCTI-0013/TST-002 Change of type in place', () => {
 
     const result = await changeEntityType(testContext, ADMIN_USER, individual.internal_id, { fromType: ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL, toType: ENTITY_TYPE_INTRUSION_SET });
 
-    const note = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, result.noteId as string);
+    const note = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, result.noteIds[0]);
     track(note);
     expect(note.content).toContain('1970-01-01');
   });

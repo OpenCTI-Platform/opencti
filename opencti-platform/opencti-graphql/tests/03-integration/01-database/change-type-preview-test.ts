@@ -217,12 +217,12 @@ describe('RFC-OCTI-0013/TST-004 Preview of a change of type or a merge', () => {
     // Fields: the ones previewed to the note are the ones in the note, the kept ones are still there
     const noteFields = preview.fields.filter((f) => f.status === PreviewFieldStatus.Note);
     if (noteFields.length > 0) {
-      const note = track(await internalLoadById<any>(testContext, ADMIN_USER, result.noteId as string));
+      const note = track(await internalLoadById<any>(testContext, ADMIN_USER, result.noteIds[0]));
       expect(note.entity_type).toBe(ENTITY_TYPE_CONTAINER_NOTE);
       const rows = note.content.split('\n').filter((line: string) => line.startsWith('| ') && !line.startsWith('| Field'));
       expect(rows.map((row: string) => row.split(' | ')[0].slice(2))).toEqual(noteFields.map((f) => f.label));
     } else {
-      expect(result.noteId).toBeUndefined();
+      expect(result.noteIds).toEqual([]);
     }
     const changed = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, entity.internal_id);
     preview.fields.filter((f) => f.status === PreviewFieldStatus.Kept && f.kind === 'attribute').forEach((field) => {
@@ -372,6 +372,22 @@ describe('RFC-OCTI-0013/TST-004 Preview of a change of type or a merge', () => {
       combined: 0,
       relations: { edges: [{ node: { id: relation.internal_id } }] },
     }]);
+    // A group's relations a page at a time, without computing the preview again
+    const { data: page } = await queryAsAdminWithSuccess({
+      query: gql`
+        query ChangeTypePreviewRelations($id: String!, $relationshipType: String!, $side: TypeChangePreviewSide!, $otherType: String!) {
+          stixDomainObjectChangeTypePreviewRelations(id: $id, relationshipType: $relationshipType, side: $side, otherType: $otherType, first: 10) {
+            pageInfo { globalCount hasNextPage }
+            edges { node { id } }
+          }
+        }
+      `,
+      variables: { id: entity.internal_id, relationshipType: RELATION_VARIANT_OF, side: 'from', otherType: ENTITY_TYPE_MALWARE },
+    });
+    expect(page?.stixDomainObjectChangeTypePreviewRelations).toEqual({
+      pageInfo: { globalCount: 1, hasNextPage: false },
+      edges: [{ node: { id: relation.internal_id } }],
+    });
     // Same-type merges keep today's merge screen
     const sameType = await queryAsAdmin({
       query: gql`query MergePreview($survivorId: String!, $sourceId: String!) { stixDomainObjectsMergePreview(survivorId: $survivorId, sourceId: $sourceId) { targetType } }`,

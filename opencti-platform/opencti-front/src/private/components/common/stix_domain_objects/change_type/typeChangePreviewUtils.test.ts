@@ -36,6 +36,8 @@ describe('RFC-OCTI-0013/TST-005 typeChangePreviewUtils', () => {
 
   it('summarizes the relations by kind of change', () => {
     expect(relationsSummary({ kept: 17, changed: 2, relatedTo: 3, removed: 0 }, t)).toBe('17 kept · 2 changed · 3 related to');
+    // Relations combined into an identical one are counted apart from those removed, as the detail lists them
+    expect(relationsSummary({ kept: 0, changed: 1, relatedTo: 0, removed: 2 }, t, 1)).toBe('1 changed · 1 removed · 1 combined with an identical relation');
   });
 
   it('summarizes the other content with lowercase types', () => {

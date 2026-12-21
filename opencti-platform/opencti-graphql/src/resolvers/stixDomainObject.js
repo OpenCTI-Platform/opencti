@@ -34,6 +34,7 @@ import { loadAssignees, loadParticipants } from '../database/members';
 import {
   stixDomainObjectChangeType,
   stixDomainObjectChangeTypePreview,
+  stixDomainObjectChangeTypePreviewRelations,
   stixDomainObjectChangeTypeTargets,
   stixDomainObjectsMergePreview,
   typeChangePreviewGroupRelations,
@@ -59,6 +60,9 @@ const stixDomainObjectResolvers = {
     stixDomainObjectsExportFiles: (_, { exportContext, first }, context) => stixDomainObjectsExportFiles(context, context.user, exportContext, { first }),
     stixDomainObjectChangeTypeTargets: (_, { entityType }) => stixDomainObjectChangeTypeTargets(entityType),
     stixDomainObjectChangeTypePreview: (_, { id, newType }, context) => stixDomainObjectChangeTypePreview(context, context.user, id, newType),
+    stixDomainObjectChangeTypePreviewRelations: (_, { id, relationshipType, side, otherType, first, after }, context) => {
+      return stixDomainObjectChangeTypePreviewRelations(context, context.user, id, { relationshipType, side, otherType }, { first, after });
+    },
     stixDomainObjectsMergePreview: (_, { survivorId, sourceId }, context) => stixDomainObjectsMergePreview(context, context.user, survivorId, sourceId),
   },
   TypeChangePreviewRelationGroup: {

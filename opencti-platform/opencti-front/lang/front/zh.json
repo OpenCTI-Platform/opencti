@@ -14,6 +14,7 @@
   "workflows": "工作流",
   "A workflow transition of this entity is still running.": "此实体的工作流转换仍在进行中。",
   "The types this entity can change into could not be loaded": "无法加载此实体可更改为的类型",
+  "combined with an identical relation": "已与相同的关系合并",
   "A restricted entity of this type already exists": "已存在此类型的受限实体",
   "A {type} named {name} already exists": "名为 {name} 的 {type} 已存在",
   "Between the merged entities": "合并实体之间",
