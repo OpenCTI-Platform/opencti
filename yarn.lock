@@ -4191,9 +4191,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@mui/x-date-pickers@npm:9.19.0":
-  version: 9.19.0
-  resolution: "@mui/x-date-pickers@npm:9.19.0"
+"@mui/x-date-pickers@npm:9.20.0":
+  version: 9.20.0
+  resolution: "@mui/x-date-pickers@npm:9.20.0"
   dependencies:
     "@babel/runtime": "npm:^7.29.7 || ^8.0.0"
     "@mui/utils": "npm:^9.6.0"
@@ -4235,7 +4235,7 @@ __metadata:
       optional: true
     moment-jalaali:
       optional: true
-  checksum: 10c0/4c6fd4534e002a8c689acaf288c2ceb806d17a22539c963a6245c7adb8910d3dd22223793ca4a079c28d0fc599435b9a254d88e707b5f4907266031215abbe3f
+  checksum: 10c0/9a854936904d6f836641b67027176eb5509299493e075abde6d7764d6872a526e1821374e13a91f17b730bf60384bff4b715c08d4a937825f3b552ad370add0c
   languageName: node
   linkType: hard
 
@@ -18445,7 +18445,7 @@ __metadata:
     "@mui/icons-material": "npm:9.6.0"
     "@mui/lab": "npm:9.0.0-beta.11"
     "@mui/material": "npm:9.6.0"
-    "@mui/x-date-pickers": "npm:9.19.0"
+    "@mui/x-date-pickers": "npm:9.20.0"
     "@opentelemetry/api": "npm:1.10.0"
     "@opentelemetry/core": "npm:3.2.0"
     "@opentelemetry/sdk-logs": "npm:3.2.0"
