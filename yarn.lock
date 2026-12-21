@@ -145,9 +145,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@apollo/server@npm:5.5.4":
-  version: 5.5.4
-  resolution: "@apollo/server@npm:5.5.4"
+"@apollo/server@npm:5.5.5":
+  version: 5.5.5
+  resolution: "@apollo/server@npm:5.5.5"
   dependencies:
     "@apollo/cache-control-types": "npm:^1.0.3"
     "@apollo/server-gateway-interface": "npm:^2.0.0"
@@ -163,8 +163,8 @@ __metadata:
     "@graphql-tools/schema": "npm:^10.0.0 <10.1.2"
     "@graphql-tools/utils": "npm:^10.9.1 || ^11.0.0 || >=12.0.0 <12.0.2"
     async-retry: "npm:^1.2.1"
-    body-parser: "npm:^2.2.2"
-    content-type: "npm:^1.0.5"
+    body-parser: "npm:^2.4.0"
+    content-type: "npm:^2.0.0"
     cors: "npm:^2.8.5"
     finalhandler: "npm:^2.1.0"
     loglevel: "npm:^1.6.8"
@@ -173,7 +173,7 @@ __metadata:
     whatwg-mimetype: "npm:^4.0.0"
   peerDependencies:
     graphql: ^16.11.0
-  checksum: 10c0/aa5778c2dbe3350abafd549bdb59917962f4e905cf62f1c6a12de9fda98f0dcee21486d1b027b8dd2e164f984a0a221078a617e6be2191ee49999bf5f0e46949
+  checksum: 10c0/da1f343deea3138148c6c0f1711be30a9ac5f8bcb0a171b80b97d5369b44b1fd3c36a869b461c1057eab792ca88123760f6658ee27e879e8e8e045ae9e1e36a8
   languageName: node
   linkType: hard
 
@@ -10486,7 +10486,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"body-parser@npm:2.4.0, body-parser@npm:^2.2.2, body-parser@npm:^2.3.0":
+"body-parser@npm:2.4.0, body-parser@npm:^2.3.0, body-parser@npm:^2.4.0":
   version: 2.4.0
   resolution: "body-parser@npm:2.4.0"
   dependencies:
@@ -18843,7 +18843,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "opencti-graphql@workspace:opencti-platform/opencti-graphql"
   dependencies:
-    "@apollo/server": "npm:5.5.4"
+    "@apollo/server": "npm:5.5.5"
     "@as-integrations/express5": "npm:1.1.2"
     "@aws-sdk/client-s3": "npm:3.1192.0"
     "@aws-sdk/client-sts": "npm:3.1192.0"
