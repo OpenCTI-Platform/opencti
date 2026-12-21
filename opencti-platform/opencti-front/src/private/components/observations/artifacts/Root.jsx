@@ -113,6 +113,7 @@ const RootArtifact = () => {
                       overview: (
                         <StixCyberObservable
                           stixCyberObservableData={stixCyberObservable}
+                          hasAnalysesTab={false}
                         />
                       ),
                       knowledge: (
