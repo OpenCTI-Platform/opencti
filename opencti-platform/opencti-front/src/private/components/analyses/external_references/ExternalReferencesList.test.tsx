@@ -9,6 +9,19 @@ import ExternalReferencesList from './ExternalReferencesList';
 import { ShowMorePagination } from '../../../../utils/hooks/useShowMore';
 import { ExternalReferencesListTestQuery } from './__generated__/ExternalReferencesListTestQuery.graphql';
 
+// The search input needs the chatbot context of the application: a plain field stands for it
+vi.mock('../../../../components/SearchInput', () => ({
+  default: ({ onSubmit, keyword }: { onSubmit: (value: string) => void; keyword?: string }) => (
+    <input
+      aria-label="Search"
+      defaultValue={keyword}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') onSubmit(event.currentTarget.value);
+      }}
+    />
+  ),
+}));
+
 const ENTITY_ID = 'malware--test';
 
 const testQuery = graphql`
@@ -40,7 +53,7 @@ const fakePagination: ShowMorePagination = {
   refetch: vi.fn(),
 };
 
-const Panel = ({ onSearch }: { onSearch?: (term: string) => void }) => {
+const Panel = ({ search, onSearch }: { search?: string; onSearch?: (term: string) => void }) => {
   const environment = useRelayEnvironment();
   return (
     <QueryRenderer<ExternalReferencesListTestQuery>
@@ -54,6 +67,7 @@ const Panel = ({ onSearch }: { onSearch?: (term: string) => void }) => {
               edges={props.stixCoreObject.externalReferences?.edges ?? []}
               globalCount={props.stixCoreObject.externalReferences?.pageInfo.globalCount}
               pagination={fakePagination}
+              search={search}
               onSearch={onSearch}
             />
           )
@@ -64,11 +78,13 @@ const Panel = ({ onSearch }: { onSearch?: (term: string) => void }) => {
 };
 
 interface RenderOptions {
+  // The term already searched
+  search?: string;
   onSearch?: (term: string) => void;
 }
 
 const renderPanel = (count: number, url: string | null = null, options: RenderOptions = {}) => {
-  const { relayEnv, user } = testRender(<Panel onSearch={options.onSearch} />, { userContext: admin });
+  const { relayEnv, user } = testRender(<Panel search={options.search} onSearch={options.onSearch} />, { userContext: admin });
   act(() => {
     relayEnv.mock.resolveMostRecentOperation((operation) => MockPayloadGenerator.generate(operation, {
       StixCoreObject: () => ({ __typename: 'Malware', id: ENTITY_ID }),
@@ -116,6 +132,12 @@ describe('ExternalReferencesList', () => {
     it('should show no search input when there is no reference', () => {
       renderPanel(0, null, { onSearch: vi.fn() });
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
+    it('should keep the search input when a search found no reference, to change or clear the term', () => {
+      renderPanel(0, null, { search: 'phishing', onSearch: vi.fn() });
+      expect(screen.getByRole('textbox')).toHaveValue('phishing');
+      expect(screen.getByText(NO_DATA_WIDGET_MESSAGE)).toBeInTheDocument();
     });
 
     it('should ask to search the term when the user presses Enter, not before', async () => {
