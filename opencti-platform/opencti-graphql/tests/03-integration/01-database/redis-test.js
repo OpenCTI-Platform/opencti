@@ -214,9 +214,11 @@ describe('Redis playbook executions tests', () => {
 
 describe('Redis playbook skipped events tests (opencti #21045)', () => {
   const PLAYBOOK_ID = '0b6f3b1e-5d0a-4c55-9a83-6a0d1c7e2f41';
+  // Recent dates: rows older than PLAYBOOK_SKIPPED_EVENTS_TTL are dropped at read
+  const BASE_TIME = Date.now() - 60 * 1000;
   const skippedEvent = (index) => ({
-    event_id: `${1765465200000 + index}-0`,
-    event_date: new Date(1765465200000 + index).toISOString(),
+    event_id: `${BASE_TIME + index}-0`,
+    event_date: new Date(BASE_TIME + index).toISOString(),
     event_type: 'update',
     entity_id: `report--${uuid()}`,
     entity_type: 'Report',
@@ -254,6 +256,11 @@ describe('Redis playbook skipped events tests (opencti #21045)', () => {
     const events = await getPlaybookSkippedEvents(PLAYBOOK_ID);
     expect(events.length).toEqual(PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH - 1);
     expect(events.every((e) => e.event_type === 'update')).toBe(true);
+  });
+  it('should drop skipped events older than the ttl at read', async () => {
+    const later = Date.now() + (PLAYBOOK_SKIPPED_EVENTS_TTL + 60) * 1000;
+    const events = await getPlaybookSkippedEvents(PLAYBOOK_ID, later);
+    expect(events.length).toEqual(0);
   });
   it('should delete skipped events', async () => {
     await deletePlaybookSkippedEvents(PLAYBOOK_ID);
