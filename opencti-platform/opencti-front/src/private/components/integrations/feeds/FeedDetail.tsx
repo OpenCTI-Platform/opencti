@@ -13,7 +13,7 @@ import IngestionCsvPopover from '@components/data/ingestionCsv/IngestionCsvPopov
 import IngestionJsonPopover from '@components/data/ingestionJson/IngestionJsonPopover';
 import IngestionRssLogsTab from '@components/data/ingestionRss/IngestionRssLogsTab';
 import FeedStartStopButton from '@components/integrations/feeds/FeedStartStopButton';
-import { BuiltInIntegrationKind, builtInIntegrationDetailUrl, getBuiltInIntegration, isBuiltInIntegrationKind } from '@components/integrations/available/builtInIntegrations';
+import { BuiltInIntegrationKind, getBuiltInIntegration, isBuiltInIntegrationKind } from '@components/integrations/available/builtInIntegrations';
 import IngestionTaxiiLogsTab from '@components/data/ingestionTaxii/IngestionTaxiiLogsTab';
 import IngestionCsvLogsTab from '@components/data/ingestionCsv/IngestionCsvLogsTab';
 import IngestionJsonLogsTab from '@components/data/ingestionJson/IngestionJsonLogsTab';
@@ -659,13 +659,9 @@ const FeedDetailLoader = ({ kind, feedId }: FeedDetailLoaderProps) => {
 const FeedDetail = () => {
   const { feedKind, feedId } = useParams();
 
-  if (!feedKind || !feedId || !isBuiltInIntegrationKind(feedKind)) {
+  // A form intake has its own page, outside Integrations (route /feeds/form/:formId redirects to it).
+  if (!feedKind || !feedId || !isBuiltInIntegrationKind(feedKind) || feedKind === 'form') {
     return <Navigate to="/dashboard/integrations/deployed" replace={true} />;
-  }
-
-  // A form intake page is outside Integrations (data/forms/FormRoute).
-  if (feedKind === 'form') {
-    return <Navigate to={builtInIntegrationDetailUrl(feedKind, feedId)} replace={true} />;
   }
 
   return <FeedDetailLoader key={`${feedKind}-${feedId}`} kind={feedKind} feedId={feedId} />;

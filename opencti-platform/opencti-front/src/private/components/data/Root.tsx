@@ -7,6 +7,7 @@ import { sectionEntries } from '../nav/navSections';
 import { entriesUnder } from '../nav/menuEntries';
 import { integrations } from '../integrations/Integrations.entries';
 import Loader from '../../../components/Loader';
+import LegacyFormRedirect from './forms/LegacyFormRedirect';
 
 const CsvMappers = lazy(() => import('./CsvMappers'));
 const JsonMappers = lazy(() => import('./JsonMappers'));
@@ -33,11 +34,6 @@ const LegacyConnectorRedirect = () => {
 const LegacyCatalogConnectorRedirect = () => {
   const { connectorSlug } = useParams();
   return <Navigate to={{ pathname: `/dashboard/integrations/catalog/${connectorSlug}`, search: window.location.search }} replace={true} />;
-};
-
-const LegacyFormRedirect = () => {
-  const { formId } = useParams();
-  return <Navigate to={{ pathname: `/dashboard/data/forms/${formId}`, search: window.location.search }} replace={true} />;
 };
 
 // Ingestion-only users have no Data page anymore: the ingestion section moved to the top-level Integrations menu.

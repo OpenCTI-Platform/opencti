@@ -1,18 +1,14 @@
 import React, { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes, useParams } from 'react-router';
+import { Navigate, Route, Routes } from 'react-router';
 import { boundaryWrapper } from '../Error';
 import Loader from '../../../components/Loader';
 import EntryGuard from '../nav/EntryGuard';
+import LegacyFormRedirect from '../data/forms/LegacyFormRedirect';
 
 const Integrations = lazy(() => import('./Integrations'));
 const RootConnector = lazy(() => import('@components/data/connectors/Root'));
 const IngestionCatalogConnector = lazy(() => import('./catalog/IngestionCatalogConnector'));
 const FeedDetail = lazy(() => import('./feeds/FeedDetail'));
-
-const LegacyFormRedirect = () => {
-  const { formId } = useParams();
-  return <Navigate to={{ pathname: `/dashboard/data/forms/${formId}`, search: window.location.search }} replace={true} />;
-};
 
 const Root = () => {
   return (
