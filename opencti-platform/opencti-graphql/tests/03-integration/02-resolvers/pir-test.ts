@@ -122,7 +122,7 @@ const READ_RESCAN_QUERY = gql`
       id
       created_at
       lastEventId
-      pir_rescan {
+      pirRescan {
         status
         period_start
         requested_at
@@ -499,13 +499,13 @@ describe('PIR resolver standard behavior', () => {
     const queryResult = await queryAsAdmin({ query: READ_RESCAN_QUERY, variables: { id: pirInternalId1 } });
     const pir = queryResult.data?.pir;
     const createdAt = new Date(pir.created_at).getTime();
-    const periodStart = new Date(pir.pir_rescan.period_start).getTime();
+    const periodStart = new Date(pir.pirRescan.period_start).getTime();
     const thirtyDays = 30 * 24 * 3600 * 1000;
 
     // The live stream is read from the creation, the past is covered by the scan.
     const cursorTime = parseInt(pir.lastEventId.split('-')[0], 10);
     expect(Math.abs(Date.now() - cursorTime)).toBeLessThan(5000);
-    expect(pir.pir_rescan).toMatchObject({
+    expect(pir.pirRescan).toMatchObject({
       status: 'PENDING',
       started_at: null,
       ended_at: null,
@@ -523,7 +523,7 @@ describe('PIR resolver standard behavior', () => {
   it('a pir created with 0 rescan days has no scan', async () => {
     const queryResult = await queryAsAdmin({ query: READ_RESCAN_QUERY, variables: { id: pirInternalId2 } });
 
-    expect(queryResult.data?.pir.pir_rescan).toBeNull();
+    expect(queryResult.data?.pir.pirRescan).toBeNull();
   });
 
   it('should not create a pir with filters not supported in stix matching', async () => {

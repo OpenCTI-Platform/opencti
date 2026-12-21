@@ -22,7 +22,7 @@ import { useFormatter } from '../../../../components/i18n';
 import type { Theme } from '../../../../components/Theme';
 import type { PirOverviewDetailsFragment$data } from './__generated__/PirOverviewDetailsFragment.graphql';
 
-export type PirRescanData = NonNullable<PirOverviewDetailsFragment$data['pir_rescan']>;
+export type PirRescanData = NonNullable<PirOverviewDetailsFragment$data['pirRescan']>;
 
 const STATUS_LABELS: Record<string, string> = {
   PENDING: 'Pending',

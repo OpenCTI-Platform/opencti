@@ -50,7 +50,7 @@ const buildPir = (status: PirRescanData['status']) => ({
   }),
   pir_criteria: [],
   queue_messages: 0,
-  pir_rescan: {
+  pirRescan: {
     status,
     step: 0,
     step_count: 2,

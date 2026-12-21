@@ -50,7 +50,7 @@ const pirResolvers: Resolvers = {
     pirContainers: (pir, args, context) => findPirContainers(context, context.user, pir, args),
     authorizedMembers: (pir, _, context) => getAuthorizedMembers(context, context.user, pir),
     currentUserAccessRight: (pir, _, context) => getUserAccessRight(context.user, pir),
-    pir_rescan: (pir) => findPirRescan(pir),
+    pirRescan: (pir) => findPirRescan(pir),
     queue_messages: async (pir, _, context) => getConnectorQueueSize(context, context.user, pir.id),
   },
   PirRelationship: {

@@ -24814,9 +24814,9 @@ export type Pir = BasicObject & InternalObject & {
   name: Scalars['String']['output'];
   parent_types: Array<Scalars['String']['output']>;
   pirContainers?: Maybe<ContainerConnection>;
+  pirRescan?: Maybe<PirRescan>;
   pir_criteria: Array<PirCriterion>;
   pir_filters: Scalars['String']['output'];
-  pir_rescan?: Maybe<PirRescan>;
   pir_rescan_days: Scalars['Int']['output'];
   pir_type: PirType;
   queue_messages: Scalars['Int']['output'];
@@ -52861,9 +52861,9 @@ export type PirResolvers<ContextType = any, ParentType extends ResolversParentTy
   name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pirContainers?: Resolver<Maybe<ResolversTypes['ContainerConnection']>, ParentType, ContextType, Partial<PirPirContainersArgs>>;
+  pirRescan?: Resolver<Maybe<ResolversTypes['PirRescan']>, ParentType, ContextType>;
   pir_criteria?: Resolver<Array<ResolversTypes['PirCriterion']>, ParentType, ContextType>;
   pir_filters?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  pir_rescan?: Resolver<Maybe<ResolversTypes['PirRescan']>, ParentType, ContextType>;
   pir_rescan_days?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   pir_type?: Resolver<ResolversTypes['PirType'], ParentType, ContextType>;
   queue_messages?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;

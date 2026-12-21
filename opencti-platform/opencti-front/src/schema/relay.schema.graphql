@@ -11626,9 +11626,9 @@ type Pir implements BasicObject & InternalObject {
   name: String!
   parent_types: [String!]!
   pirContainers(after: ID, filters: FilterGroup, first: Int, orderBy: ContainersOrdering, orderMode: OrderingMode, search: String): ContainerConnection
+  pirRescan: PirRescan
   pir_criteria: [PirCriterion!]!
   pir_filters: String!
-  pir_rescan: PirRescan
   pir_rescan_days: Int!
   pir_type: PirType!
   queue_messages: Int!

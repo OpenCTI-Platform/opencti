@@ -50,7 +50,7 @@ const detailsFragment = graphql`
       }
     }
     queue_messages
-    pir_rescan {
+    pirRescan {
       status
       step
       step_count
@@ -100,7 +100,7 @@ const PirOverviewDetails = ({ data, dataStream }: PirOverviewDetailsProps) => {
 
   // A pending, running or failed rescan (a failed one is attempted again later) changes on its own: its progress is
   // read again every ten seconds, until it is completed.
-  const isRescanOngoing = !!pir.pir_rescan && pir.pir_rescan.status !== 'COMPLETED';
+  const isRescanOngoing = !!pir.pirRescan && pir.pirRescan.status !== 'COMPLETED';
   useEffect(() => {
     if (!isRescanOngoing) {
       return undefined;
@@ -164,7 +164,7 @@ const PirOverviewDetails = ({ data, dataStream }: PirOverviewDetailsProps) => {
                   tooltipTitle={`${t_i18n('Last event processed')}: ${fldt(lastEventDate)}`}
                 />
               </div>
-              <PirOverviewRescan rescan={pir.pir_rescan} />
+              <PirOverviewRescan rescan={pir.pirRescan} />
               <Tag label={`${n(pir.queue_messages)} ${t_i18n('messages in queue')}`} />
             </div>
             <div>
