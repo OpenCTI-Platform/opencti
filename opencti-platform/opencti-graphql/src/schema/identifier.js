@@ -23,6 +23,7 @@ import { INPUT_DST, INPUT_SRC, isStixRefRelationship } from './stixRefRelationsh
 import { cleanObject } from '../database/stix-converter-utils';
 import nconf from 'nconf';
 import { pushAll } from '../utils/arrayUtil';
+import { FUZZY_HASH_ALGORITHMS } from './fieldDataAdapter';
 
 // region hashes
 const MD5 = 'MD5';
@@ -428,6 +429,19 @@ const filteredIdContributions = (contrib, way, data) => {
 
 const generateDataUUID = (type, input) => {
   const data = { ...input, opencti_type: type }; // Enforce type
+  // Exclude fuzzy hash algorithms from standard ID generation to prevent
+  // different files with the same fuzzy hash (e.g. empty files) from
+  // collapsing into one observable via the primary-ID resolver.
+  if (data.hashes) {
+    data.hashes = Object.fromEntries(
+      Object.entries(data.hashes).filter(
+        ([k]) => !FUZZY_HASH_ALGORITHMS.includes(k.toUpperCase())
+      )
+    );
+    if (Object.keys(data.hashes).length === 0) {
+      delete data.hashes;
+    }
+  }
   const contrib = resolveContribution(type);
   const properties = contrib.definition[type];
   if (!properties) {
@@ -524,7 +538,18 @@ export const generateStandardId = (type, data) => {
   // Entities
   if (isStixMetaObject(type)) return generateStixId(type, data);
   if (isStixDomainObject(type)) return generateStixId(type, data);
-  if (isStixCyberObservable(type)) return generateStixId(type, data);
+  if (isStixCyberObservable(type)) {
+    try {
+      return generateStixId(type, data);
+    } catch (e) {
+      if (e instanceof FunctionalError) {
+        // No identifying attributes remain after excluding fuzzy hashes;
+        // return undefined so callers can fall back to other identifiers.
+        return undefined;
+      }
+      throw e;
+    }
+  }
   if (isInternalObject(type)) return generateObjectId(type, data);
   // Relations
   if (isInternalRelationship(type)) return `internal-relationship--${generateInternalId()}`;
@@ -573,6 +598,7 @@ export const generateHashedObservableStandardIds = (instance) => {
   if (isStixCyberObservableHashedObservable(entity_type)) {
     if (instance.hashes) {
       const hashIds = Object.entries(instance.hashes)
+        .filter(([hashKey]) => !FUZZY_HASH_ALGORITHMS.includes(hashKey.toUpperCase()))
         .flatMap(([hashKey, hashValue]) => {
           if (!hashValue) return [];
           return generateStandardId(entity_type, {
@@ -589,6 +615,7 @@ const getHashIds = (type, hashes) => {
   const ids = [];
   if (isStixCyberObservableHashedObservable(type) && isNotEmptyField(hashes)) {
     const hashIds = Object.entries(hashes)
+      .filter(([hashKey]) => !FUZZY_HASH_ALGORITHMS.includes(hashKey.toUpperCase()))
       .map(([, s]) => s)
       .filter((s) => isNotEmptyField(s));
     pushAll(ids, hashIds);
