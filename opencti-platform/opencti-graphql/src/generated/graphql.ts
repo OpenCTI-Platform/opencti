@@ -25093,13 +25093,11 @@ export type Playbook = BasicObject & InternalObject & {
   metrics?: Maybe<Array<Maybe<Metric>>>;
   name: Scalars['String']['output'];
   parent_types: Array<Scalars['String']['output']>;
-  /** Debug logs of this playbook on, at runtime (the playbook_manager:debug_id_list setting still applies too). */
-  playbook_debug?: Maybe<Scalars['Boolean']['output']>;
   playbook_definition?: Maybe<Scalars['String']['output']>;
   playbook_running?: Maybe<Scalars['Boolean']['output']>;
   queue_messages: Scalars['Int']['output'];
   representative: Representative;
-  /** The last events skipped by the entry of a 'Listen knowledge events' playbook, newest first (at most 50, kept 7 days). */
+  /** The last events skipped by the entry of a 'Listen knowledge events' playbook that the reader can access, newest first (at most 50, kept 7 days). */
   skipped_events?: Maybe<Array<PlaybookSkippedEvent>>;
   standard_id: Scalars['String']['output'];
   toConfigurationExport: Scalars['String']['output'];
@@ -25198,7 +25196,7 @@ export type PlaybookSkippedEvent = {
   filter_key?: Maybe<Scalars['String']['output']>;
   /** For filter_mismatch: the operator of that filter (eq, has_changed, not_has_changed...). */
   filter_operator?: Maybe<Scalars['String']['output']>;
-  /** Why the playbook did not start: event_type_disabled, filter_mismatch, access_denied. */
+  /** Why the playbook did not start: event_type_disabled, filter_mismatch. */
   reason: Scalars['String']['output'];
 };
 
@@ -52972,7 +52970,6 @@ export type PlaybookResolvers<ContextType = any, ParentType extends ResolversPar
   metrics?: Resolver<Maybe<Array<Maybe<ResolversTypes['Metric']>>>, ParentType, ContextType>;
   name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
-  playbook_debug?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   playbook_definition?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   playbook_running?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   queue_messages?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
