@@ -108,6 +108,7 @@ const ObservedData: React.FC<ObservedDataProps> = ({ observedDataData }) => {
                   <Grid key={key} size={width}>
                     <StixCoreObjectOrStixRelationshipLastContainers
                       stixCoreObjectOrStixRelationshipId={observedData.id}
+                      hasAnalysesTab={false}
                     />
                   </Grid>
                 );

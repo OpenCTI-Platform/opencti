@@ -109,6 +109,7 @@ const DataComponent: React.FC<DataComponentProps> = ({ dataComponentData }) => {
                   <Grid key={key} size={width}>
                     <StixCoreObjectOrStixRelationshipLastContainers
                       stixCoreObjectOrStixRelationshipId={dataComponent.id}
+                      hasAnalysesTab={false}
                     />
                   </Grid>
                 );

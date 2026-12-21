@@ -6,7 +6,7 @@ import { useFormatter } from '../../../../components/i18n';
 import DataTableWithoutFragment from '../../../../components/dataGrid/DataTableWithoutFragment';
 import { DataTableVariant } from '../../../../components/dataGrid/dataTableTypes';
 import ViewAllButton from '../../../../components/common/button/ViewAllButton';
-import { stringifyFilterGroupForUrl } from '../../../../utils/filters/filtersUtils';
+import { v4 as uuid } from 'uuid';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import { Filter, FilterGroup, StixCoreObjectOrStixRelationshipLastContainersQuery } from './__generated__/StixCoreObjectOrStixRelationshipLastContainersQuery.graphql';
@@ -343,6 +343,8 @@ interface StixCoreObjectOrStixRelationshipLastContainersProps {
   authorId?: string | null;
   // The id is the one of a relationship or a sighting, which have no Analyses tab
   isRelationship?: boolean;
+  // False when the entity has no Analyses tab
+  hasAnalysesTab?: boolean;
 }
 
 const CONTAINER_TYPES = ['Report', 'Case', 'Observed-Data', 'Grouping', 'Task'];
@@ -351,6 +353,7 @@ const StixCoreObjectOrStixRelationshipLastContainers = ({
   stixCoreObjectOrStixRelationshipId = null,
   authorId = null,
   isRelationship = false,
+  hasAnalysesTab = true,
 }: StixCoreObjectOrStixRelationshipLastContainersProps) => {
   const { t_i18n } = useFormatter();
   const { pathname } = useLocation();
@@ -376,11 +379,24 @@ const StixCoreObjectOrStixRelationshipLastContainers = ({
     filters: filtersContent,
     filterGroups: [],
   };
-  // The Analyses tab of an entity lists the containers about it. For the containers authored by an entity, or about
-  // a relationship, the entities list is opened with the same filters as the card.
-  const viewAllLink = authorId || isRelationship
-    ? `/dashboard/data/entities?${new URLSearchParams({ filters: stringifyFilterGroupForUrl(filters) }).toString()}`
-    : `${pathname.replace(/\/$/, '')}/analyses`;
+  // The Analyses tab of an entity lists the containers about it, narrowed to the types of the card (it would otherwise
+  // list the notes too). For the containers authored by an entity, about a relationship, or about an entity without
+  // Analyses tab, the entities list is opened with the same filters as the card.
+  // Same format as the "View all entities created by user" button: explicit operator and mode, and an id per filter
+  const toUrlFilters = (urlFilters: Filter[]) => encodeURIComponent(JSON.stringify({
+    mode: 'and',
+    filterGroups: [],
+    filters: urlFilters.map((filter) => ({
+      key: Array.isArray(filter.key) ? filter.key[0] : filter.key,
+      values: filter.values,
+      operator: 'eq',
+      mode: 'or',
+      id: uuid(), // because filters in the URL
+    })),
+  }));
+  const viewAllLink = authorId || isRelationship || !hasAnalysesTab
+    ? `/dashboard/data/entities?filters=${toUrlFilters(filtersContent)}`
+    : `${pathname.replace(/\/(overview)?\/?$/, '')}/analyses?filters=${toUrlFilters([filtersContent[0]])}`;
   const queryRef = useQueryLoading<StixCoreObjectOrStixRelationshipLastContainersQuery>(
     stixCoreObjectOrStixRelationshipLastContainersQuery,
     {

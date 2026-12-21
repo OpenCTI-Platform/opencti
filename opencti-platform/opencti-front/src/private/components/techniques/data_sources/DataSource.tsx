@@ -111,6 +111,7 @@ const DataSourceComponent: React.FC<DataSourceProps> = ({ dataSourceData }) => {
                   <Grid key={key} size={width}>
                     <StixCoreObjectOrStixRelationshipLastContainers
                       stixCoreObjectOrStixRelationshipId={dataSource.id}
+                      hasAnalysesTab={false}
                     />
                   </Grid>
                 );
