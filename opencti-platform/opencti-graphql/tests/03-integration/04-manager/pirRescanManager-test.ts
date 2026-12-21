@@ -342,6 +342,27 @@ describe('Pir rescan manager: pirRescanManagerHandler()', () => {
     }
   });
 
+  it('a lock lost while a chunk is evaluated stops the scan before it publishes the chunk', async () => {
+    const pir = await addPir('lock lost before publish');
+    stubQueueSize();
+    const lock = new AbortController();
+    const originalEvaluatePirEntitiesToFlag = engine.evaluatePirEntitiesToFlag;
+    spies.push(vi.spyOn(engine, 'evaluatePirEntitiesToFlag').mockImplementation(async (context, evaluated, profiles, entitiesToFlag, metrics) => {
+      const evaluation = await originalEvaluatePirEntitiesToFlag(context, evaluated, profiles, entitiesToFlag, metrics);
+      if (evaluated.id === pir.id) {
+        lock.abort();
+      }
+
+      return evaluation;
+    }));
+
+    const pushed = await runHandler({ pageSize: 1 }, lock);
+
+    // Another node may own the scan now: it publishes the decisions of the chunk itself.
+    expect(pushed.get(pir.id)).toBeUndefined();
+    expect((await loadState(pir.id))?.status).toBe('running');
+  });
+
   it('a pending pir starts while another scan is still running', async () => {
     const held = await addPir('held by its queue');
     const quick = await addPir('quick');

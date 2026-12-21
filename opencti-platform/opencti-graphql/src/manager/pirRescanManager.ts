@@ -94,10 +94,11 @@ interface PirRescanControl {
   isLockLost: () => boolean;
 }
 
-// Thrown by the waitForRoom hook when the scan must stop while it waits for room in the queue: the chunk is not read.
+// Thrown by the hooks when the scan must stop: while it waits for room in the queue, the chunk is not read; once the
+// manager lost its lock, the chunk is not published.
 class PirScanStoppedError extends Error {
   /**
-   * Build the error stopping a scan that waits for room in the queue of its PIR.
+   * Build the error stopping a scan.
    */
   constructor() {
     super('Pir scan stopped');
@@ -286,7 +287,7 @@ const resumePoint = (state: PirRescanState): string => `${state.step}:${state.af
  * - a failing page is attempted again from the last page done; after PIR_RESCAN_PAGE_RETRIES failures of the same
  *   page, the scan is failed and picked again after nextRetryAt;
  * - stopped because the platform stops, the scan saves where it is, still running, and resumes there on the next run;
- *   stopped because the manager lost its lock, it writes nothing more (another node may own it now).
+ *   stopped because the manager lost its lock, it writes and publishes nothing more (another node may own it now).
  * Its start and end are logged, with its counters and duration.
  *
  * @param context To call internal stuff.
@@ -380,6 +381,10 @@ const runScan = async (
       },
     ),
     publish: async (inputs) => {
+      // Another node may own the scan now, and publish the chunk itself.
+      if (control.isLockLost()) {
+        throw new PirScanStoppedError();
+      }
       const messages = await pushPirDecisionsToQueue(context, pir, inputs);
       publishes.push({
         at: Date.now(),
