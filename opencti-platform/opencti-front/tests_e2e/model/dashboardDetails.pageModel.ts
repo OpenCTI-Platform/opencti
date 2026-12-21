@@ -1,4 +1,4 @@
-import { Page } from '@playwright/test';
+import { Page, expect } from '@playwright/test';
 import SelectFieldPageModel from './field/SelectField.pageModel';
 import DateFieldPageModel from './field/DateField.pageModel';
 
@@ -37,8 +37,15 @@ export default class DashboardDetailsPage {
   }
 
   async delete() {
-    await this.page.getByRole('button', { name: 'Popover of actions workspace' }).click();
-    await this.page.getByRole('menuitem', { name: 'Delete' }).click();
+    // Pick Delete until the confirmation dialog shows: a click on the menu item can be lost while the
+    // menu settles, leaving it open with no dialog, and nothing would replay it.
+    await expect(async () => {
+      if (!(await this.page.getByRole('menuitem', { name: 'Delete' }).isVisible())) {
+        await this.page.getByRole('button', { name: 'Popover of actions workspace' }).click();
+      }
+      await this.page.getByRole('menuitem', { name: 'Delete' }).click({ timeout: 3000 });
+      await expect(this.page.getByRole('dialog').getByRole('button', { name: 'Confirm' })).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 30000 });
     return this.page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
   }
 
