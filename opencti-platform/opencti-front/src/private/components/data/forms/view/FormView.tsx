@@ -608,16 +608,9 @@ const FormViewInner: FunctionComponent<FormViewInnerProps> = ({ queryRef, embedd
       {!embedded && (
         <Breadcrumbs
           elements={[
-            // Users with ingestion access reach the form from the deployed integrations, the others have no list to go back to.
-            ...(isGrantedIngestion
-              ? [
-                  { label: t_i18n('Integrations') },
-                  { label: t_i18n('Deployed'), link: '/dashboard/integrations/deployed?kind=form' },
-                ]
-              : [
-                  { label: t_i18n('Data') },
-                  { label: t_i18n('Form intakes') },
-                ]),
+            { label: t_i18n('Data') },
+            // The list of the forms is in the deployed integrations: only the users with ingestion access can go back to it.
+            { label: t_i18n('Form intakes'), link: isGrantedIngestion ? '/dashboard/integrations/deployed?kind=form' : undefined },
             { label: form.name, current: true },
           ]}
         />
