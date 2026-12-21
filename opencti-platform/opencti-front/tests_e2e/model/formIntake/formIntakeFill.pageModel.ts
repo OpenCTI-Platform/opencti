@@ -2,7 +2,7 @@ import { Locator, Page } from '@playwright/test';
 import { expect } from '../../fixtures/baseFixtures';
 
 /**
- * Wraps a Form Intake submission page (`FormView.tsx`, `/dashboard/integrations/feeds/form/:formId`).
+ * Wraps a Form Intake submission page (`FormView.tsx`, `/dashboard/data/forms/:formId`).
  * `root` scopes all locators - pass the dialog locator when reached via the embedded
  * `ImportFilesDialog` mode, since `getByLabel('Name')` would otherwise also match the underlying
  * Drafts list's "Name" column header.
@@ -15,7 +15,7 @@ export default class FormIntakeFillPageModel {
   }
 
   async navigate(formId: string) {
-    await this.page.goto(`/dashboard/integrations/feeds/form/${formId}`, { waitUntil: 'domcontentloaded' });
+    await this.page.goto(`/dashboard/data/forms/${formId}`, { waitUntil: 'domcontentloaded' });
     await this.assertLoaded();
   }
 
