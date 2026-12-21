@@ -82,6 +82,7 @@ const StixCyberObservable: React.FC<StixCyberObservableProps> = ({
           <SimpleStixObjectOrStixRelationshipStixCoreRelationships
             stixObjectOrStixRelationshipId={stixCyberObservable.id}
             stixObjectOrStixRelationshipLink={`/dashboard/observations/observables/${stixCyberObservable.id}/knowledge`}
+            hasAllRelationshipsTab={false}
           />
         </Grid>
         <Grid size={6}>

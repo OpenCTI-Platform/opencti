@@ -99,6 +99,7 @@ const ObservedData: React.FC<ObservedDataProps> = ({ observedDataData }) => {
                     <SimpleStixObjectOrStixRelationshipStixCoreRelationships
                       stixObjectOrStixRelationshipId={observedData.id}
                       stixObjectOrStixRelationshipLink={`/dashboard/events/observed_data/${observedData.id}/knowledge`}
+                      hasAllRelationshipsTab={false}
                     />
                   </Grid>
                 );
