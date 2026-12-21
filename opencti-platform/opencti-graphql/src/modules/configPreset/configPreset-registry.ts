@@ -27,6 +27,7 @@ import { fintelDesignsFamily } from './registry/fintelDesigns-configPreset-regis
 import { fintelTemplatesFamily } from './registry/fintelTemplates-configPreset-registry';
 import { customViewsFamily } from './registry/customViews-configPreset-registry';
 import { overviewLayoutsFamily } from './registry/overviewLayouts-configPreset-registry';
+import { attributesFamily } from './registry/attributes-configPreset-registry';
 import { workflowsFamily } from './registry/workflows-configPreset-registry';
 import { savedFiltersFamily } from './registry/savedFilters-configPreset-registry';
 import { dashboardsFamily } from './registry/dashboards-configPreset-registry';
@@ -57,6 +58,7 @@ export const CONFIG_PRESET_FAMILIES: ConfigPresetFamilyDefinition[] = [
   caseTemplatesFamily,
   dashboardsFamily,
   overviewLayoutsFamily,
+  attributesFamily,
   customViewsFamily,
   workflowsFamily,
   savedFiltersFamily,

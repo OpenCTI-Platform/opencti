@@ -7295,5 +7295,13 @@
   "Zoom out": "缩小",
   "Export the overview layout": "导出概览布局",
   "Import an overview layout": "导入概览布局",
-  "overview layouts": "概览布局"
+  "overview layouts": "概览布局",
+  "Export the attribute settings": "导出属性设置",
+  "Import attribute settings": "导入属性设置",
+  "attribute settings": "属性设置",
+  "Import an attribute settings file": "导入属性设置文件",
+  "The attribute settings of this entity type exported as a JSON file": "以 JSON 文件导出的此实体类型的属性设置",
+  "Select the attribute settings of this entity type from a full configuration bundle (zip)": "从完整的配置包 (zip) 中选择此实体类型的属性设置",
+  "Attribute settings imported": "属性设置已导入",
+  "Attribute settings already up to date": "属性设置已是最新"
 }

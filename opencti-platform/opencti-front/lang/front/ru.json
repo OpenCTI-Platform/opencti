@@ -7295,5 +7295,13 @@
   "Zoom out": "Уменьшить масштаб",
   "Export the overview layout": "Экспортировать макет обзора",
   "Import an overview layout": "Импортировать макет обзора",
-  "overview layouts": "макеты обзора"
+  "overview layouts": "макеты обзора",
+  "Export the attribute settings": "Экспортировать настройки атрибутов",
+  "Import attribute settings": "Импортировать настройки атрибутов",
+  "attribute settings": "настройки атрибутов",
+  "Import an attribute settings file": "Импортировать файл настроек атрибутов",
+  "The attribute settings of this entity type exported as a JSON file": "Настройки атрибутов этого типа сущности, экспортированные в файл JSON",
+  "Select the attribute settings of this entity type from a full configuration bundle (zip)": "Выберите настройки атрибутов этого типа сущности из полного пакета конфигурации (zip)",
+  "Attribute settings imported": "Настройки атрибутов импортированы",
+  "Attribute settings already up to date": "Настройки атрибутов уже актуальны"
 }

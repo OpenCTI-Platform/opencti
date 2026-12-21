@@ -76,22 +76,26 @@ export const findEntitySettingPaginated = (context: AuthContext, user: AuthUser,
   return pageEntitiesConnection<BasicStoreEntityEntitySetting>(context, user, [ENTITY_TYPE_ENTITY_SETTING], opts);
 };
 
-export const entitySettingEditField = async (context: AuthContext, user: AuthUser, entitySettingId: string, input: EditInput[]) => {
-  const authorizedMembersEdit = input
-    .filter(({ key, value }) => key === 'attributes_configuration' && value.length > 0)
-    .flatMap(({ value }) => JSON.parse(value[0]))
-    .find(({ name }) => name === INPUT_AUTHORIZED_MEMBERS);
-
+// The default authorized members of an entity type keep at least one member with admin access
+export const checkDefaultAuthorizedMembers = async (context: AuthContext, attributesConfiguration: { name: string; default_values?: string[] | null }[]) => {
+  const authorizedMembersEdit = attributesConfiguration.find(({ name }) => name === INPUT_AUTHORIZED_MEMBERS);
   if (authorizedMembersEdit && Array.isArray(authorizedMembersEdit.default_values)) {
     const hasValidAdmin = await containsValidAdmin(
       context,
-      authorizedMembersEdit.default_values.map(JSON.parse),
+      authorizedMembersEdit.default_values.map((value) => JSON.parse(value)),
       ['KNOWLEDGE_KNUPDATE_KNMANAGEAUTHMEMBERS'],
     );
     if (!hasValidAdmin) {
       throw FunctionalError('It should have at least one member with admin access');
     }
   }
+};
+
+export const entitySettingEditField = async (context: AuthContext, user: AuthUser, entitySettingId: string, input: EditInput[]) => {
+  const attributesConfiguration = input
+    .filter(({ key, value }) => key === 'attributes_configuration' && value.length > 0)
+    .flatMap(({ value }) => JSON.parse(value[0]));
+  await checkDefaultAuthorizedMembers(context, attributesConfiguration);
   const { element } = await updateAttribute<StoreEntityEntitySetting>(context, user, entitySettingId, ENTITY_TYPE_ENTITY_SETTING, input);
   await publishUserAction({
     user,

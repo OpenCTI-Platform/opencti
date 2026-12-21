@@ -7295,5 +7295,13 @@
   "Zoom out": "Riduci",
   "Export the overview layout": "Esporta il layout della panoramica",
   "Import an overview layout": "Importa un layout della panoramica",
-  "overview layouts": "layout della panoramica"
+  "overview layouts": "layout della panoramica",
+  "Export the attribute settings": "Esporta le impostazioni degli attributi",
+  "Import attribute settings": "Importa le impostazioni degli attributi",
+  "attribute settings": "impostazioni degli attributi",
+  "Import an attribute settings file": "Importa un file di impostazioni degli attributi",
+  "The attribute settings of this entity type exported as a JSON file": "Le impostazioni degli attributi di questo tipo di entità esportate come file JSON",
+  "Select the attribute settings of this entity type from a full configuration bundle (zip)": "Seleziona le impostazioni degli attributi di questo tipo di entità da un pacchetto di configurazione completo (zip)",
+  "Attribute settings imported": "Impostazioni degli attributi importate",
+  "Attribute settings already up to date": "Impostazioni degli attributi già aggiornate"
 }
