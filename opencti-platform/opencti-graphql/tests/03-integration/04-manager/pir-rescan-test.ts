@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { createEntity, createRelation, deleteElementById } from '../../../src/database/middleware';
-import { fullRelationsList } from '../../../src/database/middleware-loader';
+import { fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
+import { elReplace } from '../../../src/database/engine';
 import { resetCacheForEntity } from '../../../src/database/cache';
 import { deletePir, pirAdd } from '../../../src/modules/pir/pir-domain';
 import { pirApplyDecisions } from '../../../src/modules/pir/pir-apply-decisions';
@@ -460,6 +461,49 @@ describe('Pir rescan: runPirScan()', () => {
     // The pages before the saved cursor are not read again: the two runs together do what the full run does.
     expect(resumedRun.state).toEqual(fullRun.state);
     expect([...firstRun.published, ...secondRun.published]).toEqual(full.published);
+  });
+
+  it('a cursor between two entities created at the same time skips neither, even when the standard id of one changes', async () => {
+    const x = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} same date X` }, ENTITY_TYPE_MALWARE);
+    const y = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} same date Y` }, ENTITY_TYPE_MALWARE);
+    try {
+      const yStored = await internalLoadById<BasicStoreEntity>(testContext, ADMIN_USER, y.id) as BasicStoreEntity;
+      await elReplace(testContext, yStored._index, y.internal_id, { doc: { created_at: x.created_at } });
+      const { stored, parsed } = await addPir('same date pir', [{
+        name: 'X or Y',
+        weight: 1,
+        entity_types_to_flag: [ENTITY_TYPE_MALWARE],
+        mode: FilterMode.And,
+        rules: [{
+          kind: PirRuleKind.Entity,
+          filters: buildFilters([['id', [x.id, y.id]]]),
+        }],
+      }]);
+      storedPirs.push(stored);
+      const { published, hooks } = recordingHooks();
+      let changed = false;
+
+      await runPirScan(testContext, parsed, newState(past), {
+        ...hooks,
+        publish: async (inputs) => {
+          if (!changed) {
+            // Once the first page is published, the other entity gets a standard id sorted before every other one,
+            // as a rename can give it.
+            changed = true;
+            const other = inputs[0].sourceId === x.id ? y : x;
+            const otherStored = await internalLoadById<BasicStoreEntity>(testContext, ADMIN_USER, other.id) as BasicStoreEntity;
+            await elReplace(testContext, otherStored._index, other.internal_id, { doc: { standard_id: 'malware--00000000-0000-4000-8000-000000000000' } });
+          }
+
+          return hooks.publish(inputs);
+        },
+      }, { pageSize: 1 });
+
+      expect(published.map(({ sourceId }) => sourceId).sort()).toEqual([x.id, y.id].sort());
+    } finally {
+      await deleteElementById(testContext, ADMIN_USER, x.id, ENTITY_TYPE_MALWARE);
+      await deleteElementById(testContext, ADMIN_USER, y.id, ENTITY_TYPE_MALWARE);
+    }
   });
 
   it('keeps the flag of an entity to flag whose evaluation fails', async () => {

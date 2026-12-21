@@ -275,8 +275,10 @@ const scanEntitiesToFlag = async (
 };
 
 /**
- * List a step page by page, by creation date (immutable, so a resumed cursor never skips nor repeats an entity updated
- * meanwhile) then id, calling a function with the entities to flag of each page and the sort of its last element.
+ * List a step page by page, by creation date then internal id, calling a function with the entities to flag of each
+ * page and the sort of its last element. Both are immutable, so a cursor never skips nor repeats an element updated
+ * meanwhile. The standard id, the default tie-breaker, can change (a rename): an element created at the same time as
+ * the cursor would be skipped or listed twice.
  * The flagged step lists the in-pir relationships of the PIR and reads their sources.
  *
  * @param context To call internal stuff.
@@ -295,7 +297,7 @@ const listStep = async (
   onPage: (entitiesToFlag: ScanEntityToFlag[], lastSort: string[] | undefined) => Promise<boolean>,
 ) => {
   const listArgs = {
-    orderBy: 'created_at',
+    orderBy: ['created_at', 'internal_id'],
     orderMode: OrderingMode.Asc,
     after: state.after,
     first: pageSize,
