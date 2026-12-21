@@ -44,7 +44,8 @@ import { stixLoadByFilters, stixLoadById } from '../../database/middleware';
 import { convertRelationRefsFilterKeys } from '../../utils/filtering/filtering-utils';
 import { isEnterpriseEdition, isEnterpriseEditionFromSettings } from '../../enterprise-edition/ee';
 import { listenPirEvents } from './listenPirEventsUtils';
-import { buildPlaybookSkippedEvent, isDebugPlaybook, isValidEventType, PLAYBOOK_SKIP_SCOPE_KEYS } from './playbookManagerUtils';
+import { buildPlaybookSkippedEvent, isDebugPlaybook, isFilterKeyInGroup, isValidEventType, PLAYBOOK_SKIP_SCOPE_KEYS } from './playbookManagerUtils';
+import { TYPE_FILTER } from '../../utils/filtering/filtering-constants';
 import { buildPlaybookEventContext } from '../../modules/playbook/playbook-utils';
 import { playbookExecutor } from './playbookExecutor';
 import type { BasicConnection, BasicStoreBase } from '../../types/store';
@@ -84,7 +85,7 @@ export const getManagerInfo = async () => {
   };
 };
 
-const playbookStreamHandler = async (streamEvents: Array<SseEvent<StreamDataEvent>>) => {
+export const playbookStreamHandler = async (streamEvents: Array<SseEvent<StreamDataEvent>>) => {
   if (streamEvents.length === 0) {
     return;
   }
@@ -103,7 +104,7 @@ const playbookStreamHandler = async (streamEvents: Array<SseEvent<StreamDataEven
     for (let playbookIndex = 0; playbookIndex < playbooks.length; playbookIndex += 1) {
       try { // try catch per playbook and per event to avoid losing events if an error is thrown on a playbook event
         const playbook = playbooks[playbookIndex];
-        const currentPlaybookInDebug = isDebugPlaybook(playbook.id, playbook.playbook_debug);
+        const currentPlaybookInDebug = isDebugPlaybook(playbook.id);
         if (currentPlaybookInDebug) {
           logApp.info(`[OPENCTI-MODULE] Playbook manager processing event ${eventId} for playbook ${playbook.name} (${playbook.id})`, { event: streamEvent.data });
         }
@@ -127,7 +128,8 @@ const playbookStreamHandler = async (streamEvents: Array<SseEvent<StreamDataEven
                 const eventContext = buildPlaybookEventContext(streamEvent.data);
                 const explanation = await explainStixMatchFilterGroup(context, SYSTEM_USER, data, jsonFilters, eventContext, PLAYBOOK_SKIP_SCOPE_KEYS);
                 const isMatch = explanation.matched;
-                const skippedEvent = buildPlaybookSkippedEvent({ eventId, eventType: type, data, isValidEvent, explanation });
+                const entityTypeScoped = isFilterKeyInGroup(jsonFilters, TYPE_FILTER);
+                const skippedEvent = buildPlaybookSkippedEvent({ eventId, eventType: type, data, isValidEvent, explanation, entityTypeScoped });
                 if (skippedEvent) {
                   const playbookSkippedEvents = skippedEventsByPlaybook.get(playbook.id) ?? [];
                   playbookSkippedEvents.push(skippedEvent);

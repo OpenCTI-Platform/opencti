@@ -51,16 +51,13 @@ const SKIPPED_EVENT_TYPE_LABELS: Record<string, string> = {
   delete: 'Deletion',
 };
 
-// The reason of a skip as a sentence: the event type the entry does not listen to, the entry filter that was false
-// (its translated label and operator, never the raw attribute key or operator code), or an element the playbook
-// user cannot see. filterLabel is the i18n key of the filter's label, when its definition is known. Exported for the unit test.
+// The reason of a skip as a sentence: the event type the entry does not listen to, or the entry filter that was false
+// (its translated label and operator, never the raw attribute key or operator code).
+// filterLabel is the i18n key of the filter's label, when its definition is known. Exported for the unit test.
 export const describeSkipReason = (t_i18n: Translate, event: PlaybookSkippedEventItem, filterLabel?: string | null) => {
   if (event.reason === 'event_type_disabled') {
     const eventTypeLabel = SKIPPED_EVENT_TYPE_LABELS[event.event_type] ?? event.event_type;
     return t_i18n('The entry does not listen to {eventType} events', { values: { eventType: t_i18n(eventTypeLabel) } });
-  }
-  if (event.reason === 'access_denied') {
-    return t_i18n('The playbook cannot access this element');
   }
   if (event.reason === 'filter_mismatch' && event.filter_key) {
     return t_i18n('Entry filter {key} ({operator}) was false', {
@@ -71,6 +68,18 @@ export const describeSkipReason = (t_i18n: Translate, event: PlaybookSkippedEven
     });
   }
   return t_i18n('The entry filters were false');
+};
+
+// True when the entry node of the playbook is "Listen knowledge events", the only entry that records skipped events.
+// Exported for the unit test.
+export const isStreamEntryPlaybook = (playbookDefinition?: string | null) => {
+  if (!playbookDefinition) return false;
+  try {
+    const definition = JSON.parse(playbookDefinition) as { nodes?: Array<{ component_id?: string }> };
+    return (definition.nodes ?? []).some((node) => node.component_id === 'PLAYBOOK_INTERNAL_DATA_STREAM');
+  } catch {
+    return false;
+  }
 };
 
 interface PlaybookSkippedEventsProps {

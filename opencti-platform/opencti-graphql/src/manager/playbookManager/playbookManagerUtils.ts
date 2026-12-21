@@ -9,6 +9,7 @@ import { TYPE_FILTER } from '../../utils/filtering/filtering-constants';
 import type { PlaybookSkippedEvent } from '../../database/redis';
 import type { StixObject } from '../../types/stix-2-1-common';
 import { STIX_EXT_OCTI } from '../../types/stix-2-1-extensions';
+import { extractStixRepresentative } from '../../database/stix-representative';
 
 export enum StreamDataEventTypeEnum {
   UPDATE = 'update',
@@ -32,12 +33,8 @@ export const isPlaybookInDebugList = (debugList: string[], id: string) => {
 };
 
 const PLAYBOOK_DEBUG_ID_LIST: string[] = conf.get('playbook_manager:debug_id_list') || [];
-/**
- * True when the debug logs of the playbook are on: its runtime `playbook_debug` attribute (set from the playbook view,
- * read from the playbooks cache at each event, no restart), or the `playbook_manager:debug_id_list` setting.
- */
-export const isDebugPlaybook = (id: string, playbookDebug?: boolean) => {
-  return playbookDebug === true || isPlaybookInDebugList(PLAYBOOK_DEBUG_ID_LIST, id);
+export const isDebugPlaybook = (id: string) => {
+  return isPlaybookInDebugList(PLAYBOOK_DEBUG_ID_LIST, id);
 };
 
 /** Keys of the entry filters tested first when explaining a mismatch: an event outside the playbook's types is not a skip. */
@@ -46,8 +43,19 @@ export const PLAYBOOK_SKIP_SCOPE_KEYS = [TYPE_FILTER];
 export enum PlaybookSkipReason {
   EVENT_TYPE_DISABLED = 'event_type_disabled',
   FILTER_MISMATCH = 'filter_mismatch',
-  ACCESS_DENIED = 'access_denied',
 }
+
+interface FilterGroupLike {
+  filters?: Array<{ key: string | string[] }>;
+  filterGroups?: FilterGroupLike[];
+}
+
+/** True when the entry filters name the given key anywhere (nested groups included). */
+export const isFilterKeyInGroup = (group: FilterGroupLike | null | undefined, key: string): boolean => {
+  if (!group) return false;
+  const inFilters = (group.filters ?? []).some((f) => (Array.isArray(f.key) ? f.key.includes(key) : f.key === key));
+  return inFilters || (group.filterGroups ?? []).some((g) => isFilterKeyInGroup(g, key));
+};
 
 interface SkippedEventInput {
   eventId: string;
@@ -55,38 +63,51 @@ interface SkippedEventInput {
   data: StixObject & { name?: string };
   isValidEvent: boolean;
   explanation: StixFilterGroupExplanation;
+  // The entry filters constrain the entity type: without it, every event of the platform reaches the entry, and an
+  // event type it does not listen to is not a skip worth recording (it would push the filter mismatches out of the list).
+  entityTypeScoped: boolean;
 }
+
+// The display value of the element: the representative of its STIX type (observables and relationships included).
+const skippedEventEntityName = (data: StixObject & { name?: string }): string | null => {
+  try {
+    const representative = extractStixRepresentative(data);
+    if (representative) return representative;
+  } catch {
+    // a partial STIX object without its OpenCTI extension: fall back to its name
+  }
+  return typeof data.name === 'string' ? data.name : null;
+};
 
 /**
  * The skipped-event record of a stream playbook entry that did not start on an event, or null when the event is not a skip:
  * it started, or the entity is outside the playbook's entity types (the first false filter is an entity_type filter),
  * which would flood the list with events the playbook was never meant to see.
+ * The record keeps the access fields of the element (markings, organizations, authorized members): the list is read
+ * back filtered by the reader's access (playbook resolver), the entry itself being evaluated as SYSTEM_USER.
  */
 export const buildPlaybookSkippedEvent = (input: SkippedEventInput): PlaybookSkippedEvent | null => {
-  const { eventId, eventType, data, isValidEvent, explanation } = input;
+  const { eventId, eventType, data, isValidEvent, explanation, entityTypeScoped } = input;
   if (isValidEvent && explanation.matched) return null;
   const failingFilter = explanation.matched ? null : explanation.filter;
   if (failingFilter && PLAYBOOK_SKIP_SCOPE_KEYS.includes(failingFilter.key[0])) return null;
-  let reason: PlaybookSkipReason;
-  if (!explanation.matched && 'accessDenied' in explanation) {
-    reason = PlaybookSkipReason.ACCESS_DENIED;
-  } else if (!explanation.matched) {
-    reason = PlaybookSkipReason.FILTER_MISMATCH;
-  } else {
-    reason = PlaybookSkipReason.EVENT_TYPE_DISABLED;
-  }
-  const octiType = data.extensions?.[STIX_EXT_OCTI]?.type;
+  const reason = explanation.matched ? PlaybookSkipReason.EVENT_TYPE_DISABLED : PlaybookSkipReason.FILTER_MISMATCH;
+  if (reason === PlaybookSkipReason.EVENT_TYPE_DISABLED && !entityTypeScoped) return null;
+  const octiExtension = data.extensions?.[STIX_EXT_OCTI];
   const eventTime = Number(eventId.split('-')[0]);
   return {
     event_id: eventId,
     event_date: Number.isNaN(eventTime) ? new Date().toISOString() : new Date(eventTime).toISOString(),
     event_type: eventType,
     entity_id: data.id,
-    entity_type: octiType ?? data.type ?? 'unknown',
-    entity_name: typeof data.name === 'string' ? data.name : null,
+    entity_type: octiExtension?.type ?? data.type ?? 'unknown',
+    entity_name: skippedEventEntityName(data),
     reason,
     filter_key: reason === PlaybookSkipReason.FILTER_MISMATCH && failingFilter ? failingFilter.key[0] : null,
     filter_operator: reason === PlaybookSkipReason.FILTER_MISMATCH && failingFilter ? (failingFilter.operator ?? 'eq') : null,
+    object_marking_refs: data.object_marking_refs ?? [],
+    granted_refs: octiExtension?.granted_refs ?? [],
+    authorized_members: octiExtension?.authorized_members ?? [],
   };
 };
 

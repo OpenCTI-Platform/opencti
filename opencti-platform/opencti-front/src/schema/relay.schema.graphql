@@ -11874,17 +11874,13 @@ type Playbook implements BasicObject & InternalObject {
   name: String!
   parent_types: [String!]!
 
-  """
-  Debug logs of this playbook on, at runtime (the playbook_manager:debug_id_list setting still applies too).
-  """
-  playbook_debug: Boolean
   playbook_definition: String
   playbook_running: Boolean
   queue_messages: Int!
   representative: Representative!
 
   """
-  The last events skipped by the entry of a 'Listen knowledge events' playbook, newest first (at most 50, kept 7 days).
+  The last events skipped by the entry of a 'Listen knowledge events' playbook that the reader can access, newest first (at most 50, kept 7 days).
   """
   skipped_events: [PlaybookSkippedEvent!]
   standard_id: String!
@@ -11995,7 +11991,7 @@ type PlaybookSkippedEvent {
   filter_operator: String
 
   """
-  Why the playbook did not start: event_type_disabled, filter_mismatch, access_denied.
+  Why the playbook did not start: event_type_disabled, filter_mismatch.
   """
   reason: String!
 }

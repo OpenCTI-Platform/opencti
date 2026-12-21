@@ -3,6 +3,7 @@ import {
   buildFilterEventContext,
   buildPlaybookSkippedEvent,
   isDebugPlaybook,
+  isFilterKeyInGroup,
   isEventCreateRelationship,
   isEventInPirRelationship,
   isEventUpdateOnEntity,
@@ -287,13 +288,20 @@ describe('playbookManagerUtils', () => {
   });
 
   describe('isDebugPlaybook', () => {
-    it('should be on when the runtime playbook_debug attribute is true', () => {
-      expect(isDebugPlaybook('playbook-not-in-config-list', true)).toBe(true);
+    it('should be off when the config list does not name the playbook', () => {
+      expect(isDebugPlaybook('playbook-not-in-config-list')).toBe(false);
+    });
+  });
+
+  describe('isFilterKeyInGroup', () => {
+    it('should find a key in the filters or in a nested group', () => {
+      expect(isFilterKeyInGroup({ filters: [{ key: ['entity_type'] }], filterGroups: [] }, 'entity_type')).toBe(true);
+      expect(isFilterKeyInGroup({ filters: [], filterGroups: [{ filters: [{ key: 'entity_type' }], filterGroups: [] }] }, 'entity_type')).toBe(true);
     });
 
-    it('should be off when the attribute is false or absent and the config list does not name the playbook', () => {
-      expect(isDebugPlaybook('playbook-not-in-config-list', false)).toBe(false);
-      expect(isDebugPlaybook('playbook-not-in-config-list')).toBe(false);
+    it('should be false without the key or without a group', () => {
+      expect(isFilterKeyInGroup({ filters: [{ key: ['objectMarking'] }], filterGroups: [] }, 'entity_type')).toBe(false);
+      expect(isFilterKeyInGroup(null, 'entity_type')).toBe(false);
     });
   });
 
@@ -309,7 +317,7 @@ describe('playbookManagerUtils', () => {
     const typeFilter = { key: ['entity_type'], operator: 'eq', values: ['Report'], mode: 'or' } as any;
 
     it('should return null when the event starts the playbook', () => {
-      const result = buildPlaybookSkippedEvent({ eventId, eventType: 'update', data, isValidEvent: true, explanation: { matched: true } });
+      const result = buildPlaybookSkippedEvent({ eventId, eventType: 'update', data, isValidEvent: true, explanation: { matched: true }, entityTypeScoped: true });
       expect(result).toBeNull();
     });
 
@@ -320,6 +328,7 @@ describe('playbookManagerUtils', () => {
         data,
         isValidEvent: true,
         explanation: { matched: false, filter: markingFilter },
+        entityTypeScoped: true,
       });
       expect(result).toEqual({
         event_id: eventId,
@@ -331,24 +340,49 @@ describe('playbookManagerUtils', () => {
         reason: PlaybookSkipReason.FILTER_MISMATCH,
         filter_key: 'objectMarking',
         filter_operator: 'not_has_changed',
+        object_marking_refs: [],
+        granted_refs: [],
+        authorized_members: [],
       });
     });
 
+    it('should keep the access fields of the element, so the list is read back by the reader access', () => {
+      const marked = {
+        ...data,
+        object_marking_refs: ['marking-definition--red'],
+        extensions: { 'extension-definition--ea279b3e-5c71-4632-ac08-831c66a786ba': { type: 'Report', granted_refs: ['identity--org'], authorized_members: [{ id: 'user-a', access_right: 'view' }] } },
+      } as any;
+      const result = buildPlaybookSkippedEvent({ eventId, eventType: 'update', data: marked, isValidEvent: true, explanation: { matched: false, filter: markingFilter }, entityTypeScoped: true });
+      expect(result?.object_marking_refs).toEqual(['marking-definition--red']);
+      expect(result?.granted_refs).toEqual(['identity--org']);
+      expect(result?.authorized_members).toEqual([{ id: 'user-a', access_right: 'view' }]);
+    });
+
+    it('should name an observable by its representative value, not by a name it does not have', () => {
+      const observable = {
+        id: 'ipv4-addr--4f5c0b7a-0000-4000-8000-000000000002',
+        type: 'ipv4-addr',
+        value: '198.51.100.7',
+        extensions: { 'extension-definition--ea279b3e-5c71-4632-ac08-831c66a786ba': { type: 'IPv4-Addr' } },
+      } as any;
+      const result = buildPlaybookSkippedEvent({ eventId, eventType: 'update', data: observable, isValidEvent: true, explanation: { matched: false, filter: markingFilter }, entityTypeScoped: true });
+      expect(result?.entity_name).toBe('198.51.100.7');
+    });
+
     it('should record an event type the entry does not listen to', () => {
-      const result = buildPlaybookSkippedEvent({ eventId, eventType: 'delete', data, isValidEvent: false, explanation: { matched: true } });
+      const result = buildPlaybookSkippedEvent({ eventId, eventType: 'delete', data, isValidEvent: false, explanation: { matched: true }, entityTypeScoped: true });
       expect(result?.reason).toBe(PlaybookSkipReason.EVENT_TYPE_DISABLED);
       expect(result?.filter_key).toBeNull();
     });
 
-    it('should record an element the playbook user cannot access', () => {
-      const result = buildPlaybookSkippedEvent({
-        eventId,
-        eventType: 'update',
-        data,
-        isValidEvent: true,
-        explanation: { matched: false, accessDenied: true, filter: null },
-      });
-      expect(result?.reason).toBe(PlaybookSkipReason.ACCESS_DENIED);
+    it('should not record an event type the entry does not listen to when the entry does not constrain the entity type', () => {
+      const result = buildPlaybookSkippedEvent({ eventId, eventType: 'update', data, isValidEvent: false, explanation: { matched: true }, entityTypeScoped: false });
+      expect(result).toBeNull();
+    });
+
+    it('should still record a filter mismatch when the entry does not constrain the entity type', () => {
+      const result = buildPlaybookSkippedEvent({ eventId, eventType: 'update', data, isValidEvent: true, explanation: { matched: false, filter: markingFilter }, entityTypeScoped: false });
+      expect(result?.reason).toBe(PlaybookSkipReason.FILTER_MISMATCH);
     });
 
     it('should not record an entity outside the entity types of the entry', () => {
@@ -358,6 +392,7 @@ describe('playbookManagerUtils', () => {
         data,
         isValidEvent: true,
         explanation: { matched: false, filter: typeFilter },
+        entityTypeScoped: true,
       });
       expect(result).toBeNull();
     });

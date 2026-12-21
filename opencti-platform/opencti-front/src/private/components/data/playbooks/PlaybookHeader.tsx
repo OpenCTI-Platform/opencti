@@ -40,7 +40,7 @@ import { useFormatter } from '../../../../components/i18n';
 import { FIVE_SECONDS } from '../../../../utils/Time';
 import Drawer from '../../common/drawer/Drawer';
 import PlaybookPopover from './PlaybookPopover';
-import PlaybookSkippedEvents from './PlaybookSkippedEvents';
+import PlaybookSkippedEvents, { isStreamEntryPlaybook } from './PlaybookSkippedEvents';
 import { PlaybookHeader_playbook$data } from './__generated__/PlaybookHeader_playbook.graphql';
 import type { PlaybookEditorMode } from './hooks/usePlaybookEditMode';
 
@@ -110,6 +110,8 @@ const PlaybookHeaderComponent = ({
   }, []);
   const [openLastExecutions, setOpenLastExecutions] = useState(false);
   const [openSkippedEvents, setOpenSkippedEvents] = useState(false);
+  // Only a "Listen knowledge events" entry records skipped events: cron and PIR entries never fill the list.
+  const listensKnowledgeEvents = isStreamEntryPlaybook(playbook.playbook_definition);
   const [openExecution, setOpenExecution] = useState<string | null>(null);
   const [rawData, setRawData] = useState<string | null | undefined>(null);
   const { t_i18n, nsdt, n } = useFormatter();
@@ -213,25 +215,27 @@ const PlaybookHeaderComponent = ({
         </ToggleButtonGroup>
         {/* The design system badge wraps the 36 px tertiary button, tucked onto its box as on the top bar icons:
             neutral, since a skip is information, not an error. */}
-        <FdsBadge
-          content={(playbook.skipped_events ?? []).length}
-          tone="neutral"
-          max={50}
-          bareAnchor="md"
-          accessibleText={t_i18n('{count, plural, one {# skipped event} other {# skipped events}}', {
-            values: { count: (playbook.skipped_events ?? []).length },
-          })}
-        >
-          <IconButton
-            size="default"
-            tooltip={t_i18n('Open skipped events')}
-            aria-label={t_i18n('Open skipped events')}
-            data-testid="playbook-skipped-events-button"
-            onClick={() => setOpenSkippedEvents(true)}
+        {listensKnowledgeEvents && (
+          <FdsBadge
+            content={(playbook.skipped_events ?? []).length}
+            tone="neutral"
+            max={50}
+            bareAnchor="md"
+            accessibleText={t_i18n('{count, plural, one {# skipped event} other {# skipped events}}', {
+              values: { count: (playbook.skipped_events ?? []).length },
+            })}
           >
-            <FilterAltOffOutlined fontSize="small" />
-          </IconButton>
-        </FdsBadge>
+            <IconButton
+              size="default"
+              tooltip={t_i18n('Open skipped events')}
+              aria-label={t_i18n('Open skipped events')}
+              data-testid="playbook-skipped-events-button"
+              onClick={() => setOpenSkippedEvents(true)}
+            >
+              <FilterAltOffOutlined fontSize="small" />
+            </IconButton>
+          </FdsBadge>
+        )}
         <PlaybookPopover
           playbookId={playbook.id}
           running={!!playbook.playbook_running}
@@ -321,7 +325,7 @@ const PlaybookHeaderComponent = ({
         </List>
       </Drawer>
       <PlaybookSkippedEvents
-        open={openSkippedEvents}
+        open={listensKnowledgeEvents && openSkippedEvents}
         onClose={() => setOpenSkippedEvents(false)}
         skippedEvents={playbook.skipped_events ?? []}
       />
@@ -352,6 +356,7 @@ const PlaybookHeader = createRefetchContainer(
           name
         }
         playbook_running
+        playbook_definition
         queue_messages
         last_executions {
           id

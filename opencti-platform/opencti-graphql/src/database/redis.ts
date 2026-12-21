@@ -846,6 +846,10 @@ export interface PlaybookSkippedEvent {
   reason: string;
   filter_key: string | null;
   filter_operator: string | null;
+  // Access fields of the element, so the list is read back filtered by the reader's access (never exposed in the API)
+  object_marking_refs?: string[];
+  granted_refs?: string[];
+  authorized_members?: Array<{ id: string; access_right: string }>;
 }
 const playbookSkippedEventsKey = (playbookId: string) => `playbook_skipped_events_${playbookId}`;
 // One transaction per playbook: LPUSH the batch (oldest first, so the newest ends on top), LTRIM to the cap, EXPIRE.
@@ -859,15 +863,17 @@ export const redisPushPlaybookSkippedEvents = async (playbookId: string, events:
     tx.expire(key, PLAYBOOK_SKIPPED_EVENTS_TTL);
   });
 };
-export const getPlaybookSkippedEvents = async (playbookId: string): Promise<PlaybookSkippedEvent[]> => {
+// The EXPIRE is refreshed on every push, so rows older than the TTL are dropped at read: the list keeps 7 days at most.
+export const getPlaybookSkippedEvents = async (playbookId: string, now = Date.now()): Promise<PlaybookSkippedEvent[]> => {
   const rawList = await getClientBase().lrange(playbookSkippedEventsKey(playbookId), 0, PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH - 1);
+  const oldest = now - PLAYBOOK_SKIPPED_EVENTS_TTL * 1000;
   return rawList.map((s) => {
     try {
       return JSON.parse(s) as PlaybookSkippedEvent;
     } catch {
       return null;
     }
-  }).filter((e): e is PlaybookSkippedEvent => e !== null);
+  }).filter((e): e is PlaybookSkippedEvent => e !== null && new Date(e.event_date).getTime() >= oldest);
 };
 export const deletePlaybookSkippedEvents = async (playbookId: string) => {
   await getClientBase().del(playbookSkippedEventsKey(playbookId));

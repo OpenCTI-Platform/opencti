@@ -54,7 +54,6 @@ const READ_PLAYBOOK = gql`
       description
       playbook_running
       playbook_definition
-      playbook_debug
       skipped_events {
         event_id
         reason
