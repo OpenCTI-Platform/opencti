@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import List from '@mui/material/List';
+import Stack from '@mui/material/Stack';
 import ShowMoreButton from '@common/button/ShowMoreButton';
+import SearchInput from '../../../../components/SearchInput';
 import Card, { CardProps } from '../../../../components/common/card/Card';
 import DeleteDialog from '../../../../components/DeleteDialog';
 import ExternalLinkPopover from '../../../../components/ExternalLinkPopover';
@@ -26,6 +28,8 @@ interface ExternalReferencesListProps {
   // Total of the references, from the connection pageInfo
   globalCount: number | null | undefined;
   pagination: ShowMorePagination;
+  // Search the references matching a term (an empty term lists them all): the panel has no search input without it
+  onSearch?: (term: string) => void;
   // Refetch the loaded references every pollInterval ms; no polling when absent
   pollInterval?: number;
   // Import of the files attached to the references, where the panel offers it
@@ -39,6 +43,7 @@ const ExternalReferencesList = ({
   edges,
   globalCount,
   pagination,
+  onSearch,
   pollInterval,
   fileImport,
   cardPadding,
@@ -52,6 +57,14 @@ const ExternalReferencesList = ({
     pollInterval,
     batches: SHOW_MORE_BATCHES,
   });
+
+  // The references are searched by the API when the user submits the term (Enter), as in the other search inputs
+  const [search, setSearch] = useState('');
+  const handleSearch = (value: string) => {
+    const term = value.trim();
+    setSearch(term);
+    onSearch?.(term);
+  };
 
   // Removal of a reference from the object, after confirmation
   const deletion = useDeletion({});
@@ -102,10 +115,15 @@ const ExternalReferencesList = ({
         padding={cardPadding}
         title={t_i18n('External references')}
         action={(
-          <Security needs={[KNOWLEDGE_KNUPDATE]} placeholder={<div style={{ height: 29 }} />}>
-            <AddExternalReferences stixCoreObjectOrStixCoreRelationshipId={objectId} />
-          </Security>
-        )}
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+            <Security needs={[KNOWLEDGE_KNUPDATE]} placeholder={<div style={{ height: 29 }} />}>
+              <AddExternalReferences stixCoreObjectOrStixCoreRelationshipId={objectId} />
+            </Security>
+            {onSearch && (references.length > 0 || search !== '') && (
+              <SearchInput variant="thin" onSubmit={handleSearch} keyword={search} />
+            )}
+          </Stack>
+       )}
       >
         {references.length > 0 ? (
           <List sx={{ pt: 0, mb: 0 }}>
