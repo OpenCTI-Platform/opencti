@@ -170,7 +170,7 @@ export const rssHttpClientOptions = (ingestion: BasicStoreEntityIngestionRss) =>
     responseType: 'text',
     headers: { 'User-Agent': RSS_FEED_USER_AGENT },
     timeout: FEED_REQUEST_TIMEOUT,
-    rejectUnauthorized: ingestion.ssl_verify ?? false,
+    rejectUnauthorized: ingestion.ssl_verify,
     maxContentLength: FEED_MAX_RESPONSE_SIZE,
     beforeRedirect: verifyIngestionRedirect,
   };
@@ -355,7 +355,7 @@ export const buildTaxiiHttpClientOptions = async (ingestion: BasicStoreEntityIng
 
   const httpClientOptions: GetHttpClient = {
     headers: octiHeaders,
-    rejectUnauthorized: ingestion.ssl_verify ?? false,
+    rejectUnauthorized: ingestion.ssl_verify,
     timeout: FEED_REQUEST_TIMEOUT,
     responseType: 'json',
     certificates,

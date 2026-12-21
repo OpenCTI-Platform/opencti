@@ -339,7 +339,7 @@ export const fetchCsvFromUrl = async (
   }
   const httpClientOptions: GetHttpClient = {
     headers,
-    rejectUnauthorized: ingestion.ssl_verify ?? false,
+    rejectUnauthorized: ingestion.ssl_verify,
     timeout,
     // Only the first lines are needed with a limit: they are read as they arrive
     responseType: limit === undefined ? 'arraybuffer' : 'stream',
