@@ -37,6 +37,7 @@ import Label from '../../../../components/common/label/Label';
 import TitleMainEntity from '../../../../components/common/typography/TitleMainEntity';
 import useConnectedDocumentModifier from '../../../../utils/hooks/useConnectedDocumentModifier';
 import Security from '../../../../utils/Security';
+import EntryGuard from '../../nav/EntryGuard';
 import useGranted, { INGESTION_SETINGESTIONS, KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNFORMINTAKE, KNOWLEDGE_KNUPDATE, MODULES } from '../../../../utils/hooks/useGranted';
 import { paperBg } from '../paperSurface';
 
@@ -666,7 +667,8 @@ const FeedDetail = () => {
   }
 
   if (feedKind === 'form') {
-    // Same gate as the legacy /data/ingestion/forms/:formId route.
+    // Same gate as the legacy /data/ingestion/forms/:formId route. It does not go through the
+    // Integrations entry guard: a user holding only the form intake capability must open it.
     return (
       <Security
         needs={[KNOWLEDGE_KNUPDATE, KNOWLEDGE_KNFORMINTAKE]}
@@ -678,7 +680,11 @@ const FeedDetail = () => {
     );
   }
 
-  return <FeedDetailLoader key={`${feedKind}-${feedId}`} kind={feedKind} feedId={feedId} />;
+  return (
+    <EntryGuard path="/dashboard/integrations">
+      <FeedDetailLoader key={`${feedKind}-${feedId}`} kind={feedKind} feedId={feedId} />
+    </EntryGuard>
+  );
 };
 
 export default FeedDetail;

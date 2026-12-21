@@ -45,11 +45,7 @@ const Root = () => {
         />
         <Route
           path="/feeds/:feedKind/:feedId"
-          element={(
-            <EntryGuard path="/dashboard/integrations">
-              {boundaryWrapper(FeedDetail)}
-            </EntryGuard>
-          )}
+          element={boundaryWrapper(FeedDetail)}
         />
         <Route
           path="/:tab"
