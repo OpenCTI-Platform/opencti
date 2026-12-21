@@ -128,6 +128,7 @@ import {
   PROVIDERS,
 } from '../modules/authenticationProvider/providers-configuration';
 import { addOrganization } from '../modules/organization/organization-domain';
+import { checkApiBasicAuthAllowed } from '../modules/user/user-basic-auth';
 import validator from 'validator';
 import { logAuthInfo } from '../modules/authenticationProvider/providers-logger';
 import { hashSHA256 } from '../utils/hash';
@@ -2073,6 +2074,9 @@ export const resolveUserById = async (context, id) => {
 };
 
 export const authenticateUserByBasicAuth = async (context, req, basicAuth) => {
+  // Refused before login(): the password is never checked and the attempt is never counted
+  const settings = await getEntityFromCache(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
+  checkApiBasicAuthAllowed(settings);
   const platformUsers = await getEntitiesMapFromCache(context, SYSTEM_USER, ENTITY_TYPE_USER);
   const loggedUser = await login(basicAuth.username, basicAuth.password);
   const user = platformUsers.get(loggedUser.id);
