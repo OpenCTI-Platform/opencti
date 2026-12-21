@@ -551,6 +551,42 @@ describe('Pir rescan: runPirScan()', () => {
     }
   });
 
+  it('reads the stored explanations before evaluating: an unflag carries what was stored then, not a live write', async () => {
+    const { pir, c1Id } = await addScanPir('live during evaluation pir');
+    // M2 matches no criterion; it is explained for C1 by itself (X), so the flagged step evaluates it for C1.
+    await applyFlag(pir, m2.id, c1Id, [m2.id]);
+    const originalEvaluate = engineModule.evaluatePirEntitiesToFlag;
+    let rewritten = false;
+    // While the scan evaluates M2 for C1, a live write explains it by M1 instead (Y).
+    const evaluateSpy = vi.spyOn(engineModule, 'evaluatePirEntitiesToFlag').mockImplementation(async (...args) => {
+      const result = await originalEvaluate(...args);
+      const [, stepPir, , entitiesToFlag] = args;
+      const evaluatesC1 = stepPir.pir_criteria.some((criterion) => criterion.id === c1Id);
+      if (!rewritten && evaluatesC1 && entitiesToFlag.some((entityToFlag) => entityToFlag.id === m2.id)) {
+        rewritten = true;
+        await applyFlag(pir, m2.id, c1Id, [m1.id]);
+      }
+
+      return result;
+    });
+    try {
+      const { published, hooks } = recordingHooks();
+      await runPirScan(testContext, pir, newState(past), hooks);
+
+      expect(rewritten).toBe(true);
+      // The unflag carries X: the guard skips it, since Y is stored now.
+      expect(publishedFor(published, m2.id)).toEqual([expect.objectContaining({
+        unflagCriterionIds: [c1Id],
+        seenExplanations: [{
+          criterion_id: c1Id,
+          dependencies: [{ element_id: m2.id, author_id: null }],
+        }],
+      })]);
+    } finally {
+      evaluateSpy.mockRestore();
+    }
+  });
+
   it('stops before the next page when shouldStop is true', async () => {
     const { pir } = await addScanPir('stop pir');
     const { published, hooks } = recordingHooks(1);

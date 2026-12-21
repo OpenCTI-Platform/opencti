@@ -90,7 +90,8 @@ const stepFilters = (step: PirScanStep): FilterGroup | undefined => {
 
 /**
  * Decide, for the scanned entities to flag of a PIR (or of a step, the PIR restricted to its criteria), what to write
- * per (entity to flag, criterion evaluated), against the explanations currently stored:
+ * per (entity to flag, criterion evaluated), against the explanations stored when the scan read them, before the
+ * evaluation (read after it, a live flag written during the evaluation would be taken for one to unflag):
  * - matching and explained: refreshed when the explanation differs (never gated by the period), with the explanation
  *   the scan read, else unchanged;
  * - matching and not explained: flagged when the match is in the period, read as not explained, else counted out of
@@ -100,24 +101,24 @@ const stepFilters = (step: PirScanStep): FilterGroup | undefined => {
  * A pair whose evaluation failed is skipped (no flag, no refresh, no unflag): its stored flag stays as it is.
  * Every entry comes from a rescan, so that it is guarded when applied.
  *
- * @param context To call internal stuff.
  * @param pir The PIR, restricted to the criteria evaluated.
  * @param entitiesToFlag The entities to flag evaluated.
+ * @param currentExplanations The explanations stored, by entity to flag, read before the evaluation.
  * @param results The evidence of each entity to flag matching a criterion, per criterion id.
  * @param failed The pairs whose evaluation failed, as `${criterionId}:${entityToFlagId}`.
  * @param periodStart The start of the period (ISO date).
  * @param metrics The metrics of the page, completed in place.
  * @returns One entry per entity to flag having something to write, and the counters of the decisions.
  */
-export const decidePirScanDecisions = async (
-  context: AuthContext,
+export const decidePirScanDecisions = (
   pir: ParsedPir,
   entitiesToFlag: ScanEntityToFlag[],
+  currentExplanations: Map<string, PirExplanation[]>,
   results: Map<string, RuleResult>,
   failed: Set<string>,
   periodStart: string,
   metrics: PirEngineMetrics,
-): Promise<{ inputs: PirDecisionInput[]; counters: PirScanCounters }> => {
+): { inputs: PirDecisionInput[]; counters: PirScanCounters } => {
   const counters: PirScanCounters = {
     flagged: 0,
     unflagged: 0,
@@ -125,12 +126,6 @@ export const decidePirScanDecisions = async (
     unchanged: 0,
     out_of_period: 0,
   };
-  const currentExplanations = await loadCurrentExplanations(
-    context,
-    pir,
-    entitiesToFlag.map((entityToFlag) => entityToFlag.id),
-    metrics,
-  );
   const inputs: PirDecisionInput[] = [];
   let skipped = 0;
 
@@ -236,6 +231,12 @@ const scanEntitiesToFlag = async (
   for (const chunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, entitiesToFlag)) {
     // Throttled before the read, not before the publish: the decisions published are as fresh as possible.
     await hooks.waitForRoom?.();
+    const currentExplanations = await loadCurrentExplanations(
+      context,
+      stepPir,
+      chunk.map((entityToFlag) => entityToFlag.id),
+      metrics,
+    );
     const { results, failed } = await evaluatePirEntitiesToFlag(
       context,
       stepPir,
@@ -243,10 +244,10 @@ const scanEntitiesToFlag = async (
       chunk,
       metrics,
     );
-    const { inputs, counters } = await decidePirScanDecisions(
-      context,
+    const { inputs, counters } = decidePirScanDecisions(
       stepPir,
       chunk,
+      currentExplanations,
       results,
       failed,
       state.period_start,
