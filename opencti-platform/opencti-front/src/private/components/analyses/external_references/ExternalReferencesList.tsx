@@ -58,6 +58,7 @@ const ExternalReferencesList = ({
     globalCount,
     pollInterval,
     batches: SHOW_MORE_BATCHES,
+    resetKey: search,
   });
 
   // The references are searched by the API when the user submits the term (Enter), as in the other search inputs
