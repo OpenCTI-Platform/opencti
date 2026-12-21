@@ -155,7 +155,7 @@ const SimpleStixObjectOrStixRelationshipStixCoreRelationships = ({
     filterGroups: [],
   };
   const viewAllLink = hasAllRelationshipsTab
-    ? `${stixObjectOrStixRelationshipLink}/all`
+    ? `${stixObjectOrStixRelationshipLink}/all?view=relationships`
     : `/dashboard/data/relationships?filters=${encodeURIComponent(JSON.stringify(viewAllFilters))}`;
   const loader = <Loader variant={LoaderVariant.inElement} />;
   return (
