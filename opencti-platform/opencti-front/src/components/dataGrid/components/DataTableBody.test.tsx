@@ -1,6 +1,6 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import DataTableBody from './DataTableBody';
@@ -13,7 +13,16 @@ vi.mock('../dataTableHooks', () => ({ useDataTable: vi.fn() }));
 vi.mock('./DataTableHeaders', () => ({ default: () => null }));
 vi.mock('./DataTableHeader', () => ({ ICON_COLUMN_SIZE: 56, SELECT_COLUMN_SIZE: 42 }));
 vi.mock('./DataTableLine', () => ({
-  default: ({ row }: { row: { id: string } }) => <div>{row.id}</div>,
+  default: ({ row, index, onToggleShiftEntity }: {
+    row: { id: string };
+    index: number;
+    onToggleShiftEntity: (index: number, row: { id: string }, event?: React.MouseEvent) => void;
+  }) => (
+    <div>
+      {row.id}
+      <button data-testid={`shift-select-${row.id}`} onClick={(event) => onToggleShiftEntity(index, row, event)} />
+    </div>
+  ),
   DataTableLinesDummy: () => <div data-testid="loading-rows" />,
 }));
 vi.mock('../../i18n', () => ({ useFormatter: () => ({ t_i18n: (message: string) => message }) }));
@@ -166,5 +175,42 @@ describe('DataTableBody empty states', () => {
     rerender(tableBody());
     expect(screen.queryByTestId('loading-rows')).not.toBeInTheDocument();
     expect(screen.getByText('No results for "indicator"')).toBeInTheDocument();
+  });
+});
+
+describe('DataTableBody shift selection', () => {
+  const onToggleEntity = vi.fn();
+  const bothRows = () => vi.mocked(useDataTable).mockReturnValue(query({ data: loadedRows, isLoading: false, hasMore: () => false }));
+  const withSelection = (selectedElements: Record<string, { id: string }>) => vi.mocked(useDataTableContext).mockReturnValue(
+    context({ useDataTableToggle: { selectedElements, onToggleEntity } } as unknown as Partial<DataTableContextProps>),
+  );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    bothRows();
+  });
+
+  it('selects the range between the first selected row and the clicked one', () => {
+    withSelection({ 'first-page-row': { id: 'first-page-row' } });
+    render(
+      <MemoryRouter>
+        <ThemeProvider theme={theme}>
+          <DataTableBody pageStart={0} pageSize={2} hasFilterComponent={false} hideHeaders={true} />
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId('shift-select-second-page-row'));
+    expect(onToggleEntity).toHaveBeenCalledTimes(1);
+    expect(onToggleEntity.mock.calls[0][0]).toEqual([{ id: 'first-page-row' }, { id: 'second-page-row' }]);
+  });
+
+  it('toggles only the clicked row when the first selected row is not among the loaded rows', () => {
+    // selected on another page or before the filters changed: there is no range to build
+    withSelection({ 'row-on-another-page': { id: 'row-on-another-page' } });
+    renderBody(0);
+    fireEvent.click(screen.getByTestId('shift-select-first-page-row'));
+    expect(onToggleEntity).toHaveBeenCalledTimes(1);
+    expect(onToggleEntity.mock.calls[0][0]).toEqual({ id: 'first-page-row' });
+    expect(onToggleEntity.mock.calls[0][2]).toBeUndefined();
   });
 });
