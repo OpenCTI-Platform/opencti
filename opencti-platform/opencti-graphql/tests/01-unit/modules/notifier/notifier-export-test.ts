@@ -10,7 +10,7 @@ import { exportNotifier } from '../../../../src/modules/notifier/notifier-export
 import { emailNotifier, WEBHOOK_URL, webhookNotifier } from '../configPreset/configPreset-notifiers-fixtures';
 import { ENTITY_TYPE_GROUP } from '../../../../src/schema/internalObject';
 import { ENTITY_TYPE_USER } from '../../../../src/modules/user/user-types';
-import { MEMBER_ACCESS_ALL } from '../../../../src/utils/access';
+import { MEMBER_ACCESS_ALL, MEMBER_ACCESS_CREATOR } from '../../../../src/utils/access';
 import type { BasicStoreEntityNotifier } from '../../../../src/modules/notifier/notifier-types';
 import type { AuthContext } from '../../../../src/types/user';
 
@@ -55,6 +55,11 @@ describe('exportNotifier', () => {
   it('exports a notifier without members', async () => {
     const exported = await exportNotifier(context, { ...emailNotifier, restricted_members: undefined } as unknown as BasicStoreEntityNotifier);
     expect(exported.authorized_members).toEqual([]);
+  });
+
+  it('exports a notifier shared with users only as restricted to the importing user, never as open to everyone', async () => {
+    const usersOnly = { ...emailNotifier, restricted_members: [{ id: 'user-internal-id', access_right: 'view' }] } as unknown as BasicStoreEntityNotifier;
+    expect((await exportNotifier(context, usersOnly)).authorized_members).toEqual([{ id: MEMBER_ACCESS_CREATOR, access_right: 'view' }]);
   });
 
   it.each(['{not json', '[]', 'null', undefined])('throws on a configuration that is not a JSON object: %s', async (configuration) => {

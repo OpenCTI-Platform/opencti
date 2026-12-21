@@ -104,6 +104,7 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
     case 'Dissemination list already exists': return t_i18n('Dissemination list already exists');
     case 'Dissemination list name already exists': return t_i18n('Dissemination list name already exists');
     case 'Several notifiers have this name': return t_i18n('Several notifiers have this name');
+    case 'No member found: restricted to the importing user': return t_i18n('No member found: restricted to the importing user');
     case 'Another notifier of the bundle has this name': return t_i18n('Another notifier of the bundle has this name');
     case 'Notifier already exists': return t_i18n('Notifier already exists');
     case 'Notifier name already exists': return t_i18n('Notifier name already exists');

@@ -4222,6 +4222,7 @@
   "No mapping": "マッピングなし",
   "No marking in this graph": "このグラフにはマーキングがありません",
   "No Max Confidence Level": "最大信頼度なし",
+  "No member found: restricted to the importing user": "メンバーが見つかりません: インポートしたユーザーに制限されます",
   "No nested relationship links these two elements": "これら 2 つの要素を結ぶネストされた関係はありません",
   "No NLQ agent is available": "NLQ エージェントが利用できない",
   "No notes about this entity yet.": "このエンティティにはまだノートがありません。",

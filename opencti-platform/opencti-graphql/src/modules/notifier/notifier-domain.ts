@@ -116,7 +116,13 @@ export const notifierEdit = async (context: AuthContext, user: AuthUser, notifie
   const finalInput = input.map(({ key, value }) => {
     const item: { key: string; value: any } = { key, value };
     if (key === authorizedMembers.name) {
-      item.value = (value ?? []).map((id) => ({ id, access_right: MEMBER_ACCESS_RIGHT_VIEW }));
+      item.value = (value ?? []).map((member) => {
+        if (typeof member === 'string') {
+          return { id: member, access_right: MEMBER_ACCESS_RIGHT_VIEW };
+        }
+        const restrictions = Array.isArray(member?.groups_restriction_ids) ? member.groups_restriction_ids : [];
+        return { id: member?.id, access_right: MEMBER_ACCESS_RIGHT_VIEW, ...(restrictions.length > 0 ? { groups_restriction_ids: restrictions } : {}) };
+      });
     }
     if (key === 'notifier_configuration') {
       item.value = [normalizeNotifierConfiguration(fieldsToValidate)];

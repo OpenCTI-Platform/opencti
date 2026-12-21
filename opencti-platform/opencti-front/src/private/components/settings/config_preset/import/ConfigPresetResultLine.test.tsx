@@ -101,6 +101,7 @@ describe('ConfigPresetResultLine', () => {
     ['Decay exclusion rule already exists', 'Decay exclusion rule already exists'],
     ['Decay exclusion rule name already exists', 'Decay exclusion rule name already exists'],
     ['Several notifiers have this name', 'Several notifiers have this name'],
+    ['No member found: restricted to the importing user', 'No member found: restricted to the importing user'],
     ['Another notifier of the bundle has this name', 'Another notifier of the bundle has this name'],
     ['Notifier already exists', 'Notifier already exists'],
     ['Notifier name already exists', 'Notifier name already exists'],

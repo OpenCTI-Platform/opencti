@@ -15,8 +15,13 @@ const pairsOf = (value: unknown): WebhookPair[] => (Array.isArray(value)
   ? value.filter((pair): pair is WebhookPair => !!pair && typeof pair.attribute === 'string' && typeof pair.value === 'string')
   : []);
 
+const isSensitivePair = (pair: unknown, isSensitive: (name: string) => boolean) => {
+  const attribute = (pair as { attribute?: unknown } | null)?.attribute;
+  return typeof attribute === 'string' && isSensitive(attribute);
+};
+
 const blankSensitive = (pairs: unknown, isSensitive: (name: string) => boolean) => {
-  return Array.isArray(pairs) ? pairs.map((pair) => (pair && isSensitive(pair.attribute) ? { ...pair, value: '' } : pair)) : pairs;
+  return Array.isArray(pairs) ? pairs.map((pair) => (isSensitivePair(pair, isSensitive) ? { ...pair, value: '' } : pair)) : pairs;
 };
 
 export const isWebhookNotifier = (connectorId: string) => connectorId === NOTIFIER_CONNECTOR_WEBHOOK;
@@ -57,7 +62,9 @@ const blankNames = (pairs: unknown, isSensitive: (name: string) => boolean) => {
 };
 
 const storedValue = (stored: NotifierConfiguration | undefined, key: 'headers' | 'params', name: string) => {
-  return pairsOf(stored?.[key]).find((pair) => pair.attribute === name && pair.value !== '')?.value ?? '';
+  // The sender keeps the last of the pairs of a name: it is the value the notifier sends
+  const matching = pairsOf(stored?.[key]).filter((pair) => pair.attribute === name);
+  return matching.length > 0 ? matching[matching.length - 1].value : '';
 };
 
 // What the import asks for a webhook: its url when the bundle has none, and the sensitive headers and parameters the bundle has blank.
@@ -120,7 +127,7 @@ export const notifierConfigurationWithCredentials = (
   const kept = destinationChanged ? undefined : stored;
   const fill = (pairs: unknown, key: 'headers' | 'params', isSensitive: (name: string) => boolean, credentialKey: (name: string) => string) => {
     return Array.isArray(pairs)
-      ? pairs.map((pair) => (pair && pair.value === '' && isSensitive(pair.attribute)
+      ? pairs.map((pair) => (pair?.value === '' && isSensitivePair(pair, isSensitive)
           ? { ...pair, value: given[credentialKey(pair.attribute)] || storedValue(kept, key, pair.attribute) }
           : pair))
       : pairs;

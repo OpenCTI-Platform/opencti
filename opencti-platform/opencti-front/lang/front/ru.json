@@ -4222,6 +4222,7 @@
   "No mapping": "Нет отображения",
   "No marking in this graph": "В этом графе нет маркировок",
   "No Max Confidence Level": "Нет Максимальный уровень доверия",
+  "No member found: restricted to the importing user": "Участники не найдены: доступ ограничен импортирующим пользователем",
   "No nested relationship links these two elements": "Нет вложенной связи между этими двумя элементами",
   "No NLQ agent is available": "Агент NLQ недоступен",
   "No notes about this entity yet.": "Записей об этой организации пока нет.",

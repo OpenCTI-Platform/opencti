@@ -13,13 +13,13 @@ vi.mock('../../../../src/database/middleware-loader', async (importOriginal) => 
 
 import { addNotifier, findNotifiersByName, notifierEdit } from '../../../../src/modules/notifier/notifier-domain';
 import { internalFindByIdsMapped } from '../../../../src/database/middleware-loader';
-import { importNotifier } from '../../../../src/modules/notifier/notifier-import';
+import { importNotifier, NOTIFIER_RESTRICTED_TO_IMPORTER_REASON } from '../../../../src/modules/notifier/notifier-import';
 import { NOTIFIER_DESTINATION_CHANGED_REASON } from '../../../../src/modules/notifier/notifier-credentials';
 import { NOTIFIER_CONNECTOR_EMAIL, NOTIFIER_CONNECTOR_WEBHOOK } from '../../../../src/modules/notifier/notifier-statics';
 import { ConfigImportMode } from '../../../../src/modules/configImport/configImport-types';
 import { ENTITY_TYPE_GROUP } from '../../../../src/schema/internalObject';
 import { ENTITY_TYPE_USER } from '../../../../src/modules/user/user-types';
-import { MEMBER_ACCESS_ALL, MEMBER_ACCESS_RIGHT_ADMIN, MEMBER_ACCESS_RIGHT_VIEW } from '../../../../src/utils/access';
+import { MEMBER_ACCESS_ALL, MEMBER_ACCESS_CREATOR, MEMBER_ACCESS_RIGHT_ADMIN, MEMBER_ACCESS_RIGHT_VIEW } from '../../../../src/utils/access';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
 
 const context = { source: 'test', draft_context: 'draft-id' } as AuthContext;
@@ -197,13 +197,13 @@ describe('importNotifier', () => {
       expect(input.map(({ key }) => key)).toEqual(['notifier_connector_id', 'notifier_configuration', 'description', 'authorized_members']);
       expect(editedValue('notifier_configuration')).toEqual([JSON.stringify(emailConfiguration)]);
       expect(editedValue('description')).toEqual(['New description']);
-      expect(editedValue('authorized_members')).toEqual([GROUP_INTERNAL]);
+      expect(editedValue('authorized_members')).toEqual([{ id: GROUP_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW }]);
     });
 
     it('keeps the members that are not groups nor organizations next to the ones of the bundle', async () => {
       vi.mocked(findNotifiersByName).mockResolvedValue([existing({ restricted_members: [{ id: USER_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW }] })] as never);
       await run(configuration());
-      expect(editedValue('authorized_members')).toEqual([USER_INTERNAL, GROUP_INTERNAL]);
+      expect(editedValue('authorized_members')).toEqual([{ id: USER_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW }, { id: GROUP_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW }]);
     });
 
     it('keeps the stored url, headers and parameters of a webhook when none is given', async () => {
@@ -267,10 +267,50 @@ describe('importNotifier', () => {
       expect(vi.mocked(addNotifier).mock.calls[0][2].authorized_members).toEqual([{ id: GROUP_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW }]);
     });
 
-    it('does not take a user as a member', async () => {
+    it('does not take a user as a member, and never opens the notifier to everyone: the importing user is then its member', async () => {
       const result = await run(configuration({ authorized_members: [{ id: USER_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW }] }));
       expect(result.reason).toContain(USER_INTERNAL);
+      expect(result.reason).toContain(NOTIFIER_RESTRICTED_TO_IMPORTER_REASON);
+      expect(vi.mocked(addNotifier).mock.calls[0][2].authorized_members).toEqual([{ id: user.id, access_right: MEMBER_ACCESS_RIGHT_VIEW }]);
+    });
+
+    it('restricts an overwritten notifier to the importing user when none of its members is found', async () => {
+      vi.mocked(findNotifiersByName).mockResolvedValue([existing()] as never);
+      const result = await run(configuration({ authorized_members: [{ id: MISSING_GROUP, access_right: MEMBER_ACCESS_RIGHT_VIEW }] }));
+      expect(result.reason).toContain(NOTIFIER_RESTRICTED_TO_IMPORTER_REASON);
+      expect(editedValue('authorized_members')).toEqual([{ id: user.id, access_right: MEMBER_ACCESS_RIGHT_VIEW }]);
+    });
+
+    it('does not restrict to the importing user when the members are planned by earlier items of a dry run', async () => {
+      const planned = configuration({ authorized_members: [{ id: MISSING_GROUP, access_right: MEMBER_ACCESS_RIGHT_VIEW }] });
+      const result = await run(planned, { dryRun: true, plannedIds: new Set([MISSING_GROUP]) });
+      expect(result).toMatchObject({ status: 'created' });
+      expect(result.reason).toBeUndefined();
+    });
+
+    it('keeps a notifier without members open, as it was exported', async () => {
+      await run(configuration({ authorized_members: [] }));
       expect(vi.mocked(addNotifier).mock.calls[0][2].authorized_members).toEqual([]);
+    });
+
+    it('takes the importing user for CREATOR', async () => {
+      const result = await run(configuration({ authorized_members: [{ id: MEMBER_ACCESS_CREATOR, access_right: MEMBER_ACCESS_RIGHT_VIEW }] }));
+      expect(result.reason).toBeUndefined();
+      expect(vi.mocked(addNotifier).mock.calls[0][2].authorized_members).toEqual([{ id: user.id, access_right: MEMBER_ACCESS_RIGHT_VIEW }]);
+    });
+
+    it('keeps the groups that restrict a member, written as view', async () => {
+      const members = [{ id: MEMBER_ACCESS_ALL, access_right: MEMBER_ACCESS_RIGHT_ADMIN, groups_restriction_ids: [GROUP_STANDARD] }];
+      await run(configuration({ authorized_members: members }));
+      expect(vi.mocked(addNotifier).mock.calls[0][2].authorized_members)
+        .toEqual([{ id: MEMBER_ACCESS_ALL, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: [GROUP_INTERNAL] }]);
+    });
+
+    it('overwrites a notifier whose only change is the groups that restrict a member', async () => {
+      vi.mocked(findNotifiersByName).mockResolvedValue([existing({ restricted_members: [{ id: MEMBER_ACCESS_ALL, access_right: MEMBER_ACCESS_RIGHT_VIEW }] })] as never);
+      const members = [{ id: MEMBER_ACCESS_ALL, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: [GROUP_STANDARD] }];
+      expect(await run(configuration({ authorized_members: members }))).toMatchObject({ status: 'overwritten' });
+      expect(editedValue('authorized_members')).toEqual([{ id: MEMBER_ACCESS_ALL, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: [GROUP_INTERNAL] }]);
     });
   });
 

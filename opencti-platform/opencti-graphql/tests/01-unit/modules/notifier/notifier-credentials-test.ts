@@ -121,6 +121,20 @@ describe('notifierConfigurationWithCredentials', () => {
     expect(result.configuration).toEqual({ ...bundleWebhook, url: webhook.url, headers: webhook.headers, params: webhook.params });
   });
 
+  it('keeps the last stored value of a repeated header, the one the notifier sends', () => {
+    const stored = target({ ...webhook, headers: [{ attribute: 'Authorization', value: 'Bearer old' }, { attribute: 'Authorization', value: 'Bearer current' }] });
+    const credentials = notifierCredentials(NOTIFIER_CONNECTOR_WEBHOOK, bundleWebhook, stored);
+    const result = notifierConfigurationWithCredentials(NOTIFIER_CONNECTOR_WEBHOOK, bundleWebhook, credentials, {}, stored);
+    expect(result.configuration.headers).toEqual([{ attribute: 'Authorization', value: 'Bearer current' }, { attribute: 'Content-Type', value: 'application/json' }]);
+  });
+
+  it('leaves a pair whose attribute is not a string to the validation of the connector', () => {
+    const malformed = { ...bundleWebhook, params: [{ attribute: 123, value: '' }] };
+    expect(sanitizeExportedNotifierConfiguration(NOTIFIER_CONNECTOR_WEBHOOK, malformed).params).toEqual([{ attribute: 123, value: '' }]);
+    const credentials = notifierCredentials(NOTIFIER_CONNECTOR_WEBHOOK, malformed);
+    expect(() => notifierConfigurationWithCredentials(NOTIFIER_CONNECTOR_WEBHOOK, malformed, credentials, {})).not.toThrow();
+  });
+
   it('prefers a value given over the stored one', () => {
     const stored = target(webhook);
     const credentials = notifierCredentials(NOTIFIER_CONNECTOR_WEBHOOK, bundleWebhook, stored);
