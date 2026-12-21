@@ -202,6 +202,64 @@ describe('StixCoreObject externalReferences field', () => {
     const newestFirst = [...creationDates].sort((a, b) => b - a);
     expect(creationDates).toEqual(newestFirst);
   });
+
+  describe('search', () => {
+    const SEARCH_QUERY = gql`
+      query StixCoreObjectExternalReferencesSearch($id: String!, $first: Int, $search: String) {
+        stixCoreObject(id: $id) {
+          externalReferences(first: $first, search: $search) {
+            edges {
+              node {
+                id
+                source_name
+              }
+            }
+            pageInfo {
+              globalCount
+            }
+          }
+        }
+      }
+    `;
+    type SearchPage = { edges: { node: { id: string; source_name: string } }[]; pageInfo: { globalCount: number } };
+    const search = async (term: string | undefined, first = 100) => {
+      const result = await queryAsAdminWithSuccess({ query: SEARCH_QUERY, variables: { id: MALWARE_STIX_ID, first, search: term } });
+      return result.data?.stixCoreObject.externalReferences as SearchPage;
+    };
+
+    it('should only list the external references of the entity matching the search', async () => {
+      const all = await search(undefined);
+      expect(all.edges.length).toBeGreaterThanOrEqual(3);
+      const { source_name: sourceName } = all.edges[0].node;
+      const found = await search(sourceName);
+      expect(found.edges.map(({ node }) => node.id)).toContain(all.edges[0].node.id);
+      // The references of the entity matching are a part of its references: never another entity's ones
+      const allIds = all.edges.map(({ node }) => node.id);
+      expect(found.edges.every(({ node }) => allIds.includes(node.id))).toEqual(true);
+      expect(found.pageInfo.globalCount).toEqual(found.edges.length);
+    });
+
+    it('should list no external reference when nothing matches the search', async () => {
+      const found = await search('no-external-reference-called-like-this');
+      expect(found.edges.length).toEqual(0);
+      expect(found.pageInfo.globalCount).toEqual(0);
+    });
+
+    it('should list all the external references without search', async () => {
+      const all = await search(undefined);
+      const emptySearch = await search('');
+      expect(emptySearch.edges.length).toEqual(all.edges.length);
+    });
+
+    it('should page the results of a search', async () => {
+      const all = await search(undefined);
+      const { source_name: sourceName } = all.edges[0].node;
+      const found = await search(sourceName);
+      const firstResult = await search(sourceName, 1);
+      expect(firstResult.edges.length).toEqual(1);
+      expect(firstResult.pageInfo.globalCount).toEqual(found.pageInfo.globalCount);
+    });
+  });
 });
 
 describe('Distributions on the status', () => {

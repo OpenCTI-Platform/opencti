@@ -18,7 +18,7 @@ import { resolveHasUserChoiceParsedCsvMapper } from '../../../../utils/csvMapper
 import { fieldSpacingContainerStyle } from '../../../../utils/field';
 import { scopesConn, stixCoreObjectFilesAndHistoryAskJobImportMutation } from '../../common/stix_core_objects/StixCoreObjectFilesAndHistory';
 import ExternalReferencesList from './ExternalReferencesList';
-import { toShowMorePagination } from '../../../../utils/hooks/useShowMore';
+import useExternalReferencesPagination from './useExternalReferencesPagination';
 import { StixCoreObjectExternalReferencesLinesQuery } from './__generated__/StixCoreObjectExternalReferencesLinesQuery.graphql';
 import { StixCoreObjectExternalReferencesLinesPaginationQuery } from './__generated__/StixCoreObjectExternalReferencesLinesPaginationQuery.graphql';
 import { StixCoreObjectExternalReferencesLines_data$key } from './__generated__/StixCoreObjectExternalReferencesLines_data.graphql';
@@ -35,13 +35,14 @@ const stixCoreObjectExternalReferencesLinesFragment = graphql`
   @argumentDefinitions(
     count: { type: "Int", defaultValue: 7 }
     cursor: { type: "ID" }
+    search: { type: "String" }
     id: { type: "String!" }
   )
   @refetchable(queryName: "StixCoreObjectExternalReferencesLinesPaginationQuery") {
     stixCoreObject(id: $id) {
       id
-      externalReferences(first: $count, after: $cursor)
-        @connection(key: "Pagination_externalReferences") {
+      externalReferences(first: $count, after: $cursor, search: $search)
+        @connection(key: "Pagination_externalReferences", filters: []) {
         pageInfo {
           endCursor
           hasNextPage
@@ -103,6 +104,7 @@ const StixCoreObjectExternalReferencesLines = ({
     StixCoreObjectExternalReferencesLinesPaginationQuery,
     StixCoreObjectExternalReferencesLines_data$key
   >(stixCoreObjectExternalReferencesLinesFragment, queryData);
+  const { pagination, onSearch } = useExternalReferencesPagination(relayPagination);
   const { data } = relayPagination;
   const externalReferences = data.stixCoreObject?.externalReferences;
 
@@ -168,7 +170,8 @@ const StixCoreObjectExternalReferencesLines = ({
         objectId={stixCoreObjectId}
         edges={externalReferences?.edges ?? []}
         globalCount={externalReferences?.pageInfo.globalCount}
-        pagination={toShowMorePagination(relayPagination)}
+        pagination={pagination}
+        onSearch={onSearch}
         fileImport={{ connectorsPerFormat: importConnsPerFormat, onOpenImport: handleOpenImport }}
         cardPadding="horizontal"
       />
