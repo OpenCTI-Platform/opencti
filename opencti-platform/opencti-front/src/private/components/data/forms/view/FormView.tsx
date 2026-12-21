@@ -608,8 +608,8 @@ const FormViewInner: FunctionComponent<FormViewInnerProps> = ({ queryRef, embedd
       {!embedded && (
         <Breadcrumbs
           elements={[
-            { label: t_i18n('Integrations') },
-            { label: t_i18n('Deployed'), link: isGrantedIngestion ? '/dashboard/integrations/deployed?kind=form' : undefined },
+            { label: t_i18n('Data') },
+            { label: t_i18n('Form intakes'), link: isGrantedIngestion ? '/dashboard/integrations/deployed?kind=form' : undefined },
             { label: form.name, current: true },
           ]}
         />
