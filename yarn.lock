@@ -2111,14 +2111,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@formatjs/intl@npm:6.2.1":
-  version: 6.2.1
-  resolution: "@formatjs/intl@npm:6.2.1"
+"@formatjs/intl@npm:6.2.2":
+  version: 6.2.2
+  resolution: "@formatjs/intl@npm:6.2.2"
   dependencies:
     "@formatjs/fast-memoize": "npm:3.1.8"
     "@formatjs/icu-messageformat-parser": "npm:3.5.23"
-    intl-messageformat: "npm:12.2.1"
-  checksum: 10c0/ae91cf3f4f9f3532b0d5665717e04f55cdcc02aa7c3693068e2460c55cbd617079d5efca7c8e325d7d99eace22c8f15bde4d7893295f9ef9c508f3e8826115ff
+    intl-messageformat: "npm:12.2.2"
+  checksum: 10c0/319c632d1313ee5eb36c05eadb6b4bfcb2b251c8f2ecb3509d898601d29b9ebdb75c148afd52f22f968c906c252b97f10654ea47040af5f0ee8c69064f292943
   languageName: node
   linkType: hard
 
@@ -14854,13 +14854,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"intl-messageformat@npm:12.2.1":
-  version: 12.2.1
-  resolution: "intl-messageformat@npm:12.2.1"
+"intl-messageformat@npm:12.2.2":
+  version: 12.2.2
+  resolution: "intl-messageformat@npm:12.2.2"
   dependencies:
     "@formatjs/fast-memoize": "npm:3.1.8"
     "@formatjs/icu-messageformat-parser": "npm:3.5.23"
-  checksum: 10c0/c326552ddcf219d6a0da763bfc049dcb1c64d40532dc9f6bbaf331c5ec011cf18f04c6e6210cf6cdfb7d9afa8fe5fa90b42321e61b3465c5ed54112ffbdfcb6c
+  checksum: 10c0/d9b6bab943c2ea14d7687a13c0a40011844d1c36d41488beaa179eb3d76738220c94d0ccb36f47a78ef52538f23ccfabd9815427f155d6f51a14d80931ba048b
   languageName: node
   linkType: hard
 
@@ -18538,7 +18538,7 @@ __metadata:
     react-force-graph-2d: "npm:1.29.4"
     react-force-graph-3d: "npm:1.30.0"
     react-grid-layout: "npm:2.4.0"
-    react-intl: "npm:12.2.3"
+    react-intl: "npm:12.2.4"
     react-markdown: "npm:10.1.0"
     react-material-ui-carousel: "npm:3.4.2"
     react-mde: "npm:11.5.0"
@@ -20260,17 +20260,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-intl@npm:12.2.3":
-  version: 12.2.3
-  resolution: "react-intl@npm:12.2.3"
+"react-intl@npm:12.2.4":
+  version: 12.2.4
+  resolution: "react-intl@npm:12.2.4"
   dependencies:
     "@formatjs/icu-messageformat-parser": "npm:3.5.23"
-    "@formatjs/intl": "npm:6.2.1"
-    intl-messageformat: "npm:12.2.1"
+    "@formatjs/intl": "npm:6.2.2"
+    intl-messageformat: "npm:12.2.2"
   peerDependencies:
     "@types/react": ">=18.0.0"
     react: ">=18.0.0"
-  checksum: 10c0/25e6506ca40686361b9249b5f2bf1720f24a208bed48763f64d84c17c5a21ee53c0a710d392038cd72878a88fe3723989a682fd5d0db2e24c31d8ed1d9084187
+  checksum: 10c0/4e05f6a5c57c3d4c4914221112bf7f784bc35ab76ec28c9db59dab75f3dd5a4ed8898e7ee8152c4c8f2dc6be665d5881904d9c8a4d83066625b79cdf8a8fe1f3
   languageName: node
   linkType: hard
 
