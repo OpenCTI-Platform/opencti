@@ -156,6 +156,11 @@ export const mergePirDecisionInputs = (inputs: PirDecisionInput[]): PirDecisionI
  * still the one to do: it is skipped. An unflag of a criterion not stored writes nothing, it is kept. Then the
  * dependencies whose element no longer exists are dropped, and an explanation left empty is dropped. Live entries are
  * returned as they are.
+ * Known limit, accepted: a live decision equal to what is stored writes nothing, so the guard cannot see it. When the
+ * data stops matching then matches again between the evaluation of a chunk and its publish, and the live manager
+ * publishes its re-confirmation within that window, the unflag of the scan is applied after it: the source stays
+ * unflagged until a later event or rescan. Outside that window, the queue being first in first out, a later live flag
+ * is applied after the unflag and restores it.
  *
  * @param entries The entries.
  * @param existingElementIds The internal ids of the dependency elements that still exist.
