@@ -14,7 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import Button from '@common/button/Button';
-import { DialogActions, Stack } from '@mui/material';
+import { DrawerBody, DrawerClose, DrawerFooter } from '@filigran/design-system';
 import { Form, Formik } from 'formik';
 import React, { useState } from 'react';
 import * as Yup from 'yup';
@@ -23,13 +23,21 @@ import { PirCreationFormData } from './pir-form-utils';
 import PirCreationFormCriteria from './PirCreationFormCriteria';
 import PirCreationFormGeneralSettings from './PirCreationFormGeneralSettings';
 import PirCreationFormStepper from './PirCreationFormStepper';
+import PirCreationFormType from './PirCreationFormType';
 
 interface PirCreationFormProps {
-  onCancel: () => void;
+  submitting: boolean;
   onSubmit: (data: PirCreationFormData) => void;
 }
 
-const PirCreationForm = ({ onCancel, onSubmit }: PirCreationFormProps) => {
+/**
+ * Body of the PIR creation drawer: a form in two steps, general settings then
+ * criteria, with its buttons in the drawer footer.
+ */
+const PirCreationForm = ({
+  submitting,
+  onSubmit,
+}: PirCreationFormProps) => {
   const { t_i18n } = useFormatter();
   const [step, setStep] = useState(0);
 
@@ -52,7 +60,7 @@ const PirCreationForm = ({ onCancel, onSubmit }: PirCreationFormProps) => {
   }, [['sectors', 'locations']]);
 
   const initialValues: PirCreationFormData = {
-    pir_type: 'THREAT_LANDSCAPE',
+    pir_type: undefined,
     name: '',
     description: '',
     pir_rescan_days: 30,
@@ -68,55 +76,56 @@ const PirCreationForm = ({ onCancel, onSubmit }: PirCreationFormProps) => {
       onSubmit={onSubmit}
     >
       {({ values, errors, isValid, submitForm }) => {
-        const step0Valid = (!!values.name && !errors.name)
+        const step0Valid = !!values.pir_type;
+        const step1Valid = (!!values.name && !errors.name)
           && (!errors.description)
           && ((!!values.pir_rescan_days || values.pir_rescan_days === 0) && !errors.pir_rescan_days);
 
-        const isStepValid = (step === 0 && step0Valid) || (step === 1 && isValid);
+        const isStepValid = (step === 0 && step0Valid) || (step === 1 && step1Valid) || (step === 2 && isValid);
 
         const accessibleSteps = [0];
         if (step0Valid) accessibleSteps.push(1);
+        if (step1Valid) accessibleSteps.push(2);
 
         return (
-          <>
-            <Stack sx={{
-              gap: 2,
-            }}
-            >
+          <DrawerBody asChild>
+            <Form>
               <PirCreationFormStepper
                 step={step}
                 accessibleSteps={accessibleSteps}
                 onClickStep={setStep}
               />
 
-              <Form>
-                {step === 0 && <PirCreationFormGeneralSettings />}
-                {step === 1 && <PirCreationFormCriteria />}
-              </Form>
-            </Stack>
+              {step === 0 && <PirCreationFormType />}
+              {step === 1 && <PirCreationFormGeneralSettings />}
+              {step === 2 && <PirCreationFormCriteria />}
 
-            <DialogActions>
-              <Button variant="secondary" onClick={onCancel}>
-                {t_i18n('Cancel')}
-              </Button>
-              {step !== 1 && (
-                <Button
-                  onClick={() => setStep(step + 1)}
-                  disabled={!isStepValid}
-                >
-                  {t_i18n('Next')}
-                </Button>
-              )}
-              {step === 1 && (
-                <Button
-                  onClick={submitForm}
-                  disabled={!isStepValid}
-                >
-                  {t_i18n('Create')}
-                </Button>
-              )}
-            </DialogActions>
-          </>
+              <DrawerFooter>
+                <DrawerClose asChild>
+                  <Button variant="secondary">
+                    {t_i18n('Cancel')}
+                  </Button>
+                </DrawerClose>
+                {step !== 2 && (
+                  <Button
+                    onClick={() => setStep(step + 1)}
+                    disabled={!isStepValid}
+                  >
+                    {t_i18n('Next')}
+                  </Button>
+                )}
+                {step === 2 && (
+                  <Button
+                    onClick={submitForm}
+                    disabled={!isStepValid}
+                    loading={submitting}
+                  >
+                    {t_i18n('Create')}
+                  </Button>
+                )}
+              </DrawerFooter>
+            </Form>
+          </DrawerBody>
         );
       }}
     </Formik>

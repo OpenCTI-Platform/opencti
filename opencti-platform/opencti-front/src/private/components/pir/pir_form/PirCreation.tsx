@@ -13,11 +13,11 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import Dialog from '@common/dialog/Dialog';
+import Button from '@common/button/Button';
+import { Drawer, DrawerContent, DrawerHeader, DrawerTrigger } from '@filigran/design-system';
 import { useState } from 'react';
 import { graphql } from 'react-relay';
 import { RecordSourceSelectorProxy } from 'relay-runtime';
-import CreateEntityControlledDial from '../../../../components/CreateEntityControlledDial';
 import { useFormatter } from '../../../../components/i18n';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import { insertNode } from '../../../../utils/store';
@@ -38,27 +38,30 @@ interface PirCreationProps {
   paginationOptions: PirsListQuery$variables;
 }
 
+/**
+ * Button that opens the creation of a PIR in a drawer, and the mutation that creates it.
+ */
 const PirCreation = ({ paginationOptions }: PirCreationProps) => {
   const { t_i18n } = useFormatter();
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [createMutation] = useApiMutation<PirCreationMutation>(
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [createMutation, creating] = useApiMutation<PirCreationMutation>(
     pirCreateMutation,
     undefined,
     { successMessage: `${t_i18n('entity_Pir')} ${t_i18n('successfully created')}` },
   );
 
-  const handleOpenDialog = () => setDialogOpen(true);
-  const handleCloseDialog = () => setDialogOpen(false);
-
+  /**
+   * Creates the PIR, adds it to the list and closes the drawer.
+   */
   const submit = (data: PirCreationFormData) => {
     const input = pirFormDataToMutationInput(data);
     createMutation({
       variables: { input },
       onCompleted: () => {
-        setDialogOpen(false);
+        setDrawerOpen(false);
       },
       onError: () => {
-        setDialogOpen(false);
+        setDrawerOpen(false);
       },
       updater: (store: RecordSourceSelectorProxy) => insertNode(
         store,
@@ -70,24 +73,27 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
   };
 
   return (
-    <>
-      <CreateEntityControlledDial
-        entityType="Pir"
-        onOpen={handleOpenDialog}
-      />
+    <Drawer
+      open={drawerOpen}
+      onOpenChange={setDrawerOpen}
+    >
+      <DrawerTrigger asChild>
+        <Button data-testid="create-pir-button">
+          {t_i18n('Create {entity_type}', { values: { entity_type: t_i18n('entity_Pir') } })}
+        </Button>
+      </DrawerTrigger>
 
-      <Dialog
-        open={dialogOpen}
-        onClose={handleCloseDialog}
-        size="large"
-        title={t_i18n('Create priority intelligence requirement')}
-      >
+      <DrawerContent busy={creating}>
+        <DrawerHeader
+          title={t_i18n('Create priority intelligence requirement')}
+          closeLabel={t_i18n('Close')}
+        />
         <PirCreationForm
-          onCancel={handleCloseDialog}
+          submitting={creating}
           onSubmit={submit}
         />
-      </Dialog>
-    </>
+      </DrawerContent>
+    </Drawer>
   );
 };
 

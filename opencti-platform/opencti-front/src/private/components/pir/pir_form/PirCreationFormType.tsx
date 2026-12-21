@@ -1,0 +1,76 @@
+/*
+Copyright (c) 2021-2025 Filigran SAS
+
+This file is part of the OpenCTI Enterprise Edition ("EE") and is
+licensed under the OpenCTI Enterprise Edition License (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+https://github.com/OpenCTI-Platform/opencti/blob/master/LICENSE
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+*/
+
+import { Card, Radio, RadioGroup } from '@filigran/design-system';
+import { useField } from 'formik';
+import { useFormatter } from '../../../../components/i18n';
+import { PirCreationFormData } from './pir-form-utils';
+
+type PirType = NonNullable<PirCreationFormData['pir_type']>;
+
+interface PirTypeOption {
+  value: PirType;
+  title: string;
+  description: string;
+}
+
+/**
+ * First step of the PIR creation: the type of the PIR, one card per type,
+ * which sets the form value `pir_type`.
+ */
+const PirCreationFormType = () => {
+  const { t_i18n } = useFormatter();
+  const [field, , helpers] = useField<PirCreationFormData['pir_type']>('pir_type');
+
+  const options: PirTypeOption[] = [
+    {
+      value: 'THREAT_LANDSCAPE',
+      title: t_i18n('Threat landscape'),
+      description: t_i18n('Threats that target the locations and sectors you monitor. The same creation and data as today.'),
+    },
+    {
+      value: 'THREAT_CUSTOM',
+      title: t_i18n('Custom PIR'),
+      description: t_i18n('Choose the entity types to flag, then set criteria with advanced search filters.'),
+    },
+  ];
+
+  return (
+    <RadioGroup
+      name={field.name}
+      value={field.value ?? ''}
+      onValueChange={(value) => helpers.setValue(value as PirType)}
+      aria-label={t_i18n('PIR type')}
+      orientation="horizontal"
+      className="mt-5"
+    >
+      {options.map((option) => (
+        <Card
+          key={option.value}
+          elevation={2}
+          selected={field.value === option.value}
+        >
+          <Radio
+            value={option.value}
+            label={option.title}
+            description={option.description}
+          />
+        </Card>
+      ))}
+    </RadioGroup>
+  );
+};
+
+export default PirCreationFormType;
