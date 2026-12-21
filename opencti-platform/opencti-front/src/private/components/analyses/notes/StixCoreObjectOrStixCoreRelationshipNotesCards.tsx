@@ -156,15 +156,15 @@ type HeaderProps = {
 const Header = ({ title, id, paginationOptions, search = '', onSearch }: HeaderProps) => {
   const actions = (
     <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-      {onSearch && (
-        <SearchInput variant="thin" onSubmit={(value: string) => onSearch(value.trim())} keyword={search} />
-      )}
       <Security needs={[KNOWLEDGE_KNPARTICIPATE]}>
         <AddNotes
           stixCoreObjectOrStixCoreRelationshipId={id}
           paginationOptions={paginationOptions}
         />
       </Security>
+      {onSearch && (
+        <SearchInput variant="thin" onSubmit={(value: string) => onSearch(value.trim())} keyword={search} />
+      )}
     </Stack>
   );
 
