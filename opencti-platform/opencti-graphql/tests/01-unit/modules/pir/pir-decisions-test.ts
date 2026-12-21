@@ -143,6 +143,37 @@ describe('Pir decisions: mergePirDecisionInputs()', () => {
       unflagCriterionIds: [C2],
       fromRescan: true,
       seenExplanations: [buildInputExplanation(C2, 'e2')],
+      seenUnexplainedCriterionIds: [],
+    }]);
+  });
+
+  it('keeps per criterion what the later rescan entry of a source read: explained or not', () => {
+    const merged = mergePirDecisionInputs([
+      {
+        sourceId: 'S1',
+        explanations: [buildInputExplanation(C1, 'e1')],
+        unflagCriterionIds: [],
+        fromRescan: true,
+        seenUnexplainedCriterionIds: [C1],
+        seenExplanations: [buildInputExplanation(C2, 'e2')],
+      },
+      {
+        sourceId: 'S1',
+        explanations: [buildInputExplanation(C1, 'e3'), buildInputExplanation(C2, 'e4')],
+        unflagCriterionIds: [],
+        fromRescan: true,
+        seenUnexplainedCriterionIds: [C2],
+        seenExplanations: [buildInputExplanation(C1, 'e1')],
+      },
+    ]);
+
+    expect(merged).toEqual([{
+      sourceId: 'S1',
+      explanations: [buildInputExplanation(C1, 'e3'), buildInputExplanation(C2, 'e4')],
+      unflagCriterionIds: [],
+      fromRescan: true,
+      seenExplanations: [buildInputExplanation(C1, 'e1')],
+      seenUnexplainedCriterionIds: [C2],
     }]);
   });
 
@@ -174,18 +205,25 @@ describe('Pir decisions: guardPirRescanInputs()', () => {
           { criterion_id: C1, dependencies: [{ element_id: 'e1' }, { element_id: 'gone' }] },
           { criterion_id: C2, dependencies: [{ element_id: 'gone' }] },
         ],
+        seenUnexplainedCriterionIds: [C1, C2],
       })],
       new Set(['e1']),
       new Map(),
     );
 
-    expect(entries).toEqual([rescan({ explanations: [buildInputExplanation(C1, 'e1')] })]);
+    expect(entries).toEqual([rescan({
+      explanations: [buildInputExplanation(C1, 'e1')],
+      seenUnexplainedCriterionIds: [C1, C2],
+    })]);
     expect(emptied).toBe(0);
   });
 
   it('drops and counts an entry the guard left with nothing to apply', () => {
     const { entries, emptied } = guardPirRescanInputs(
-      [rescan({ explanations: [buildInputExplanation(C1, 'gone')] })],
+      [rescan({
+        explanations: [buildInputExplanation(C1, 'gone')],
+        seenUnexplainedCriterionIds: [C1],
+      })],
       new Set(),
       new Map(),
     );
@@ -218,6 +256,51 @@ describe('Pir decisions: guardPirRescanInputs()', () => {
     );
 
     expect(entries[0].unflagCriterionIds).toEqual([C1, C2]);
+  });
+
+  it('skips a flag of a criterion explained since the scan read it as not explained', () => {
+    const { entries, emptied } = guardPirRescanInputs(
+      [rescan({
+        explanations: [buildInputExplanation(C1, 'e1')],
+        seenUnexplainedCriterionIds: [C1],
+      })],
+      new Set(['e1']),
+      stored([buildExplanation(C1, 'live')]),
+    );
+
+    expect(entries).toEqual([]);
+    expect(emptied).toBe(1);
+  });
+
+  it('skips a refresh whose stored explanation is not the one seen, or is gone', () => {
+    const refresh = rescan({
+      explanations: [buildInputExplanation(C1, 'e1')],
+      seenExplanations: [buildInputExplanation(C1, 'old')],
+    });
+
+    expect(guardPirRescanInputs([refresh], new Set(['e1']), stored([buildExplanation(C1, 'live')])).entries).toEqual([]);
+    expect(guardPirRescanInputs([refresh], new Set(['e1']), stored([])).entries).toEqual([]);
+  });
+
+  it('keeps a refresh of the explanation seen and a flag of a criterion still not explained', () => {
+    const entry = rescan({
+      explanations: [buildInputExplanation(C1, 'e1'), buildInputExplanation(C2, 'e2')],
+      seenExplanations: [buildInputExplanation(C1, 'old')],
+      seenUnexplainedCriterionIds: [C2],
+    });
+
+    expect(guardPirRescanInputs([entry], new Set(['e1', 'e2']), stored([buildExplanation(C1, 'old')])).entries)
+      .toEqual([entry]);
+  });
+
+  it('skips a flag without what the scan read', () => {
+    const { entries } = guardPirRescanInputs(
+      [rescan({ explanations: [buildInputExplanation(C1, 'e1')] })],
+      new Set(['e1']),
+      new Map(),
+    );
+
+    expect(entries).toEqual([]);
   });
 
   it('returns the live entries as they are', () => {

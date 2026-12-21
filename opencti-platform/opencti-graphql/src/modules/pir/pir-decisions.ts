@@ -99,6 +99,7 @@ export const mergePirDecisionInputs = (inputs: PirDecisionInput[]): PirDecisionI
     flags: Map<string, PirExplanationInput>;
     unflags: Set<string>;
     seen: Map<string, PirExplanationInput>;
+    seenUnexplained: Set<string>;
   }>();
 
   inputs.forEach((input) => {
@@ -106,14 +107,21 @@ export const mergePirDecisionInputs = (inputs: PirDecisionInput[]): PirDecisionI
       flags: new Map<string, PirExplanationInput>(),
       unflags: new Set<string>(),
       seen: new Map<string, PirExplanationInput>(),
+      seenUnexplained: new Set<string>(),
     };
 
     input.unflagCriterionIds.forEach((criterionId) => {
       merged.flags.delete(criterionId);
       merged.unflags.add(criterionId);
     });
+    // What the later entry read of a criterion replaces what the earlier one read.
     (input.seenExplanations ?? []).forEach((explanation) => {
+      merged.seenUnexplained.delete(explanation.criterion_id);
       merged.seen.set(explanation.criterion_id, explanation);
+    });
+    (input.seenUnexplainedCriterionIds ?? []).forEach((criterionId) => {
+      merged.seen.delete(criterionId);
+      merged.seenUnexplained.add(criterionId);
     });
     input.explanations.forEach((explanation) => {
       merged.unflags.delete(explanation.criterion_id);
@@ -128,6 +136,7 @@ export const mergePirDecisionInputs = (inputs: PirDecisionInput[]): PirDecisionI
     flags,
     unflags,
     seen,
+    seenUnexplained,
   }]) => ({
     sourceId,
     explanations: [...flags.values()],
@@ -135,14 +144,18 @@ export const mergePirDecisionInputs = (inputs: PirDecisionInput[]): PirDecisionI
     ...(fromRescan ? {
       fromRescan,
       seenExplanations: [...seen.values()],
+      seenUnexplainedCriterionIds: [...seenUnexplained],
     } : {}),
   }));
 };
 
 /**
- * Guard the entries of a rescan against the live writes done since the scan read the data: the dependencies whose
- * element no longer exists are dropped, an explanation left empty is dropped, and an unflag is skipped when the
- * stored explanation of its criterion is not the one the scan read. Live entries are returned as they are.
+ * Guard the entries of a rescan against the live writes done since the scan read the data. A flag, a refresh or an
+ * unflag of a criterion is kept only when the stored explanation of the criterion is still what the scan read: none for
+ * a flag, the explanation seen for a refresh or an unflag. Without what the scan read, nothing proves the write is
+ * still the one to do: it is skipped. An unflag of a criterion not stored writes nothing, it is kept. Then the
+ * dependencies whose element no longer exists are dropped, and an explanation left empty is dropped. Live entries are
+ * returned as they are.
  *
  * @param entries The entries.
  * @param existingElementIds The internal ids of the dependency elements that still exist.
@@ -162,28 +175,40 @@ export const guardPirRescanInputs = (
     }
 
     const stored = (current.get(entry.sourceId) ?? []).flatMap((relation) => relation.pir_explanation);
+    const storedOf = (criterionId: string) => stored.find((explanation) => explanation.criterion.id === criterionId);
+
+    /**
+     * Tell whether the stored explanation of a criterion is still the one the scan read.
+     *
+     * @param criterionId The criterion.
+     * @returns True when the scan read it explained and it is stored the same, or read it not explained and it is not
+     * stored.
+     */
+    const isStoredAsSeen = (criterionId: string): boolean => {
+      const storedExplanation = storedOf(criterionId);
+      const seen = (entry.seenExplanations ?? []).find((explanation) => explanation.criterion_id === criterionId);
+      if (seen) {
+        return !!storedExplanation && isSameExplanation(
+          {
+            criterion: { id: criterionId },
+            dependencies: seen.dependencies,
+          },
+          storedExplanation,
+        );
+      }
+
+      return !storedExplanation && (entry.seenUnexplainedCriterionIds ?? []).includes(criterionId);
+    };
+
     const explanations = entry.explanations
+      .filter((explanation) => isStoredAsSeen(explanation.criterion_id))
       .map((explanation) => ({
         ...explanation,
         dependencies: explanation.dependencies.filter((dependency) => existingElementIds.has(dependency.element_id)),
       }))
       .filter((explanation) => explanation.dependencies.length > 0);
-    const unflagCriterionIds = entry.unflagCriterionIds.filter((criterionId) => {
-      const storedExplanation = stored.find((explanation) => explanation.criterion.id === criterionId);
-      if (!storedExplanation) {
-        return true;
-      }
-      const seen = (entry.seenExplanations ?? []).find((explanation) => explanation.criterion_id === criterionId);
-
-      // Without what the scan read, nothing proves the explanation is still the one to unflag.
-      return !!seen && isSameExplanation(
-        {
-          criterion: { id: criterionId },
-          dependencies: seen.dependencies,
-        },
-        storedExplanation,
-      );
-    });
+    const unflagCriterionIds = entry.unflagCriterionIds
+      .filter((criterionId) => !storedOf(criterionId) || isStoredAsSeen(criterionId));
 
     // An entry the guard emptied writes nothing, not even a repair.
     if (

@@ -91,9 +91,12 @@ const stepFilters = (step: PirScanStep): FilterGroup | undefined => {
 /**
  * Decide, for the scanned entities to flag of a PIR (or of a step, the PIR restricted to its criteria), what to write
  * per (entity to flag, criterion evaluated), against the explanations currently stored:
- * - matching and explained: refreshed when the explanation differs (never gated by the period), else unchanged;
- * - matching and not explained: flagged when the match is in the period, else counted out of the period;
+ * - matching and explained: refreshed when the explanation differs (never gated by the period), with the explanation
+ *   the scan read, else unchanged;
+ * - matching and not explained: flagged when the match is in the period, read as not explained, else counted out of
+ *   the period;
  * - explained and no longer matching: unflagged, with the explanation the scan read.
+ * What the scan read lets the guard skip a write when a live one changed the criterion since.
  * A pair whose evaluation failed is skipped (no flag, no refresh, no unflag): its stored flag stays as it is.
  * Every entry comes from a rescan, so that it is guarded when applied.
  *
@@ -135,7 +138,9 @@ export const decidePirScanDecisions = async (
     const current = currentExplanations.get(entityToFlag.id) ?? [];
     const flag: PirExplanation[] = [];
     const unflagCriterionIds: string[] = [];
+    // What the scan read of each criterion it writes: the explanation of a refresh or an unflag, none for a flag.
     const seen: PirExplanation[] = [];
+    const seenUnexplained: string[] = [];
 
     pir.pir_criteria
       .filter((criterion) => isTypeMatching(entityToFlag.entityType, criterion.entity_types_to_flag))
@@ -155,12 +160,14 @@ export const decidePirScanDecisions = async (
             counters.refreshed += 1;
             metrics.flags += 1;
             flag.push(explanation);
+            seen.push(explained);
           }
         } else if (evidence) {
           if (isMatchInPeriod(entityToFlag, evidence, periodStart)) {
             counters.flagged += 1;
             metrics.flags += 1;
             flag.push(toExplanation(criterion.id, evidence));
+            seenUnexplained.push(criterion.id);
           } else {
             counters.out_of_period += 1;
           }
@@ -184,6 +191,7 @@ export const decidePirScanDecisions = async (
           criterion_id: explanation.criterion.id,
           dependencies: explanation.dependencies,
         })),
+        seenUnexplainedCriterionIds: seenUnexplained,
         fromRescan: true,
       });
     }

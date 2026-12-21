@@ -325,7 +325,11 @@ describe('Pir rescan: runPirScan()', () => {
         dependencies: [{ element_id: a1UsesM1.id, author_id: null }],
       }],
       unflagCriterionIds: [],
-      seenExplanations: [],
+      seenExplanations: [{
+        criterion_id: c2Id,
+        dependencies: [{ element_id: a1.id, author_id: null }],
+      }],
+      seenUnexplainedCriterionIds: [],
       fromRescan: true,
     }]);
   });
@@ -372,6 +376,7 @@ describe('Pir rescan: runPirScan()', () => {
         criterion_id: c2Id,
         dependencies: [{ element_id: a1UsesM3.id, author_id: null }],
       }],
+      seenUnexplainedCriterionIds: [],
       fromRescan: true,
     }]);
     expect(state.unflagged).toBe(1);
@@ -396,6 +401,7 @@ describe('Pir rescan: runPirScan()', () => {
         criterion_id: c1Id,
         dependencies: [{ element_id: m2.id, author_id: null }],
       }],
+      seenUnexplainedCriterionIds: [],
       fromRescan: true,
     }]);
     expect(state.unflagged).toBe(1);

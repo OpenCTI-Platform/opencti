@@ -769,6 +769,7 @@ describe('PIR apply decisions in batches', () => {
         }],
         unflagCriterionIds: [],
         fromRescan: true,
+        seenUnexplainedCriterionIds: [pir.pir_criteria[0].id],
       }]);
 
       expect(result).toEqual({ applied: 1, skipped: 0 });
@@ -788,6 +789,7 @@ describe('PIR apply decisions in batches', () => {
         }],
         unflagCriterionIds: [],
         fromRescan: true,
+        seenUnexplainedCriterionIds: [pir.pir_criteria[0].id],
       }]);
 
       expect(result).toEqual({ applied: 0, skipped: 0 });
@@ -869,6 +871,80 @@ describe('PIR apply decisions in batches', () => {
       expect(result).toEqual({ applied: 1, skipped: 0 });
       const [relationship] = await inPirOf(pir, RS5.id);
       expect(relationship.pir_explanation[0].dependencies.map(({ element_id }) => element_id)).toEqual([deletedId]);
+    });
+
+    it('a rescan flag is skipped when a live flag explained the criterion since the scan read it', async () => {
+      const { RS2 } = malwares;
+      const criterionId = pir.pir_criteria[0].id;
+      // The scan read RS2 as not explained; a live flag then explained it with RS5.
+      await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        sourceId: RS2.id,
+        explanations: [{
+          criterion_id: criterionId,
+          dependencies: [{ element_id: malwares.RS5.id }],
+        }],
+        unflagCriterionIds: [],
+      }]);
+
+      const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        sourceId: RS2.id,
+        explanations: [{
+          criterion_id: criterionId,
+          dependencies: [{ element_id: a1.id }],
+        }],
+        unflagCriterionIds: [],
+        fromRescan: true,
+        seenUnexplainedCriterionIds: [criterionId],
+      }]);
+
+      expect(result).toEqual({ applied: 0, skipped: 0 });
+      const [relationship] = await inPirOf(pir, RS2.id);
+      expect(relationship.pir_explanation[0].dependencies.map(({ element_id }) => element_id)).toEqual([malwares.RS5.id]);
+    });
+
+    it('a rescan refresh is skipped when a live unflag removed the explanation since the scan read it', async () => {
+      const { RS4 } = malwares;
+      // RS4 was unflagged by an earlier test: the explanation the scan read is gone.
+      expect(await storedStateOf(pir, RS4.id)).toEqual(NOT_FLAGGED);
+
+      const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        sourceId: RS4.id,
+        explanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: malwares.RS3.id }],
+        }],
+        unflagCriterionIds: [],
+        fromRescan: true,
+        seenExplanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: a1.id }],
+        }],
+      }]);
+
+      expect(result).toEqual({ applied: 0, skipped: 0 });
+      expect(await storedStateOf(pir, RS4.id)).toEqual(NOT_FLAGGED);
+    });
+
+    it('a rescan refresh applies when the explanation is the one the scan read', async () => {
+      const { RS1 } = malwares;
+
+      const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        sourceId: RS1.id,
+        explanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: malwares.RS3.id }],
+        }],
+        unflagCriterionIds: [],
+        fromRescan: true,
+        seenExplanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: a1.id }],
+        }],
+      }]);
+
+      expect(result).toEqual({ applied: 1, skipped: 0 });
+      const [relationship] = await inPirOf(pir, RS1.id);
+      expect(relationship.pir_explanation[0].dependencies.map(({ element_id }) => element_id)).toEqual([malwares.RS3.id]);
     });
   });
 
