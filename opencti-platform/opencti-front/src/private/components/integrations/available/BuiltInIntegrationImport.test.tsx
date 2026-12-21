@@ -20,6 +20,10 @@ describe('builtInIntegrationDetailUrl', () => {
     expect(builtInIntegrationDetailUrl('rss', 'feed-1')).toBe('/dashboard/integrations/feeds/rss/feed-1');
     expect(builtInIntegrationDetailUrl('taxii-push', 'feed-2')).toBe('/dashboard/integrations/feeds/taxii-push/feed-2');
   });
+
+  it('points a form intake to its page outside the integrations', () => {
+    expect(builtInIntegrationDetailUrl('form', 'form-1')).toBe('/dashboard/data/forms/form-1');
+  });
 });
 
 const importForm = async () => {
@@ -39,7 +43,7 @@ describe('BuiltInIntegrationImport', () => {
     act(() => {
       rendered.relayEnv.mock.resolveMostRecentOperation({ data: { formImport: { id: 'form-1', name: 'Imported form' } } });
     });
-    expect(window.location.pathname).toBe('/dashboard/integrations/feeds/form/form-1');
+    expect(window.location.pathname).toBe('/dashboard/data/forms/form-1');
   });
 
   it('stays on the page when the user cannot open the form intake page (it would redirect to the dashboard)', async () => {

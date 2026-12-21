@@ -4,19 +4,19 @@ import { screen } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import testRender, { createMockUserContext } from '../../../../utils/tests/test-render';
 import { KNOWLEDGE_KNFORMINTAKE } from '../../../../utils/hooks/useGranted';
-import FeedDetail from './FeedDetail';
+import FormRoute from './FormRoute';
 
-vi.mock('@components/data/forms/view/FormView', () => ({
+vi.mock('./view/FormView', () => ({
   default: () => <div>form view</div>,
 }));
 
 const renderFormRoute = (capabilities: string[], capabilitiesInDraft: string[] = []) => testRender(
   <Routes>
-    <Route path="/dashboard/integrations/:feedKind/:feedId" element={<FeedDetail />} />
+    <Route path="/dashboard/data/forms/:formId" element={<FormRoute />} />
     <Route path="/dashboard" element={<div>dashboard</div>} />
   </Routes>,
   {
-    route: '/dashboard/integrations/form/form-id',
+    route: '/dashboard/data/forms/form-id',
     userContext: createMockUserContext({
       me: {
         id: 'user-id',
@@ -28,7 +28,7 @@ const renderFormRoute = (capabilities: string[], capabilitiesInDraft: string[] =
   },
 );
 
-describe('FeedDetail form route gating', () => {
+describe('FormRoute gating', () => {
   it('opens the form to a form-only user (KNFORMINTAKE)', () => {
     renderFormRoute([KNOWLEDGE_KNFORMINTAKE]);
     expect(screen.getByText('form view')).toBeInTheDocument();

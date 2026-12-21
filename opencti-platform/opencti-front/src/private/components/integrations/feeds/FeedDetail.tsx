@@ -12,9 +12,8 @@ import IngestionTaxiiCollectionPopover from '@components/data/ingestionTaxiiColl
 import IngestionCsvPopover from '@components/data/ingestionCsv/IngestionCsvPopover';
 import IngestionJsonPopover from '@components/data/ingestionJson/IngestionJsonPopover';
 import IngestionRssLogsTab from '@components/data/ingestionRss/IngestionRssLogsTab';
-import FormView from '@components/data/forms/view/FormView';
 import FeedStartStopButton from '@components/integrations/feeds/FeedStartStopButton';
-import { BuiltInIntegrationKind, getBuiltInIntegration, isBuiltInIntegrationKind } from '@components/integrations/available/builtInIntegrations';
+import { BuiltInIntegrationKind, builtInIntegrationDetailUrl, getBuiltInIntegration, isBuiltInIntegrationKind } from '@components/integrations/available/builtInIntegrations';
 import IngestionTaxiiLogsTab from '@components/data/ingestionTaxii/IngestionTaxiiLogsTab';
 import IngestionCsvLogsTab from '@components/data/ingestionCsv/IngestionCsvLogsTab';
 import IngestionJsonLogsTab from '@components/data/ingestionJson/IngestionJsonLogsTab';
@@ -37,8 +36,7 @@ import Label from '../../../../components/common/label/Label';
 import TitleMainEntity from '../../../../components/common/typography/TitleMainEntity';
 import useConnectedDocumentModifier from '../../../../utils/hooks/useConnectedDocumentModifier';
 import Security from '../../../../utils/Security';
-import EntryGuard from '../../nav/EntryGuard';
-import useGranted, { INGESTION_SETINGESTIONS, KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNFORMINTAKE, KNOWLEDGE_KNUPDATE, MODULES } from '../../../../utils/hooks/useGranted';
+import useGranted, { INGESTION_SETINGESTIONS, MODULES } from '../../../../utils/hooks/useGranted';
 import { paperBg } from '../paperSurface';
 
 const feedDetailSyncQuery = graphql`
@@ -657,8 +655,7 @@ const FeedDetailLoader = ({ kind, feedId }: FeedDetailLoaderProps) => {
   );
 };
 
-// Detail page of a deployed built-in feed instance. Form intakes reuse the
-// full-featured form view; other kinds get the generic overview.
+// Detail page of a deployed built-in feed instance (generic overview).
 const FeedDetail = () => {
   const { feedKind, feedId } = useParams();
 
@@ -666,25 +663,12 @@ const FeedDetail = () => {
     return <Navigate to="/dashboard/integrations/deployed" replace={true} />;
   }
 
+  // A form intake page is outside Integrations (data/forms/FormRoute).
   if (feedKind === 'form') {
-    // Same gate as the legacy /data/ingestion/forms/:formId route. It does not go through the
-    // Integrations entry guard: a user holding only the form intake capability must open it.
-    return (
-      <Security
-        needs={[KNOWLEDGE_KNUPDATE, KNOWLEDGE_KNFORMINTAKE]}
-        capabilitiesInDraft={[KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNFORMINTAKE]}
-        placeholder={<Navigate to="/dashboard" />}
-      >
-        <FormView formId={feedId} />
-      </Security>
-    );
+    return <Navigate to={builtInIntegrationDetailUrl(feedKind, feedId)} replace={true} />;
   }
 
-  return (
-    <EntryGuard path="/dashboard/integrations">
-      <FeedDetailLoader key={`${feedKind}-${feedId}`} kind={feedKind} feedId={feedId} />
-    </EntryGuard>
-  );
+  return <FeedDetailLoader key={`${feedKind}-${feedId}`} kind={feedKind} feedId={feedId} />;
 };
 
 export default FeedDetail;

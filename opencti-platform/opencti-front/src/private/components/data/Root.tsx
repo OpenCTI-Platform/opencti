@@ -21,6 +21,7 @@ const RootPlaybook = lazy(() => import('./playbooks/Root'));
 const RootImport = lazy(() => import('./import/Root'));
 const Management = lazy(() => import('./restriction/Root'));
 const Health = lazy(() => import('./health/Root'));
+const FormRoute = lazy(() => import('./forms/FormRoute'));
 
 // Legacy /dashboard/data/ingestion/* URLs redirect to the Integrations
 // section, preserving any query params of the deep link.
@@ -36,7 +37,7 @@ const LegacyCatalogConnectorRedirect = () => {
 
 const LegacyFormRedirect = () => {
   const { formId } = useParams();
-  return <Navigate to={{ pathname: `/dashboard/integrations/feeds/form/${formId}`, search: window.location.search }} replace={true} />;
+  return <Navigate to={{ pathname: `/dashboard/data/forms/${formId}`, search: window.location.search }} replace={true} />;
 };
 
 // Ingestion-only users have no Data page anymore: the ingestion section moved to the top-level Integrations menu.
@@ -107,6 +108,10 @@ const Root = () => {
         <Route
           path="/ingestion/forms"
           element={<Navigate to="/dashboard/integrations/deployed?kind=form" replace={true} />}
+        />
+        <Route
+          path="/forms/:formId"
+          element={boundaryWrapper(FormRoute)}
         />
         <Route
           path="/ingestion/forms/:formId"
