@@ -5,7 +5,7 @@ import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
 import { findPlaybookSkippedEvents } from '../../../src/modules/playbook/playbook-skipped-events';
 import type { AuthUser } from '../../../src/types/user';
-import { playbookAdd, playbookAddNode, playbookDelete } from '../../../src/modules/playbook/playbook-domain';
+import { playbookAdd, playbookAddNode, playbookDelete, playbookEdit } from '../../../src/modules/playbook/playbook-domain';
 import { playbookStreamHandler } from '../../../src/manager/playbookManager/playbookManager';
 import { getPlaybookSkippedEvents, PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH } from '../../../src/database/redis';
 import * as redis from '../../../src/database/redis';
@@ -90,6 +90,8 @@ describe('Playbook manager: skipped events of a "Listen knowledge events" entry'
       position: { x: 0, y: 0 },
       configuration: JSON.stringify({ create: true, update: true, delete: false, filters: ENTRY_FILTERS, canEnrollManually: false }),
     });
+    // The manager reads the running playbooks only (cache platformRunningPlaybooks): start it
+    await playbookEdit(testContext, ADMIN_USER, playbookId, [{ key: 'playbook_running', value: [true] }]);
     resetCacheForEntity(ENTITY_TYPE_PLAYBOOK);
   });
 
