@@ -91,7 +91,7 @@ export const getHttpClient = ({ baseURL, headers, rejectUnauthorized, responseTy
     call: async (config: AxiosRequestConfig) => {
       // No proxy here, as before
       await checkRequest(config.url ?? '', false);
-      return caller(guard !== undefined ? { httpAgent: callHttpAgent, httpsAgent: callHttpsAgent, ...config } : config);
+      return caller(guard !== undefined ? { ...config, httpAgent: callHttpAgent, httpsAgent: callHttpsAgent, proxy: false } : config);
     },
     get: async (url: string, opts: any = {}) => {
       await checkRequest(url, isProxied(url));
