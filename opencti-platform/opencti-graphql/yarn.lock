@@ -9729,10 +9729,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"node-forge@npm:1.4.4":
-  version: 1.4.4
-  resolution: "node-forge@npm:1.4.4"
-  checksum: 10c0/91916e521451b6d4b469213a8f17900d42cb13d49063a8401b6cf5456a4aec973917d8f41ee84edcf55b8f7f0ad77ba1852c01e3de59e023a2e1318f3973531f
+"node-forge@npm:1.4.5":
+  version: 1.4.5
+  resolution: "node-forge@npm:1.4.5"
+  checksum: 10c0/aaa5fd994f1f576b300a51cae025a05a2e6af0ba7d9222c2e81e9ca17fb51cd055dde5f9cdd06275512f737370cf41efcac3d4848aafca491793aa7f80ac66f3
   languageName: node
   linkType: hard
 
@@ -9801,10 +9801,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nodemailer@npm:10.0.10":
-  version: 10.0.10
-  resolution: "nodemailer@npm:10.0.10"
-  checksum: 10c0/062bf0861e4986eca150b8d78b8289c55f33ad689e9596aa71b4abd4ab4358b9c4881cec8acca3251643814d84d26ca6b1082153f47d35d65639d4ce858cfd67
+"nodemailer@npm:10.6.7":
+  version: 10.6.7
+  resolution: "nodemailer@npm:10.6.7"
+  checksum: 10c0/1934eda4d79a7c0767ef2a964bcd312eb1d38e578da4e29500935b029b5e146d7e8eb995f64b2305bae92156a063603d80b176ab352e355d31d5e45580851b06
   languageName: node
   linkType: hard
 
@@ -10298,8 +10298,8 @@ __metadata:
     nconf: "npm:0.13.0"
     node-calls-python: "npm:1.13.0"
     node-fetch: "npm:3.3.2"
-    node-forge: "npm:1.4.4"
-    nodemailer: "npm:10.0.10"
+    node-forge: "npm:1.4.5"
+    nodemailer: "npm:10.6.7"
     openai: "npm:7.4.0"
     openid-client: "npm:6.8.4"
     openid-clientv5: "npm:openid-client@5.7.1"
@@ -12546,9 +12546,9 @@ __metadata:
   linkType: hard
 
 "undici@npm:^6.21.1, undici@npm:^6.25.0":
-  version: 6.29.1
-  resolution: "undici@npm:6.29.1"
-  checksum: 10c0/2d6970289fcbaca69a484e968fbb5e6fdadf7d9bff30bb5476f71b619d143ec76df1c75a309ac3cb3b3d78238793c613dcaad47dc9d92b63f9e8e73b86ffec23
+  version: 6.29.2
+  resolution: "undici@npm:6.29.2"
+  checksum: 10c0/40b4a86b81214203447e51cba89a6185ff2fb9fe5b75cf0b00b2a4121e9016f90497e432508d63dd0aa1bf3d703572c5939a212bb27b06dbae6c8cd46094bc13
   languageName: node
   linkType: hard
 
