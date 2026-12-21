@@ -244,14 +244,15 @@ const AddNotes: FunctionComponent<AddNotesProps> = ({
           toId: stixCoreObjectOrStixCoreRelationshipId,
           relationship_type: 'object',
         },
-        // The note leaves the panel, and its total, even if the panel has not loaded it: the "Show more" count stays right
+        // The note leaves the panel, and its total, even if the panel has not loaded it: the "Show more" count stays right.
+        // With a search active, a note not loaded may not be one of the matches: the total is left as it is
         updater: (store) => deleteNodeFromId(
           store,
           store.getRoot().getDataID(),
           'Pagination_notes',
           paginationOptions,
           noteId,
-          { decrementWhenNotLoaded: true },
+          { decrementWhenNotLoaded: !paginationOptions.search },
         ),
         onCompleted: () => {
           release();
