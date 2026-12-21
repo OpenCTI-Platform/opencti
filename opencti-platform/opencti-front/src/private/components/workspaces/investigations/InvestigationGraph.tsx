@@ -520,6 +520,7 @@ const InvestigationGraphComponent = ({
     ids: string[],
     operation: 'add' | 'remove' | 'replace',
     onCompleted?: () => void,
+    onError?: (error: Error) => void,
   ) => {
     commitUpdateEntities({
       variables: {
@@ -531,6 +532,7 @@ const InvestigationGraphComponent = ({
         }],
       },
       onCompleted,
+      onError,
     });
   };
 
@@ -538,10 +540,14 @@ const InvestigationGraphComponent = ({
     updateInvestigationEntitiesGraph([rel.id], 'add', () => addLink(rel));
   };
 
-  const addInGraph = async (newObjects: ObjectToParse[]) => {
+  const addInGraph = async (newObjects: ObjectToParse[], signal?: AbortSignal) => {
     // Saved only once ready: a failure leaves the investigation as it was.
     const objectsWithCounts = await fetchMetaObjectsCount(newObjects);
-    updateInvestigationEntitiesGraph(newObjects.map((o) => o.id), 'add');
+    signal?.throwIfAborted();
+    // Drawn only once saved, so that the graph shows what a reload gives back.
+    await new Promise<void>((resolve, reject) => {
+      updateInvestigationEntitiesGraph(newObjects.map((o) => o.id), 'add', () => resolve(), reject);
+    });
     const { rawObjects: currentObjects, rebuildGraphData: rebuild } = latestGraph.current;
     const currentIds = new Set(currentObjects.map((o) => o.id));
     rebuild([...currentObjects, ...objectsWithCounts.filter((o) => !currentIds.has(o.id))]);
@@ -565,8 +571,8 @@ const InvestigationGraphComponent = ({
     removeInGraph(ids, onCompleted);
   };
 
-  const expand = async (newObjects: ObjectToParse[]) => {
-    await addInGraph(newObjects);
+  const expand = async (newObjects: ObjectToParse[], signal?: AbortSignal) => {
+    await addInGraph(newObjects, signal);
     addInvestigationOpInStack({
       type: 'expand',
       dateTime: new Date().getTime(),

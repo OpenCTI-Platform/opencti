@@ -99,7 +99,7 @@ describe('GraphToolbarExpandTools', () => {
 
     await submitExpand(true);
 
-    expect(mocks.onInvestigationExpand).toHaveBeenCalledWith([relationships.stixRelationships.edges[0].node, { id: 'actor' }]);
+    expect(mocks.onInvestigationExpand).toHaveBeenCalledWith([relationships.stixRelationships.edges[0].node, { id: 'actor' }], expect.any(AbortSignal));
     expect(mocks.resetFilters).toHaveBeenCalledTimes(1);
     expect(mocks.resetFilters.mock.invocationCallOrder[0]).toBeGreaterThan(mocks.onInvestigationExpand.mock.invocationCallOrder[0]);
     expect(mocks.notifySuccess).toHaveBeenCalledWith('All neighbors have been added');

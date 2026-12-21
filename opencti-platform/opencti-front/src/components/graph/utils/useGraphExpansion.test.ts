@@ -56,7 +56,7 @@ describe('useGraphExpansion', () => {
       relationshipTypes: ['uses'],
       knownIds: ['apt28', 'phishing'],
     }));
-    expect(mocks.onExpand).toHaveBeenCalledWith(neighbors);
+    expect(mocks.onExpand).toHaveBeenCalledWith(neighbors, expect.any(AbortSignal));
     expect(mocks.notifySuccess).toHaveBeenCalledWith('All neighbors have been added');
     expect(mocks.notifyError).not.toHaveBeenCalled();
   });
@@ -107,7 +107,7 @@ describe('useGraphExpansion', () => {
 
     await expand();
 
-    expect(mocks.onExpand).toHaveBeenCalledWith(neighbors);
+    expect(mocks.onExpand).toHaveBeenCalledWith(neighbors, expect.any(AbortSignal));
     expect(mocks.notifyWarning).toHaveBeenCalledWith('Neighbors added up to the limit of 5000 elements: select fewer entities or types to see the others');
     expect(mocks.notifySuccess).not.toHaveBeenCalled();
   });
@@ -165,7 +165,7 @@ describe('useGraphExpansion', () => {
     firstFetched({ elements: [{ id: 'stale' }], truncated: false } as unknown as FetchNeighborsResult);
     expect(await first).toBe(false);
     expect(mocks.onExpand).toHaveBeenCalledTimes(1);
-    expect(mocks.onExpand).toHaveBeenCalledWith(neighbors);
+    expect(mocks.onExpand).toHaveBeenCalledWith(neighbors, expect.any(AbortSignal));
     expect(mocks.notifySuccess).toHaveBeenCalledTimes(1);
   });
 
@@ -222,15 +222,20 @@ describe('useGraphExpansion', () => {
     expect(mocks.notifyError).not.toHaveBeenCalled();
   });
 
-  it('says nothing when the graph is left while it takes the neighbors', async () => {
+  it('tells the graph to stop, and says nothing, when the graph is left while it takes the neighbors', async () => {
     const { result, unmount } = renderExpansion();
-    mocks.onExpand.mockImplementation(async () => unmount());
+    let signal: AbortSignal | undefined;
+    mocks.onExpand.mockImplementation(async (_, graphSignal: AbortSignal) => {
+      signal = graphSignal;
+      unmount();
+    });
 
     let expanded: boolean | undefined;
     await act(async () => {
       expanded = await result.current.expand(['apt28'], ['Attack-Pattern'], ['uses']);
     });
 
+    expect(signal?.aborted).toBe(true);
     expect(expanded).toBe(false);
     expect(mocks.notifySuccess).not.toHaveBeenCalled();
   });

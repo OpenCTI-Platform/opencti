@@ -110,10 +110,13 @@ describe('InvestigationGraph', () => {
 
   describe('expansion', () => {
     const neighbor = { id: 'phishing', entity_type: 'Attack-Pattern', parent_types: ['Stix-Domain-Object'] };
-    const expandWith = (objects: unknown[]): Promise<void> => toolbarProps.mock.calls.at(-1)?.[0].onInvestigationExpand(objects);
+    const expandWith = (objects: unknown[], signal?: AbortSignal): Promise<void> => toolbarProps.mock.calls.at(-1)?.[0].onInvestigationExpand(objects, signal);
+    const undoSteps = () => JSON.parse(sessionStorage.getItem('investigation-state-investigation-1') ?? '[]');
 
     beforeEach(async () => {
       vi.clearAllMocks();
+      sessionStorage.clear();
+      updatedEntities.mockImplementation(({ onCompleted }) => onCompleted?.());
       renderGraph('edit');
       expect(await screen.findByText('editable')).toBeInTheDocument();
       // The loaded objects are published with their counts: an expansion starts after that.
@@ -130,6 +133,36 @@ describe('InvestigationGraph', () => {
         variables: expect.objectContaining({ input: [expect.objectContaining({ operation: 'add', value: ['phishing'] })] }),
       }));
       expect(screen.getByText(/^objects:/).textContent).toBe('objects: phishing');
+      expect(undoSteps()).toEqual([expect.objectContaining({ type: 'expand', objectsIds: ['phishing'] })]);
+    });
+
+    it('draws nothing and keeps no undo step when the investigation cannot be saved', async () => {
+      updatedEntities.mockImplementationOnce(({ onError }) => onError?.(new Error('Forbidden')));
+
+      await act(() => expect(expandWith([neighbor])).rejects.toThrow('Forbidden'));
+
+      expect(screen.getByText('objects:')).toBeInTheDocument();
+      expect(undoSteps()).toEqual([]);
+    });
+
+    it('saves nothing when the expansion stops while the counts load', async () => {
+      let countsFetched: (objects: unknown[]) => void = () => {};
+      fetchMetaObjectsCount.mockImplementationOnce(() => new Promise((resolve) => {
+        countsFetched = resolve;
+      }));
+      const controller = new AbortController();
+      let expansion: Promise<void> = Promise.resolve();
+      act(() => {
+        expansion = expandWith([neighbor], controller.signal);
+      });
+
+      controller.abort();
+      countsFetched([neighbor]);
+      await act(() => expect(expansion).rejects.toThrow());
+
+      expect(updatedEntities).not.toHaveBeenCalled();
+      expect(screen.getByText('objects:')).toBeInTheDocument();
+      expect(undoSteps()).toEqual([]);
     });
 
     it('saves nothing when the counts of the new neighbors cannot be fetched', async () => {

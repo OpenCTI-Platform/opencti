@@ -64,4 +64,14 @@ describe('useInvestigationEnrichmentExpand', () => {
     expect(mocks.fetchQuery).toHaveBeenCalledTimes(1);
     expect(mocks.onExpand).toHaveBeenCalledWith([]);
   });
+
+  it('finishes only once the graph took the elements, and fails with it', async () => {
+    respondWith(touched, relationshipsPage([], null));
+    mocks.onExpand.mockRejectedValueOnce(new Error('Forbidden'));
+    const { result } = renderHook(() => useInvestigationEnrichmentExpand('investigation', mocks.onExpand));
+
+    await act(() => expect(result.current.expandWorks([work], { entityTypes: ['IPv4-Addr'] })).rejects.toThrow('Forbidden'));
+
+    expect(mocks.setLinearProgress.mock.calls).toEqual([[true], [false]]);
+  });
 });

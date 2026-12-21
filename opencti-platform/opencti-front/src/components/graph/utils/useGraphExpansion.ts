@@ -8,7 +8,7 @@ import { ObjectToParse } from './useGraphParser';
 import { EXPANSION_MAX_ELEMENTS, fetchNeighbors } from './graphExpansion';
 
 // Resolves with false when the expansion failed, which is already notified, or the graph was left.
-const useGraphExpansion = (onExpand?: (newObjects: ObjectToParse[]) => void | Promise<void>) => {
+const useGraphExpansion = (onExpand?: (newObjects: ObjectToParse[], signal?: AbortSignal) => void | Promise<void>) => {
   const { t_i18n } = useFormatter();
   const { rawObjects, setExpandProgress } = useGraphContext();
   const { setLinearProgress } = useGraphInteractions();
@@ -22,7 +22,7 @@ const useGraphExpansion = (onExpand?: (newObjects: ObjectToParse[]) => void | Pr
     entityTypes: string[],
     relationshipTypes: string[],
   ): Promise<boolean> => {
-    // A new expansion replaces the one still running, which then adds and says nothing.
+    // A new expansion replaces the one still running, which then stops before saving and says nothing.
     controller.current?.abort();
     controller.current = new AbortController();
     const { signal } = controller.current;
@@ -44,7 +44,7 @@ const useGraphExpansion = (onExpand?: (newObjects: ObjectToParse[]) => void | Pr
         MESSAGING$.notifySuccess(t_i18n('No new neighbors to add'));
         return true;
       }
-      await onExpand?.(elements);
+      await onExpand?.(elements, signal);
       // The graph was left while it updated: no message on the next page.
       if (signal.aborted) {
         return false;
