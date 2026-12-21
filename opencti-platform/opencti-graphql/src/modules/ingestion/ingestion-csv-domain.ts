@@ -320,7 +320,6 @@ export const fetchCsvFromUrl = async (csvMapper: CsvMapperParsed, ingestion: Bas
   }
   const httpClientOptions: GetHttpClient = {
     headers,
-    rejectUnauthorized: false,
     // Only the first lines are needed with a limit: they are read as they arrive
     responseType: limit === undefined ? 'arraybuffer' : 'stream',
     certificates,

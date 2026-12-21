@@ -148,7 +148,7 @@ const SyncEditionContainer = ({ synchronizer }) => {
   };
 
   const handleGetStreams = ({ uri, token, ssl_verify }) => {
-    const args = { uri, token, ssl_verify: ssl_verify ?? false };
+    const args = { uri, token, ssl_verify };
     fetchQuery(syncStreamCollectionQuery, args)
       .toPromise()
       .then((result) => {
