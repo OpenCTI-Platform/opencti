@@ -8,6 +8,7 @@ import {
   findFilterFromKey,
   findFiltersFromKeys,
   formatFiltersInPirContext,
+  getAvailableFilterKeysForEntityTypes,
   getAvailableOperatorForFilter,
   getFilterDefinitionFromFilterKeysMap,
   isGenericNestedFilterDefinition,
@@ -334,6 +335,7 @@ describe('Filters utils', () => {
       const contextFilters: FilterGroup = {
         mode: 'and',
         filters: [
+          { key: 'entity_type', operator: 'eq', mode: 'or', values: ['Stix-Domain-Object'] },
           {
             key: 'regardingOf',
             operator: 'eq',
@@ -346,8 +348,12 @@ describe('Filters utils', () => {
         ],
         filterGroups: [formatFiltersInPirContext(userFilters, pirId)],
       };
-      // pir_score, entity_type and regardingOf are not cleanable keys: they survive even without any available key
-      const result = removeIdAndIncorrectKeysFromFilterGroupObject(contextFilters, []);
+      // the keys the toolbar passes: those of the schema for the type of the list, plus entity_type
+      const availableFilterKeys = getAvailableFilterKeysForEntityTypes(filterKeysSchema, ['Stix-Core-Object']).concat(['entity_type']);
+      expect(availableFilterKeys).toContain('regardingOf');
+      const result = removeIdAndIncorrectKeysFromFilterGroupObject(contextFilters, availableFilterKeys);
+      expect(result!.filters.map((f) => f.key)).toEqual(['entity_type', 'regardingOf']);
+      expect(result!.filters[0].values).toEqual(['Stix-Domain-Object']);
       const regardingOf = result!.filters.find((f) => f.key === 'regardingOf');
       expect(regardingOf?.values).toEqual([
         { key: 'id', values: [pirId], operator: 'eq', mode: 'or' },
