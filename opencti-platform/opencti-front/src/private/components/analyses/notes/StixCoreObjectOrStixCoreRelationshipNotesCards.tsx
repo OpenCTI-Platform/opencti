@@ -379,6 +379,7 @@ const StixCoreObjectOrStixCoreRelationshipNotesCards: FunctionComponent<
     loadedCount: notes.length,
     globalCount: data.notes?.pageInfo.globalCount,
     batches: SHOW_MORE_BATCHES,
+    resetKey: search,
   });
 
   const scrollToBottom = () => {

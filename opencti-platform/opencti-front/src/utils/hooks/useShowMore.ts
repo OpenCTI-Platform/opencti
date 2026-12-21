@@ -106,6 +106,8 @@ interface UseShowMoreOptions {
   pollInterval?: number;
   // Sizes of the first batch and of each "Show more"
   batches: ShowMoreBatches;
+  // The list is another one when it changes (a new search): the panel goes back to its first batch
+  resetKey?: string;
 }
 
 export interface ShowMore extends ShowMoreState {
@@ -121,9 +123,16 @@ const useShowMore = ({
   globalCount,
   pollInterval,
   batches,
+  resetKey,
 }: UseShowMoreOptions): ShowMore => {
   // How many items the user asked to see: the first batch, then a next batch per "Show more"
   const [shownCount, setShownCount] = useState(batches.first);
+  // Reset while rendering, so that the panel never shows the count of the previous list
+  const [currentResetKey, setCurrentResetKey] = useState(resetKey);
+  if (currentResetKey !== resetKey) {
+    setCurrentResetKey(resetKey);
+    setShownCount(batches.first);
+  }
   const state = getShowMoreState(shownCount, loadedCount, globalCount, batches.first);
 
   // Read by the polling, so that it is not restarted each time a batch is loaded

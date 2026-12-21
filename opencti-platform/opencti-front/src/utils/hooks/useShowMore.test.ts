@@ -55,6 +55,22 @@ describe('useShowMore', () => {
     expect(pagination.loadNext).not.toHaveBeenCalled();
   });
 
+  it('should go back to the first batch when the reset key changes', () => {
+    const pagination = fakePagination();
+    const { result, rerender } = renderHook(
+      ({ loadedCount, resetKey }) => useShowMore({ batches: SHOW_MORE_BATCHES, pagination, loadedCount, globalCount: 40, resetKey }),
+      { initialProps: { loadedCount: 7, resetKey: '' } },
+    );
+    // Expanded to 17, then a search loads 7 items: "Show more" asks 10 more, not what the old count would
+    act(() => result.current.toggle());
+    rerender({ loadedCount: 17, resetKey: '' });
+    rerender({ loadedCount: 7, resetKey: 'phishing' });
+    expect(result.current.visibleCount).toBe(7);
+    vi.mocked(pagination.loadNext).mockClear();
+    act(() => result.current.toggle());
+    expect(pagination.loadNext).toHaveBeenCalledWith(10);
+  });
+
   it('should refetch the loaded items when polling', () => {
     vi.useFakeTimers();
     const pagination = fakePagination();
