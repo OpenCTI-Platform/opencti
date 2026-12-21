@@ -1,7 +1,7 @@
-import React, { FunctionComponent, useState } from 'react';
+import React, { FunctionComponent, useEffect, useState, useTransition } from 'react';
 import Typography from '@mui/material/Typography';
 import { useFormatter } from '../../../../components/i18n';
-import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
+import { useQueryLoader } from 'react-relay';
 import StixCoreObjectOrStixCoreRelationshipNotesCards, { stixCoreObjectOrStixCoreRelationshipNotesCardsQuery } from './StixCoreObjectOrStixCoreRelationshipNotesCards';
 import { SHOW_MORE_BATCHES } from '../../../../utils/hooks/useShowMore';
 import { NotesOrdering, OrderingMode, StixCoreObjectOrStixCoreRelationshipNotesCardsQuery } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCardsQuery.graphql';
@@ -24,9 +24,12 @@ const StixCoreObjectOrStixCoreRelationshipNotes: FunctionComponent<StixCoreObjec
 }) => {
   const { t_i18n } = useFormatter();
   const hiddenNote = useIsHiddenEntities('Note');
+  const [queryRef, loadQuery] = useQueryLoader<StixCoreObjectOrStixCoreRelationshipNotesCardsQuery>(
+    stixCoreObjectOrStixCoreRelationshipNotesCardsQuery,
+  );
   // The notes are searched by the API, with the term in the variables of the query
   const [search, setSearch] = useState('');
-  const paginationOptions = {
+  const buildPaginationOptions = (term: string) => ({
     count: SHOW_MORE_BATCHES.first,
     orderBy: 'created' as NotesOrdering,
     orderMode: 'desc' as OrderingMode,
@@ -41,23 +44,23 @@ const StixCoreObjectOrStixCoreRelationshipNotes: FunctionComponent<StixCoreObjec
       ],
       filterGroups: [],
     } as GqlFilterGroup,
-    ...(search ? { search } : {}),
+    ...(term ? { search: term } : {}),
+  });
+  const paginationOptions = buildPaginationOptions(search);
+  useEffect(() => {
+    loadQuery(buildPaginationOptions(search), { fetchPolicy: 'store-and-network' });
+  }, [stixCoreObjectOrStixCoreRelationshipId]);
+  // A transition keeps the current notes on screen while the searched ones load, so the page does not jump to the top
+  const [, startTransition] = useTransition();
+  const handleSearch = (term: string) => {
+    startTransition(() => {
+      setSearch(term);
+      loadQuery(buildPaginationOptions(term), { fetchPolicy: 'store-and-network' });
+    });
   };
-  let queryRef;
-  let title;
-  if (isRelationship) {
-    queryRef = useQueryLoading<StixCoreObjectOrStixCoreRelationshipNotesCardsQuery>(
-      stixCoreObjectOrStixCoreRelationshipNotesCardsQuery,
-      paginationOptions,
-    );
-    title = t_i18n('Notes about this relationship');
-  } else {
-    queryRef = useQueryLoading<StixCoreObjectOrStixCoreRelationshipNotesCardsQuery>(
-      stixCoreObjectOrStixCoreRelationshipNotesCardsQuery,
-      paginationOptions,
-    );
-    title = t_i18n('Notes about this entity');
-  }
+  const title = isRelationship
+    ? t_i18n('Notes about this relationship')
+    : t_i18n('Notes about this entity');
   return (
     <>
       {queryRef && !hiddenNote && (
@@ -82,7 +85,7 @@ const StixCoreObjectOrStixCoreRelationshipNotes: FunctionComponent<StixCoreObjec
             paginationOptions={paginationOptions}
             defaultMarkings={defaultMarkings}
             title={title}
-            onSearch={setSearch}
+            onSearch={handleSearch}
           />
         </React.Suspense>
       )}
