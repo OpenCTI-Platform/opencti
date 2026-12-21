@@ -531,7 +531,8 @@ const failUnparsableScan = async (
     retry_at: nextRetryAt(failures, now),
     error: PIR_RESCAN_UNPARSABLE_ERROR,
   };
-  logApp.error('[PIR] Rescan failed', {
+  // A warning, as for the live manager: the criteria stay unparsable until someone fixes them, and each attempt reports.
+  logApp.warn('[PIR] Rescan failed', {
     cause: PIR_RESCAN_UNPARSABLE_ERROR,
     pirId,
     failures,

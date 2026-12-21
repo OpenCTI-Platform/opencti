@@ -489,6 +489,7 @@ describe('Pir rescan manager: pirRescanManagerHandler()', () => {
       ? null
       : originalParsePirForStream(stored))));
     const errorSpy = vi.spyOn(logApp, 'error').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
     try {
       const before = Date.now();
 
@@ -504,8 +505,13 @@ describe('Pir rescan manager: pirRescanManagerHandler()', () => {
       const retryIn = new Date(state?.retry_at as string).getTime() - before;
       expect(retryIn).toBeGreaterThanOrEqual(10 * 60_000);
       expect(retryIn).toBeLessThan(11 * 60_000);
+      // Its criteria stay unparsable until someone fixes them: reported at each attempt, as a warning.
+      const isFailureOfPir = ([message, meta]: unknown[]) => message === '[PIR] Rescan failed' && (meta as { pirId?: string }).pirId === pir.id;
+      expect(warnSpy.mock.calls.filter(isFailureOfPir)).toHaveLength(1);
+      expect(errorSpy.mock.calls.filter(isFailureOfPir)).toHaveLength(0);
     } finally {
       errorSpy.mockRestore();
+      warnSpy.mockRestore();
     }
   });
 
