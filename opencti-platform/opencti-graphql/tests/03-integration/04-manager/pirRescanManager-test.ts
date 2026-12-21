@@ -404,6 +404,36 @@ describe('Pir rescan manager: pirRescanManagerHandler()', () => {
     expect((await loadState(pir.id))?.status).toBe('completed');
   });
 
+  it('counts the messages it published while the queue size read is not up to date yet', async () => {
+    const pir = await addPir('queue size behind');
+    const events: string[] = [];
+    // The size read stays at 0, as a cached size read before the scan published.
+    stubQueueSize((pirId) => {
+      if (pirId === pir.id) {
+        events.push('size 0');
+      }
+
+      return 0;
+    });
+
+    const pushed = await runHandler({
+      pageSize: 1,
+      maxQueueMessages: 0,
+      queueWaitMs: 10,
+      queueSizeLagMs: 300,
+    }, undefined, (operation) => {
+      if (operation.pirId === pir.id) {
+        events.push('push');
+      }
+    });
+
+    expect(pushedSources(pushed.get(pir.id) ?? [])).toHaveLength(2);
+    // The message of the first chunk counts until the size read can show it: the second chunk waits for it.
+    const [first, second] = events.reduce<number[]>((indexes, event, index) => (event === 'push' ? [...indexes, index] : indexes), []);
+    expect(events.slice(first + 1, second).length).toBeGreaterThan(1);
+    expect((await loadState(pir.id))?.status).toBe('completed');
+  });
+
   it('a queue size that cannot be read slows the scan down by a fixed delay per chunk, and is reported once', async () => {
     const pir = await addPir('queue size unavailable');
     spies.push(vi.spyOn(connectorRabbitmq, 'getConnectorQueueSize').mockRejectedValue(new Error('Queue metrics down for the test')));

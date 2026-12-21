@@ -42,6 +42,9 @@ const PIR_RESCAN_SAVE_INTERVAL_MS = 10_000;
 // While the queue of the PIR is too full, its size is read again after this delay
 // (the RabbitMQ metrics it comes from are cached 15 s). When it cannot be read, each chunk waits this delay.
 const PIR_RESCAN_QUEUE_WAIT_MS = 5000;
+// The queue size read is this late at most: the RabbitMQ metrics are cached 15 s, and RabbitMQ refreshes them every 5 s.
+// The messages a scan published within this delay are added to the size read.
+const PIR_RESCAN_QUEUE_SIZE_LAG_MS = 20_000;
 // A failing page is attempted again this many times, after a delay doubling each time, before the scan is failed.
 const PIR_RESCAN_PAGE_RETRIES = 3;
 const PIR_RESCAN_PAGE_RETRY_DELAY_MS = 2000;
@@ -61,6 +64,8 @@ export interface PirRescanManagerOptions {
   maxQueueMessages: number;
   // Entities listed, evaluated and saved at a time.
   pageSize: number;
+  // How late the queue size read may be: the messages the scan published within this delay are added to it.
+  queueSizeLagMs: number;
   // Delay before the queue size is read again, and the wait of each chunk while it cannot be read.
   queueWaitMs: number;
   // Delay before the first new attempt of a failing page.
@@ -73,6 +78,7 @@ const PIR_RESCAN_MANAGER_OPTIONS: PirRescanManagerOptions = {
   maxConcurrency: conf.get('pir_rescan_manager:max_concurrency') ?? 3,
   maxQueueMessages: conf.get('pir_rescan_manager:max_queue_messages') ?? 10,
   pageSize: PIR_RESCAN_PAGE_SIZE,
+  queueSizeLagMs: PIR_RESCAN_QUEUE_SIZE_LAG_MS,
   queueWaitMs: PIR_RESCAN_QUEUE_WAIT_MS,
   retryDelayMs: PIR_RESCAN_PAGE_RETRY_DELAY_MS,
   saveIntervalMs: PIR_RESCAN_SAVE_INTERVAL_MS,
@@ -196,14 +202,40 @@ const loadPirFresh = async (context: AuthContext, pirId: string): Promise<BasicS
   );
 };
 
+// Messages a scan pushed to the queue of its PIR, and when.
+interface PirScanPublish {
+  at: number;
+  messages: number;
+}
+
+/**
+ * Give the messages a scan published that the queue size read may not show yet, and forget the older publishes.
+ *
+ * @param publishes The publishes of the scan, oldest first. The ones older than lagMs are removed.
+ * @param lagMs How late the queue size read may be.
+ * @returns The messages published within lagMs.
+ */
+const recentlyPublishedMessages = (publishes: PirScanPublish[], lagMs: number): number => {
+  const since = Date.now() - lagMs;
+  while (publishes.length > 0 && publishes[0].at < since) {
+    publishes.shift();
+  }
+
+  return publishes.reduce((total, { messages }) => total + messages, 0);
+};
+
 /**
  * Wait until the queue of a PIR holds at most maxQueueMessages messages: the scan shares the queue with the live
- * decisions, it must not put hours of messages ahead of them. When the queue size cannot be read, the scan waits a
+ * decisions, it must not put hours of messages ahead of them. The size read may be up to lagMs late (cached
+ * metrics), so the messages the scan published within lagMs are added to it: without them, a scan reading a size
+ * from before its own publishes would publish chunk after chunk. When the queue size cannot be read, the scan waits a
  * fixed delay instead, so that it is still slowed down.
  *
  * @param context To call internal stuff.
  * @param pirId The id of the PIR.
  * @param maxQueueMessages The messages the queue may hold.
+ * @param publishes The publishes of the scan, oldest first.
+ * @param lagMs How late the queue size read may be.
  * @param waitMs The delay before the queue size is read again, and the wait when it cannot be read.
  * @param shouldStop Asked while waiting: true stops the scan.
  * @param onUnavailable Called when the queue size cannot be read.
@@ -212,6 +244,8 @@ const waitForQueueRoom = async (
   context: AuthContext,
   pirId: string,
   maxQueueMessages: number,
+  publishes: PirScanPublish[],
+  lagMs: number,
   waitMs: number,
   shouldStop: () => Promise<boolean>,
   onUnavailable: (err: unknown) => void,
@@ -225,7 +259,7 @@ const waitForQueueRoom = async (
       await wait(waitMs);
       return;
     }
-    if (size <= maxQueueMessages) {
+    if (size + recentlyPublishedMessages(publishes, lagMs) <= maxQueueMessages) {
       return;
     }
     if (await shouldStop()) {
@@ -246,7 +280,8 @@ const resumePoint = (state: PirRescanState): string => `${state.step}:${state.af
 /**
  * Run the scan of a PIR from its stored state, to its end or until it must stop:
  * - before each page, the PIR is read fresh: once it is deleted, the scan stops and writes nothing more;
- * - before each chunk is read and evaluated, the scan waits for room in the queue of the PIR;
+ * - before each chunk is read and evaluated, the scan waits for room in the queue of the PIR, its own recent
+ *   messages counted until the size read can show them;
  * - the state is saved at most every saveIntervalMs, at each step end and at the end;
  * - a failing page is attempted again from the last page done; after PIR_RESCAN_PAGE_RETRIES failures of the same
  *   page, the scan is failed and picked again after nextRetryAt;
@@ -272,6 +307,8 @@ const runScan = async (
   const start = Date.now();
   let deleted = false;
   let queueSizeWarned = false;
+  // The publishes the queue size read may not show yet.
+  const publishes: PirScanPublish[] = [];
   let savedState: PirRescanState | null = null;
   let savedAt = 0;
   // The state reached: the resume point of a new attempt, saved at the end.
@@ -328,6 +365,8 @@ const runScan = async (
       context,
       pir.id,
       options.maxQueueMessages,
+      publishes,
+      options.queueSizeLagMs,
       options.queueWaitMs,
       shouldStop,
       (err) => {
@@ -340,7 +379,15 @@ const runScan = async (
         }
       },
     ),
-    publish: (inputs) => pushPirDecisionsToQueue(context, pir, inputs),
+    publish: async (inputs) => {
+      const messages = await pushPirDecisionsToQueue(context, pir, inputs);
+      publishes.push({
+        at: Date.now(),
+        messages,
+      });
+
+      return messages;
+    },
     save: async (state) => {
       // A page or a step went through: the error of a previous attempt is over.
       last = {
