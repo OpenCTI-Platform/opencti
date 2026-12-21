@@ -4,11 +4,11 @@ import { FunctionalError } from '../../../config/errors';
 import { deleteElementById, updateAttribute } from '../../../database/middleware';
 import { publishUserAction } from '../../../listener/UserActionListener';
 import { BUS_TOPICS } from '../../../config/conf';
-import { pageEntitiesConnection, storeLoadById } from '../../../database/middleware-loader';
+import { type EntityOptions, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../../database/middleware-loader';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { ABSTRACT_INTERNAL_OBJECT, INPUT_CREATED_BY, INPUT_LABELS, INPUT_MARKINGS } from '../../../schema/general';
 import { notify } from '../../../database/redis';
-import type { DecayExclusionRuleAddInput, EditInput, Label, MarkingDefinition, QueryDecayExclusionRulesArgs } from '../../../generated/graphql';
+import { type DecayExclusionRuleAddInput, type EditInput, FilterMode, type Label, type MarkingDefinition, type QueryDecayExclusionRulesArgs } from '../../../generated/graphql';
 import { type BasicStoreEntityDecayExclusionRule, ENTITY_TYPE_DECAY_EXCLUSION_RULE, type StoreEntityDecayExclusionRule } from './decayExclusionRule-types';
 import { createInternalObject } from '../../../domain/internalObject';
 import { getEntitiesListFromCache } from '../../../database/cache';
@@ -24,6 +24,19 @@ export const findById = (context: AuthContext, user: AuthUser, id: string) => {
 };
 export const findDecayExclusionRulePaginated = (context: AuthContext, user: AuthUser, args: QueryDecayExclusionRulesArgs) => {
   return pageEntitiesConnection<BasicStoreEntityDecayExclusionRule>(context, user, [ENTITY_TYPE_DECAY_EXCLUSION_RULE], args);
+};
+
+export const findAllDecayExclusionRules = (context: AuthContext, user: AuthUser, args: EntityOptions<BasicStoreEntityDecayExclusionRule> = {}) => {
+  return fullEntitiesList<BasicStoreEntityDecayExclusionRule>(context, user, [ENTITY_TYPE_DECAY_EXCLUSION_RULE], args);
+};
+
+// The name is not unique on the platform: every rule that has exactly this name.
+// The engine matches a name without its case, but two names that differ by their case are two rules.
+export const findDecayExclusionRulesByName = async (context: AuthContext, user: AuthUser, name: string) => {
+  const rules = await findAllDecayExclusionRules(context, user, {
+    filters: { mode: FilterMode.And, filters: [{ key: ['name'], values: [name] }], filterGroups: [] },
+  });
+  return rules.filter((rule) => rule.name === name);
 };
 
 export const getActiveDecayExclusionRules = async (context: AuthContext, user: AuthUser) => {
