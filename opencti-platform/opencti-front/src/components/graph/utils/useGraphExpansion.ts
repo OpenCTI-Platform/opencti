@@ -8,7 +8,7 @@ import { ObjectToParse } from './useGraphParser';
 import { EXPANSION_MAX_ELEMENTS, fetchNeighbors } from './graphExpansion';
 
 // Resolves with false when the expansion failed, which is already notified, or the graph was left.
-const useGraphExpansion = (onExpand?: (newObjects: ObjectToParse[], signal?: AbortSignal) => void | Promise<void>) => {
+const useGraphExpansion = (onExpand?: (newObjects: ObjectToParse[], signal?: AbortSignal) => Promise<void>) => {
   const { t_i18n } = useFormatter();
   const { rawObjects, setExpandProgress } = useGraphContext();
   const { setLinearProgress } = useGraphInteractions();

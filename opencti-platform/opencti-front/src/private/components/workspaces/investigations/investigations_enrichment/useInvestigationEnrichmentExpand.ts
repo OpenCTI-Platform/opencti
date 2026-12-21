@@ -166,7 +166,7 @@ export interface ExpandTypes {
 
 const useInvestigationEnrichmentExpand = (
   investigationId: string,
-  onExpand?: (newObjects: ObjectToParse[]) => void | Promise<void>,
+  onExpand?: (newObjects: ObjectToParse[]) => Promise<void>,
 ) => {
   const { rawObjects } = useGraphContext();
   const { setLinearProgress } = useGraphInteractions();

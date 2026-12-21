@@ -34,7 +34,7 @@ export interface GraphToolbarContentToolsProps {
   enableReferences?: boolean;
   onDeleteRelation?: GraphToolbarDeleteConfirmProps['onDeleteRelation'];
   onRemove?: GraphToolbarDeleteConfirmProps['onRemove'];
-  onInvestigationExpand?: (newObjects: ObjectToParse[]) => void | Promise<void>;
+  onInvestigationExpand?: (newObjects: ObjectToParse[]) => Promise<void>;
 }
 
 const GraphToolbarContentTools = ({

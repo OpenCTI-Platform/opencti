@@ -13,7 +13,7 @@ import useGraphExpansion from '../utils/useGraphExpansion';
 import { ObjectToParse } from '../utils/useGraphParser';
 
 export interface GraphToolbarExpandToolsProps {
-  onInvestigationExpand?: (newObjects: ObjectToParse[], signal?: AbortSignal) => void | Promise<void>;
+  onInvestigationExpand?: (newObjects: ObjectToParse[], signal?: AbortSignal) => Promise<void>;
   onInvestigationRollback?: () => void;
 }
 

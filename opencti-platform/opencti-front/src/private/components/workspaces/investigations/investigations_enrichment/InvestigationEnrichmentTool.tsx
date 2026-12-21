@@ -96,7 +96,7 @@ const investigationQuery = graphql`
 interface InvestigationEnrichmentToolComponentProps {
   queryRef: PreloadedQuery<InvestigationEnrichmentToolQuery>;
   onRefresh: () => void;
-  onExpand?: (newObjects: ObjectToParse[]) => void | Promise<void>;
+  onExpand?: (newObjects: ObjectToParse[]) => Promise<void>;
 }
 
 const InvestigationEnrichmentToolComponent = ({
@@ -181,7 +181,7 @@ const InvestigationEnrichmentToolComponent = ({
 
 interface InvestigationEnrichmentToolProps {
   entity: GraphEntity;
-  onExpand?: (newObjects: ObjectToParse[]) => void | Promise<void>;
+  onExpand?: (newObjects: ObjectToParse[]) => Promise<void>;
 }
 
 const InvestigationEnrichmentTool = ({
