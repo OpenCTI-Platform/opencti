@@ -9,8 +9,11 @@ import type { FilterGroup } from '../generated/graphql';
 import { extractEntityRepresentativeName } from '../database/entity-representative';
 import { findById as findStatusById } from './status';
 import { schemaAttributesDefinition } from '../schema/schema-attributes';
-import type { BasicStoreEntity } from '../types/store';
+import type { BasicStoreEntity, BasicStoreRelation } from '../types/store';
+import { ABSTRACT_STIX_CORE_RELATIONSHIP } from '../schema/general';
+import { STIX_SIGHTING_RELATIONSHIP } from '../schema/stixSightingRelationship';
 import { INTERNAL_USERS } from '../utils/access';
+import { hideInaccessibleEndpointNames } from './stixRelationship';
 import { SELF_ID, SELF_ID_VALUE } from '../utils/fintelTemplate/__fintelTemplateWidgets';
 
 interface FilterRepresentative {
@@ -46,6 +49,22 @@ export const findFiltersRepresentatives = async (
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-expect-error
         resolvedEntities[index] = INTERNAL_USERS[idsToResolve[index]] ?? undefined;
+      }
+    }
+  }
+  // search among relationships for unresolved ids
+  // (sightings and stix core relationships, their representative is built from the names of their ends)
+  const relationshipTypes = [STIX_SIGHTING_RELATIONSHIP, ABSTRACT_STIX_CORE_RELATIONSHIP];
+  for (let typeIndex = 0; typeIndex < relationshipTypes.length; typeIndex += 1) {
+    const unresolvedIds = idsToResolve.filter((_, index) => !resolvedEntities[index]);
+    if (unresolvedIds.length === 0) break;
+    const relationships = (await storeLoadByIds<BasicStoreRelation>(context, user, unresolvedIds, relationshipTypes[typeIndex])).filter((r) => r);
+    for (let relationshipIndex = 0; relationshipIndex < relationships.length; relationshipIndex += 1) {
+      const relationship = relationships[relationshipIndex];
+      const index = idsToResolve.findIndex((id, i) => !resolvedEntities[i] && (id === relationship.internal_id || id === relationship.id));
+      if (index >= 0) {
+        // the name of an end the user cannot access is not displayed
+        resolvedEntities[index] = await hideInaccessibleEndpointNames(context, relationship) as unknown as BasicStoreEntity;
       }
     }
   }
