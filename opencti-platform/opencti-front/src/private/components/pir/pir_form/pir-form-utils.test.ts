@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PirCreationFormData, pirFormDataToMutationInput } from './pir-form-utils';
+import type { PirAddInput } from './__generated__/PirCreationMutation.graphql';
 
 describe('PIR form utils', () => {
   describe('pirFormDataToMutationInput()', () => {
@@ -11,6 +12,8 @@ describe('PIR form utils', () => {
       confidence: 80,
       locations: [{ label: 'FR', value: 'fr' }, { label: 'EN', value: 'en' }],
       sectors: [{ label: 'Energy', value: 'energy' }],
+      entity_types_to_flag: [],
+      criteria: [],
     };
 
     it('should transform data correctly', () => {
@@ -111,6 +114,43 @@ describe('PIR form utils', () => {
           mode: 'or',
         }],
       });
+    });
+
+    it('should give the flagged types of the form to each criterion of a custom PIR', () => {
+      const rules: PirAddInput['pir_criteria'][number]['rules'] = [{
+        kind: 'entity',
+        filters: {
+          mode: 'and',
+          filterGroups: [],
+          filters: [{ key: ['entity_type'], values: ['Malware'], operator: 'eq', mode: 'or' }],
+        },
+      }];
+      const input = pirFormDataToMutationInput({
+        ...baseData,
+        pir_type: 'THREAT_CUSTOM',
+        entity_types_to_flag: ['Malware', 'Report'],
+        criteria: [
+          { name: 'Ransomware', weight: 1, mode: 'and', rules },
+          { name: 'Phishing', weight: 2, mode: 'or', rules },
+        ],
+      });
+      expect(input.pir_type).toEqual('THREAT_CUSTOM');
+      expect(input.pir_criteria).toEqual([
+        { name: 'Ransomware', weight: 1, mode: 'and', rules, entity_types_to_flag: ['Malware', 'Report'] },
+        { name: 'Phishing', weight: 2, mode: 'or', rules, entity_types_to_flag: ['Malware', 'Report'] },
+      ]);
+    });
+
+    it('should keep the threat landscape types to flag whatever the flagged types of the form', () => {
+      const input = pirFormDataToMutationInput({
+        ...baseData,
+        entity_types_to_flag: ['Report'],
+      });
+      expect(input.pir_criteria.map((criterion) => criterion.entity_types_to_flag)).toEqual([
+        ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'],
+        ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'],
+        ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'],
+      ]);
     });
   });
 });

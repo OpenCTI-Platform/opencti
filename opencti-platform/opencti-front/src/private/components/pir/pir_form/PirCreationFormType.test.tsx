@@ -19,6 +19,7 @@ import { Formik, FormikProps } from 'formik';
 import { describe, expect, it } from 'vitest';
 import testRender from '../../../../utils/tests/test-render';
 import PirCreationFormType from './PirCreationFormType';
+import { PirCreationFormData } from './pir-form-utils';
 
 interface TypeValues {
   pir_type?: string;
@@ -47,5 +48,42 @@ describe('Component: PirCreationFormType', () => {
 
     expect(screen.getByRole('radio', { name: 'Custom PIR' })).toBeChecked();
     expect(formik?.values.pir_type).toBe('THREAT_CUSTOM');
+  });
+
+  it('empties the fields of the other type when the type changes, and keeps the common ones', async () => {
+    let formik: FormikProps<PirCreationFormData> | undefined;
+    const initialValues: PirCreationFormData = {
+      pir_type: 'THREAT_LANDSCAPE',
+      name: 'Energy in Europe',
+      description: 'Threats on energy',
+      pir_rescan_days: 30,
+      confidence: 60,
+      locations: [{ label: 'Europe', value: 'europe' }],
+      sectors: [{ label: 'Energy', value: 'energy' }],
+      entity_types_to_flag: ['Malware'],
+      criteria: [{ name: 'Ransomware', weight: 1, mode: 'and', rules: [] }],
+    };
+    const { user } = testRender(
+      <Formik<PirCreationFormData>
+        initialValues={initialValues}
+        onSubmit={() => {}}
+      >
+        {(props) => {
+          formik = props;
+          return <PirCreationFormType />;
+        }}
+      </Formik>,
+    );
+
+    await user.click(screen.getByRole('radio', { name: 'Custom PIR' }));
+
+    expect(formik?.values).toEqual({
+      ...initialValues,
+      pir_type: 'THREAT_CUSTOM',
+      locations: [],
+      sectors: [],
+      entity_types_to_flag: [],
+      criteria: [],
+    });
   });
 });

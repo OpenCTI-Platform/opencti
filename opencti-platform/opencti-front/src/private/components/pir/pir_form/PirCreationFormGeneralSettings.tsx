@@ -13,20 +13,27 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import { Field } from 'formik';
+import { Field, useFormikContext } from 'formik';
 import React from 'react';
+import ComboboxField from '../../../../components/ComboboxField';
 import MarkdownField from '../../../../components/fields/markdownField/MarkdownField';
 import { useFormatter } from '../../../../components/i18n';
 import { fieldSpacingContainerStyle } from '../../../../utils/field';
 import TextField from '../../../../components/TextField';
 import SelectFieldFds, { SelectItem } from '../../../../components/fields/SelectFieldFds';
 import { Stack } from '@mui/material';
+import useAuth from '../../../../utils/hooks/useAuth';
+import { PirCreationFormData } from './pir-form-utils';
 
 /**
- * First step of the PIR creation form: name, description and rescan period.
+ * General settings step of the PIR creation form: name, description and rescan period,
+ * plus the entity types to flag of a custom PIR.
  */
 const PirCreationFormGeneralSettings = () => {
   const { t_i18n } = useFormatter();
+  const { values } = useFormikContext<PirCreationFormData>();
+  const { schema } = useAuth();
+  const entityTypes = [...schema.sdos, ...schema.scos].map((type) => type.id);
 
   return (
     <>
@@ -63,6 +70,19 @@ const PirCreationFormGeneralSettings = () => {
         rows="4"
         style={fieldSpacingContainerStyle}
       />
+      {values.pir_type === 'THREAT_CUSTOM' && (
+        <Field
+          component={ComboboxField}
+          name="entity_types_to_flag"
+          multiple
+          required
+          label={t_i18n('Flagged types')}
+          options={entityTypes}
+          getOptionLabel={(type: string) => t_i18n(`entity_${type}`)}
+          isOptionEqualToValue={(option: string, value: string) => option === value}
+          style={fieldSpacingContainerStyle}
+        />
+      )}
     </>
   );
 };

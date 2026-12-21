@@ -47,6 +47,11 @@ const PirCreationForm = ({
     description: Yup.string().nullable(),
     pir_rescan_days: Yup.number().nullable().required(t_i18n('This field is required')),
     confidence: Yup.number().integer().required(t_i18n('This field is required')),
+    entity_types_to_flag: Yup.array().when('pir_type', {
+      is: 'THREAT_CUSTOM',
+      then: (schema) => schema.min(1, t_i18n('This field is required')),
+      otherwise: (schema) => schema.min(0),
+    }),
     locations: Yup.array().when('sectors', {
       is: (sectors: unknown[]) => sectors?.length === 0,
       then: (schema) => schema.min(1, t_i18n('At least 1 location or 1 sector is required')),
@@ -67,6 +72,8 @@ const PirCreationForm = ({
     confidence: 60,
     locations: [],
     sectors: [],
+    entity_types_to_flag: [],
+    criteria: [],
   };
 
   return (
@@ -79,7 +86,8 @@ const PirCreationForm = ({
         const step0Valid = !!values.pir_type;
         const step1Valid = (!!values.name && !errors.name)
           && (!errors.description)
-          && ((!!values.pir_rescan_days || values.pir_rescan_days === 0) && !errors.pir_rescan_days);
+          && ((!!values.pir_rescan_days || values.pir_rescan_days === 0) && !errors.pir_rescan_days)
+          && (values.pir_type !== 'THREAT_CUSTOM' || (values.entity_types_to_flag.length > 0 && !errors.entity_types_to_flag));
 
         const isStepValid = (step === 0 && step0Valid) || (step === 1 && step1Valid) || (step === 2 && isValid);
 
