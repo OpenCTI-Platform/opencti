@@ -7370,5 +7370,11 @@
   "The attribute settings of this entity type exported as a JSON file": "JSONファイルとしてエクスポートされたこのエンティティタイプの属性設定",
   "Select the attribute settings of this entity type from a full configuration bundle (zip)": "完全な構成バンドル (zip) からこのエンティティタイプの属性設定を選択",
   "Attribute settings imported": "属性設定をインポートしました",
-  "Attribute settings already up to date": "属性設定はすでに最新です"
+  "Attribute settings already up to date": "属性設定はすでに最新です",
+  "Choose the entity types to flag, then set criteria with advanced search filters.": "フラグを立てるエンティティの種類を選択し、詳細検索フィルターで条件を設定します。",
+  "Custom PIR": "カスタムPIR",
+  "PIR Type": "PIR タイプ",
+  "PIR type": "PIR タイプ",
+  "Select {title}": "{title} を選択",
+  "Threats that target the locations and sectors you monitor. The same creation and data as today.": "監視対象の場所やセクターを標的とする脅威。作成方法やデータは本日と同様です。"
 }

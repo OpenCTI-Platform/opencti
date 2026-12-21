@@ -7370,5 +7370,11 @@
   "The attribute settings of this entity type exported as a JSON file": "Настройки атрибутов этого типа сущности, экспортированные в файл JSON",
   "Select the attribute settings of this entity type from a full configuration bundle (zip)": "Выберите настройки атрибутов этого типа сущности из полного пакета конфигурации (zip)",
   "Attribute settings imported": "Настройки атрибутов импортированы",
-  "Attribute settings already up to date": "Настройки атрибутов уже актуальны"
+  "Attribute settings already up to date": "Настройки атрибутов уже актуальны",
+  "Choose the entity types to flag, then set criteria with advanced search filters.": "Выберите типы объектов, которые необходимо отмечать, затем установите критерии с помощью расширенных фильтров поиска.",
+  "Custom PIR": "Пользовательский PIR",
+  "PIR Type": "Тип PIR",
+  "PIR type": "Тип PIR",
+  "Select {title}": "Выберите {title}",
+  "Threats that target the locations and sectors you monitor. The same creation and data as today.": "Угрозы, направленные на объекты и секторы, за которыми вы ведете наблюдение. Создание и данные остаются такими же, как и сегодня."
 }

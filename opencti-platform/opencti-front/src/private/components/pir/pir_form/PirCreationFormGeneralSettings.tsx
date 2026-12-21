@@ -20,6 +20,7 @@ import { useFormatter } from '../../../../components/i18n';
 import { fieldSpacingContainerStyle } from '../../../../utils/field';
 import TextField from '../../../../components/TextField';
 import SelectFieldFds, { SelectItem } from '../../../../components/fields/SelectFieldFds';
+import { Stack } from '@mui/material';
 
 /**
  * First step of the PIR creation form: name, description and rescan period.
@@ -29,14 +30,32 @@ const PirCreationFormGeneralSettings = () => {
 
   return (
     <>
-      <Field
-        name="name"
-        required
-        component={TextField}
-        variant="outlined"
-        label={t_i18n('Name')}
-        className="mt-5"
-      />
+      <Stack className="mt-5" direction="row" spacing={2}>
+        <Field
+          name="name"
+          required
+          component={TextField}
+          variant="outlined"
+          label={t_i18n('Name')}
+        />
+        <div style={{marginTop: 2}}>
+          <Field
+            component={SelectFieldFds}
+            required
+            variant="outlined"
+            name="pir_rescan_days"
+            label={t_i18n('Historic loop back')}
+            fullWidth={true}
+            numeric
+            className="w-80"
+          >
+            <SelectItem value="0">{t_i18n('No rescan')}</SelectItem>
+            <SelectItem value="1">{t_i18n('1 day')}</SelectItem>
+            <SelectItem value="30">{t_i18n('1 month')}</SelectItem>
+            <SelectItem value="182">{t_i18n('6 months')}</SelectItem>
+          </Field>
+        </div>
+      </Stack>
       <Field
         component={MarkdownField}
         name="description"
@@ -44,22 +63,6 @@ const PirCreationFormGeneralSettings = () => {
         rows="4"
         style={fieldSpacingContainerStyle}
       />
-      <Field
-        component={SelectFieldFds}
-        required
-        variant="outlined"
-        name="pir_rescan_days"
-        label={t_i18n('Rescan period (days)')}
-        fullWidth={true}
-        containerstyle={{ marginTop: 20, width: '100%' }}
-        helpertext={t_i18n('Existing data updated within the rescan period is scanned when the PIR is created.')}
-        numeric
-      >
-        <SelectItem value="0">{t_i18n('No rescan')}</SelectItem>
-        <SelectItem value="1">{t_i18n('1 day')}</SelectItem>
-        <SelectItem value="30">{t_i18n('1 month')}</SelectItem>
-        <SelectItem value="182">{t_i18n('6 months')}</SelectItem>
-      </Field>
     </>
   );
 };

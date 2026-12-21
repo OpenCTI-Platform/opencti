@@ -14,7 +14,6 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import { Step, StepButton, Stepper } from '@mui/material';
-import React from 'react';
 import { useFormatter } from '../../../../components/i18n';
 
 interface PirCreationFormStepperProps {
@@ -34,11 +33,16 @@ const PirCreationFormStepper = ({
     <Stepper nonLinear activeStep={step}>
       <Step disabled={!accessibleSteps.includes(0)}>
         <StepButton color="inherit" onClick={() => onClickStep(0)}>
-          {t_i18n('General settings')}
+          {t_i18n('PIR Type')}
         </StepButton>
       </Step>
       <Step disabled={!accessibleSteps.includes(1)}>
         <StepButton color="inherit" onClick={() => onClickStep(1)}>
+          {t_i18n('General settings')}
+        </StepButton>
+      </Step>
+      <Step disabled={!accessibleSteps.includes(2)}>
+        <StepButton color="inherit" onClick={() => onClickStep(2)}>
           {t_i18n('Entities selection')}
         </StepButton>
       </Step>

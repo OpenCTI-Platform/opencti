@@ -7370,5 +7370,11 @@
   "The attribute settings of this entity type exported as a JSON file": "以 JSON 文件导出的此实体类型的属性设置",
   "Select the attribute settings of this entity type from a full configuration bundle (zip)": "从完整的配置包 (zip) 中选择此实体类型的属性设置",
   "Attribute settings imported": "属性设置已导入",
-  "Attribute settings already up to date": "属性设置已是最新"
+  "Attribute settings already up to date": "属性设置已是最新",
+  "Choose the entity types to flag, then set criteria with advanced search filters.": "选择需要标记的实体类型，然后使用高级搜索过滤器设置条件。",
+  "Custom PIR": "自定义 PIR",
+  "PIR Type": "PIR 类型",
+  "PIR type": "PIR 类型",
+  "Select {title}": "选择 {title}",
+  "Threats that target the locations and sectors you monitor. The same creation and data as today.": "针对您监控的地点和区域的威胁。与今日的创建和数据相同。"
 }

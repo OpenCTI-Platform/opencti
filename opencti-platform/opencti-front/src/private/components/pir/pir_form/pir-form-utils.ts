@@ -22,7 +22,7 @@ export interface PirEditionFormData {
 }
 
 export interface PirCreationFormData {
-  pir_type: 'THREAT_LANDSCAPE' | 'THREAT_ORIGIN' | 'THREAT_CUSTOM';
+  pir_type?: 'THREAT_LANDSCAPE' | 'THREAT_CUSTOM';
   name: string;
   description: string;
   pir_rescan_days: number;
@@ -70,8 +70,9 @@ const formOptionsToPirCriteria = (options: FieldOption[], relType: string): PirA
  * @returns Object compatible with API format.
  */
 export const pirFormDataToMutationInput = (data: PirCreationFormData): PirAddInput => {
+  const pirType = data.pir_type ?? 'THREAT_LANDSCAPE';
   let criteria: PirAddInput['pir_criteria'] = [];
-  if (data.pir_type === 'THREAT_LANDSCAPE') {
+  if (pirType === 'THREAT_LANDSCAPE') {
     criteria = [
       ...formOptionsToPirCriteria(data.locations, 'targets'),
       ...formOptionsToPirCriteria(data.sectors, 'targets'),
@@ -80,7 +81,7 @@ export const pirFormDataToMutationInput = (data: PirCreationFormData): PirAddInp
 
   return {
     name: data.name,
-    pir_type: data.pir_type,
+    pir_type: pirType,
     description: data.description || undefined,
     pir_rescan_days: Number(data.pir_rescan_days),
     pir_criteria: criteria,

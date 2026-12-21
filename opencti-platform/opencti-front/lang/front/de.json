@@ -7370,5 +7370,11 @@
   "The attribute settings of this entity type exported as a JSON file": "Die Attributeinstellungen dieses Entitätstyps als JSON-Datei exportiert",
   "Select the attribute settings of this entity type from a full configuration bundle (zip)": "Wählen Sie die Attributeinstellungen dieses Entitätstyps aus einem vollständigen Konfigurationspaket (zip) aus",
   "Attribute settings imported": "Attributeinstellungen importiert",
-  "Attribute settings already up to date": "Attributeinstellungen bereits aktuell"
+  "Attribute settings already up to date": "Attributeinstellungen bereits aktuell",
+  "Choose the entity types to flag, then set criteria with advanced search filters.": "Wählen Sie die zu markierenden Entitätstypen aus und legen Sie anschließend Kriterien mit erweiterten Suchfiltern fest.",
+  "Custom PIR": "Benutzerdefinierter PIR",
+  "PIR Type": "PIR-Typ",
+  "PIR type": "PIR-Typ",
+  "Select {title}": "Wählen Sie {title}",
+  "Threats that target the locations and sectors you monitor. The same creation and data as today.": "Bedrohungen, die auf die von Ihnen überwachten Standorte und Sektoren abzielen. Gleiche Erstellung und Daten wie heute."
 }
