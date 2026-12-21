@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor } from '@testing-library/react';
 import { MockPayloadGenerator } from 'relay-test-utils';
 import { OperationDescriptor } from 'relay-runtime';
@@ -7,6 +7,19 @@ import { RelayMockEnvironment } from 'relay-test-utils/lib/RelayModernMockEnviro
 import testRender, { createMockUserContext } from '../../../../utils/tests/test-render';
 import StixCoreRelationshipExternalReferences from './StixCoreRelationshipExternalReferences';
 import { SHOW_MORE_BATCHES } from '../../../../utils/hooks/useShowMore';
+
+// The search input needs the chatbot context of the application: a plain field stands for it
+vi.mock('../../../../components/SearchInput', () => ({
+  default: ({ onSubmit, keyword }: { onSubmit: (value: string) => void; keyword?: string }) => (
+    <input
+      aria-label="Search"
+      defaultValue={keyword}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') onSubmit(event.currentTarget.value);
+      }}
+    />
+  ),
+}));
 
 const RELATIONSHIP_ID = 'relationship--test';
 const TOTAL = 20;
