@@ -97,6 +97,13 @@ RUN --mount=type=bind,source=opencti-platform/opencti-graphql/src/python/require
   dnf clean all
 EOT
 
+RUN <<EOT
+  set -euxo pipefail
+
+  rm -rf /usr/lib/node_modules/npm
+  rm -f /usr/bin/npm /usr/bin/npx /usr/bin/corepack
+EOT
+
 WORKDIR /opt/opencti
 
 COPY --from=builder-back /opt/opencti/opencti-platform/opencti-graphql/build/ ./build/
