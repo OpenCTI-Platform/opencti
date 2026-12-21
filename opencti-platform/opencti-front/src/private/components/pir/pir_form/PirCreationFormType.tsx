@@ -14,7 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import { Card, Radio, RadioGroup } from '@filigran/design-system';
-import { useField } from 'formik';
+import { useFormikContext } from 'formik';
 import { useFormatter } from '../../../../components/i18n';
 import { PirCreationFormData } from './pir-form-utils';
 
@@ -32,7 +32,25 @@ interface PirTypeOption {
  */
 const PirCreationFormType = () => {
   const { t_i18n } = useFormatter();
-  const [field, , helpers] = useField<PirCreationFormData['pir_type']>('pir_type');
+  const { values, setValues } = useFormikContext<PirCreationFormData>();
+
+  /**
+   * Sets the type of the PIR and empties the fields that belong to one type only,
+   * so nothing chosen for the previous type is sent with the new one.
+   */
+  const changeType = (pirType: PirType) => {
+    if (pirType === values.pir_type) return;
+    setValues({
+      ...values,
+      pir_type: pirType,
+      // Fields of a threat landscape PIR.
+      locations: [],
+      sectors: [],
+      // Fields of a custom PIR.
+      entity_types_to_flag: [],
+      criteria: [],
+    });
+  };
 
   const options: PirTypeOption[] = [
     {
@@ -49,9 +67,9 @@ const PirCreationFormType = () => {
 
   return (
     <RadioGroup
-      name={field.name}
-      value={field.value ?? ''}
-      onValueChange={(value) => helpers.setValue(value as PirType)}
+      name="pir_type"
+      value={values.pir_type ?? ''}
+      onValueChange={(value) => changeType(value as PirType)}
       aria-label={t_i18n('PIR type')}
       orientation="horizontal"
       className="mt-5"
@@ -60,7 +78,7 @@ const PirCreationFormType = () => {
         <Card
           key={option.value}
           elevation={2}
-          selected={field.value === option.value}
+          selected={values.pir_type === option.value}
         >
           <Radio
             value={option.value}

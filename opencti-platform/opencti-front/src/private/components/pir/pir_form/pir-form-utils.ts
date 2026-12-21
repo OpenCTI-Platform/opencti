@@ -21,6 +21,10 @@ export interface PirEditionFormData {
   description: string | null;
 }
 
+// A criterion of a custom PIR as the form holds it: its entity types to flag come from the
+// "Flagged types" field of the form, the same for every criterion.
+export type PirCustomCriterionFormData = Omit<PirAddInput['pir_criteria'][number], 'entity_types_to_flag'>;
+
 export interface PirCreationFormData {
   pir_type?: 'THREAT_LANDSCAPE' | 'THREAT_CUSTOM';
   name: string;
@@ -30,6 +34,9 @@ export interface PirCreationFormData {
   // Properties for "THREAT_LANDSCAPE" PIR
   locations: FieldOption[];
   sectors: FieldOption[];
+  // Properties for "THREAT_CUSTOM" PIR
+  entity_types_to_flag: string[];
+  criteria: PirCustomCriterionFormData[];
 }
 
 // Entities a threat landscape PIR flags (the same list as the migration of existing PIRs).
@@ -71,13 +78,15 @@ const formOptionsToPirCriteria = (options: FieldOption[], relType: string): PirA
  */
 export const pirFormDataToMutationInput = (data: PirCreationFormData): PirAddInput => {
   const pirType = data.pir_type ?? 'THREAT_LANDSCAPE';
-  let criteria: PirAddInput['pir_criteria'] = [];
-  if (pirType === 'THREAT_LANDSCAPE') {
-    criteria = [
-      ...formOptionsToPirCriteria(data.locations, 'targets'),
-      ...formOptionsToPirCriteria(data.sectors, 'targets'),
-    ];
-  }
+  const criteria: PirAddInput['pir_criteria'] = pirType === 'THREAT_LANDSCAPE'
+    ? [
+        ...formOptionsToPirCriteria(data.locations, 'targets'),
+        ...formOptionsToPirCriteria(data.sectors, 'targets'),
+      ]
+    : data.criteria.map((criterion) => ({
+        ...criterion,
+        entity_types_to_flag: data.entity_types_to_flag,
+      }));
 
   return {
     name: data.name,
