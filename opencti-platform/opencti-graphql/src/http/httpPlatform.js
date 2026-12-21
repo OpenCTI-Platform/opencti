@@ -51,6 +51,7 @@ import { HEADERS_PROVIDER } from '../modules/authenticationProvider/provider-hea
 import { AuthenticationProviderError } from '../modules/authenticationProvider/providers-logger';
 import { buildDefaultHelmetParameters, buildPublicHelmetParameters } from './httpUtils';
 import { AuthenticationFailure } from '../config/errors';
+import { getMaxPayloadBodySize } from './httpConfig';
 
 const publicDir = DEV_MODE ? '../opencti-front/dist' : 'public';
 
@@ -351,7 +352,7 @@ const createApp = async (app, schema) => {
     });
   }
 
-  const requestSizeLimit = nconf.get('app:max_payload_body_size') || '50mb';
+  const requestSizeLimit = getMaxPayloadBodySize();
   app.use(express.json({ limit: requestSizeLimit }));
 
   const sseMiddleware = createSseMiddleware();
