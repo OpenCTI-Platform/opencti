@@ -88,7 +88,7 @@ describe('BasicObject resolver standard behavior', () => {
       const [relationship] = await findRepresentatives([relationshipId]);
       expect(relationship).toEqual({
         id: relationshipId,
-        value: 'Paradise Ransomware ➡️ Spear phishing messages with malicious links',
+        value: 'Paradise Ransomware ➡️ [T1369] Spear phishing messages with malicious links',
         entity_type: 'uses',
       });
     });
