@@ -109,6 +109,7 @@ const CourseOfAction: React.FC<CourseOfActionProps> = ({ courseOfActionData }) =
                   <Grid key={key} size={width}>
                     <StixCoreObjectOrStixRelationshipLastContainers
                       stixCoreObjectOrStixRelationshipId={courseOfAction.id}
+                      hasAnalysesTab={false}
                     />
                   </Grid>
                 );

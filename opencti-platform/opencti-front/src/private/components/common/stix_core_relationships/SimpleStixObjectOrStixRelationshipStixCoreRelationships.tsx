@@ -7,7 +7,7 @@ import { DataTableVariant } from '../../../../components/dataGrid/dataTableTypes
 import { NO_DATA_WIDGET_MESSAGE } from '../../../../components/dashboard/WidgetNoData';
 import { useFormatter } from '../../../../components/i18n';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
-import { stringifyFilterGroupForUrl } from '../../../../utils/filters/filtersUtils';
+import { v4 as uuid } from 'uuid';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import { KNOWLEDGE_KNUPDATE } from '../../../../utils/hooks/useGranted';
 import Security from '../../../../utils/Security';
@@ -151,12 +151,12 @@ const SimpleStixObjectOrStixRelationshipStixCoreRelationships = ({
   // the Data section is opened, filtered on the relationships of the entity.
   const viewAllFilters = {
     mode: 'and',
-    filters: [{ key: 'fromOrToId', values: [stixObjectOrStixRelationshipId], operator: 'eq', mode: 'or' }],
+    filters: [{ key: 'fromOrToId', values: [stixObjectOrStixRelationshipId], operator: 'eq', mode: 'or', id: uuid() }], // id because filters in the URL
     filterGroups: [],
   };
   const viewAllLink = hasAllRelationshipsTab
     ? `${stixObjectOrStixRelationshipLink}/all`
-    : `/dashboard/data/relationships?${new URLSearchParams({ filters: stringifyFilterGroupForUrl(viewAllFilters) }).toString()}`;
+    : `/dashboard/data/relationships?filters=${encodeURIComponent(JSON.stringify(viewAllFilters))}`;
   const loader = <Loader variant={LoaderVariant.inElement} />;
   return (
     <Card padding="horizontal" title={t_i18n('Latest created relationships')}>
