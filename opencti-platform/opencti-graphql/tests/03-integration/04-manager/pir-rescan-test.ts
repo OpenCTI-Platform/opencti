@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
-import { createEntity, createRelation, deleteElementById } from '../../../src/database/middleware';
+import { createEntity, createRelation, deleteElementById, patchAttribute } from '../../../src/database/middleware';
+import { generateStandardId } from '../../../src/schema/identifier';
 import { fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
 import { elReplace } from '../../../src/database/engine';
 import { resetCacheForEntity } from '../../../src/database/cache';
@@ -487,12 +488,15 @@ describe('Pir rescan: runPirScan()', () => {
         ...hooks,
         publish: async (inputs) => {
           if (!changed) {
-            // Once the first page is published, the other entity gets a standard id sorted before every other one,
-            // as a rename can give it.
+            // Once the first page is published, the other entity is renamed: the standard id of a malware comes from
+            // its name, the new name is one giving a standard id sorted before the one of the first page.
             changed = true;
-            const other = inputs[0].sourceId === x.id ? y : x;
-            const otherStored = await internalLoadById<BasicStoreEntity>(testContext, ADMIN_USER, other.id) as BasicStoreEntity;
-            await elReplace(testContext, otherStored._index, other.internal_id, { doc: { standard_id: 'malware--00000000-0000-4000-8000-000000000000' } });
+            const [first, other] = inputs[0].sourceId === x.id ? [x, y] : [y, x];
+            let index = 0;
+            while (generateStandardId(ENTITY_TYPE_MALWARE, { name: `${PREFIX} same date renamed ${index}` }) >= first.standard_id) {
+              index += 1;
+            }
+            await patchAttribute(testContext, ADMIN_USER, other.id, ENTITY_TYPE_MALWARE, { name: `${PREFIX} same date renamed ${index}` });
           }
 
           return hooks.publish(inputs);

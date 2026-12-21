@@ -210,7 +210,8 @@ testUpdatedCounter.campaign = 7;
 testUpdatedCounter.identity = 41;
 // 1 by ingestionDeduplication-domain-test (an edit in the platform), 1 by upsert-limit-dates-test (real dates upserted)
 // +1 by change-type-test (opencti#3571)
-testUpdatedCounter.malware = 43; // and 1 org sharing by the request access workflow tests
+// +1 by pir-rescan-test (a malware renamed between two pages of a scan)
+testUpdatedCounter.malware = 44; // and 1 org sharing by the request access workflow tests
 testUpdatedCounter.file = 27;
 testUpdatedCounter['intrusion-set'] = 26; // includes 5 by the investigation status tests of investigation-enrichment-test
 testUpdatedCounter['data-component'] = 7;
