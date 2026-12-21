@@ -59,14 +59,15 @@ export const findFiltersRepresentatives = async (
     const unresolvedIds = idsToResolve.filter((_, index) => !resolvedEntities[index]);
     if (unresolvedIds.length === 0) break;
     const relationships = (await storeLoadByIds<BasicStoreRelation>(context, user, unresolvedIds, relationshipTypes[typeIndex])).filter((r) => r);
-    for (let relationshipIndex = 0; relationshipIndex < relationships.length; relationshipIndex += 1) {
-      const relationship = relationships[relationshipIndex];
+    // the name of an end the user cannot access is not displayed
+    // (all the relationships are checked at once, so that the loads of their ends are batched)
+    const sanitizedRelationships = await Promise.all(relationships.map((relationship) => hideInaccessibleEndpointNames(context, relationship)));
+    sanitizedRelationships.forEach((relationship) => {
       const index = idsToResolve.findIndex((id, i) => !resolvedEntities[i] && (id === relationship.internal_id || id === relationship.id));
       if (index >= 0) {
-        // the name of an end the user cannot access is not displayed
-        resolvedEntities[index] = await hideInaccessibleEndpointNames(context, relationship) as unknown as BasicStoreEntity;
+        resolvedEntities[index] = relationship as unknown as BasicStoreEntity;
       }
-    }
+    });
   }
   // resolve status ids differently
   for (let index = 0; index < resolvedEntities.length; index += 1) {
