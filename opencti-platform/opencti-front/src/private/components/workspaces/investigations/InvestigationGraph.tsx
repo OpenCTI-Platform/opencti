@@ -466,6 +466,12 @@ const InvestigationGraphComponent = ({
     rebuildGraphData,
   } = useGraphInteractions();
 
+  // The graph as it is now, for an expansion that ends several renders after it started.
+  const latestGraph = useRef({ rawObjects, rebuildGraphData });
+  useEffect(() => {
+    latestGraph.current = { rawObjects, rebuildGraphData };
+  });
+
   const investigation = useFragment(investigationGraphFragment, dataInvestigation);
 
   // Held here, not in the matrix, which unmounts on the graph view: the toolbar settings survive a view switch.
@@ -532,12 +538,13 @@ const InvestigationGraphComponent = ({
     updateInvestigationEntitiesGraph([rel.id], 'add', () => addLink(rel));
   };
 
-  const addInGraph: GraphToolbarProps['onInvestigationExpand'] = async (newObjects) => {
+  const addInGraph = async (newObjects: ObjectToParse[]) => {
+    // Saved only once ready: a failure leaves the investigation as it was.
+    const objectsWithCounts = await fetchMetaObjectsCount(newObjects);
     updateInvestigationEntitiesGraph(newObjects.map((o) => o.id), 'add');
-    rebuildGraphData([
-      ...rawObjects,
-      ...await fetchMetaObjectsCount(newObjects),
-    ]);
+    const { rawObjects: currentObjects, rebuildGraphData: rebuild } = latestGraph.current;
+    const currentIds = new Set(currentObjects.map((o) => o.id));
+    rebuild([...currentObjects, ...objectsWithCounts.filter((o) => !currentIds.has(o.id))]);
   };
 
   const removeInGraph: GraphToolbarProps['onRemove'] = (ids, onCompleted) => {
@@ -558,13 +565,13 @@ const InvestigationGraphComponent = ({
     removeInGraph(ids, onCompleted);
   };
 
-  const expand: GraphToolbarProps['onInvestigationExpand'] = (newObjects) => {
+  const expand = async (newObjects: ObjectToParse[]) => {
+    await addInGraph(newObjects);
     addInvestigationOpInStack({
       type: 'expand',
       dateTime: new Date().getTime(),
       objectsIds: newObjects.map((e) => e.id),
     });
-    addInGraph(newObjects);
   };
 
   const rollback: GraphToolbarProps['onInvestigationRollback'] = () => {

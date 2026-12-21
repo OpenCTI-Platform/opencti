@@ -6,9 +6,8 @@ import useGraphInteractions from '../../../../../components/graph/utils/useGraph
 import { ObjectToParse } from '../../../../../components/graph/utils/useGraphParser';
 import { InvestigationEnrichmentWork } from './investigation-enrichment.types';
 import { isRelationship, selectExpandIds } from './investigation-enrichment.utils';
-import { useInvestigationEnrichmentExpandTouchedElementsQuery$data } from './__generated__/useInvestigationEnrichmentExpandTouchedElementsQuery.graphql';
-import { expandRelationshipsQuery } from '../../../../../components/graph/components/GraphToolbarExpandTools';
-import { GraphToolbarExpandToolsRelationshipsQuery$data } from '../../../../../components/graph/components/__generated__/GraphToolbarExpandToolsRelationshipsQuery.graphql';
+import { FilterGroup, useInvestigationEnrichmentExpandTouchedElementsQuery$data } from './__generated__/useInvestigationEnrichmentExpandTouchedElementsQuery.graphql';
+import { fetchRelationshipPages } from '../../../../../components/graph/utils/graphExpansion';
 
 // The touched elements of works, with what the graph needs to draw them (see graphNodeFragment).
 // Fetched only on expand: the list of works is polled and only needs ids and types.
@@ -116,25 +115,25 @@ const linkingFilterGroup = (
   sourceIds: string[],
   entityIds: string[],
   relationshipTypes: string[],
-) => ({
+): FilterGroup => ({
   mode: 'or',
   filterGroups: [
     {
       mode: 'and',
       filterGroups: [],
       filters: [
-        { key: 'fromId', values: sourceIds },
-        { key: 'toId', values: entityIds },
-        { key: 'relationship_type', values: relationshipTypes },
+        { key: ['fromId'], values: sourceIds },
+        { key: ['toId'], values: entityIds },
+        { key: ['relationship_type'], values: relationshipTypes },
       ],
     },
     {
       mode: 'and',
       filterGroups: [],
       filters: [
-        { key: 'toId', values: sourceIds },
-        { key: 'fromId', values: entityIds },
-        { key: 'relationship_type', values: relationshipTypes },
+        { key: ['toId'], values: sourceIds },
+        { key: ['fromId'], values: entityIds },
+        { key: ['relationship_type'], values: relationshipTypes },
       ],
     },
   ],
@@ -150,16 +149,14 @@ const fetchLinkingRelationships = async (
   entityIds: string[],
   relationshipTypes: string[],
 ): Promise<ObjectToParse[]> => {
-  if (sourceIds.length === 0 || entityIds.length === 0) {
-    return [];
+  const relationships: ObjectToParse[] = [];
+  if (sourceIds.length > 0 && entityIds.length > 0) {
+    await fetchRelationshipPages(linkingFilterGroup(sourceIds, entityIds, relationshipTypes), (page) => {
+      relationships.push(...(page as unknown as ObjectToParse[]));
+      return true;
+    });
   }
-  const { stixRelationships } = (await fetchQuery(
-    expandRelationshipsQuery,
-    { filters: linkingFilterGroup(sourceIds, entityIds, relationshipTypes) },
-  ).toPromise()) as GraphToolbarExpandToolsRelationshipsQuery$data;
-  return (stixRelationships?.edges ?? []).flatMap((edge) => (
-    edge?.node ? [edge.node as unknown as ObjectToParse] : []
-  ));
+  return relationships;
 };
 
 export interface ExpandTypes {

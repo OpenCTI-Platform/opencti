@@ -1,34 +1,48 @@
 import React, { Suspense } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useLazyLoadQuery } from 'react-relay';
 import { createMockEnvironment, MockPayloadGenerator } from 'relay-test-utils';
 import type { OperationDescriptor } from 'relay-runtime';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockUserContext, ProvidersWrapper } from '../../../../utils/tests/test-render';
 import InvestigationGraph, { investigationGraphQuery } from './InvestigationGraph';
 import { InvestigationGraphQuery } from './__generated__/InvestigationGraphQuery.graphql';
 
 const savedPositions = vi.hoisted(() => vi.fn());
+const toolbarProps = vi.hoisted(() => vi.fn());
+const fetchMetaObjectsCount = vi.hoisted(() => vi.fn(async (objects: unknown[]) => objects));
+const updatedEntities = vi.hoisted(() => vi.fn());
 
 // The canvas, the toolbar and the header are tested on their own: the graph stands in to show what the investigation gives it.
 vi.mock('../../../../components/graph/Graph', async () => {
   const { useGraphContext } = await import('../../../../components/graph/GraphContext');
+  const { default: useGraphInteractions } = await import('../../../../components/graph/utils/useGraphInteractions');
   return {
-    default: ({ onPositionsChanged }: { onPositionsChanged?: (positions: object) => void }) => {
-      const { readOnly } = useGraphContext();
+    default: ({ onPositionsChanged, children }: { onPositionsChanged?: (positions: object) => void; children?: React.ReactNode }) => {
+      const { readOnly, rawObjects } = useGraphContext();
+      const { rebuildGraphData } = useGraphInteractions();
       return (
         <>
           <span>{readOnly ? 'read only' : 'editable'}</span>
+          <span>{`objects: ${rawObjects.map((o) => o.id).join(', ')}`}</span>
           <button type="button" onClick={() => onPositionsChanged?.({ malware: { id: 'malware', x: 1, y: 2 } })}>Move an entity</button>
+          <button type="button" onClick={() => rebuildGraphData([...rawObjects, { id: 'malware', entity_type: 'Malware', parent_types: ['Stix-Domain-Object'] } as typeof rawObjects[number]])}>Add an entity</button>
+          {children}
         </>
       );
     },
   };
 });
 vi.mock('./useInvestigationGraphEdit', () => ({ default: () => [savedPositions] }));
-vi.mock('../../../../components/graph/GraphToolbar', () => ({ default: () => null }));
+vi.mock('./useInvestigationGraphUpdateEntities', () => ({ default: () => [updatedEntities] }));
+vi.mock('../../../../components/graph/GraphToolbar', () => ({
+  default: (props: Record<string, unknown>) => {
+    toolbarProps(props);
+    return null;
+  },
+}));
 vi.mock('@components/workspaces/workspaceHeader/WorkspaceHeader', () => ({ default: () => null }));
-vi.mock('@components/workspaces/investigations/utils/fetchMetaObjectsCount', () => ({ default: async (objects: unknown[]) => objects }));
+vi.mock('@components/workspaces/investigations/utils/fetchMetaObjectsCount', () => ({ default: fetchMetaObjectsCount }));
 // The objects of the investigation load page by page through their own query: an empty investigation is enough here.
 vi.mock('../../../../utils/hooks/useQueryLoading', () => ({ default: () => ({}) }));
 vi.mock('../../../../utils/hooks/usePreloadedPaginationFragment', () => ({
@@ -92,5 +106,58 @@ describe('InvestigationGraph', () => {
   it('leaves the graph editable for an editor holding the dashboard update capability, which the server also accepts', async () => {
     renderGraph('admin', ['EXPLORE_EXUPDATE']);
     expect(await screen.findByText('editable')).toBeInTheDocument();
+  });
+
+  describe('expansion', () => {
+    const neighbor = { id: 'phishing', entity_type: 'Attack-Pattern', parent_types: ['Stix-Domain-Object'] };
+    const expandWith = (objects: unknown[]): Promise<void> => toolbarProps.mock.calls.at(-1)?.[0].onInvestigationExpand(objects);
+
+    beforeEach(async () => {
+      vi.clearAllMocks();
+      renderGraph('edit');
+      expect(await screen.findByText('editable')).toBeInTheDocument();
+      // The loaded objects are published with their counts: an expansion starts after that.
+      await waitFor(() => expect(fetchMetaObjectsCount).toHaveBeenCalledTimes(1));
+      await act(async () => {});
+      fetchMetaObjectsCount.mockClear();
+    });
+
+    it('saves and draws the new neighbors once their counts are in, and lets the expansion wait for it', async () => {
+      await act(() => expandWith([neighbor]));
+
+      expect(fetchMetaObjectsCount).toHaveBeenCalledWith([neighbor]);
+      expect(updatedEntities).toHaveBeenCalledWith(expect.objectContaining({
+        variables: expect.objectContaining({ input: [expect.objectContaining({ operation: 'add', value: ['phishing'] })] }),
+      }));
+      expect(screen.getByText(/^objects:/).textContent).toBe('objects: phishing');
+    });
+
+    it('saves nothing when the counts of the new neighbors cannot be fetched', async () => {
+      fetchMetaObjectsCount.mockRejectedValueOnce(new Error('Network error'));
+
+      await act(() => expect(expandWith([neighbor])).rejects.toThrow('Network error'));
+
+      expect(updatedEntities).not.toHaveBeenCalled();
+      expect(screen.getByText('objects:')).toBeInTheDocument();
+    });
+
+    it('keeps what the graph gained while the expansion ran', async () => {
+      let countsFetched: (objects: unknown[]) => void = () => {};
+      fetchMetaObjectsCount.mockImplementationOnce(() => new Promise((resolve) => {
+        countsFetched = resolve;
+      }));
+      let expansion: Promise<void> = Promise.resolve();
+      act(() => {
+        expansion = expandWith([neighbor]);
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add an entity' }));
+      await act(async () => {
+        countsFetched([neighbor]);
+        await expansion;
+      });
+
+      expect(screen.getByText(/^objects:/).textContent).toBe('objects: malware, phishing');
+    });
   });
 });

@@ -14,6 +14,7 @@ import EntitiesDetailsRightsBar from './components/EntitiesDetailsRightBar';
 import type { Theme } from '../Theme';
 import RelationSelection from './components/RelationSelection';
 import GraphLoadingAlert from './components/GraphLoadingAlert';
+import GraphExpandProgress from './components/GraphExpandProgress';
 import type { GraphCounter } from './components/GraphCounters';
 import GraphEmptyState, { type GraphEmptyKind } from './components/GraphEmptyState';
 import GraphLegend, { type GraphLegendBadge, GraphLegendPill } from './components/GraphLegend';
@@ -967,6 +968,7 @@ const Graph = ({
         onPointerDownCapture={onCanvasPointerDown}
       >
         <GraphLoadingAlert />
+        <GraphExpandProgress />
         {selectedEntities.length > 0 && <EntitiesDetailsRightsBar />}
         {mode3D ? (
           <ForceGraph3D<GraphNode, GraphLink>
