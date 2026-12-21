@@ -22,7 +22,7 @@ export const DECAY_EXCLUSION_RULES_FAMILY_ID = 'decayExclusionRules';
 // The decay rules and the decay exclusion rules: two families of the customization group, side by side in the export dialog, in one folder of the
 // bundle. Matched by their name (their standard id is random, the same in the bundle and on the platform it comes from only), and always imported
 // inactive: the user enables them once checked on the platform. An import that finds the name adds a copy under a free name by default, or
-// overwrites the rule when the user chooses so. There is no import of a single rule on the platform, so no partial import: the wizard only.
+// overwrites the rule when the user chooses so. No screen offers their partial import: the wizard only, although the partial import API accepts them.
 
 type RuleImport = (context: AuthContext, user: AuthUser, configuration: unknown, options: DecayRuleImportOptions) => Promise<ConfigImportResult>;
 

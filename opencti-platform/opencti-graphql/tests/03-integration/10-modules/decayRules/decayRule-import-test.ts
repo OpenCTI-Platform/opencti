@@ -5,7 +5,7 @@ import { MARKING_TLP_GREEN } from '../../../../src/schema/identifier';
 import { ConfigImportMode } from '../../../../src/modules/configImport/configImport-types';
 import { addDecayRule, BUILT_IN_DECAY_RULE_IP_URL, deleteDecayRule, fieldPatchDecayRule, findDecayRulesByName } from '../../../../src/modules/decayRule/decayRule-domain';
 import { importDecayRule } from '../../../../src/modules/decayRule/decayRule-import';
-import { DECAY_RULE_IMPORTED_INACTIVE_REASON } from '../../../../src/modules/decayRule/decayRule-import-utils';
+import { DECAY_RULE_DEACTIVATED_REASON, DECAY_RULE_IMPORTED_INACTIVE_REASON } from '../../../../src/modules/decayRule/decayRule-import-utils';
 import { addDecayExclusionRule, deleteDecayExclusionRule, findDecayExclusionRulesByName } from '../../../../src/modules/decayRule/exclusions/decayExclusionRule-domain';
 import { importDecayExclusionRule } from '../../../../src/modules/decayRule/exclusions/decayExclusionRule-import';
 import { decayExclusionRulesFamily, decayRulesFamily } from '../../../../src/modules/configPreset/registry/decayRules-configPreset-registry';
@@ -101,7 +101,7 @@ describe('Decay rule import and export (configuration preset)', () => {
     await fieldPatchDecayRule(testContext, ADMIN_USER, copied.id, [{ key: 'active', value: [true] }]);
     const { configuration } = await exportRule(NAME);
     const changed = { ...configuration, name: NAME_COPY_1, decay_lifetime: 60 };
-    expect(await importDecayRule(testContext, ADMIN_USER, changed, { ...overwrite, dryRun: true })).toMatchObject({ status: 'overwritten', reason: DECAY_RULE_IMPORTED_INACTIVE_REASON });
+    expect(await importDecayRule(testContext, ADMIN_USER, changed, { ...overwrite, dryRun: true })).toMatchObject({ status: 'overwritten', reason: DECAY_RULE_DEACTIVATED_REASON });
     expect((await find(NAME_COPY_1))[0]).toMatchObject({ active: true, decay_lifetime: 30 });
     expect(await importDecayRule(testContext, ADMIN_USER, changed, overwrite)).toMatchObject({ status: 'overwritten', exists: true });
     expect((await find(NAME_COPY_1))[0]).toMatchObject({ id: copied.id, active: false, decay_lifetime: 60 });

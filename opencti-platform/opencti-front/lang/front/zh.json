@@ -1893,6 +1893,7 @@
   "Dissemination list already exists": "传播列表已存在",
   "Dissemination list name already exists": "传播列表名称已存在",
   "Imported inactive: enable it manually": "以停用状态导入：请手动启用",
+  "Overwritten and deactivated: enable it manually": "已覆盖并停用：请手动启用",
   "A built-in decay rule cannot be overwritten": "内置衰减规则无法被覆盖",
   "Several decay rules have this name": "多个衰减规则使用此名称",
   "Another decay rule of the bundle has this name": "包中的另一个衰减规则使用此名称",

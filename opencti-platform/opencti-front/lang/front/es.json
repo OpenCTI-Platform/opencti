@@ -1893,6 +1893,7 @@
   "Dissemination list already exists": "La lista de difusión ya existe",
   "Dissemination list name already exists": "El nombre de la lista de difusión ya existe",
   "Imported inactive: enable it manually": "Importada inactiva: actívela manualmente",
+  "Overwritten and deactivated: enable it manually": "Sobrescrita y desactivada: actívela manualmente",
   "A built-in decay rule cannot be overwritten": "Una regla de decaimiento integrada no se puede sobrescribir",
   "Several decay rules have this name": "Varias reglas de decaimiento tienen este nombre",
   "Another decay rule of the bundle has this name": "Otra regla de decaimiento del paquete tiene este nombre",

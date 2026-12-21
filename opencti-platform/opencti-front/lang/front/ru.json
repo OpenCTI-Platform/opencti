@@ -1893,6 +1893,7 @@
   "Dissemination list already exists": "Список распространения уже существует",
   "Dissemination list name already exists": "Имя списка распространения уже существует",
   "Imported inactive: enable it manually": "Импортировано неактивным: включите вручную",
+  "Overwritten and deactivated: enable it manually": "Перезаписано и отключено: включите вручную",
   "A built-in decay rule cannot be overwritten": "Встроенное правило распада нельзя перезаписать",
   "Several decay rules have this name": "Несколько правил распада имеют это имя",
   "Another decay rule of the bundle has this name": "Другое правило распада в пакете имеет это имя",

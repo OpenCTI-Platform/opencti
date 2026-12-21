@@ -90,6 +90,7 @@ describe('ConfigPresetResultLine', () => {
     ['Dissemination list already exists', 'Dissemination list already exists'],
     ['Dissemination list name already exists', 'Dissemination list name already exists'],
     ['Imported inactive: enable it manually', 'Imported inactive: enable it manually'],
+    ['Overwritten and deactivated: enable it manually', 'Overwritten and deactivated: enable it manually'],
     ['A built-in decay rule cannot be overwritten', 'A built-in decay rule cannot be overwritten'],
     ['Several decay rules have this name', 'Several decay rules have this name'],
     ['Another decay rule of the bundle has this name', 'Another decay rule of the bundle has this name'],

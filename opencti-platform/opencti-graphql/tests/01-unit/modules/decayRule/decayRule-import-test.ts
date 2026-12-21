@@ -27,7 +27,7 @@ import { ConfigImportMode } from '../../../../src/modules/configImport/configImp
 import { importDecayRule } from '../../../../src/modules/decayRule/decayRule-import';
 import { decayRuleImportSchema } from '../../../../src/modules/decayRule/decayRule-import-schema';
 import { exportDecayRule } from '../../../../src/modules/decayRule/decayRule-export';
-import { DECAY_RULE_IMPORTED_INACTIVE_REASON } from '../../../../src/modules/decayRule/decayRule-import-utils';
+import { DECAY_RULE_DEACTIVATED_REASON, DECAY_RULE_IMPORTED_INACTIVE_REASON } from '../../../../src/modules/decayRule/decayRule-import-utils';
 import { importDecayExclusionRule } from '../../../../src/modules/decayRule/exclusions/decayExclusionRule-import';
 import { decayExclusionRuleImportSchema } from '../../../../src/modules/decayRule/exclusions/decayExclusionRule-import-schema';
 import { exportDecayExclusionRule } from '../../../../src/modules/decayRule/exclusions/decayExclusionRule-export';
@@ -200,7 +200,7 @@ describe('Decay rule import', () => {
       status: 'overwritten',
       exists: true,
       configuration: changed,
-      reason: DECAY_RULE_IMPORTED_INACTIVE_REASON,
+      reason: DECAY_RULE_DEACTIVATED_REASON,
     });
     expect(fieldPatchDecayRule).toHaveBeenCalledWith(context, user, 'rule-internal-id', [
       { key: 'order', value: [2] },
@@ -214,6 +214,18 @@ describe('Decay rule import', () => {
     withExisting(stored);
     const { description: _description, decay_points: _points, ...withoutThem } = configuration;
     expect(await importDecayRule(context, user, { ...withoutThem, description: null }, overwrite)).toMatchObject({ status: 'skipped', code: 'unchanged' });
+  });
+
+  it('says an inactive rule it overwrites is imported inactive', async () => {
+    withExisting(stored);
+    expect(await importDecayRule(context, user, { ...configuration, order: 2 }, overwrite)).toMatchObject({ status: 'overwritten', reason: DECAY_RULE_IMPORTED_INACTIVE_REASON });
+    expect(fieldPatchDecayRule).toHaveBeenCalledWith(context, user, 'rule-internal-id', [{ key: 'order', value: [2] }]);
+  });
+
+  it('clears the reaction points of the rule when the bundle has an empty list, as the export of a rule without points', async () => {
+    withExisting(stored);
+    expect(await importDecayRule(context, user, { ...configuration, decay_points: [] }, overwrite)).toMatchObject({ status: 'overwritten' });
+    expect(fieldPatchDecayRule).toHaveBeenCalledWith(context, user, 'rule-internal-id', [{ key: 'decay_points', value: [] }]);
   });
 
   it('never overwrites a built-in rule, and adds a copy of it', async () => {
@@ -267,7 +279,10 @@ describe('Decay exclusion rule import', () => {
     vi.mocked(findDecayExclusionRulesByName).mockResolvedValue([storedExclusion]);
     expect(await importDecayExclusionRule(context, user, exclusion, overwrite)).toMatchObject({ status: 'skipped', code: 'unchanged' });
     const otherFilters = { mode: 'and', filters: [{ key: ['entity_type'], values: ['Indicator'], operator: 'eq', mode: 'or' }], filterGroups: [] };
-    expect(await importDecayExclusionRule(context, user, { ...exclusion, decay_exclusion_filters: otherFilters }, overwrite)).toMatchObject({ status: 'overwritten' });
+    expect(await importDecayExclusionRule(context, user, { ...exclusion, decay_exclusion_filters: otherFilters }, overwrite)).toMatchObject({
+      status: 'overwritten',
+      reason: DECAY_RULE_DEACTIVATED_REASON,
+    });
     expect(fieldPatchDecayExclusionRule).toHaveBeenCalledWith(context, user, 'exclusion-id', [
       { key: 'decay_exclusion_filters', value: [JSON.stringify(otherFilters)] },
       { key: 'active', value: [false] },

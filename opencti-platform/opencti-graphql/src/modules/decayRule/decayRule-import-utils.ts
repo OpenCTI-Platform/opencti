@@ -21,6 +21,9 @@ export const DECAY_RULE_NAME_MAX_LENGTH = 512;
 // Every rule an import writes is inactive: the user enables it once they have checked it on this platform
 export const DECAY_RULE_IMPORTED_INACTIVE_REASON = 'Imported inactive: enable it manually';
 
+// An overwrite of an active rule turns it off: it no longer applies to the new indicators until it is enabled again
+export const DECAY_RULE_DEACTIVATED_REASON = 'Overwritten and deactivated: enable it manually';
+
 export const decayRuleNameSchema = z.string().trim()
   .min(2, 'Name must have at least 2 characters')
   .max(DECAY_RULE_NAME_MAX_LENGTH, `Name must have at most ${DECAY_RULE_NAME_MAX_LENGTH} characters`);
@@ -231,5 +234,5 @@ export const importDecayRuleLike = async <TConfiguration extends { name: string 
       return { ...failure, exists: true };
     }
   }
-  return { status: 'overwritten', exists: true, configuration: data, reason: DECAY_RULE_IMPORTED_INACTIVE_REASON };
+  return { status: 'overwritten', exists: true, configuration: data, reason: existing.active ? DECAY_RULE_DEACTIVATED_REASON : DECAY_RULE_IMPORTED_INACTIVE_REASON };
 };

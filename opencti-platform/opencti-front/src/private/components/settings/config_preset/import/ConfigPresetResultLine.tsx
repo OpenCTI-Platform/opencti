@@ -109,6 +109,7 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
     case 'Saved filter name already exists': return t_i18n('Saved filter name already exists');
     case 'Dashboard variables cannot be used in a saved filter': return t_i18n('Dashboard variables cannot be used in a saved filter');
     case 'Imported inactive: enable it manually': return t_i18n('Imported inactive: enable it manually');
+    case 'Overwritten and deactivated: enable it manually': return t_i18n('Overwritten and deactivated: enable it manually');
     case 'A built-in decay rule cannot be overwritten': return t_i18n('A built-in decay rule cannot be overwritten');
     case 'Several decay rules have this name': return t_i18n('Several decay rules have this name');
     case 'Another decay rule of the bundle has this name': return t_i18n('Another decay rule of the bundle has this name');

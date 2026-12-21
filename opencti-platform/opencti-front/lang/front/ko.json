@@ -1893,6 +1893,7 @@
   "Dissemination list already exists": "배포 목록이 이미 존재합니다",
   "Dissemination list name already exists": "배포 목록 이름이 이미 존재합니다",
   "Imported inactive: enable it manually": "비활성 상태로 가져왔습니다. 수동으로 활성화하세요",
+  "Overwritten and deactivated: enable it manually": "덮어쓰여 비활성화되었습니다. 수동으로 활성화하세요",
   "A built-in decay rule cannot be overwritten": "기본 제공 감쇠 규칙은 덮어쓸 수 없습니다",
   "Several decay rules have this name": "여러 감쇠 규칙이 이 이름을 사용합니다",
   "Another decay rule of the bundle has this name": "번들의 다른 감쇠 규칙이 이 이름을 사용합니다",

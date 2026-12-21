@@ -1893,6 +1893,7 @@
   "Dissemination list already exists": "配信リストは既に存在します",
   "Dissemination list name already exists": "配信リスト名は既に存在します",
   "Imported inactive: enable it manually": "無効の状態でインポートされました。手動で有効にしてください",
+  "Overwritten and deactivated: enable it manually": "上書きされ無効になりました。手動で有効にしてください",
   "A built-in decay rule cannot be overwritten": "ビルトインの減衰ルールは上書きできません",
   "Several decay rules have this name": "複数の減衰ルールがこの名前を持っています",
   "Another decay rule of the bundle has this name": "バンドル内の別の減衰ルールがこの名前を持っています",
