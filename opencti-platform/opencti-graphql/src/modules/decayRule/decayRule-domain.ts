@@ -1,6 +1,6 @@
 import moment, { type Moment } from 'moment/moment';
 import type { AuthContext, AuthUser } from '../../types/user';
-import { countAllThings, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
+import { countAllThings, type EntityOptions, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
 import type { DecayRuleAddInput, EditInput, Label, MarkingDefinition, QueryDecayRulesArgs } from '../../generated/graphql';
 import { FilterMode } from '../../generated/graphql';
 import { booleanTrueFilter } from '../../utils/filtering/filtering-utils';
@@ -88,6 +88,19 @@ export const findById = (context: AuthContext, user: AuthUser, id: string) => {
 
 export const findDecayRulePaginated = (context: AuthContext, user: AuthUser, args: QueryDecayRulesArgs) => {
   return pageEntitiesConnection<BasicStoreEntityDecayRule>(context, user, [ENTITY_TYPE_DECAY_RULE], args);
+};
+
+export const findAllDecayRules = (context: AuthContext, user: AuthUser, args: EntityOptions<BasicStoreEntityDecayRule> = {}) => {
+  return fullEntitiesList<BasicStoreEntityDecayRule>(context, user, [ENTITY_TYPE_DECAY_RULE], args);
+};
+
+// The name is not unique on the platform: every rule, built-in or not, that has exactly this name.
+// The engine matches a name without its case, but two names that differ by their case are two rules.
+export const findDecayRulesByName = async (context: AuthContext, user: AuthUser, name: string) => {
+  const rules = await findAllDecayRules(context, user, {
+    filters: { mode: FilterMode.And, filters: [{ key: ['name'], values: [name] }], filterGroups: [] },
+  });
+  return rules.filter((rule) => rule.name === name);
 };
 
 /**

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { configImportModeKey, isConfigImportMode, sharedConfigImportMode, toItemModes, withConfigImportMode, withConfigImportModeForItems } from './configImportMode';
+import {
+  configImportModeKey,
+  configImportModeOf,
+  isConfigImportMode,
+  sharedConfigImportMode,
+  toItemModes,
+  withConfigImportMode,
+  withConfigImportModeForItems,
+} from './configImportMode';
 import { toConfigImportModes } from './import/configPresetImportSelection';
 
 describe('Config preset import mode', () => {
@@ -37,11 +45,27 @@ describe('Config preset import mode', () => {
     expect(sharedConfigImportMode({ 'messages/theme-1': 'COPY' }, 'branding', ['theme-1'])).toBe('OVERWRITE');
   });
 
-  it('reads the modes of the saved selection, without the default one or an unknown one, and none when a selection has none', () => {
+  it('reads the modes of the saved selection, without an unknown one, and none when a selection has none', () => {
+    // OVERWRITE is kept: it is the choice of the user for a type whose default is COPY
     expect(toConfigImportModes([
       { type: 'branding', item_modes: [{ key: 'theme-1', mode: 'COPY' }, { key: 'theme-2', mode: 'OVERWRITE' }, { key: 'theme-3', mode: 'SOMETHING' }] },
       { type: 'messages', item_modes: null },
       { type: 'platform' },
-    ])).toEqual({ 'branding/theme-1': 'COPY' });
+    ])).toEqual({ 'branding/theme-1': 'COPY', 'branding/theme-2': 'OVERWRITE' });
+  });
+
+  it('follows the default mode of a type that adds a copy by default', () => {
+    // The entry of an item is the mode that is not the default of its type
+    const overwritten = withConfigImportMode({}, 'decayRules', 'rule-1', 'OVERWRITE', 'COPY');
+    expect(overwritten).toEqual({ 'decayRules/rule-1': 'OVERWRITE' });
+    expect(withConfigImportMode(overwritten, 'decayRules', 'rule-1', 'COPY', 'COPY')).toEqual({});
+    expect(withConfigImportModeForItems({}, 'decayRules', ['rule-1', 'rule-2'], 'OVERWRITE', 'COPY'))
+      .toEqual({ 'decayRules/rule-1': 'OVERWRITE', 'decayRules/rule-2': 'OVERWRITE' });
+    // An item without entry has the default mode of its type
+    expect(configImportModeOf({}, 'decayRules', 'rule-1', 'COPY')).toBe('COPY');
+    expect(configImportModeOf(overwritten, 'decayRules', 'rule-1', 'COPY')).toBe('OVERWRITE');
+    expect(configImportModeOf({}, 'branding', 'theme-1')).toBe('OVERWRITE');
+    expect(sharedConfigImportMode({}, 'decayRules', ['rule-1', 'rule-2'], 'COPY')).toBe('COPY');
+    expect(sharedConfigImportMode(overwritten, 'decayRules', ['rule-1', 'rule-2'], 'COPY')).toBeNull();
   });
 });

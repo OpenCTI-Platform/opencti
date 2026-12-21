@@ -11,6 +11,7 @@ import {
   checkConfigPresetImportAccess,
   checkConfigPresetItemModes,
   CONFIG_PRESET_RESULT_STATUSES,
+  configPresetFamilyDefaultModes,
   configPresetImportMode,
   configPresetImportModes,
   findConfigPresetFamily,
@@ -312,6 +313,7 @@ const realImport = async (
   // deferRefresh: the importers write without waiting for the search index to refresh, and refresh it once at the end (finalize below)
   const plan: ConfigPresetImportPlan = { created: new Set(), targets: new Map(), emailTemplateNames: new Set(), deferRefresh: true, ...itemOptions };
   const modes = configPresetImportModes(selections);
+  const familyDefaultModes = configPresetFamilyDefaultModes();
   // Why the import stopped before the end, when it did: a lost lock, or an unexpected error between two items
   let stopReason: string | null = null;
   let availability: Map<string, boolean> | undefined;
@@ -323,7 +325,7 @@ const realImport = async (
       const item = items[index];
       const runUser = await reloadConfigPresetImportUser(importContext, user);
       const importedAt = performance.now();
-      const result = await importConfigPresetItem(importContext, runUser, item, plan, configPresetImportMode(modes, item.type, item.id));
+      const result = await importConfigPresetItem(importContext, runUser, item, plan, configPresetImportMode(modes, item.type, item.id, familyDefaultModes.get(item.type)));
       recordConfigPresetImportItemTiming(timings, item.type, importedAt, performance.now() - importedAt);
       // A failed write of the results stops the import, as an unexpected error between two items
       await writer.set(index, result);
