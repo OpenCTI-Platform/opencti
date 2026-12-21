@@ -21,6 +21,9 @@ export const isSensitiveParameterName = (name: string) => {
     || words.some((word, index) => index > 0 && isSensitiveWord(`${words[index - 1]}${word}`));
 };
 
+const SENSITIVE_HEADER_NAME = /authorization|token|key|secret|password|cookie|credential/i;
+export const isSensitiveHeaderName = (name: string) => SENSITIVE_HEADER_NAME.test(name);
+
 export const URI_PASSWORD_CREDENTIAL_KEY = 'uri:password';
 const URI_PARAMETER_CREDENTIAL_PREFIX = 'uri:query:';
 export const uriParameterCredentialKey = (name: string) => `${URI_PARAMETER_CREDENTIAL_PREFIX}${name}`;

@@ -6,11 +6,12 @@ import ListLines from '../../../components/list_lines/ListLines';
 import { usePaginationLocalStorage } from '../../../utils/hooks/useLocalStorage';
 import useEntityToggle from '../../../utils/hooks/useEntityToggle';
 import { NotifiersLinesPaginationQuery, NotifiersLinesPaginationQuery$variables } from './notifiers/__generated__/NotifiersLinesPaginationQuery.graphql';
-import useQueryLoading from '../../../utils/hooks/useQueryLoading';
+import { useQueryLoadingWithLoadQuery } from '../../../utils/hooks/useQueryLoading';
 import NotifiersLines, { NotifiersLinesQuery } from './notifiers/NotifiersLines';
 import { NotifierLine_node$data } from './notifiers/__generated__/NotifierLine_node.graphql';
 import { NotifierLineDummy } from './notifiers/NotifierLine';
 import NotifierCreation from './notifiers/NotifierCreation';
+import { NotifierImportButton, useNotifierConfigPresetAccess } from './notifiers/NotifierConfigPresetActions';
 import { useFormatter } from '../../../components/i18n';
 import { emptyFilterGroup } from '../../../utils/filters/filtersUtils';
 import Breadcrumbs from '../../../components/Breadcrumbs';
@@ -103,10 +104,12 @@ const Notifiers = () => {
       isSortable: false,
     },
   };
-  const queryRef = useQueryLoading<NotifiersLinesPaginationQuery>(
+  const { canImport } = useNotifierConfigPresetAccess();
+  const [queryRef, loadQuery] = useQueryLoadingWithLoadQuery<NotifiersLinesPaginationQuery>(
     NotifiersLinesQuery,
     paginationOptions,
   );
+  const handleRefetch = () => loadQuery(paginationOptions, { fetchPolicy: 'network-only' });
   return (
     <Box sx={{ margin: 0, padding: '0 200px 0 0' }} data-testid="notifiers-page">
       <Breadcrumbs elements={[{ label: t_i18n('Settings') }, { label: t_i18n('Customization') }, { label: t_i18n('Notifiers'), current: true }]} />
@@ -141,7 +144,12 @@ const Notifiers = () => {
         message={t_i18n(
           'There are two built-in notifiers in the platform: User Interface and Default Mailer. They are not configurable and you can create your custom ones here.',
         )}
-        createButton={<NotifierCreation paginationOptions={paginationOptions} />}
+        createButton={(
+          <>
+            {canImport && <NotifierImportButton onImported={handleRefetch} />}
+            <NotifierCreation paginationOptions={paginationOptions} />
+          </>
+        )}
         iconExtension
       >
         {queryRef && (

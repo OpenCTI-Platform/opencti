@@ -11,6 +11,7 @@ import { CONFIG_PRESET_FAMILIES, getConfigPresetFamilies, isConfigPresetFamilyAv
 import { findConfigPresetExportableTypes, resolveConfigPresetSelections } from '../../../../src/modules/configPreset/export/configPreset-export-domain';
 import { readConfigPresetBundle } from '../../../../src/modules/configPreset/import/configPreset-import-bundle';
 import { findConfigPresetFamily } from '../../../../src/modules/configPreset/import/configPreset-import-utils';
+import { NOTIFIER_CONNECTOR_EMAIL } from '../../../../src/modules/notifier/notifier-statics';
 import { buildZip, itemFile, metadataFile } from '../../../utils/configPresetBundle';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
 
@@ -40,6 +41,12 @@ const V2_FAMILIES = [
     itemPath: 'customization/saved_filters/Report.json',
     itemType: 'customization.savedFilters',
     configuration: { name: 'Report', scope: 'reports', filters: { mode: 'and', filters: [], filterGroups: [] }, authorized_members: [] },
+  },
+  {
+    familyId: 'notifiers',
+    itemPath: 'customization/notifiers/Report.json',
+    itemType: 'customization.notifiers',
+    configuration: { name: 'Report', notifier_connector_id: NOTIFIER_CONNECTOR_EMAIL, notifier_configuration: { title: 'Report', template: 'Hello' }, authorized_members: [] },
   },
 ];
 

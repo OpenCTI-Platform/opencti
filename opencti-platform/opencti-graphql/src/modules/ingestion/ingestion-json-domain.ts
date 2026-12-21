@@ -37,7 +37,7 @@ import { getEntitiesMapFromCache } from '../../database/cache';
 import { ENTITY_TYPE_CONNECTOR, ENTITY_TYPE_USER } from '../../schema/internalObject';
 import { encryptIngestionCredential, decryptIngestionCredential, FEED_MAX_RESPONSE_SIZE, FEED_REQUEST_TIMEOUT } from './ingestion-common';
 import { extractContentFrom } from '../../utils/fileToContent';
-import { isSameUriDestination, isSensitiveParameterName, uriOrigin } from './ingestion-uri-credentials';
+import { isSameUriDestination, isSensitiveHeaderName, isSensitiveParameterName, uriOrigin } from './ingestion-uri-credentials';
 import { isCompatibleVersionWithMinimal } from '../../utils/version';
 import { FunctionalError } from '../../config/errors';
 import { convertRepresentationsIds } from '../internal/mapper-utils';
@@ -300,8 +300,7 @@ export const deleteIngestionJson = async (context: AuthContext, user: AuthUser, 
 // Header values commonly carry credentials (Authorization, API keys, cookies):
 // like authentication_value, sensitive ones are blanked in the export and must
 // be set again at import time.
-const SENSITIVE_HEADER_NAME = /authorization|token|key|secret|password|cookie|credential/i;
-export const isSensitiveHeaderName = (name: string) => SENSITIVE_HEADER_NAME.test(name);
+export { isSensitiveHeaderName };
 export const sanitizeExportedHeaders = (headers: { name: string; value: string }[] | undefined) => {
   return headers?.map((header) => (isSensitiveHeaderName(header.name) ? { ...header, value: '' } : header));
 };

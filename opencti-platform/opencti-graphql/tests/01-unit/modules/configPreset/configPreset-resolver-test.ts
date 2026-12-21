@@ -21,6 +21,7 @@ vi.mock('../../../../src/database/middleware-loader', async (importOriginal) => 
   topEntitiesList: vi.fn(),
   fullEntitiesList: vi.fn(),
   fullRelationsList: vi.fn(),
+  internalFindByIdsMapped: vi.fn(),
   pageEntitiesConnection: vi.fn(),
   storeLoadById: vi.fn(),
 }));
@@ -49,7 +50,7 @@ import { authDirectiveBuilder } from '../../../../src/graphql/authDirective';
 import { makeFeatureFlagDirectiveTransformer } from '../../../../src/graphql/featureFlagDirective';
 import configPresetResolvers from '../../../../src/modules/configPreset/configPreset-resolver';
 import { configPresetExport, findConfigPresetExportableItems, findConfigPresetExportableTypes } from '../../../../src/modules/configPreset/export/configPreset-export-domain';
-import { topEntitiesList } from '../../../../src/database/middleware-loader';
+import { internalFindByIdsMapped, topEntitiesList } from '../../../../src/database/middleware-loader';
 import { buildPaginationFromEdges } from '../../../../src/database/utils';
 import { CONFIG_PRESET_FAMILIES } from '../../../../src/modules/configPreset/configPreset-registry';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
@@ -64,6 +65,7 @@ import { disarmKillChainPhase, killChainPhase, otherKillChainPhase } from './con
 import { customStatusTemplate, defaultStatusTemplate } from './configPreset-statusTemplates-fixtures';
 import { fraudCaseTemplate, phishingCaseTemplate } from './configPreset-caseTemplates-fixtures';
 import { customEmailTemplate, otherEmailTemplate } from './configPreset-emailTemplates-fixtures';
+import { emailNotifier, webhookNotifier } from './configPreset-notifiers-fixtures';
 import { boardDisseminationList, socDisseminationList } from './configPreset-disseminationLists-fixtures';
 import { defaultFintelDesign, nightFintelDesign } from './configPreset-fintelDesigns-fixtures';
 import { groupingFintelTemplate, reportFintelTemplate } from './configPreset-fintelTemplates-fixtures';
@@ -111,6 +113,9 @@ const themeItem = (theme: { standard_id: string; name: string }, isDefault: bool
 const emailTemplateItem = (template: { standard_id: string; name: string }) => (
   { key: template.standard_id, label: template.name, translatable: false, dependsOn: [], isDefault: false }
 );
+const notifierItem = (notifier: { standard_id: string; name: string }) => (
+  { key: notifier.standard_id, label: notifier.name, translatable: false, dependsOn: [], isDefault: false }
+);
 const disseminationListItem = (list: { standard_id: string; name: string }) => (
   { key: list.standard_id, label: list.name, translatable: false, dependsOn: [], isDefault: false }
 );
@@ -153,6 +158,7 @@ describe('Config preset exportable types query', () => {
     enterpriseEdition.enabled = true;
     vi.mocked(topEntitiesList).mockResolvedValue([{ id: 'settings-id', platform_theme: customTheme.id }] as never);
     mockConfigPresetLoaders();
+    vi.mocked(internalFindByIdsMapped).mockResolvedValue({});
     vi.mocked(getRules).mockResolvedValue(RULES_DECLARATION.map((rule) => ({ ...rule, activated: false })));
   });
 
@@ -372,6 +378,14 @@ describe('Config preset exportable types query', () => {
         itemsPageInfo: onePage(0),
       },
       {
+        key: 'notifiers',
+        label: 'Notifiers',
+        description: 'Notifiers of triggers and playbooks, without their credentials',
+        group: { key: 'customization', label: 'Customization' },
+        items: [notifierItem(emailNotifier), notifierItem(webhookNotifier)],
+        itemsPageInfo: onePage(2),
+      },
+      {
         key: 'connectors',
         label: 'Connectors',
         description: 'Managed connectors and their parameters, without their secrets',
@@ -515,7 +529,7 @@ describe('Config preset exportable types query', () => {
     expect(types.map((type) => [type.key, type.lockedByEnterpriseEdition])).toEqual([
       ['platform', false], ['branding', false], ['messages', false], ['whitemark', true], ['hiddenEntityTypes', false],
       ['markings', false], ['roles', false], ['groups', false], ['policies', false], ['emailTemplates', true], ['disseminationLists', true], ['labels', false], ['exclusionLists', false], ['killChainPhases', false],
-      ['vocabularies', false], ['statusTemplates', false], ['caseTemplates', false], ['dashboards', false], ['overviewLayouts', false], ['attributes', false], ['customViews', false], ['workflows', false], ['savedFilters', false], ['connectors', true],
+      ['vocabularies', false], ['statusTemplates', false], ['caseTemplates', false], ['dashboards', false], ['overviewLayouts', false], ['attributes', false], ['customViews', false], ['workflows', false], ['savedFilters', false], ['notifiers', false], ['connectors', true],
       ['rssFeeds', false], ['csvFeeds', false], ['jsonFeeds', false], ['taxiiFeeds', false], ['formIntakes', false], ['playbooks', true], ['ruleEngine', false], ['fintelDesigns', true], ['fintelTemplates', true],
     ]);
     expect(types.find((type) => type.key === 'emailTemplates')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
@@ -576,6 +590,7 @@ describe('Config preset exportable types query', () => {
       ['customViews', 'customization'],
       ['workflows', 'customization'],
       ['savedFilters', 'customization'],
+      ['notifiers', 'customization'],
       ['connectors', 'integrations'],
       ['rssFeeds', 'integrations'],
       ['csvFeeds', 'integrations'],
@@ -607,6 +622,7 @@ describe('Config preset exportable items query', () => {
     enterpriseEdition.enabled = true;
     vi.mocked(topEntitiesList).mockResolvedValue([{ id: 'settings-id', platform_theme: builtInTheme.id }] as never);
     mockConfigPresetLoaders();
+    vi.mocked(internalFindByIdsMapped).mockResolvedValue({});
   });
 
   const queryItems = (variables: Record<string, unknown>, user: unknown = bypassUser) => graphql({

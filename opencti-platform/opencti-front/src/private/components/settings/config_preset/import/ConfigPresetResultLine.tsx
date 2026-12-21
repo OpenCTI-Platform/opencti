@@ -103,6 +103,11 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
     case 'Another dissemination list of the bundle has this name': return t_i18n('Another dissemination list of the bundle has this name');
     case 'Dissemination list already exists': return t_i18n('Dissemination list already exists');
     case 'Dissemination list name already exists': return t_i18n('Dissemination list name already exists');
+    case 'Several notifiers have this name': return t_i18n('Several notifiers have this name');
+    case 'Another notifier of the bundle has this name': return t_i18n('Another notifier of the bundle has this name');
+    case 'Notifier already exists': return t_i18n('Notifier already exists');
+    case 'Notifier name already exists': return t_i18n('Notifier name already exists');
+    case 'The URL points to another server: the stored credentials are not kept': return t_i18n('The URL points to another server: the stored credentials are not kept');
     case 'Several saved filters have this name': return t_i18n('Several saved filters have this name');
     case 'Another saved filter of the bundle has this name': return t_i18n('Another saved filter of the bundle has this name');
     case 'Saved filter already exists': return t_i18n('Saved filter already exists');

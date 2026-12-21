@@ -15,6 +15,7 @@ import { NotifierEditionQuery } from './__generated__/NotifierEditionQuery.graph
 import DeleteDialog from '../../../../components/DeleteDialog';
 import useDeletion from '../../../../utils/hooks/useDeletion';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
+import { useNotifierConfigPresetAccess, useNotifierExport } from './NotifierConfigPresetActions';
 
 export const notifierPopoverDeletionMutation = graphql`
   mutation NotifierPopoverDeletionMutation($id: ID!) {
@@ -28,6 +29,8 @@ const NotifierPopover = ({ data, paginationOptions }: { data: NotifierLine_node$
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [displayEdit, setDisplayEdit] = useState<boolean>(false);
   const [commit] = useApiMutation(notifierPopoverDeletionMutation);
+  const { canExport } = useNotifierConfigPresetAccess();
+  const { exportNotifier, exporting } = useNotifierExport();
   //  popover
   const handleOpen = (event: React.MouseEvent<HTMLElement>) => {
     setAnchorEl(event.currentTarget);
@@ -56,6 +59,10 @@ const NotifierPopover = ({ data, paginationOptions }: { data: NotifierLine_node$
     setDisplayEdit(true);
     handleClose();
   };
+  const handleExport = () => {
+    exportNotifier(data.standard_id);
+    handleClose();
+  };
   // Loader
   return (
     <>
@@ -70,6 +77,7 @@ const NotifierPopover = ({ data, paginationOptions }: { data: NotifierLine_node$
       </IconButton>
       <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={handleClose}>
         <MenuItem onClick={handleDisplayEdit}>{t_i18n('Update')}</MenuItem>
+        {canExport && <MenuItem onClick={handleExport} disabled={exporting}>{t_i18n('Export')}</MenuItem>}
         <MenuItem onClick={handleOpenDelete}>{t_i18n('Delete')}</MenuItem>
       </Menu>
       <DeleteDialog
