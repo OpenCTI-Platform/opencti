@@ -16,6 +16,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import { describe, expect, it } from 'vitest';
 import React from 'react';
 import { screen } from '@testing-library/react';
+import { IntlProvider } from 'react-intl';
 import userEvent from '@testing-library/user-event';
 import testRender from '../../../../utils/tests/test-render';
 import PirOverviewRescan, { PirRescanData } from './PirOverviewRescan';
@@ -48,6 +49,20 @@ describe('Component: PirOverviewRescan', () => {
   it('renders the step alone while the step count is not known yet', () => {
     testRender(<PirOverviewRescan rescan={buildRescan({ step: 0, step_count: 0, checked: 0 })} />);
     expect(screen.getByText('RUNNING step 1 · 0 checked')).toBeDefined();
+  });
+
+  it('translates the label of a running rescan as one message, its parts in the order of the language', () => {
+    // A translation putting the parts in another order than in English.
+    const messages = { 'RUNNING step {n} of {m} · {checked} checked': '{checked} checked, step {n}/{m}: RUNNING' };
+    testRender(
+      <IntlProvider
+        locale="en"
+        messages={messages}
+      >
+        <PirOverviewRescan rescan={buildRescan({})} />
+      </IntlProvider>,
+    );
+    expect(screen.getByText('45,210 checked, step 2/4: RUNNING')).toBeDefined();
   });
 
   it('never renders a step above the step count', () => {

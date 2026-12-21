@@ -62,11 +62,22 @@ const PirOverviewRescan = ({ rescan }: PirOverviewRescanProps) => {
    */
   const getLabel = () => {
     if (status === 'RUNNING') {
-      // The step count is not known before the first save of the scan: the step is shown alone.
-      const stepLabel = step_count > 0
-        ? t_i18n('step {n} of {m}', { values: { n: Math.min(step + 1, step_count), m: step_count } })
-        : t_i18n('step {n}', { values: { n: step + 1 } });
-      return `${t_i18n('Running').toUpperCase()} ${stepLabel} · ${intl.formatNumber(checked)} ${t_i18n('checked')}`;
+      // One message per label, so that each language orders its parts. The step count is not known before the first
+      // save of the scan: the step is shown alone.
+      return step_count > 0
+        ? t_i18n('RUNNING step {n} of {m} · {checked} checked', {
+            values: {
+              n: Math.min(step + 1, step_count),
+              m: step_count,
+              checked: intl.formatNumber(checked),
+            },
+          })
+        : t_i18n('RUNNING step {n} · {checked} checked', {
+            values: {
+              n: step + 1,
+              checked: intl.formatNumber(checked),
+            },
+          });
     }
     if (status === 'COMPLETED' && ended_at) {
       return `${t_i18n('Completed').toUpperCase()} · ${fldt(ended_at)}`;
