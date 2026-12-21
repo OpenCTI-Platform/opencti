@@ -148,6 +148,8 @@ export default defineConfig([
       'custom-rules/no-deprecated-components': 'warn',
       'custom-rules/no-fragment-ref-anchor': 'error',
       'custom-rules/no-replaced-components': 'error',
+      'custom-rules/no-subscription-effect-without-deps': 'error',
+      'custom-rules/no-subscription-in-constructor': 'error',
       'no-restricted-syntax': 0,
       'react/no-unused-prop-types': 0,
       'react/prop-types': 0,
@@ -271,6 +273,17 @@ export default defineConfig([
         selector: "JSXElement[openingElement.name.name='Route'] JSXAttribute[name.name='needs'] > JSXExpressionContainer > ArrayExpression",
         message: 'Use EntryGuard: a route reads its capabilities from its menu entry, not from a copy.',
       }],
+    },
+  },
+
+  // A cycle through the markdown fields hands out half-evaluated modules (vitest, isolate: false); scoped, the front has many cycles
+  {
+    files: ['src/components/fields/markdownField/**', 'src/components/fields/RichTextField.tsx'],
+    settings: {
+      'import/parsers': { '@typescript-eslint/parser': ['.ts', '.tsx', '.js', '.jsx'] },
+    },
+    rules: {
+      'import/no-cycle': ['error', { ignoreExternal: true }],
     },
   },
 

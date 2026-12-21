@@ -713,6 +713,17 @@
       ]
     },
     {
+      "component": "Tooltip",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "export dialogs: the content max markings help next to the shared 'Generate an export' title (the MUI tooltip theme lowercased the multi-sentence text).",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/common/GenerateExportTitle.tsx"
+      ]
+    },
+    {
       "component": "Text",
       "importFrom": "@filigran/design-system",
       "guards": [
@@ -1072,6 +1083,83 @@
       "reason": "Selection toolbar (DataTableToolBar), update drawer: the typed value of a field without a picker (a text, or a number for the score and the confidence).",
       "files": [
         "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.tsx"
+      ]
+    },
+    {
+      "component": "Text",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Connector work list: the bold outcome line above a work's timeline (content-compact-bold), shown by the investigation enrichment Done tab.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/common/work/ConnectorWorkList.tsx"
+      ]
+    },
+    {
+      "component": "Separator",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Connector work list: the rule between a work's outcome line and its timeline, in the work tooltip.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/common/work/ConnectorWorkList.tsx"
+      ]
+    },
+    {
+      "component": "Dialog",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "start an investigation from a selection: the dialog that names and describes the investigation before creating it (size md, the width the neighbors section of the spec needs). Closing by Escape, overlay or close button is refused while the investigation is being created.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/workspaces/investigations/StartInvestigationDialog.tsx"
+      ]
+    },
+    {
+      "component": "Text",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "start an investigation from a selection: the title (title-md) of the dialog, as in the other library dialogs.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/workspaces/investigations/StartInvestigationDialog.tsx"
+      ]
+    },
+    {
+      "component": "Input",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "start an investigation from a selection: the name of the investigation, prefilled with the default name, with the library error state below two characters (the platform's minimum).",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/workspaces/investigations/StartInvestigationDialog.tsx"
+      ]
+    },
+    {
+      "component": "MarkdownField",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "start an investigation from a selection: the description of the investigation, first MarkdownField of the product. Write / Preview with MarkdownDisplay (RULE-02), translated labels from useMarkdownFieldLabels (RULE-10), no image upload: the investigation does not exist yet to hold them (RULE-05). Known WCAG failure of the component, used as shipped (RULE-ACCESSIBILITY-02).",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/workspaces/investigations/StartInvestigationDialog.tsx"
+      ]
+    },
+    {
+      "component": "Alert",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "start an investigation from a selection: the reason a creation failed, shown inside the dialog so that it is announced (role alert) while the dialog is open; the page notification is outside the modal. Default elevation, on the dialog's layer-0 surface.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/workspaces/investigations/StartInvestigationDialog.tsx"
       ]
     }
   ]

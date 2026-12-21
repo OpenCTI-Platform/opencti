@@ -22,6 +22,9 @@ import { LocalStorage } from './useLocalStorageModel';
 import useBus from './useBus';
 import { Filter, FilterGroup, FilterValue, handleFilterHelpers } from '../filters/filtersHelpers-types';
 
+/** The sort of a list while a search is typed: by relevance. */
+export const RELEVANCE_SORT_FIELD = '_score';
+
 export interface NumberOfElements {
   number?: number;
   symbol?: string;
@@ -352,12 +355,12 @@ export const usePaginationLocalStorage = <U>(
       const newValue = (value === '') ? {
         ...viewStorage,
         searchTerm: value,
-        sortBy: storedSortBy === '_score' ? undefined : storedSortBy,
+        sortBy: storedSortBy === RELEVANCE_SORT_FIELD ? undefined : storedSortBy,
         orderAsc: storedOrderAsc,
       } : {
         ...viewStorage,
         searchTerm: value,
-        sortBy: '_score',
+        sortBy: RELEVANCE_SORT_FIELD,
         orderAsc: false,
       };
       setValue(newValue);

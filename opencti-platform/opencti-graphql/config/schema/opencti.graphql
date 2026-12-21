@@ -3,6 +3,7 @@
 directive @auth(for: [Capabilities] = [], and: Boolean = false, forDraft: [Capabilities] = []) on OBJECT | FIELD_DEFINITION
 directive @public on OBJECT | FIELD_DEFINITION
 directive @allowUnprotectedOTP on OBJECT | FIELD_DEFINITION
+directive @allowExpiredPassword on OBJECT | FIELD_DEFINITION
 directive @allowUnlicensedLTS on OBJECT | FIELD_DEFINITION
 directive @constraint(
   # String constraints
@@ -647,7 +648,7 @@ type Log {
   user: Creator
   raw_data: String @auth(for: [SETTINGS_SECURITYACTIVITY])
   context_uri: String
-  context_data(tz: String, locale: String, unit_system: String): ContextData
+  context_data(tz: String, locale: String, unit_system: String, date_format: DateFormat, time_format: TimeFormat): ContextData
   user_metadata: JSON
 }
 
@@ -1093,6 +1094,7 @@ enum BackgroundTaskActionType {
   ENROLL_PLAYBOOK
   ADD_RELATED_COVERED_ENTITIES
   REMOVE_CUSTOM_FIELD_VALUES
+  CHANGE_TYPE
 }
 enum BackgroundTaskContextType {
   ATTRIBUTE
@@ -1704,17 +1706,24 @@ enum UnitSystem {
   Metric
   Imperial
 }
-# How dates are written in tables. "auto" follows the platform for a user, and the language for the platform.
+# How every date of the UI is written. "auto" follows the platform for a user, and the language for the platform.
 enum DateFormat {
   auto
   iso
+  dmy_slash
+  dmy_dot
+  dmy_dash
+  mdy_slash
 }
-# Time shown with the dates of tables. "auto" follows the platform for a user, and keeps the default of each column for the platform.
+# Time shown with every date of the UI. "auto" follows the platform for a user, and keeps the default of each place for the platform.
+# "none" (date only) is no longer offered and is read as "auto".
 enum TimeFormat {
   auto
   none
   minutes
   seconds
+  minutes_12h
+  seconds_12h
 }
 type CreatorConnection {
   pageInfo: PageInfo!
@@ -2389,7 +2398,7 @@ interface StixCoreObject {
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -2564,7 +2573,7 @@ interface StixDomainObject {
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -2753,7 +2762,7 @@ type AttackPattern implements BasicObject & StixObject & StixCoreObject & StixDo
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -3013,7 +3022,7 @@ type Campaign implements BasicObject & StixObject & StixCoreObject & StixDomainO
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -3218,7 +3227,7 @@ interface Container {
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -3382,7 +3391,7 @@ type Note implements BasicObject & StixObject & StixCoreObject & StixDomainObjec
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -3633,7 +3642,7 @@ type ObservedData implements BasicObject & StixObject & StixCoreObject & StixDom
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -3861,7 +3870,7 @@ type Opinion implements BasicObject & StixObject & StixCoreObject & StixDomainOb
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -4105,7 +4114,7 @@ type Report implements BasicObject & StixObject & StixCoreObject & StixDomainObj
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -4340,7 +4349,7 @@ type CourseOfAction implements BasicObject & StixObject & StixCoreObject & StixD
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -4544,7 +4553,7 @@ interface Identity {
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -4744,7 +4753,7 @@ type Individual implements BasicObject & StixObject & StixCoreObject & StixDomai
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -4955,7 +4964,7 @@ type Sector implements BasicObject & StixObject & StixCoreObject & StixDomainObj
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -5161,7 +5170,7 @@ type System implements BasicObject & StixObject & StixCoreObject & StixDomainObj
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -5390,7 +5399,7 @@ type Infrastructure implements BasicObject & StixObject & StixCoreObject & StixD
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -5598,7 +5607,7 @@ type IntrusionSet implements BasicObject & StixObject & StixCoreObject & StixDom
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -5811,7 +5820,7 @@ interface Location {
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -6012,7 +6021,7 @@ type Position implements BasicObject & StixObject & StixCoreObject & StixDomainO
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -6221,7 +6230,7 @@ type City implements BasicObject & StixObject & StixCoreObject & StixDomainObjec
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -6424,7 +6433,7 @@ type Country implements BasicObject & StixObject & StixCoreObject & StixDomainOb
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -6626,7 +6635,7 @@ type Region implements BasicObject & StixObject & StixCoreObject & StixDomainObj
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -6842,7 +6851,7 @@ type Malware implements BasicObject & StixObject & StixCoreObject & StixDomainOb
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -7066,7 +7075,7 @@ interface ThreatActor implements BasicObject & StixObject & StixCoreObject & Sti
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -7237,7 +7246,7 @@ type ThreatActorGroup implements BasicObject & StixObject & StixCoreObject & Sti
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -7458,7 +7467,7 @@ type Tool implements BasicObject & StixObject & StixCoreObject & StixDomainObjec
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -7669,7 +7678,7 @@ type Incident implements BasicObject & StixObject & StixCoreObject & StixDomainO
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -7881,7 +7890,7 @@ interface StixCyberObservable {
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -8005,7 +8014,7 @@ type AutonomousSystem implements BasicObject & StixObject & StixCoreObject & Sti
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -8144,7 +8153,7 @@ type Directory implements BasicObject & StixObject & StixCoreObject & StixCyberO
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -8287,7 +8296,7 @@ type DomainName implements BasicObject & StixObject & StixCoreObject & StixCyber
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -8422,7 +8431,7 @@ type EmailAddr implements BasicObject & StixObject & StixCoreObject & StixCyberO
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -8559,7 +8568,7 @@ type EmailMessage implements BasicObject & StixObject & StixCoreObject & StixCyb
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -8706,7 +8715,7 @@ type EmailMimePartType implements BasicObject & StixObject & StixCoreObject & St
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -8862,7 +8871,7 @@ interface HashedObservable {
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -8987,7 +8996,7 @@ type Artifact implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -9135,7 +9144,7 @@ type StixFile implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -9302,7 +9311,7 @@ type X509Certificate implements BasicObject & StixObject & StixCoreObject & Stix
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -9494,7 +9503,7 @@ type IPv4Addr implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -9632,7 +9641,7 @@ type IPv6Addr implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -9768,7 +9777,7 @@ type MacAddr implements BasicObject & StixObject & StixCoreObject & StixCyberObs
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -9903,7 +9912,7 @@ type Mutex implements BasicObject & StixObject & StixCoreObject & StixCyberObser
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -10038,7 +10047,7 @@ type NetworkTraffic implements BasicObject & StixObject & StixCoreObject & StixC
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -10196,7 +10205,7 @@ type Process implements BasicObject & StixObject & StixCoreObject & StixCyberObs
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -10377,7 +10386,7 @@ type Software implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -10535,7 +10544,7 @@ type Url implements BasicObject & StixObject & StixCoreObject & StixCyberObserva
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -10670,7 +10679,7 @@ type UserAccount implements BasicObject & StixObject & StixCoreObject & StixCybe
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -10832,7 +10841,7 @@ type WindowsRegistryKey implements BasicObject & StixObject & StixCoreObject & S
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -10971,7 +10980,7 @@ type WindowsRegistryValueType implements BasicObject & StixObject & StixCoreObje
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -11110,7 +11119,7 @@ type CryptographicKey implements BasicObject & StixObject & StixCoreObject & Sti
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -11245,7 +11254,7 @@ type CryptocurrencyWallet implements BasicObject & StixObject & StixCoreObject &
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -11380,7 +11389,7 @@ type Hostname implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -11515,7 +11524,7 @@ type Text implements BasicObject & StixObject & StixCoreObject & StixCyberObserv
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -11650,7 +11659,7 @@ type UserAgent implements BasicObject & StixObject & StixCoreObject & StixCyberO
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -11785,7 +11794,7 @@ type BankAccount implements BasicObject & StixObject & StixCoreObject & StixCybe
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -11925,7 +11934,7 @@ type TrackingNumber implements BasicObject & StixObject & StixCoreObject & StixC
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!], elementId: [String]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -12063,7 +12072,7 @@ type Credential implements BasicObject & StixObject & StixCoreObject & StixCyber
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!], elementId: [String]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -12201,7 +12210,7 @@ type PhoneNumber implements BasicObject & StixObject & StixCoreObject & StixCybe
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -12336,7 +12345,7 @@ type PaymentCard implements BasicObject & StixObject & StixCoreObject & StixCybe
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -12477,7 +12486,7 @@ type MediaContent implements BasicObject & StixObject & StixCoreObject & StixCyb
   objectMarking: [MarkingDefinition!]
   objectLabel: [Label!]
   objectOrganization: [Organization!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -12621,7 +12630,7 @@ type Persona implements BasicObject & StixObject & StixCoreObject & StixCyberObs
   objectMarking: [MarkingDefinition!]
   objectLabel: [Label!]
   objectOrganization: [Organization!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -12759,7 +12768,7 @@ type SSHKey implements BasicObject & StixObject & StixCoreObject & StixCyberObse
   objectMarking: [MarkingDefinition!]
   objectLabel: [Label!]
   objectOrganization: [Organization!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -12908,7 +12917,7 @@ type AIPrompt implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -13042,7 +13051,7 @@ type IMEI implements BasicObject & StixObject & StixCoreObject & StixCyberObserv
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!], elementId: [String]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -13174,7 +13183,7 @@ type ICCID implements BasicObject & StixObject & StixCoreObject & StixCyberObser
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!], elementId: [String]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -13306,7 +13315,7 @@ type IMSI implements BasicObject & StixObject & StixCoreObject & StixCyberObserv
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!], elementId: [String]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -13589,6 +13598,7 @@ union StixObjectOrStixRelationshipOrCreator =
   | ICCID
   | IMSI
   | SavedFilter
+  | DataTableView
   | Vocabulary
   | DraftWorkspace
 union StixObjectOrStixRelationship =
@@ -13686,6 +13696,7 @@ union StixObjectOrStixRelationship =
   | ICCID
   | IMSI
   | SavedFilter
+  | DataTableView
 union StixCoreObjectOrStixCoreRelationship =
 #### Stix Core Objects
 ## Stix Domain Objects
@@ -13921,7 +13932,7 @@ type StixCoreRelationship implements BasicRelationship & StixRelationship {
   lang: String
   objectLabel: [Label!]
   objectOrganization: [Organization!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -14070,7 +14081,7 @@ type StixSightingRelationship implements BasicRelationship & StixRelationship {
   x_opencti_negative: Boolean!
   objectLabel: [Label!]
   objectOrganization: [Organization!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection
@@ -14426,7 +14437,7 @@ type Query {
     search: String
     scope: StatusScope
   ): StatusConnection @auth
-  backgroundTask(id: String!): BackgroundTask @auth(for: [KNOWLEDGE, SETTINGS_SETCUSTOMIZATION])
+  backgroundTask(id: String!): BackgroundTask @auth(for: [KNOWLEDGE, SETTINGS_SETCUSTOMIZATION, AUTOMATION_AUTMANAGE])
   backgroundTasks(
     first: Int
     after: ID
@@ -14435,7 +14446,7 @@ type Query {
     includeAuthorities: Boolean
     filters: FilterGroup
     search: String
-  ): BackgroundTaskConnection @auth(for: [KNOWLEDGE, SETTINGS_SETCUSTOMIZATION])
+  ): BackgroundTaskConnection @auth(for: [KNOWLEDGE, SETTINGS_SETCUSTOMIZATION, AUTOMATION_AUTMANAGE])
   rule(id: String!): Rule @auth(for: [KNOWLEDGE, SETTINGS_SETCUSTOMIZATION])
   rules: [Rule] @auth(for: [KNOWLEDGE, SETTINGS_SETCUSTOMIZATION])
   ruleManagerInfo: RuleManager @auth(for: [SETTINGS_SETCUSTOMIZATION])
@@ -14656,6 +14667,8 @@ type Query {
     search: String
   ): StixDomainObjectConnection @auth(for: [KNOWLEDGE])
   stixDomainObjectsExportFiles(first: Int, exportContext: ExportContext!): FileConnection @auth(for: [KNOWLEDGE_KNGETEXPORT])
+  stixDomainObjectChangeTypePreview(id: String!, newType: String!): TypeChangePreview @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
+  stixDomainObjectsMergePreview(survivorId: String!, sourceId: String!): TypeChangePreview @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
   stixDomainObjectsTimeSeries(
     authorId: String
     field: String!
@@ -15694,9 +15707,71 @@ input StixDomainObjectFileEditInput {
   inCarousel: Boolean
 }
 
+enum TypeChangePreviewFieldKind {
+  attribute
+  ref
+  custom
+}
+enum TypeChangePreviewFieldStatus {
+  kept
+  merged
+  note
+  reset
+}
+enum TypeChangePreviewRelationAction {
+  kept
+  changed
+  related_to
+  removed
+}
+enum TypeChangePreviewSide {
+  from
+  to
+}
+type TypeChangePreviewField {
+  name: String!
+  label: String!
+  kind: TypeChangePreviewFieldKind!
+  status: TypeChangePreviewFieldStatus!
+  survivorValue: String
+  sourceValue: String
+  value: String
+}
+type TypeChangePreviewRelationGroup {
+  relationshipType: String!
+  side: TypeChangePreviewSide!
+  otherType: String!
+  otherId: String
+  action: TypeChangePreviewRelationAction!
+  newRelationshipType: String
+  count: Int!
+  combined: Int!
+  relations(first: Int, after: ID): StixCoreRelationshipConnection
+}
+type TypeChangePreviewRelationsSummary {
+  kept: Int!
+  changed: Int!
+  relatedTo: Int!
+  removed: Int!
+}
+type TypeChangePreviewContent {
+  entityType: String!
+  count: Int!
+}
+type TypeChangePreview {
+  sourceId: String!
+  sourceType: String!
+  targetType: String!
+  survivorId: String
+  fields: [TypeChangePreviewField!]!
+  relationGroups: [TypeChangePreviewRelationGroup!]!
+  relationsSummary: TypeChangePreviewRelationsSummary!
+  content: [TypeChangePreviewContent!]!
+  hasHiddenContent: Boolean!
+}
 type StixDomainObjectEditMutations {
   delete: ID @auth(for: [KNOWLEDGE_KNUPDATE_KNDELETE])
-  changeType(newType: String!): StixDomainObject @auth(for: [KNOWLEDGE_KNUPDATE])
+  changeType(newType: String!): ListTask @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
   fieldPatch(input: [EditInput]!, commitMessage: String, references: [String]): StixDomainObject @auth(for: [KNOWLEDGE_KNUPDATE])
   contextPatch(input: EditContext): StixDomainObject @auth(for: [KNOWLEDGE_KNUPDATE])
   contextClean: StixDomainObject @auth(for: [KNOWLEDGE_KNUPDATE])

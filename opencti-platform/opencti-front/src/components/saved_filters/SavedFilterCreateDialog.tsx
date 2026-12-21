@@ -27,6 +27,7 @@ const savedFilterCreateDialogMutation = graphql`
   mutation SavedFilterCreateDialogMutation($input: SavedFilterAddInput!) {
     savedFilterAdd(input: $input) {
       id
+      standard_id
       name
       filters
       scope

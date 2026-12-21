@@ -1,6 +1,5 @@
 import https from 'node:https';
 import http from 'node:http';
-import { promisify } from 'node:util';
 import graphqlUploadExpress from 'graphql-upload/graphqlUploadExpress.mjs';
 
 import nconf from 'nconf';
@@ -17,11 +16,14 @@ import rateLimit from 'express-rate-limit';
 import createApp from './httpPlatform';
 import createApolloServer, { createSubscriptionServerOptions } from '../graphql/graphql';
 import { getSessionMiddleware, isSessionOverMaxLifetime } from '../database/session';
-import { executionContext } from '../utils/access';
+import { executionContext, SYSTEM_USER } from '../utils/access';
 import { ForbiddenAccess } from '../config/errors';
 import { getSettings } from '../domain/settings';
+import { getEntitiesMapFromCache } from '../database/cache';
+import { ENTITY_TYPE_USER } from '../schema/internalObject';
 import { computeLoaders } from './httpAuthenticatedContext';
 import { createGraphqlContext } from './httpGraphqlContext';
+import { isLocalPasswordSession, isPasswordExpired, sessionPasswordValidUntil } from '../modules/user/user-domain';
 import {
   applyKeepAliveTimeout,
   buildGraphqlUploadOptions,
@@ -38,6 +40,8 @@ import { getMaxPayloadBodySize } from './httpConfig';
 import ipWhitelistMiddleware from './ipWhitelistMiddleware';
 import { configureTrustedProxies } from './httpTrustProxy';
 import { onSessionPresenceClose, onSessionPresenceConnect } from '../modules/session/session-presence-ws';
+import { closeSubscriptionSocket, trackSubscriptionSocket } from '../graphql/subscriptionSockets';
+import { assertWsSessionStored, onWsSessionConnect, WS_CLOSE_UNAUTHORIZED } from './httpWsSession';
 import { resolveSessionUser } from '../modules/user/user-domain';
 
 const MIN_20 = 20 * 60 * 1000;
@@ -61,14 +65,12 @@ const graphqlMethodRestriction = (req, res, next) => {
 export const extractWsSessionContext = async (context) => {
   const req = context.extra.request;
   const webSocket = context.extra.socket;
-  // This will be run every time the client sends a subscription request
-  // use same session parser as normal gql queries
-  const session = await getSessionMiddleware();
-  await promisify(session)(req, {});
+  // Run every time the client sends a subscription request. The session was read once for the socket
+  // when it connected (onWsSessionConnect), only its existence is checked here: an ended session closes the socket.
+  // The user is read from the cache, so a change of its groups, organizations or capabilities applies to the next subscription.
   const wsSession = req.session;
-  // We have a good session. attach to context
-
   if (wsSession?.user) {
+    await assertWsSessionStored(webSocket, req.sessionID);
     const sessionContext = executionContext('api');
     const origin = {
       socket: 'subscription',
@@ -81,21 +83,53 @@ export const extractWsSessionContext = async (context) => {
     // It is only checked when a subscription is requested: a subscription already open when the session reaches
     // its maximum lifetime stays alive. This is accepted, as the next HTTP request of the front then fails and sends
     // the user back to the login page, which closes the WebSocket. The check compares dates only, so it also works
-    // with the copy of the session this connection keeps from its first subscription request.
+    // with the copy of the session this connection keeps since it connected.
     // The subscription is only refused here, the session is not ended: the activity listener ignores the actions
     // of a subscription, so a logout published from here would never be recorded. The next HTTP request ends the
     // session and records the logout.
     if (isSessionOverMaxLifetime(wsSession.user)) {
       throw ForbiddenAccess('User must be authenticated');
     }
-    const logged = await resolveSessionUser(sessionContext, wsSession, wsSession.user);
-    if (logged) {
-      sessionContext.user = { ...logged, origin };
+    const resolvedUser = await resolveSessionUser(sessionContext, wsSession, wsSession.user);
+    if (resolvedUser) {
+      // The users cache holds the current expiry: a cleared or renewed date wins over the one kept in the session
+      const platformUsers = await getEntitiesMapFromCache(sessionContext, SYSTEM_USER, ENTITY_TYPE_USER);
+      const cached = platformUsers.get(wsSession.user.id);
+      sessionContext.user = { ...resolvedUser, password_valid_until: sessionPasswordValidUntil(wsSession.user, cached), origin };
+      // A session that must change its expired password cannot subscribe (see createSubscriptionServerOptions)
+      sessionContext.password_change_required = isPasswordExpired(sessionContext.user, { localPassword: isLocalPasswordSession(wsSession) });
       sessionContext.batch = computeLoaders(sessionContext, sessionContext.user);
       return sessionContext;
     }
   }
   throw ForbiddenAccess('User must be authenticated');
+};
+
+// graphql-ws onConnect: a socket without a valid session, or whose session is being logged out
+// (the presence refuses it), is closed before any subscription. Like onWsSessionConnect, the refusal
+// closes with 4401: the 4403 graphql-ws sends for a false return would make the client retry.
+export const onWsConnect = async (ctx) => {
+  if (!(await onWsSessionConnect(ctx))) {
+    return false;
+  }
+  if ((await onSessionPresenceConnect(ctx)) === false) {
+    ctx.extra.socket.close(WS_CLOSE_UNAUTHORIZED, 'Unauthorized');
+    return false;
+  }
+  return true;
+};
+
+// Like express does for every http request, give the upgrade request the express request API
+// (ip resolved behind the trusted proxies, header()...), and track the subscriptions of the socket.
+export const onWsConnection = (requestPrototype) => (socket, request) => {
+  Object.setPrototypeOf(request, requestPrototype);
+  trackSubscriptionSocket(socket);
+};
+
+// graphql-ws calls onClose for every connection, which ends the tracking of the socket
+export const onWsClose = (ctx) => {
+  closeSubscriptionSocket(ctx.extra.socket);
+  return onSessionPresenceClose(ctx);
 };
 
 const createHttpServer = async () => {
@@ -145,15 +179,12 @@ const createHttpServer = async () => {
   wsServer.on('error', (e) => {
     throw e;
   });
-  // Like express does for every http request, give the upgrade request the express request API
-  // (ip resolved behind the trusted proxies, header()...). Registered before the graphql-ws listener.
-  wsServer.on('connection', (_socket, request) => {
-    Object.setPrototypeOf(request, app.request);
-  });
+  // Registered before the graphql-ws listener
+  wsServer.on('connection', onWsConnection(app.request));
   const serverCleanup = useServer({
     ...createSubscriptionServerOptions({ schema, protection, context: extractWsSessionContext }),
-    onConnect: onSessionPresenceConnect,
-    onClose: onSessionPresenceClose,
+    onConnect: onWsConnect,
+    onClose: onWsClose,
   }, wsServer);
 
   apolloServer.addPlugin(ApolloServerPluginDrainHttpServer({ httpServer }));

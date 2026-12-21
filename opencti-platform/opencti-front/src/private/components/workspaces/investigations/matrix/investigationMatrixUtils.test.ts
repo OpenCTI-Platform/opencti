@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   formatAttackPatternLabel,
   getInvestigationAttackPatterns,
+  getHiddenByFilters,
   getKillChainTechniqueIds,
   getUnplacedAttackPatterns,
   MatrixPhase,
   pickDefaultKillChain,
 } from './investigationMatrixUtils';
 import { ObjectToParse } from '../../../../../components/graph/utils/useGraphParser';
+import type { TechniqueUsage } from './matrixTypes';
 
 const object = (id: string, entity_type: string, name?: string) => (
   { id, entity_type, name, parent_types: [] } as unknown as ObjectToParse
@@ -86,5 +88,32 @@ describe('getUnplacedAttackPatterns', () => {
     const placed = { id: 'ap-1', name: 'Placed' };
     const revoked = { id: 'ap-revoked', name: 'Revoked' };
     expect(getUnplacedAttackPatterns([placed, revoked], new Set(['ap-1']))).toEqual([revoked]);
+  });
+});
+
+describe('getHiddenByFilters', () => {
+  const usage = (scores: Record<string, number>) => new Map<string, TechniqueUsage>(
+    Object.entries(scores).map(([attackPatternId, score]) => [attackPatternId, { attackPatternId, score, linkedEntities: [] }]),
+  );
+  const linked = { id: 'ap-linked', name: 'Linked' };
+  const kept = { id: 'ap-kept', name: 'Kept' };
+  const unlinked = { id: 'ap-unlinked', name: 'Unlinked' };
+
+  it('counts an attack pattern whose links all went with the filters', () => {
+    expect(getHiddenByFilters([linked, kept], usage({ 'ap-linked': 2, 'ap-kept': 1 }), usage({ 'ap-kept': 1 }))).toEqual([linked]);
+  });
+
+  it('never counts an attack pattern with no link before the filters', () => {
+    expect(getHiddenByFilters([unlinked, kept], usage({ 'ap-kept': 1 }), usage({ 'ap-kept': 1 }))).toEqual([]);
+  });
+
+  it('counts an attack pattern below the frequency, dropped from the usage after the filters', () => {
+    const before = usage({ 'ap-linked': 1, 'ap-kept': 3 });
+    expect(getHiddenByFilters([linked, kept, unlinked], before, usage({ 'ap-kept': 3 }))).toEqual([linked]);
+  });
+
+  it('hides nothing when the filters keep every link', () => {
+    const before = usage({ 'ap-linked': 2 });
+    expect(getHiddenByFilters([linked, unlinked], before, before)).toEqual([]);
   });
 });

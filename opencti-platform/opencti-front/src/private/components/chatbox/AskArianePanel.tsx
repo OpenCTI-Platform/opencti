@@ -184,6 +184,12 @@ const AskArianePanel: React.FC<AskArianePanelProps> = ({
         // to name) while the turn goes on waiting. Read as
         // `{apiBaseUrl}/conversations/{conversation_id}/pending-approvals`.
         pendingApprovals: '/conversations',
+        // The conversation's event stream, read as
+        // `{apiBaseUrl}/conversations/{conversation_id}/events?client_id=<id>`.
+        // Naming it lets the panel hand a turn whose own stream went half-open
+        // (a background tab) over to it, and replay a turn after a reload;
+        // the sends then carry `X-Chat-Client-Id`, which the proxy forwards.
+        events: '/conversations',
         sessions: '/sessions',
         upload: '/upload',
         download: '/files',

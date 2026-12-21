@@ -78,11 +78,14 @@ import { getMainRepresentative } from '../../../utils/defaultRepresentatives';
 import type { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
 import { getEntityTypeThreeFirstLevelsFilterValues, removeIdAndIncorrectKeysFromFilterGroupObject, serializeFilterGroupForBackend } from '../../../utils/filters/filtersUtils';
 import useAuth from '../../../utils/hooks/useAuth';
+import useHelper from '../../../utils/hooks/useHelper';
 import {
   AUTOMATION,
+  AUTOMATION_AUTMANAGE,
   BYPASS,
   EXPLORE_EXUPDATE_EXDELETE,
   EXPLORE_EXUPDATE_PUBLISH,
+  INVESTIGATION_INUPDATE,
   INVESTIGATION_INUPDATE_INDELETE,
   isBypassUser,
   KNOWLEDGE_KNUPDATE,
@@ -132,6 +135,8 @@ import {
 } from '../../../utils/customFields';
 
 import EnrollPlaybookDrawer from '@components/data/drawers/EnrollPlaybookDrawer';
+import StartInvestigationFromSelection from '@components/workspaces/investigations/StartInvestigationFromSelection';
+import { isInvestigableSelection } from '@components/workspaces/investigations/investigationFromSelection';
 import BackgroundTaskLaunch from '../common/background_task/BackgroundTaskLaunch';
 import { confirmsOnlyAboveLimit } from '../common/background_task/BackgroundTaskLaunch.utils';
 import type { BackgroundTaskScope } from '../common/background_task/__generated__/BackgroundTaskLaunchQueryTaskAddMutation.graphql';
@@ -245,6 +250,7 @@ const typesWithRftTypes = ['Case-Rft'];
 const typesWithDetection = ['Indicator'];
 const typesWithKillChains = ['Indicator'];
 const typesWithIndicatorTypes = ['Indicator'];
+const typesWithReportTypes = ['Report'];
 const typesWithPlatforms = ['Indicator'];
 const typesWithTemporalRange = ['stix-core-relationship'];
 
@@ -420,6 +426,8 @@ interface SelectedElement {
   kill_chain_name?: string | null;
   createdBy?: { name?: string | null } | null;
   objectMarking?: ComponentProps<typeof ItemMarkings>['markingDefinitions'];
+  from?: { id?: string } | null;
+  to?: { id?: string } | null;
 }
 
 interface FieldOption {
@@ -466,6 +474,7 @@ interface DataTableToolBarProps {
   // Hidden in a draft the user cannot edit
   displayEditButtons?: boolean;
   taskScope?: string;
+  knowledgeEntityId?: string;
 }
 
 const DataTableToolBar = ({
@@ -494,10 +503,12 @@ const DataTableToolBar = ({
   warningMessage,
   displayEditButtons = true,
   taskScope,
+  knowledgeEntityId,
 }: DataTableToolBarProps) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const { schema, settings, me, platformModuleHelpers } = useAuth();
+  const { isFeatureEnable } = useHelper();
   // The update entities drawer offers the custom fields: their definitions are loaded once elements are selected
   const customFieldDefinitions = useCustomFieldDefinitions(numberOfSelectedElements > 0);
 
@@ -545,6 +556,7 @@ const DataTableToolBar = ({
     request_for_information_types_ov: [],
     request_for_takedown_types_ov: [],
     indicator_type_ov: [],
+    report_types_ov: [],
     platforms_ov: [],
   });
   const [assignees, setAssignees] = useState<ActionOption[]>([]);
@@ -735,6 +747,7 @@ const DataTableToolBar = ({
       request_for_information_types_ov: 'information_types',
       request_for_takedown_types_ov: 'takedown_types',
       indicator_type_ov: 'indicator_types',
+      report_types_ov: 'report_types',
       platforms_ov: 'x_mitre_platforms',
     };
 
@@ -1325,6 +1338,10 @@ const DataTableToolBar = ({
           label: t_i18n('Indicator types'),
           value: 'indicator_type_ov',
         },
+        checkTypes(typesWithReportTypes) && (actionsInputs[i]?.type === 'ADD' || actionsInputs[i]?.type === 'REPLACE' || actionsInputs[i]?.type === 'REMOVE') && {
+          label: t_i18n('Report types'),
+          value: 'report_types_ov',
+        },
         checkTypes(typesWithPlatforms) && (actionsInputs[i]?.type === 'ADD' || actionsInputs[i]?.type === 'REPLACE' || actionsInputs[i]?.type === 'REMOVE') && {
           label: t_i18n('Platforms'),
           value: 'platforms_ov',
@@ -1425,6 +1442,11 @@ const DataTableToolBar = ({
     }));
   };
 
+  // A switch is lower than the other inputs: centred on their height, it lines up with them.
+  const alignedWithInputs = (input: React.ReactNode) => (
+    <div style={{ display: 'flex', alignItems: 'center', minHeight: 36 }}>{input}</div>
+  );
+
   const renderValuesOptions = (i: number, selectedTypes: string[], userStatuses: readonly { status: string }[]) => {
     const selectedField = actionsInputs[i]?.field;
     const disabled = selectedField == null || selectedField === '';
@@ -1435,7 +1457,7 @@ const DataTableToolBar = ({
       if (!definition || (actionsInputs[i]?.type === 'REMOVE' && definition.field_type !== 'multi_select')) {
         return null;
       }
-      return (
+      const input = (
         <CustomFieldInput
           definition={definition}
           mandatory={false}
@@ -1446,6 +1468,7 @@ const DataTableToolBar = ({
           }}
         />
       );
+      return definition.field_type === 'boolean' ? alignedWithInputs(input) : input;
     }
 
     switch (selectedField) {
@@ -1853,6 +1876,7 @@ const DataTableToolBar = ({
           </Combobox>
         );
       case 'indicator_type_ov':
+      case 'report_types_ov':
       case 'platforms_ov':
         return (
           <Combobox
@@ -1973,12 +1997,12 @@ const DataTableToolBar = ({
           </Combobox>
         );
       case 'x_opencti_detection':
-        return (
+        return alignedWithInputs(
           <Switch
             onCheckedChange={(checked) => handleChangeSwitchInput(i, checked)}
             name={`actions-${i}-value`}
             label={t_i18n('Value')}
-          />
+          />,
         );
       case 'organizations':
         return (
@@ -2096,7 +2120,6 @@ const DataTableToolBar = ({
             onChange={(value) => handleChangeDate(i, value)}
             onAccept={(value) => handleAcceptDate(i, value)}
             views={['year', 'month', 'day', 'hours', 'minutes', 'seconds']}
-            format="yyyy-MM-dd hh:mm:ss a"
           />
         );
       case 'start_time':
@@ -2107,7 +2130,6 @@ const DataTableToolBar = ({
             onChange={(value) => handleChangeDate(i, value)}
             onAccept={(value) => handleAcceptDate(i, value)}
             views={['year', 'month', 'day', 'hours', 'minutes', 'seconds']}
-            format="yyyy-MM-dd hh:mm:ss a"
           />
         );
       case 'password_valid_until':
@@ -2117,7 +2139,6 @@ const DataTableToolBar = ({
               onChange={(value) => handleChangeDate(i, value)}
               onAccept={(value) => handleAcceptDate(i, value)}
               views={['year', 'month', 'day', 'hours', 'minutes', 'seconds']}
-              format="yyyy-MM-dd hh:mm:ss a"
             />
           </>
         );
@@ -2182,6 +2203,7 @@ const DataTableToolBar = ({
   if (taskScope === 'DASHBOARD') deleteCapability = EXPLORE_EXUPDATE_EXDELETE;
   if (taskScope === 'PUBLIC_DASHBOARD') deleteCapability = EXPLORE_EXUPDATE_PUBLISH;
   if (taskScope === 'INVESTIGATION') deleteCapability = INVESTIGATION_INUPDATE_INDELETE;
+  if (taskScope === 'PLAYBOOK') deleteCapability = AUTOMATION_AUTMANAGE;
 
   const isAdmin = me.capabilities.map((o) => o.name).filter((o) => [SETTINGS_SETACCESSES, BYPASS].includes(o)).length > 0;
   const isInDraft = me.draftContext;
@@ -2224,6 +2246,17 @@ const DataTableToolBar = ({
   // endregion
   // region orgaSharing
   const isShareableType = !notShareableTypes.includes(selectedTypes[0]);
+  // endregion
+  // region investigation
+  const canStartInvestigation = isFeatureEnable('INVESTIGATION_FROM_SELECTION')
+    && (!taskScope || taskScope === 'KNOWLEDGE')
+    && !trashOperationsEnabled
+    && !removeAuthMembersEnabled
+    && isInvestigableSelection(selectedTypes, [
+      ...stixCyberObservableSubTypes,
+      ...stixDomainObjectSubTypes,
+      ...schema.scrs.map((scr) => scr.label),
+    ]);
   // endregion
   // region merge
   const typesAreNotMergable = notMergableTypes.includes(selectedTypes[0]);
@@ -2539,6 +2572,21 @@ const DataTableToolBar = ({
                   </EETooltip>
                 </Security>
               </>
+            )}
+            {canStartInvestigation && (
+              <Security needs={[INVESTIGATION_INUPDATE]}>
+                <StartInvestigationFromSelection
+                  selectedElements={selectedElements}
+                  deSelectedElements={deSelectedElements}
+                  selectAll={selectAll}
+                  numberOfSelectedElements={numberOfSelectedElements}
+                  maxNumberOfElements={maxNumberOfObservablesToCopy}
+                  filters={filters}
+                  search={search}
+                  knowledgeEntityId={knowledgeEntityId}
+                  disabled={processing}
+                />
+              </Security>
             )}
             {!isInDraft
               && (!taskScope || taskScope === 'KNOWLEDGE')

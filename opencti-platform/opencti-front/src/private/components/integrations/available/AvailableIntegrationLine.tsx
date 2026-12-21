@@ -14,6 +14,7 @@ import useConnectorCompatibilityMessage from '@components/integrations/catalog/h
 import DisabledReasonTooltip from '@components/integrations/catalog/components/DisabledReasonTooltip';
 import { BuiltInIntegrationHubButton, BuiltInIntegrationImport, isImportableBuiltInKind } from '@components/integrations/available/BuiltInIntegrationImport';
 import { DeployedCountChip } from '@components/integrations/components/MarketplaceUi';
+import ErrorObservabilityIndicator from '@components/integrations/components/ErrorObservabilityIndicator';
 import { LogoFiligranIcon } from 'filigran-icon';
 import { useFormatter } from '../../../../components/i18n';
 import useGranted, { INGESTION_SETINGESTIONS } from '../../../../utils/hooks/useGranted';
@@ -176,21 +177,25 @@ const AvailableIntegrationLine = ({ item, isEnterpriseEdition, onClickDeploy, on
             BuiltInIcon && <BuiltInIcon sx={{ fontSize: 18, color: theme.palette.primary.main }} />
           )}
         </Box>
-        <Tooltip title={item.title} placement="bottom-start">
-          <Typography
-            sx={{
-              fontSize: 13,
-              // Allow the flex child to shrink so long names truncate with an
-              // ellipsis instead of pushing the other columns.
-              minWidth: 0,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}
-          >
-            {item.title}
-          </Typography>
-        </Tooltip>
+        {/* The error observability flag sits right after the name, as on the deployed lines */}
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+          <Tooltip title={item.title} placement="bottom-start">
+            <Typography
+              sx={{
+                fontSize: 13,
+                // Allow the flex child to shrink so long names truncate with an
+                // ellipsis instead of pushing the other columns.
+                minWidth: 0,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {item.title}
+            </Typography>
+          </Tooltip>
+          <ErrorObservabilityIndicator errorObservability={connector?.error_observability} size={14} />
+        </Stack>
       </Stack>
       {/* Type column. */}
       <Box sx={cellSx('type')}>

@@ -77,6 +77,20 @@ export const booleanConf = (key, defaultValue = true) => {
   return configValue === true || configValue === 'true';
 };
 
+// A store sets a key as soon as its value is defined, empty values included, like nconf.get
+export const isConfKeyDefined = (key, stores = nconf.stores) => Object.values(stores).some((s) => s.get(key) !== undefined);
+
+// A renamed setting keeps its former name as an alias. Stores are read in nconf priority order
+// (environment, command line, configuration file, default.json): the first store setting either name
+// decides, and the new name wins inside a same store.
+export const resolveRenamedConfKey = (key, legacyKey, stores = nconf.stores) => {
+  const store = Object.values(stores).find((s) => s.get(key) !== undefined || s.get(legacyKey) !== undefined);
+  return store && store.get(key) === undefined ? legacyKey : key;
+};
+
+// Object storage configuration, `s3` section. The former `minio` section is read as an alias.
+export const storageConfKey = (name) => resolveRenamedConfKey(`s3:${name}`, `minio:${name}`);
+
 // Environment from NODE_ENV environment variable
 const envSeparator = '__';
 nconf.env({ separator: envSeparator, lowerCase: true, parseValues: true });
@@ -572,6 +586,8 @@ export const ENABLED_DEMO_MODE = booleanConf('demo_mode', false);
 export const PLAYGROUND_INTROSPECTION_DISABLED = DEV_MODE ? false : (!ENABLED_UI || booleanConf('app:graphql:playground:force_disabled_introspection', true));
 export const PLAYGROUND_ENABLED = ENABLED_UI && booleanConf('app:graphql:playground:enabled', !GRAPHQL_SECURE_BY_DEFAULT);
 export const GRAPHQL_ARMOR_DISABLED = booleanConf('app:graphql:armor_protection:disabled', !GRAPHQL_SECURE_BY_DEFAULT);
+// Apollo CSRF prevention, on the HTTP endpoint only (not the WebSocket endpoint)
+export const GRAPHQL_CSRF_PREVENTION_ENABLED = booleanConf('app:graphql:csrf_prevention:enabled', GRAPHQL_SECURE_BY_DEFAULT);
 
 // Default activated managers
 export const ENABLED_TRACING = booleanConf('app:telemetry:tracing:enabled', false);
@@ -641,6 +657,10 @@ export const INGESTION_HEALTH_FEATURE_FLAG = 'INGESTION_HEALTH';
 // to check activation)
 export const CONFIG_PRESET_FEATURE_FLAG = 'CONFIG_PRESET';
 
+// Configuration presets added after the first version (the overview layouts, the dissemination lists, the workflows): their families are neither exported nor imported
+// without the flag (use isFeatureEnabled(CONFIG_PRESET_V2_FEATURE_FLAG) to check activation)
+export const CONFIG_PRESET_V2_FEATURE_FLAG = 'CONFIG_PRESET_V2';
+
 // Skip the import of entities unchanged since the last import by the same user
 // (use isFeatureEnabled(INGESTION_DEDUPLICATION_FEATURE_FLAG) to check activation)
 export const INGESTION_DEDUPLICATION_FEATURE_FLAG = 'INGESTION_DEDUPLICATION';
@@ -649,10 +669,21 @@ export const INGESTION_DEDUPLICATION_FEATURE_FLAG = 'INGESTION_DEDUPLICATION';
 // (use isFeatureEnabled(XTM_COUNTERPARTS_FEATURE_FLAG) to check activation)
 export const XTM_COUNTERPARTS_FEATURE_FLAG = 'XTM_COUNTERPARTS';
 
+// Merge entities of different types of the same group and change an entity's type in place
+// (use isFeatureEnabled(CROSS_TYPE_MERGE_FEATURE_FLAG) to check activation)
+export const CROSS_TYPE_MERGE_FEATURE_FLAG = 'CROSS_TYPE_MERGE';
+
 // Asynchronous translog durability of the platform indices (use isFeatureEnabled(ES_TRANSLOG_ASYNC_FEATURE_FLAG)
 // to check activation): asks for 'async' instead of the Elasticsearch default 'request', which the platform
 // keeps otherwise. Elasticsearch only.
 export const ES_TRANSLOG_ASYNC_FEATURE_FLAG = 'ES_TRANSLOG_ASYNC';
+
+// "Start an investigation" from the selection toolbar of lists (front end only, checked with isFeatureEnable)
+export const INVESTIGATION_FROM_SELECTION_FEATURE_FLAG = 'INVESTIGATION_FROM_SELECTION';
+
+// Saved columns of the entity lists (DataTable): the attributes users add as columns, kept in a private view per list
+// (use isFeatureEnabled(DATATABLE_COLUMNS_FEATURE_FLAG) to check activation)
+export const DATATABLE_COLUMNS_FEATURE_FLAG = 'DATATABLE_COLUMNS';
 
 export const REDIS_PREFIX = nconf.get('redis:namespace') ? `${nconf.get('redis:namespace')}:` : '';
 export const TOPIC_PREFIX = `${REDIS_PREFIX}_OPENCTI_DATA_`;

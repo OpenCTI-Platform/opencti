@@ -173,6 +173,10 @@ export interface ConfigPresetImporter {
   // Optional: called once after the last item of a real import (also when it stopped), for the families that had items. Where an importer
   // that defers the refresh of its index (plan.deferRefresh) refreshes it. A failure is logged, it never fails the import.
   finalize?: (context: AuthContext, user: AuthUser, plan: ConfigPresetImportPlan) => Promise<void>;
+  // Optional, for a family that writes several items at once (concurrent): the key of what the item writes on the platform, read once
+  // the slice of the item is prepared. Two items with the same key never run at once. Without it, the key is the bundle id of the item:
+  // an importer gives one when two bundle ids can write the same platform object.
+  concurrencyKey?: (item: ConfigPresetBundleItem, plan: ConfigPresetImportPlan) => string;
   // Reads only: finds the existing item, validates, decides the result and records in the plan what it would create
   compute: (context: AuthContext, user: AuthUser, item: ConfigPresetBundleItem, plan: ConfigPresetImportPlan, mode: ConfigImportMode) => Promise<ConfigPresetComputedItem>;
   // Writes the item, with one domain call when it can: an importer that needs several (the hidden entity types hide, then show) can leave

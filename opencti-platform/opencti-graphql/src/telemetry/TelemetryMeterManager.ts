@@ -248,6 +248,14 @@ export class TelemetryMeterManager {
 
   workflowPublishCount = 0;
 
+  // Entity types with a published workflow (Global scope) (1) or not (0), and the number of such entity types
+  workflowEnabledByEntityType: DimensionalGaugeItem[] = [];
+
+  workflowsEnabledCount = 0;
+
+  // Workflow publications broken down by entity type and scope (since last export)
+  workflowPublishByEntityType: DimensionalGaugeItem[] = [];
+
   workflowRequestAccessPublishCount = 0;
 
   workflowRequestAccessMigrationCount = 0;
@@ -292,6 +300,9 @@ export class TelemetryMeterManager {
 
   // Number of playbook AI agent component runs
   playbookAiAgentRunCount = 0;
+
+  // Playbook "Run XTM One flow" steps started
+  playbookXtmOneFlowRunCount = 0;
 
   // Built-in LLM configuration state, with the provider type as dimension
   isAiEnabledItems: DimensionalGaugeItem[] = [];
@@ -591,6 +602,18 @@ export class TelemetryMeterManager {
     this.sharedSavedFiltersPermissionChangesCount = n;
   }
 
+  setWorkflowEnabledByEntityType(items: DimensionalGaugeItem[]) {
+    this.workflowEnabledByEntityType = items;
+  }
+
+  setWorkflowsEnabledCount(n: number) {
+    this.workflowsEnabledCount = n;
+  }
+
+  setWorkflowPublishByEntityType(items: DimensionalGaugeItem[]) {
+    this.workflowPublishByEntityType = items;
+  }
+
   setWorkflowPublishCount(n: number) {
     this.workflowPublishCount = n;
   }
@@ -653,6 +676,10 @@ export class TelemetryMeterManager {
 
   setPlaybookAiAgentRunCount(n: number) {
     this.playbookAiAgentRunCount = n;
+  }
+
+  setPlaybookXtmOneFlowRunCount(n: number) {
+    this.playbookXtmOneFlowRunCount = n;
   }
 
   setIsAiEnabledItems(items: DimensionalGaugeItem[]) {
@@ -845,6 +872,9 @@ export class TelemetryMeterManager {
     this.registerGauge('shared_saved_filters_count', 'Number of saved filters shared with at least one other member (non-creator)', 'sharedSavedFiltersCount');
     this.registerGauge('shared_saved_filters_permission_changes', 'Number of access restriction updates on shared saved filters', 'sharedSavedFiltersPermissionChangesCount');
     this.registerGauge('workflow_publish_count', 'Number of workflow definitions published', 'workflowPublishCount');
+    this.registerDimensionalGauge('workflow_enabled_by_entity_type', 'Entity types with a published workflow (Global scope) (1) or not (0), by entity type', 'workflowEnabledByEntityType');
+    this.registerGauge('workflows_enabled_count', 'Number of entity types with a published workflow (Global scope)', 'workflowsEnabledCount');
+    this.registerDimensionalGauge('workflow_publish_by_entity_type', 'Number of workflow definitions published, broken down by entity type and scope', 'workflowPublishByEntityType');
     this.registerGauge('workflow_request_access_publish_count', 'Number of request-access workflow definitions published', 'workflowRequestAccessPublishCount');
     this.registerGauge('workflow_request_access_migration_count', 'Number of request-access workflow migrations', 'workflowRequestAccessMigrationCount');
     this.registerGauge('request_access_approved_count', 'Number of access requests approved', 'requestAccessApprovedCount');
@@ -856,6 +886,7 @@ export class TelemetryMeterManager {
     this.registerDimensionalGauge('ask_ai_query_count', 'Ask AI queries broken down by feature', 'askAiQueryItems');
     this.registerDimensionalGauge('xtm_agent_call_count', 'Direct XTM One agent calls broken down by channel (direct, direct_files)', 'xtmAgentCallItems');
     this.registerGauge('playbook_ai_agent_run_count', 'Number of playbook AI agent component runs', 'playbookAiAgentRunCount');
+    this.registerGauge('playbook_xtm_one_flow_run_count', 'Number of playbook XTM One flow component runs', 'playbookXtmOneFlowRunCount');
     // region Custom fields
     this.registerGauge('custom_field_created_count', 'Number of custom field definitions created', 'customFieldCreatedCount');
     this.registerDimensionalGauge('custom_fields_by_entity_type', 'custom field definitions broken down by attached entity type', 'customFieldsByEntityType');

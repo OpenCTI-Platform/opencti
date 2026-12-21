@@ -24,7 +24,7 @@ import { delEditContext, notify, setEditContext } from '../database/redis';
 import { storeUpdateEvent } from '../database/stream/stream-handler';
 import conf, { BUS_TOPICS, logApp } from '../config/conf';
 import { ForbiddenAccess, FunctionalError, LockTimeoutError, ResourceNotFoundError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
-import { isStixCoreObject, stixCoreObjectOptions } from '../schema/stixCoreObject';
+import { isStixCoreObject, restrictTypes, stixCoreObjectOptions } from '../schema/stixCoreObject';
 import {
   ABSTRACT_STIX_CORE_OBJECT,
   ABSTRACT_STIX_CORE_RELATIONSHIP,
@@ -134,14 +134,7 @@ const victims = [
 ];
 
 const extractStixCoreObjectTypesFromArgs = (args) => {
-  let types = [];
-  if (isNotEmptyField(args.types)) {
-    types = args.types.filter((type) => isStixCoreObject(type));
-  }
-  if (types.length === 0) {
-    types.push(ABSTRACT_STIX_CORE_OBJECT);
-  }
-  return types;
+  return restrictTypes(args.types, isStixCoreObject, ABSTRACT_STIX_CORE_OBJECT);
 };
 
 export const stixCoreBackgroundActiveOperations = async (context, user, id) => {
@@ -339,8 +332,15 @@ export const observedDataPaginated = async (context, user, stixCoreObjectId, opt
   return pageRegardingEntitiesConnection(context, user, stixCoreObjectId, RELATION_OBJECT, ENTITY_TYPE_CONTAINER_OBSERVED_DATA, true, opts);
 };
 
-export const externalReferencesPaginated = async (context, user, stixCoreObjectId, opts) => {
-  return pageRegardingEntitiesConnection(context, user, stixCoreObjectId, RELATION_EXTERNAL_REFERENCE, ENTITY_TYPE_EXTERNAL_REFERENCE, false, opts);
+export const externalReferencesPaginated = async (context, user, stixCoreObjectId, opts = {}) => {
+  // Newest references first by default, so that a reference just created shows at the top of the entity's list.
+  // An ordering given by the caller is kept as is, with its own mode.
+  const args = opts.orderBy ? opts : {
+    ...opts,
+    orderBy: 'created_at',
+    orderMode: 'desc',
+  };
+  return pageRegardingEntitiesConnection(context, user, stixCoreObjectId, RELATION_EXTERNAL_REFERENCE, ENTITY_TYPE_EXTERNAL_REFERENCE, false, args);
 };
 
 export const stixCoreRelationshipsPaginated = (context, user, stixCoreObjectId, args) => {
@@ -475,9 +475,10 @@ export const stixCoreObjectsTimeSeries = (context, user, args) => {
 };
 
 export const stixCoreObjectsTimeSeriesByAuthor = (context, user, args) => {
-  const { authorId, types } = args;
+  const { authorId } = args;
+  const types = extractStixCoreObjectTypesFromArgs(args);
   const filters = addFilter(args.filters, buildRefRelationKey(RELATION_CREATED_BY, '*'), authorId);
-  return timeSeriesEntities(context, user, types ?? [ABSTRACT_STIX_CORE_OBJECT], { ...args, filters });
+  return timeSeriesEntities(context, user, types, { ...args, filters });
 };
 
 export const stixCoreObjectsMultiTimeSeries = (context, user, args) => {
@@ -519,12 +520,13 @@ export const stixCoreObjectsConnectedNumber = async (context, user, stixCoreObje
 };
 
 export const stixCoreObjectsDistribution = async (context, user, args) => {
-  const { types } = args;
-  return distributionEntities(context, user, types ?? [ABSTRACT_STIX_CORE_OBJECT], args);
+  const types = extractStixCoreObjectTypesFromArgs(args);
+  return distributionEntities(context, user, types, args);
 };
 
 export const stixCoreObjectsDistributionByEntity = async (context, user, args) => {
-  const { objectId, types, filters = emptyFilterGroup } = args;
+  const { objectId, filters = emptyFilterGroup } = args;
+  const types = extractStixCoreObjectTypesFromArgs(args);
   let finalFilters = filters;
   const objectIds = Array.isArray(objectId) ? objectId : [objectId];
   // Here, we need to force regardingOf ID = objectID
@@ -548,13 +550,15 @@ export const stixCoreObjectsDistributionByEntity = async (context, user, args) =
       { key: 'type', values: [ABSTRACT_STIX_CORE_RELATIONSHIP] },
     ]);
   }
-  return distributionEntities(context, user, types ?? [ABSTRACT_STIX_CORE_OBJECT], { ...args, filters: finalFilters });
+  return distributionEntities(context, user, types, { ...args, filters: finalFilters });
 };
 
 export const stixCoreObjectsMultiDistribution = (context, user, args) => {
-  return Promise.all(args.distributionParameters.map((distributionParameter) => {
-    const { types } = distributionParameter;
-    return { data: distributionEntities(context, user, types ?? [ABSTRACT_STIX_CORE_OBJECT], { ...args, ...distributionParameter }) };
+  // The parameters arrive as a single input object or as a list
+  const distributionParameters = [args.distributionParameters].flat();
+  return Promise.all(distributionParameters.map((distributionParameter) => {
+    const types = extractStixCoreObjectTypesFromArgs(distributionParameter);
+    return { data: distributionEntities(context, user, types, { ...args, ...distributionParameter }) };
   }));
 };
 // endregion

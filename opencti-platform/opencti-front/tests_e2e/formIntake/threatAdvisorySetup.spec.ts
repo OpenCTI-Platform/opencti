@@ -63,7 +63,8 @@ test('Create the "Threat Advisories" form intake definition', { tag: ['@ee', '@w
 
   await test.step('Verify the form intake was created', async () => {
     await expect(builder.getCreateTitle()).toBeHidden();
-    await expect(catalog.getFormIntakeCard()).toBeVisible();
+    // Creating a built-in integration from Available opens its page (as deploying a connector does).
+    await expect(page).toHaveURL(/\/dashboard\/integrations\/feeds\/form\/[^/?#]+$/);
     await catalog.goToDeployed();
     // Filter by name: the deployed list isn't scoped to form intakes and could paginate the new one out of view.
     await integrations.search('Threat Advisories');

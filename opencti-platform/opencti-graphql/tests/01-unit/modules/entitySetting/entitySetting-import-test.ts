@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../src/database/middleware-loader', () => ({ fullEntitiesList: vi.fn() }));
 vi.mock('../../../../src/modules/entitySetting/entitySetting-domain', () => ({ entitySettingsEditField: vi.fn() }));
-vi.mock('../../../../src/modules/entitySetting/entitySetting-utils', () => ({
+vi.mock('../../../../src/modules/entitySetting/entitySetting-utils', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/modules/entitySetting/entitySetting-utils')>()),
   getAvailableSettings: (type: string) => {
     if (type === 'Broken') {
       throw new Error('This entity type is not support for entity settings');

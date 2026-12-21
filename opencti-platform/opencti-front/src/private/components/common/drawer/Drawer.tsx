@@ -34,6 +34,10 @@ interface DrawerProps {
   | null;
   open?: boolean;
   onClose?: () => void;
+  // Called once the closing slide is over. A parent that mounts the drawer only while it is shown unmounts it
+  // here rather than on close: until then the focus is restored outside the drawer, so a field being edited
+  // gets its blur (and submits) before it unmounts, even when the drawer is closed with Escape.
+  onExited?: () => void;
   context?: readonly (GenericContext | null)[] | null;
   header?: React.ReactElement;
   subHeader?: {
@@ -49,6 +53,8 @@ interface DrawerProps {
   // Lets the focus leave the drawer, for a design system (Radix) dialog opened from it: two focus traps
   // pulling the focus back to their own content recurse until "Maximum call stack size exceeded".
   disableEnforceFocus?: boolean;
+  // Layer of the drawer; raised by a parent laid over the whole window (full screen).
+  zIndex?: number;
 }
 
 const getDrawerWidth = (size: DrawerSize) => {
@@ -66,6 +72,7 @@ const Drawer = forwardRef<HTMLDivElement, DrawerProps>(({
   children,
   open: defaultOpen = false,
   onClose,
+  onExited,
   context,
   header,
   subHeader,
@@ -74,6 +81,7 @@ const Drawer = forwardRef<HTMLDivElement, DrawerProps>(({
   size = 'large',
   disableBackdropClose = false,
   disableEnforceFocus = false,
+  zIndex = 1202,
 }: DrawerProps, ref) => {
   const {
     bannerSettings: { bannerHeightNumber },
@@ -190,9 +198,10 @@ const Drawer = forwardRef<HTMLDivElement, DrawerProps>(({
             }
           : handleClose}
         sx={{
-          zIndex: 1202,
+          zIndex,
         }}
         slotProps={{
+          transition: { onExited },
           paper: {
             ref,
             className: fdsLayerClass(SURFACE_LAYER),

@@ -139,8 +139,12 @@ export const toAppliedStatus = (result: ConfigImportResult, computed: ConfigPres
   return result.status === computed.status ? undefined : result.status;
 };
 
-// The same, with the reason of the module when the status differs: the one of compute described what was expected
+// The same, with the reason of the module when the status or the reason differs: the one of compute described what was expected.
+// The status can stay while the reason changes: a copy computed as "Added as "SOC (2)"" is added as "SOC (1)" when an earlier item failed to write
 export const toAppliedItem = (result: ConfigImportResult, computed: ConfigPresetComputedItem): ConfigPresetAppliedItem | undefined => {
   const status = toAppliedStatus(result, computed);
-  return status ? { status, reason: result.reason } : undefined;
+  if (status || result.reason !== computed.reason) {
+    return { status: result.status, reason: result.reason };
+  }
+  return undefined;
 };

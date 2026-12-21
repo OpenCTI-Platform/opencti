@@ -1,8 +1,21 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const loadCreatorMock = vi.hoisted(() => vi.fn());
+const getEntitiesMapFromCacheMock = vi.hoisted(() => vi.fn());
+vi.mock('../../../../src/database/members', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/database/members')>()),
+  loadCreator: loadCreatorMock,
+}));
+vi.mock('../../../../src/database/cache', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/database/cache')>()),
+  getEntitiesMapFromCache: getEntitiesMapFromCacheMock,
+}));
+
 import userResolvers from '../../../../src/modules/user/user-resolver';
 import { findUserLoginHistory } from '../../../../src/modules/user/user-login-history';
 import { ENTITY_TYPE_USER } from '../../../../src/modules/user/user-types';
 import { ENTITY_TYPE_GROUP } from '../../../../src/schema/internalObject';
+import { SYSTEM_USER } from '../../../../src/utils/access';
 
 type FieldResolver<R> = (parent: unknown, args: unknown, context: unknown, info: unknown) => R;
 
@@ -18,8 +31,55 @@ vi.mock('../../../../src/modules/user/user-login-history', async (importOriginal
 const meUserResolvers = userResolvers.MeUser as Record<string, unknown>;
 const memberResolvers = userResolvers.Member as Record<string, unknown>;
 const sourceObjectResolvers = userResolvers.EffectiveConfidenceLevelSourceObject as Record<string, unknown>;
+const userFieldResolvers = userResolvers.User as Record<string, unknown>;
 
 describe('User resolvers', () => {
+  beforeEach(() => {
+    loadCreatorMock.mockReset();
+    getEntitiesMapFromCacheMock.mockReset();
+  });
+
+  describe('creator', () => {
+    it.each([
+      { creator_id: 'creator-id', expectedId: 'creator-id' },
+      { creator_id: ['creator-id', 'another-creator-id'], expectedId: 'creator-id' },
+    ])('should resolve the first creator id from $creator_id', async ({ creator_id, expectedId }) => {
+      const creator = { id: expectedId, name: 'Creator' };
+      const context = { user: { id: 'viewer-id' } };
+      getEntitiesMapFromCacheMock.mockResolvedValue(new Map([[expectedId, creator]]));
+      loadCreatorMock.mockResolvedValue(creator);
+
+      await expect(resolveField(userFieldResolvers.creator, { creator_id }, context)).resolves.toBe(creator);
+      expect(loadCreatorMock).toHaveBeenCalledWith(context, context.user, expectedId);
+    });
+
+    it.each([undefined, []])('should return null when creator_id is empty', async (creator_id) => {
+      await expect(resolveField(userFieldResolvers.creator, { creator_id }, { user: { id: 'viewer-id' } })).resolves.toBeNull();
+      expect(loadCreatorMock).not.toHaveBeenCalled();
+    });
+
+    it('should return null when the creator is no longer in the user cache', async () => {
+      getEntitiesMapFromCacheMock.mockResolvedValue(new Map());
+
+      await expect(resolveField(
+        userFieldResolvers.creator,
+        { creator_id: 'deleted-creator-id' },
+        { user: { id: 'viewer-id' } },
+      )).resolves.toBeNull();
+      expect(loadCreatorMock).not.toHaveBeenCalled();
+    });
+
+    it('should resolve internal users without looking them up in the user cache', async () => {
+      const creator = { id: SYSTEM_USER.id, name: SYSTEM_USER.name };
+      const context = { user: { id: 'viewer-id' } };
+      loadCreatorMock.mockResolvedValue(creator);
+
+      await expect(resolveField(userFieldResolvers.creator, { creator_id: SYSTEM_USER.id }, context)).resolves.toBe(creator);
+      expect(getEntitiesMapFromCacheMock).not.toHaveBeenCalled();
+      expect(loadCreatorMock).toHaveBeenCalledWith(context, context.user, SYSTEM_USER.id);
+    });
+  });
+
   describe('MeUser preferences defaults', () => {
     it('should fall back on defaults when preferences are not set', () => {
       expect(resolveField(meUserResolvers.language, {})).toEqual('auto');

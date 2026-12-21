@@ -24,7 +24,7 @@ import {
   redisGetConfigPresetImportRunState,
   redisSetConfigPresetImportRunPointer,
   redisSetConfigPresetImportRunState,
-} from './configPreset-import-run-redis';
+} from './configPreset-import-redis';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { getConfigPresetPlatformId } from './configPreset-import-utils';
 

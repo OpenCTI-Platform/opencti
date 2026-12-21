@@ -254,6 +254,7 @@ describe('FINTEL HTML and PDF export', () => {
       relayEnv.mock.rejectMostRecentOperation(new Error('HTML upload failed'));
     });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create' })).not.toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Create' })).not.toHaveAttribute('aria-busy');
     expect(notifyError).toHaveBeenCalledExactlyOnceWith('Error trying to export the file');
     expect(notifyRelayError).not.toHaveBeenCalled();
     expect(htmlToPdfReport).not.toHaveBeenCalled();
@@ -261,6 +262,66 @@ describe('FINTEL HTML and PDF export', () => {
     expect(screen.getByLabelText('Export file name')).toHaveValue('briefing');
     expect(onClose).not.toHaveBeenCalled();
     expect(onExportCompleted).not.toHaveBeenCalled();
+  });
+
+  it('shows a loader on the Create button while the export is in progress', async () => {
+    await openExport();
+    const create = screen.getByRole('button', { name: /Create/ });
+    expect(create).toBeDisabled();
+    expect(create).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('keeps the loader during a connector export and stops it when the request fails', async () => {
+    // The shared mutation wrapper reads `error.res`, which a network failure does not have.
+    const notifyRelayError = vi.spyOn(MESSAGING$, 'notifyRelayError').mockImplementation(() => {});
+    const result = testRender(
+      <StixCoreObjectFileExport
+        scoId="report-1"
+        scoEntityType="Report"
+        scoName="Test report"
+        OpenFormComponent={({ onOpen }) => <button onClick={onOpen}>Export</button>}
+        defaultValues={{ connector: 'connector-1', format: 'application/pdf' }}
+        onExportCompleted={vi.fn()}
+        onClose={vi.fn()}
+      />,
+      { userContext: createMockUserContext({ me: { capabilities: [{ name: 'BYPASS' }] } }) },
+    );
+    await act(async () => {
+      result.relayEnv.mock.resolveMostRecentOperation({
+        data: {
+          stixCoreObject: {
+            __typename: 'Report',
+            __isStixDomainObject: 'Report',
+            __isContainer: 'Report',
+            id: 'report-1',
+            entity_type: 'Report',
+            representative: { main: 'Test report' },
+            objectMarking: [],
+            importFiles: { edges: [] },
+            exportFiles: { edges: [] },
+            filesFromTemplate: { edges: [] },
+            fintelTemplates: [],
+            content: '',
+          },
+          connectorsForExport: [
+            { id: 'connector-1', name: 'PDF connector', active: true, connector_scope: ['application/pdf'], updated_at: null },
+          ],
+        },
+      });
+    });
+    await result.user.click(screen.getByRole('button', { name: 'Export' }));
+    await result.user.click(screen.getByLabelText('Export type'));
+    await result.user.click(await screen.findByRole('option', { name: /Simple export/ }));
+    await result.user.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(result.relayEnv.mock.getAllOperations()).toHaveLength(1));
+    expect(screen.getByRole('button', { name: 'Create' })).toHaveAttribute('aria-busy', 'true');
+    // A network failure reaches onError as a plain Error (no `res`).
+    await act(async () => {
+      result.relayEnv.mock.rejectMostRecentOperation(new Error('Network down'));
+    });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create' })).not.toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Create' })).not.toHaveAttribute('aria-busy');
+    notifyRelayError.mockRestore();
   });
 
   it('does not dismiss an export while its upload is pending', async () => {
@@ -285,6 +346,7 @@ describe('FINTEL HTML and PDF export', () => {
       });
     }
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create' })).not.toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Create' })).not.toHaveAttribute('aria-busy');
     expect(notifyError).toHaveBeenCalledExactlyOnceWith('The HTML file was saved, but the PDF export failed');
     expect(notifyRelayError).not.toHaveBeenCalled();
     expect(relayEnv.mock.getAllOperations()).toHaveLength(0);

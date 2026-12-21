@@ -17,6 +17,7 @@ import {
   GREEN_GROUP,
   queryInitPlatformAsAdmin,
   PLATFORM_ORGANIZATION,
+  PLATFORM_ADMIN_GROUP,
   TEST_ORGANIZATION,
   testContext,
   TESTING_USERS,
@@ -51,6 +52,7 @@ import {
   findById as findUserById,
   meEditField,
 } from '../../../src/modules/user/user-domain';
+import type { AuthContext } from '../../../src/types/user';
 import { getSettingsFromDatabase } from '../../../src/domain/settings';
 import { updateLocalAuth } from '../../../src/domain/setting-auth';
 import type { BasicStoreSettings } from '../../../src/types/settings';
@@ -104,6 +106,9 @@ const READ_QUERY = gql`
       theme
       user_service_account
       external
+      creator {
+        name
+      }
       user_confidence_level {
         max_confidence
         overrides {
@@ -348,6 +353,18 @@ describe('User resolver standard behavior', () => {
     expect(queryResult).not.toBeNull();
     expect(queryResult.data?.user).not.toBeNull();
     expect(queryResult.data?.user.id).toEqual(userInternalId);
+    expect(queryResult.data?.user.creator.name).toEqual(ADMIN_USER.name);
+  });
+  it('should resolve the creator of a service account', async () => {
+    const user = await queryAsAdmin({
+      query: CREATE_QUERY,
+      variables: { input: { name: 'Service account creator test', user_service_account: true } },
+    });
+    const userId = user.data?.userAdd.id;
+    userToDeleteIds.push(userId);
+
+    const queryResult = await queryAsAdmin({ query: READ_QUERY, variables: { id: userId } });
+    expect(queryResult.data?.user.creator.name).toEqual(ADMIN_USER.name);
   });
   it('should user login', async () => {
     const res = await queryAsAdmin({
@@ -754,6 +771,59 @@ describe('User list members query behavior', () => {
 });
 
 describe('User creator completion', () => {
+  let creatorId: string | undefined;
+  let createdUserId: string | undefined;
+
+  it('should return null when the creator has been deleted', async () => {
+    const email = `deleted-creator-${uuidv4()}@opencti.io`;
+    const creator = await queryAsAdmin({
+      query: CREATE_QUERY,
+      variables: {
+        input: {
+          name: 'Temporary platform admin',
+          user_email: email,
+          password: 'temporary-admin',
+          groups: [PLATFORM_ADMIN_GROUP.id],
+        },
+      },
+    });
+    expect(creator.data?.userAdd).toBeDefined();
+    creatorId = creator.data!.userAdd.id;
+
+    const creatorTestUser = {
+      id: creator.data!.userAdd.standard_id,
+      email,
+      password: 'temporary-admin',
+      groups: [PLATFORM_ADMIN_GROUP],
+    };
+    const createdUser = await queryAsUserWithSuccess(creatorTestUser, {
+      query: CREATE_QUERY,
+      variables: {
+        input: {
+          name: 'Created by deleted admin',
+          user_email: `created-${uuidv4()}@opencti.io`,
+          password: 'created-user-password',
+        },
+      },
+    });
+    createdUserId = createdUser.data.userAdd.id;
+
+    await queryAsAdminWithSuccess({ query: DELETE_QUERY, variables: { id: creatorId } });
+    creatorId = undefined;
+
+    const queryResult = await queryAsAdmin({ query: READ_QUERY, variables: { id: createdUserId } });
+    expect(queryResult.data?.user.creator).toBeNull();
+  });
+
+  afterAll(async () => {
+    if (createdUserId) {
+      await queryAsAdminWithSuccess({ query: DELETE_QUERY, variables: { id: createdUserId } });
+    }
+    if (creatorId) {
+      await queryAsAdminWithSuccess({ query: DELETE_QUERY, variables: { id: creatorId } });
+    }
+  });
+
   it('Should sector upsert accumulate creator_id', async () => {
     const SECTOR_CREATE_QUERY = gql`
       mutation SectorAdd($input: SectorAddInput!) {
@@ -1362,7 +1432,7 @@ describe('meUser specific resolvers', async () => {
     expect(queryResult.data?.meEdit.language).toEqual('en-us');
   });
 
-  it('User should update the date and time display of tables', async () => {
+  it('User should update the date and time display', async () => {
     const ME_EDIT_DATE_DISPLAY = gql`
       mutation meEdit($input: [EditInput]!, $password: String) {
         meEdit(input: $input, password: $password) {
@@ -1378,6 +1448,19 @@ describe('meUser specific resolvers', async () => {
     });
     expect(queryResult.data?.meEdit.date_format).toEqual('iso');
     expect(queryResult.data?.meEdit.time_format).toEqual('seconds');
+    // Day-first and month-first dates, 12-hour times
+    queryResult = await queryAsUserWithSuccess(USER_EDITOR, {
+      query: ME_EDIT_DATE_DISPLAY,
+      variables: { input: [{ key: 'date_format', value: 'dmy_dot' }, { key: 'time_format', value: 'seconds_12h' }] },
+    });
+    expect(queryResult.data?.meEdit.date_format).toEqual('dmy_dot');
+    expect(queryResult.data?.meEdit.time_format).toEqual('seconds_12h');
+    // "none" (date only) is no longer offered, and still accepted on save
+    queryResult = await queryAsUserWithSuccess(USER_EDITOR, {
+      query: ME_EDIT_DATE_DISPLAY,
+      variables: { input: [{ key: 'time_format', value: 'none' }] },
+    });
+    expect(queryResult.data?.meEdit.time_format).toEqual('none');
     // Back to the platform display
     queryResult = await queryAsUserWithSuccess(USER_EDITOR, {
       query: ME_EDIT_DATE_DISPLAY,
@@ -1387,7 +1470,7 @@ describe('meUser specific resolvers', async () => {
     expect(queryResult.data?.meEdit.time_format).toEqual('auto');
   });
 
-  it('User should NOT update the time display of tables with an unsupported value', async () => {
+  it('User should NOT update the time display with an unsupported value', async () => {
     await queryAsUserIsExpectedError(USER_EDITOR, {
       query: ME_EDIT,
       variables: { input: [{ key: 'time_format', value: 'hours' }] },
@@ -1407,35 +1490,13 @@ describe('meUser specific resolvers', async () => {
     });
   });
 
-  it('User should change password WITHOUT current password when password is expired', async () => {
-    // Set password_valid_until to a past date (expire the password)
+  it('User changes its password without the current one on a session flagged for a forced change', async () => {
     const editorId = await getUserIdByEmail(USER_EDITOR.email);
-    const pastDate = new Date(Date.now() - 86400000).toISOString();
-    await queryAsAdmin({
-      query: UPDATE_QUERY,
-      variables: { id: editorId, input: { key: 'password_valid_until', value: [pastDate] } },
-    });
-
-    // Change password without providing current password (force-change scenario)
-    const ME_EDIT_WITH_VALIDITY = gql`
-      mutation meEdit($input: [EditInput]!, $password: String) {
-        meEdit(input: $input, password: $password) {
-          id
-          password_valid_until
-        }
-      }
-    `;
-    const queryResult = await queryAsUserWithSuccess(USER_EDITOR, {
-      query: ME_EDIT_WITH_VALIDITY,
-      variables: {
-        input: [{ key: 'password', value: [USER_EDITOR.password] }],
-      },
-    });
-    // password_valid_until should be reset (null if no policy, or future date if policy set)
-    const newValidity = queryResult.data?.meEdit.password_valid_until;
-    if (newValidity !== null) {
-      expect(new Date(newValidity).getTime()).toBeGreaterThan(Date.now());
-    }
+    // A session flagged for a forced change renews the password without confirming the current one
+    const flagged = { ...testContext, req: { session: { id: 'forced-change-session' } }, password_change_required: true } as unknown as AuthContext;
+    const editorUser = { ...(await findUserById(testContext, SYSTEM_USER, editorId)) };
+    const updated = await meEditField(flagged, editorUser, editorId, [{ key: 'password', value: [USER_EDITOR.password] }]);
+    expect(updated.id).toEqual(editorId);
   });
 
   it('User should NOT change password without current password when password is NOT expired', async () => {
@@ -1954,7 +2015,7 @@ describe('Password expiration - force change flow', () => {
     expect(isPasswordExpired(user)).toBe(true);
   });
 
-  it('user can change password without current password when expired, and validity resets to null (policy=0)', async () => {
+  it('on a session flagged for a forced change, the password renews without the current one and validity resets to null (policy=0)', async () => {
     // Expire the user
     const pastDate = DateTime.now().minus({ hours: 1 }).toISO();
     await queryAsAdmin({
@@ -1962,19 +2023,15 @@ describe('Password expiration - force change flow', () => {
       variables: { id: editorId, input: { key: 'password_valid_until', value: [pastDate] } },
     });
 
-    // Change password without current password
-    const ME_EDIT_VALIDITY = gql`
-      mutation meEdit($input: [EditInput]!, $password: String) {
-        meEdit(input: $input, password: $password) { id, password_valid_until }
-      }
-    `;
-    const result = await queryAsUserWithSuccess(USER_EDITOR, {
-      query: ME_EDIT_VALIDITY,
-      variables: { input: [{ key: 'password', value: [USER_EDITOR.password] }] },
-    });
+    // A session flagged for a forced change renews the password without confirming the current one
+    const flagged = { ...testContext, req: { session: { id: 'forced-change-session' } }, password_change_required: true } as unknown as AuthContext;
+    const editorUser = { ...(await findUserById(testContext, SYSTEM_USER, editorId)) };
+    await meEditField(flagged, editorUser, editorId, [{ key: 'password', value: [USER_EDITOR.password] }]);
 
-    // With policy = 0, password_valid_until should be null
-    expect(result.data?.meEdit.password_valid_until).toBeNull();
+    // With policy = 0, the validity is cleared, so the user is no longer expired
+    const reloaded: any = await storeLoadById(testContext, ADMIN_USER, editorId, ENTITY_TYPE_USER);
+    expect(reloaded.password_valid_until ?? null).toBeNull();
+    expect(isPasswordExpired(reloaded)).toBe(false);
   });
 });
 

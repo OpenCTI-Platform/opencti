@@ -13,6 +13,7 @@ import Card from '../../../../components/common/card/Card';
 import IntegrationStatusChip from '@components/data/connectors/IntegrationStatusChip';
 import { stopLinkNavigation } from '../../../../utils/domEvent';
 import { paperBorder } from '../paperSurface';
+import ErrorObservabilityIndicator from '../components/ErrorObservabilityIndicator';
 
 interface MetricProps {
   label: string;
@@ -175,6 +176,7 @@ const DeployedIntegrationCard = ({ item, onChange }: DeployedIntegrationCardProp
                       <DeveloperBoardOutlined sx={{ fontSize: 15, color: theme.palette.primary.main }} />
                     </Tooltip>
                   )}
+                  <ErrorObservabilityIndicator errorObservability={item.errorObservability} size={15} />
                 </Stack>
                 <Typography
                   sx={{

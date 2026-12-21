@@ -26,10 +26,14 @@ export const FONTS = {
   NotoSansJp: {
     normal: `${url}${APP_BASE_PATH}/assets/static/NotoSansJP-Regular.ttf`,
     bold: `${url}${APP_BASE_PATH}/assets/static/NotoSansJP-Bold.ttf`,
+    italics: `${url}${APP_BASE_PATH}/assets/static/NotoSansJP-Regular.ttf`,
+    bolditalics: `${url}${APP_BASE_PATH}/assets/static/NotoSansJP-Bold.ttf`,
   },
   NotoSansKr: {
     normal: `${url}${APP_BASE_PATH}/assets/static/NotoSansKR-Regular.ttf`,
     bold: `${url}${APP_BASE_PATH}/assets/static/NotoSansKR-Bold.ttf`,
+    italics: `${url}${APP_BASE_PATH}/assets/static/NotoSansKR-Regular.ttf`,
+    bolditalics: `${url}${APP_BASE_PATH}/assets/static/NotoSansKR-Bold.ttf`,
   },
   // Arabic-script font whose Latin glyphs come from Roboto, so the IP addresses, hashes and
   // names that sit next to Arabic or Persian text keep rendering. It has no italic faces:

@@ -12,6 +12,7 @@ import * as R from 'ramda';
 import { createClient } from 'graphql-ws';
 import type { EventClosedListener, EventPingListener, EventPongListener } from 'graphql-ws';
 import uploadMiddleware from './uploadMiddleware';
+import { trackSubscription } from './subscriptionTracker';
 import type { RelayError } from './relayTypes';
 
 /** A button shown in a message, e.g. "Undo" after an action. */
@@ -121,7 +122,10 @@ export const createSubscriptionClient = (url: string, webSocketImpl?: unknown) =
     // (logout when the last tab is closed), a tab without socket would silently stop being tracked.
     retryAttempts: Infinity,
     // A connection that cannot open (node down, network lost) fails with an error event, not a close event:
-    // retried too, as the default only retries close events. Fatal close codes are still never retried.
+    // retried too, as the default only retries close events. Fatal close codes are still never retried:
+    // the server closes with 4401 once the session of the socket has ended (logout, killed, expired), which fails
+    // the subscriptions of that socket. The client stays usable: the next subscription, once logged in again,
+    // opens a new socket. Logging in also reloads the page (LoginForm), which creates a new client anyway.
     shouldRetry: () => true,
     // Exponential backoff with jitter, capped to keep reconnecting promptly after a long outage
     retryWait: (retries) => new Promise((resolve) => {
@@ -142,21 +146,26 @@ const subscribeFn = (request: RequestParameters, variables: Variables) => {
   }
   const client = subscriptionClient;
   return Observable.create((sink) => {
-    return client.subscribe({
+    // Development builds only, Vite removes this branch from production builds.
+    // Relay calls the returned cleanup on unsubscribe, complete and error alike.
+    const release = import.meta.env.DEV ? trackSubscription(request.name) : undefined;
+    const unsubscribe = client.subscribe({
       query: request.text as string,
       operationName: request.name,
       variables,
     }, sink);
+    return () => {
+      release?.();
+      unsubscribe();
+    };
   });
 };
 const fetchMiddleware = urlMiddleware({
   url: `${APP_BASE_PATH}/graphql`,
   credentials: 'same-origin',
-  // --- to add when we enable csrfPrevention in ApolloServer ---
-  // headers: (request) => {
-  //   return { 'x-apollo-operation-name': request.operation.operationKind };
-  // },
-  // -----------
+  // Passes the GraphQL CSRF prevention (app:graphql:csrf_prevention:enabled), that rejects the uploads (multipart/form-data)
+  // without it: a cross-site page cannot set a custom header without a CORS preflight. Kept by uploadMiddleware, that runs after.
+  headers: (request) => ({ 'x-apollo-operation-name': request.operation.name }),
 });
 const network = new RelayNetworkLayer([fetchMiddleware, uploadMiddleware()], {
   subscribeFn: subscribeFn as unknown as SubscribeFunction,
@@ -167,12 +176,13 @@ const store = new Store(new RecordSource());
 // UserLogin: keyed by the id of its activity log event, the same id as the Log of that event in the audit view.
 // The others are light projections reusing the id of the entity they describe (User, Group, Organization,
 // MarkingDefinition, JsonMapper, CsvMapper, feed, deleted element...).
+// WorkflowDefinitionMutationResult: the result of a workflow save or publish carries the id of its EntitySetting.
 const namespacedTypenames = new Set([
   'MeUser', 'PublicSettings', 'Connector', 'UserLogin',
   'Creator', 'Assignee', 'Participant', 'Member', 'MeOrganization', 'MemberGroupRestriction', 'RequestAccessMember',
   'MarkingDefinitionShort', 'IngestionJsonMapperFromImport', 'IngestionDeduplicationUsage', 'ConnectorConfiguration',
   'NotifierConnector', 'RemoteStreamCollection', 'OpenCtiFile', 'WorkflowEntityRef', 'DraftResolvedId', 'DeletedElement',
-  'RepresentativeWithId', 'AttributeRef',
+  'RepresentativeWithId', 'AttributeRef', 'WorkflowDefinitionMutationResult',
 ]);
 // Types whose id is not unique among objects of the same type, so they are never normalized by id (Relay then keys
 // them under their parent). Dashboard variables and presets, mapper representations: ids kept through duplication and
@@ -269,8 +279,6 @@ export const buildErrorMessages = (error: RelayError) => (error.res.errors ?? []
     text: e?.data?.reason ?? e.message,
   }));
 
-const FORCE_PASSWORD_CHANGE_ROUTE = '/dashboard/change-password';
-
 export const defaultCommitMutation = {
   updater: undefined,
   optimisticUpdater: undefined,
@@ -288,16 +296,6 @@ export const relayErrorHandling = (
   if (setSubmitting) setSubmitting?.(false);
   const relayError = error as unknown as RelayError;
   if (relayError && relayError.res && relayError.res.errors) {
-    const passwordChangeRequired = relayError.res.errors.some(
-      (e) => e?.extensions?.code === 'PASSWORD_CHANGE_REQUIRED',
-    );
-    if (passwordChangeRequired) {
-      const alreadyOnForcePasswordChange = window.location.pathname.startsWith(FORCE_PASSWORD_CHANGE_ROUTE);
-      if (!alreadyOnForcePasswordChange) {
-        MESSAGING$.redirect.next(FORCE_PASSWORD_CHANGE_ROUTE);
-      }
-      return;
-    }
     const authRequired = relayError.res.errors.filter(
       (e) => (e?.data?.type ?? e.message) === 'authentication',
     );

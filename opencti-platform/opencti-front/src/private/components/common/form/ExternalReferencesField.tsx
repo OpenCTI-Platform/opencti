@@ -14,7 +14,7 @@ import {
   ExternalReferencesQueriesSearchQuery$data,
   ExternalReferencesQueriesSearchQuery$variables,
 } from '../../analyses/external_references/__generated__/ExternalReferencesQueriesSearchQuery.graphql';
-import { externalReferenceLinesMutationRelationAdd } from '../../analyses/external_references/AddExternalReferencesLines';
+import { externalReferenceMutationRelationAdd } from '../../analyses/external_references/AddExternalReferences';
 import ExternalReferenceCreation from '../../analyses/external_references/ExternalReferenceCreation';
 import { externalReferencesQueriesSearchQuery } from '../../analyses/external_references/ExternalReferencesQueries';
 import { FieldOption } from '../../../../utils/field';
@@ -96,7 +96,7 @@ export const ExternalReferencesField: FunctionComponent<
     }[]
   >([]);
 
-  const [commitExternalReference] = useApiMutation(externalReferenceLinesMutationRelationAdd);
+  const [commitExternalReference] = useApiMutation(externalReferenceMutationRelationAdd);
 
   const handleOpenExternalReferenceCreation = () => {
     setExternalReferenceCreation(true);

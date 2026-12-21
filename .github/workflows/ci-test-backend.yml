@@ -25,6 +25,7 @@ jobs:
     # Elasticsearch 8 keeps the plain name: it is a required status check on master
     name: ${{ matrix.engine == 'elasticsearch8' && 'Integration tests' || matrix.engine == 'elasticsearch9' && 'Integration tests (Elasticsearch 9)' || 'Integration tests (OpenSearch)' }}
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     strategy:
       # A failure on one search engine must not cancel the run on the others
       fail-fast: false
@@ -144,11 +145,11 @@ jobs:
         retention-days: 10
 
     # Output all logs used during the job
-    - name: Log backends (Minio, search engine, RabbitMQ, Redis)
+    - name: Log backends (RustFS, search engine, RabbitMQ, Redis)
       if: always()
       continue-on-error: true
       run: |
-          echo -e "\n\n ========== Logs Minio \n\n"; docker logs minio
+          echo -e "\n\n ========== Logs RustFS \n\n"; docker logs rustfs
           echo -e "\n\n ========== Logs search engine \n\n"; sleep 1; docker logs elasticsearch
           echo -e "\n\n ========== Logs RabbitMQ \n\n"; sleep 1; docker logs rabbitmq
           echo -e "\n\n ========== Logs Redis \n\n"; sleep 1; docker logs redis
@@ -188,6 +189,7 @@ jobs:
     # Elasticsearch 8 keeps the plain name: it is a required status check on master
     name: ${{ matrix.engine == 'elasticsearch8' && 'Rules and Taxii tests' || matrix.engine == 'elasticsearch9' && 'Rules and Taxii tests (Elasticsearch 9)' || 'Rules and Taxii tests (OpenSearch)' }}
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     strategy:
       # A failure on one search engine must not cancel the run on the others
       fail-fast: false
@@ -279,11 +281,11 @@ jobs:
         override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
     # Output all logs used during the job
-    - name: Log backends (Minio, search engine, RabbitMQ, Redis)
+    - name: Log backends (RustFS, search engine, RabbitMQ, Redis)
       if: always()
       continue-on-error: true
       run: |
-          echo -e "\n\n ========== Logs Minio \n\n"; docker logs minio
+          echo -e "\n\n ========== Logs RustFS \n\n"; docker logs rustfs
           echo -e "\n\n ========== Logs search engine \n\n"; sleep 1; docker logs elasticsearch
           echo -e "\n\n ========== Logs RabbitMQ \n\n"; sleep 1; docker logs rabbitmq
           echo -e "\n\n ========== Logs Redis \n\n"; sleep 1; docker logs redis
@@ -301,6 +303,7 @@ jobs:
   run-opencti-backend-unit-test:
     name: Unit tests
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
 
     steps:
     - name: OpenCTI checkout

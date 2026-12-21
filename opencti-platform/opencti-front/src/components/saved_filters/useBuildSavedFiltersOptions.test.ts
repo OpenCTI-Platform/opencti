@@ -12,6 +12,7 @@ vi.mock('src/utils/hooks/useAuth', () => ({
 describe('useBuildSavedFiltersOptions', () => {
   const makeItem = (overrides = {}): SavedFiltersSelectionData => ({
     id: 'filter-1',
+    standard_id: 'saved-filter--filter-1',
     name: 'My Filter',
     creator_id: 'user-1',
     currentUserAccessRight: 'admin',

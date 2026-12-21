@@ -12,7 +12,7 @@ services:
     container_name: elasticsearch
     profiles: ["backend"]
     # Replaced by docker-compose.elasticsearch9.yml or docker-compose.opensearch.yml in the backend tests matrix
-    image: elasticsearch:8.19.26@sha256:9507398e316f867a21c2c5e0dcb825075067510125e733b4c7b690683325a29f
+    image: elasticsearch:8.19.26@sha256:e17c4d0d7220e9097af41c881f49d9fc649af226d8495f0e1083b8dd1bbda2d3
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false
@@ -30,21 +30,24 @@ services:
     ports:
       - 9200:9200
       - 9300:9300
-  minio:
-    container_name: minio
+  rustfs:
+    container_name: rustfs
     profiles: ["backend"]
-    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     networks:
       - runner-docker-network
     ports:
       - "9000:9000"
       - "9001:9001"
     environment:
-      MINIO_ROOT_USER: ChangeMe
-      MINIO_ROOT_PASSWORD: ChangeMe
-    command: server /data --console-address ":9001"
+      RUSTFS_ACCESS_KEY: ChangeMe
+      RUSTFS_SECRET_KEY: ChangeMe
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_OBS_LOG_DIRECTORY: "" # logs to stdout instead of /logs
+      RUSTFS_CHECK_UPDATE: "false" # no call to version.rustfs.com at each start
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ["CMD", "curl", "-f", "http://localhost:9000/health/ready"]
       interval: 30s
       timeout: 20s
       retries: 3
@@ -132,6 +135,8 @@ services:
     restart: unless-stopped
     environment:
       - BASE_NAME=opencti-pycti-start
+      # The pycti tests upload files (multipart): they must pass the GraphQL CSRF prevention
+      - APP__GRAPHQL__CSRF_PREVENTION__ENABLED=true
     env_file:
       - ci-common.env
       - ci-sync.env

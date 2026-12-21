@@ -3,7 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { ADMIN_USER, testContext } from '../../../../utils/testQuery';
 import { logApp } from '../../../../../src/config/conf';
 import { FunctionalError } from '../../../../../src/config/errors';
-import * as runRedis from '../../../../../src/modules/configPreset/import/configPreset-import-run-redis';
+import * as runRedis from '../../../../../src/modules/configPreset/import/configPreset-import-redis';
 import { getClientBase } from '../../../../../src/database/redis';
 import {
   CONFIG_PRESET_IMPORT_RUN_TIMING,

@@ -1,13 +1,11 @@
-import React, { Component } from 'react';
-import * as PropTypes from 'prop-types';
-import { Route, Routes } from 'react-router';
-import { graphql } from 'react-relay';
+import { useMemo } from 'react';
+import { Route, Routes, useParams } from 'react-router';
+import { graphql, useSubscription } from 'react-relay';
 import StixCoreRelationship from '../../common/stix_core_relationships/StixCoreRelationship';
-import { QueryRenderer, requestSubscription } from '../../../../relay/environment';
+import { QueryRenderer } from '../../../../relay/environment';
 import Opinion from './Opinion';
 import Loader from '../../../../components/Loader';
 import ErrorNotFound from '../../../../components/ErrorNotFound';
-import withRouter from '../../../../utils/compat_router/withRouter';
 
 const subscription = graphql`
   subscription RootOpinionSubscription($id: ID!) {
@@ -50,64 +48,48 @@ const opinionQuery = graphql`
   }
 `;
 
-class RootOpinion extends Component {
-  constructor(props) {
-    super(props);
-    const {
-      params: { opinionId },
-    } = props;
-    this.sub = requestSubscription({
+const RootOpinion = () => {
+  const { opinionId } = useParams();
+  const subConfig = useMemo(
+    () => ({
       subscription,
       variables: { id: opinionId },
-    });
-  }
-
-  componentWillUnmount() {
-    this.sub.dispose();
-  }
-
-  render() {
-    const {
-      params: { opinionId },
-    } = this.props;
-    return (
-      <>
-        <QueryRenderer
-          query={opinionQuery}
-          variables={{ id: opinionId }}
-          render={({ props }) => {
-            if (props) {
-              if (props.opinion) {
-                return (
-                  <Routes>
-                    <Route
-                      path="/"
-                      element={(
-                        <Opinion opinion={props.opinion} enableReferences={false} />
-                      )}
-                    />
-                    <Route
-                      path="/knowledge/relations/:relationId"
-                      element={(
-                        <StixCoreRelationship />
-                      )}
-                    />
-                  </Routes>
-                );
-              }
-              return <ErrorNotFound />;
+    }),
+    [opinionId],
+  );
+  useSubscription(subConfig);
+  return (
+    <>
+      <QueryRenderer
+        query={opinionQuery}
+        variables={{ id: opinionId }}
+        render={({ props }) => {
+          if (props) {
+            if (props.opinion) {
+              return (
+                <Routes>
+                  <Route
+                    path="/"
+                    element={(
+                      <Opinion opinion={props.opinion} enableReferences={false} />
+                    )}
+                  />
+                  <Route
+                    path="/knowledge/relations/:relationId"
+                    element={(
+                      <StixCoreRelationship />
+                    )}
+                  />
+                </Routes>
+              );
             }
-            return <Loader />;
-          }}
-        />
-      </>
-    );
-  }
-}
-
-RootOpinion.propTypes = {
-  children: PropTypes.node,
-  params: PropTypes.object,
+            return <ErrorNotFound />;
+          }
+          return <Loader />;
+        }}
+      />
+    </>
+  );
 };
 
-export default withRouter(RootOpinion);
+export default RootOpinion;

@@ -15,6 +15,7 @@ const convertVocabularyToStix = (instance: StoreEntityVocabulary): StixVocabular
       [STIX_EXT_OCTI]: cleanObject({
         ...stixObject.extensions[STIX_EXT_OCTI],
         extension_type: 'new-sdo',
+        parent_name: instance.parent_name,
       }),
     },
   };

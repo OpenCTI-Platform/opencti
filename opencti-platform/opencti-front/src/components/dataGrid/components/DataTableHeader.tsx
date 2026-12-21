@@ -6,6 +6,7 @@ import { styled } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
 import { DataTableHeaderProps, DataTableVariant } from '../dataTableTypes';
 import { useDataTableContext } from './DataTableContext';
+import { isDataColumn } from '../dataTableColumnsConfig';
 
 export const SELECT_COLUMN_SIZE = 42;
 export const ICON_COLUMN_SIZE = 56;
@@ -87,6 +88,9 @@ const DataTableHeader: FunctionComponent<DataTableHeaderProps> = ({
     variant,
     formatter: { t_i18n },
     tableWidthState: [tableWidth],
+    hasColumnsCatalog,
+    onApplyColumns,
+    useDataTablePaginationLocalStorage: { viewStorage: { sortBy: viewSortBy, orderAsc: viewOrderAsc } },
   } = useDataTableContext();
 
   // To avoid spamming sorting (and calling API)
@@ -174,7 +178,17 @@ const DataTableHeader: FunctionComponent<DataTableHeaderProps> = ({
                 });
               }
 
-              setColumns(newColumns);
+              if (hasColumnsCatalog) {
+                // The columns of the user are kept for the list, with their new width.
+                onApplyColumns(
+                  // A width above the table is kept at 100: the view of the list does not hold more
+                  newColumns.filter(isDataColumn).map(({ id, visible, percentWidth }) => ({ id, visible: visible ?? true, percentWidth: Math.min(percentWidth, 100) })),
+                  { sortBy: viewSortBy, orderAsc: viewOrderAsc },
+                  { delaySave: true },
+                );
+              } else {
+                setColumns(newColumns);
+              }
             }
           }}
         >

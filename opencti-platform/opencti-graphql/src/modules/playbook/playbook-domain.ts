@@ -42,6 +42,7 @@ import { isCompatibleVersionWithMinimal } from '../../utils/version';
 import { buildPagination } from '../../database/utils';
 import {
   assertNodeConfigurationIsComplete,
+  checkPlaybookDefinitionFilters,
   checkPlaybookFiltersAndBuildConfigWithCorrectFilters,
   deleteLinksAndAllChildren,
   parsePlaybookDefinition,
@@ -49,6 +50,7 @@ import {
   updateImportedPlaybookDefinitionScope,
 } from './playbook-utils';
 import { assertDefinitionRunAsAllowed, assertRunAsUserAllowed, type RunAsConfiguration, sanitizeDefinitionRunAs } from './components/ai-agent-shared';
+import { assertCreatorActionsAllowed, PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT } from './components/manipulate-knowledge-component';
 
 const MINIMAL_COMPATIBLE_VERSION = '6.7.14';
 
@@ -191,7 +193,7 @@ export const findPlaybooksForEnrollmentByFilters = async (
   return matchPlaybooksToEntities(eligible, filteredEntities, isEntityMatchingFilterGroup);
 };
 
-// IDs of playbook components that delegate their work to an XTM One agent
+// IDs of playbook components that delegate their work to an XTM One agent or flow
 // and therefore only make sense to expose to playbook authors when an
 // XTM One token is configured. Same gating contract as the Ask Ariane
 // chatbot and the AI Insights drawers — listing them in the picker when
@@ -200,6 +202,7 @@ export const findPlaybooksForEnrollmentByFilters = async (
 const XTM_ONE_DEPENDENT_COMPONENT_IDS: ReadonlySet<string> = new Set([
   'PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT',
   'PLAYBOOK_AI_AGENT_SEND_COMPONENT',
+  'PLAYBOOK_XTM_ONE_FLOW_COMPONENT',
 ]);
 
 export const availableComponents = async (context: AuthContext) => {
@@ -273,6 +276,9 @@ const prepareNodeConfiguration = async (context: AuthContext, user: AuthUser, in
   const config = parsePlaybookNodeInputConfiguration(input);
   const configuration = await checkPlaybookFiltersAndBuildConfigWithCorrectFilters(context, user, input.component_id, config, user.id);
   await assertRunAsUserAllowed(context, user, config.run_as as RunAsConfiguration | undefined);
+  if (input.component_id === PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT.id) {
+    assertCreatorActionsAllowed(user, config);
+  }
   return {
     config,
     configuration,
@@ -322,21 +328,51 @@ export const assertPlaybookDefinitionIsValid = (definition: ComponentDefinition)
 };
 
 /**
- * Check a whole stringified definition, as written by an import, a duplication
- * or the playbook_definition field patch. These paths never go through the node
- * mutations, so each step configuration and its filters are parsed here: a
+ * Check the structure of a whole stringified definition, as written by an import,
+ * a duplication or the playbook_definition field patch. These paths never go
+ * through the node mutations, so each step configuration is parsed here: a
  * malformed one would be stored and only fail when the playbook runs, the
  * cache manager reads it or the editor opens the step.
+ * The filters are not checked: use assertPlaybookDefinitionStringIsValid when the definition is written by a user.
  *
  * @param rawDefinition Stringified playbook definition. An empty one is skipped.
  * @throws FunctionalError if the definition is invalid.
  */
-export const assertPlaybookDefinitionStringIsValid = (rawDefinition: string | null | undefined) => {
+export const assertPlaybookDefinitionStringIsWellFormed = (rawDefinition: string | null | undefined) => {
   if (!rawDefinition) {
     return;
   }
-
   assertPlaybookDefinitionIsValid(parsePlaybookDefinition(rawDefinition));
+};
+
+/**
+ * Same check as assertPlaybookDefinitionStringIsWellFormed, plus the filters of the nodes run
+ * against the database, which must be accepted for the user who writes them.
+ */
+export const assertPlaybookDefinitionStringIsValid = (rawDefinition: string | null | undefined, user: AuthUser) => {
+  if (!rawDefinition) {
+    return;
+  }
+  const definition = parsePlaybookDefinition(rawDefinition);
+  assertPlaybookDefinitionIsValid(definition);
+  checkPlaybookDefinitionFilters(user, definition);
+};
+
+/**
+ * The creator check of the node mutations, on a whole stringified definition
+ * already checked by assertPlaybookDefinitionStringIsValid: the import, the
+ * duplication and the playbook_definition field patch never go through them.
+ *
+ * @param user User writing the definition.
+ * @param rawDefinition Stringified playbook definition. An empty one is skipped.
+ */
+export const assertDefinitionCreatorActionsAllowed = (user: AuthUser, rawDefinition: string | null | undefined) => {
+  if (!rawDefinition) {
+    return;
+  }
+  parsePlaybookDefinition(rawDefinition).nodes
+    .filter((node) => node.component_id === PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT.id)
+    .forEach((node) => assertCreatorActionsAllowed(user, JSON.parse(node.configuration)));
 };
 
 export const playbookAddNode = async (context: AuthContext, user: AuthUser, id: string, input: PlaybookAddNodeInput) => {
@@ -860,10 +896,13 @@ export const playbookEdit = async (context: AuthContext, user: AuthUser, id: str
   // through playbookFieldPatch, but the field patch is exposed on the API and
   // could be used to persist a whole definition directly. Re-validate the
   // run_as guardrail on any such crafted call so it cannot be bypassed.
-  const definitionInput = input.find((editInput) => editInput.key === 'playbook_definition');
-  if (definitionInput) {
-    assertPlaybookDefinitionStringIsValid(definitionInput.value?.[0]);
-    await assertDefinitionRunAsAllowed(context, user, definitionInput.value?.[0]);
+  // every definition of the patch is checked for the user: the last one is the one stored
+  input.filter((editInput) => editInput.key === 'playbook_definition')
+    .forEach((editInput) => assertPlaybookDefinitionStringIsValid(editInput.value?.[0], user));
+  // the creator and run_as guardrails as well: a benign definition first must not hide a disallowed one after it
+  for (const editInput of input.filter((item) => item.key === 'playbook_definition')) {
+    assertDefinitionCreatorActionsAllowed(user, editInput.value?.[0]);
+    await assertDefinitionRunAsAllowed(context, user, editInput.value?.[0]);
   }
   const { element: updatedElem } = await updateAttribute(context, user, id, ENTITY_TYPE_PLAYBOOK, input);
   return notify(BUS_TOPICS[ABSTRACT_INTERNAL_OBJECT].EDIT_TOPIC, updatedElem, user);
@@ -901,7 +940,8 @@ export const playbookImport = async (context: AuthContext, user: AuthUser, file:
   // node configuration of an older export: a malformed one would otherwise
   // reach the user as a raw SyntaxError. The migration and the run_as reset
   // below only rewrite node configurations, so the result stays valid.
-  assertPlaybookDefinitionStringIsValid(config.playbook_definition);
+  assertPlaybookDefinitionStringIsValid(config.playbook_definition, user);
+  assertDefinitionCreatorActionsAllowed(user, config.playbook_definition);
   const updatedPlaybookDefinition = updateImportedPlaybookDefinitionScope(config.playbook_definition, parsedData.openCTI_version);
   // Imported definitions carry user ids from another platform; reset any
   // disallowed AI-agent run_as to the importing user so the import cannot set
@@ -943,7 +983,9 @@ export const playbookDuplicate = async (context: AuthContext, user: AuthUser, id
   // disallowed run_as to the user performing the duplication so the copy
   // cannot be used to keep impersonating that user.
   const playbook_definition = (await sanitizeDefinitionRunAs(context, user, playbook.playbook_definition)) ?? undefined;
-  assertPlaybookDefinitionStringIsValid(playbook_definition);
+  // the copy runs as the duplicating user: its filters are checked as for a definition written by this user
+  assertPlaybookDefinitionStringIsValid(playbook_definition, user);
+  assertDefinitionCreatorActionsAllowed(user, playbook_definition);
   const newPlaybook = {
     name: `${playbook.name} - copy`,
     description: playbook.description,

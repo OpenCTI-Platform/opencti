@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { detectLanguage, FONTS, setArabicFontRuns } from './pdfFonts';
+
+vi.mock('../../../relay/environment', () => ({ APP_BASE_PATH: '' }));
 
 describe('Utils: detectLanguage', () => {
   it.each([
@@ -29,6 +31,14 @@ describe('Utils: detectLanguage', () => {
 describe('Utils: FONTS', () => {
   it('defines every style for the Arabic-script font, since pdfmake throws on a missing one', () => {
     expect(Object.keys(FONTS.Vazirmatn).sort()).toEqual(['bold', 'bolditalics', 'italics', 'normal']);
+  });
+});
+
+describe('PDF fonts for Japanese and Korean content', () => {
+  it.each(['こんにちは', '안녕하세요'])('provides fallback faces for italic text in %s', (text) => {
+    const font = FONTS[detectLanguage(text)];
+    expect(font.italics).toBe(font.normal);
+    expect(font.bolditalics).toBe(font.bold);
   });
 });
 

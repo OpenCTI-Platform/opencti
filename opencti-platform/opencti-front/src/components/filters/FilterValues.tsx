@@ -308,7 +308,7 @@ const FilterValues: FunctionComponent<FilterValuesProps> = ({
             t_i18n('All the results may not be displayed for these filter values, {link} for more information.', {
               values: {
                 link: (
-                  <Link target="_blank" to="https://docs.opencti.io/latest/reference/filters/?h=regarding#the-regardingof-filter-key">
+                  <Link target="_blank" to="https://filigran.io/docs/develop/apis/filters/">
                     {t_i18n('read documentation')}
                   </Link>
                 ),

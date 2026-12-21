@@ -17,7 +17,8 @@ import {
 import { ENTITY_PERSONA, ENTITY_PROCESS, ENTITY_SSH_KEY, ENTITY_USER_ACCOUNT } from '../../schema/stixCyberObservable';
 import { ENTITY_TYPE_EVENT } from '../event/event-types';
 import { ENTITY_TYPE_CHANNEL } from '../channel/channel-types';
-import type { StixObject } from '../../types/stix-2-1-common';
+import type { StixObject, StixOpenctiExtension } from '../../types/stix-2-1-common';
+import { STIX_EXT_OCTI } from '../../types/stix-2-1-extensions';
 import type { VocabularyCategory } from '../../generated/graphql';
 import { ENTITY_TYPE_CONTAINER_CASE_RFI } from '../case/case-rfi/case-rfi-types';
 import { ENTITY_TYPE_CONTAINER_CASE_RFT } from '../case/case-rft/case-rft-types';
@@ -590,11 +591,19 @@ export interface StoreEntityVocabulary extends StoreEntity {
 }
 
 // region Stix type
+export interface StixVocabularyExtension extends StixOpenctiExtension {
+  // The name of the parent entry: it must reach a synchronized platform, else its subcategories lose their category
+  parent_name?: string;
+}
+
 export interface StixVocabulary extends StixObject {
   name: string;
   aliases: string[];
   description?: string;
   category: VocabularyCategory;
+  extensions: {
+    [STIX_EXT_OCTI]: StixVocabularyExtension;
+  };
 }
 
 // endregion

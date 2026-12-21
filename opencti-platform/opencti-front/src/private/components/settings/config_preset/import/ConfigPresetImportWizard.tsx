@@ -43,6 +43,10 @@ const configPresetImportWizardQuery = graphql`
         }
       }
       total
+      type_totals {
+        type
+        total
+      }
       processed
       type_counts {
         type
@@ -156,6 +160,11 @@ const configPresetImportWizardSettingsQuery = graphql`
         node {
           id
           platform_hidden_type
+          overview_layout_customization {
+            key
+            width
+            label
+          }
         }
       }
     }
