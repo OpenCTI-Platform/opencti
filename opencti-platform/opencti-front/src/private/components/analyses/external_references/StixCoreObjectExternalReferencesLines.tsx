@@ -18,15 +18,15 @@ import { resolveHasUserChoiceParsedCsvMapper } from '../../../../utils/csvMapper
 import { fieldSpacingContainerStyle } from '../../../../utils/field';
 import { scopesConn, stixCoreObjectFilesAndHistoryAskJobImportMutation } from '../../common/stix_core_objects/StixCoreObjectFilesAndHistory';
 import ExternalReferencesList from './ExternalReferencesList';
-import useExternalReferencesPagination from './useExternalReferencesPagination';
+import { toShowMorePagination } from '../../../../utils/hooks/useShowMore';
 import { StixCoreObjectExternalReferencesLinesQuery } from './__generated__/StixCoreObjectExternalReferencesLinesQuery.graphql';
 import { StixCoreObjectExternalReferencesLinesPaginationQuery } from './__generated__/StixCoreObjectExternalReferencesLinesPaginationQuery.graphql';
 import { StixCoreObjectExternalReferencesLines_data$key } from './__generated__/StixCoreObjectExternalReferencesLines_data.graphql';
 
 export const stixCoreObjectExternalReferencesLinesQuery = graphql`
-  query StixCoreObjectExternalReferencesLinesQuery($count: Int!, $cursor: ID, $id: String!) {
+  query StixCoreObjectExternalReferencesLinesQuery($count: Int!, $cursor: ID, $id: String!, $search: String) {
     ...StixCoreObjectExternalReferencesLines_data
-      @arguments(count: $count, cursor: $cursor, id: $id)
+      @arguments(count: $count, cursor: $cursor, id: $id, search: $search)
   }
 `;
 
@@ -91,12 +91,17 @@ interface Connector {
 interface StixCoreObjectExternalReferencesLinesProps {
   stixCoreObjectId: string;
   queryRef: PreloadedQuery<StixCoreObjectExternalReferencesLinesQuery>;
+  // The term searched in the references, and the search of a new term
+  search?: string;
+  onSearch?: (term: string) => void;
 }
 
 // The "External references" panel of an entity overview: the shared panel, with the import of the attached files
 const StixCoreObjectExternalReferencesLines = ({
   stixCoreObjectId,
   queryRef,
+  search,
+  onSearch,
 }: StixCoreObjectExternalReferencesLinesProps) => {
   const { t_i18n } = useFormatter();
   const queryData = usePreloadedQuery(stixCoreObjectExternalReferencesLinesQuery, queryRef);
@@ -104,7 +109,6 @@ const StixCoreObjectExternalReferencesLines = ({
     StixCoreObjectExternalReferencesLinesPaginationQuery,
     StixCoreObjectExternalReferencesLines_data$key
   >(stixCoreObjectExternalReferencesLinesFragment, queryData);
-  const { pagination, onSearch } = useExternalReferencesPagination(relayPagination);
   const { data } = relayPagination;
   const externalReferences = data.stixCoreObject?.externalReferences;
 
@@ -170,7 +174,8 @@ const StixCoreObjectExternalReferencesLines = ({
         objectId={stixCoreObjectId}
         edges={externalReferences?.edges ?? []}
         globalCount={externalReferences?.pageInfo.globalCount}
-        pagination={pagination}
+        pagination={toShowMorePagination(relayPagination)}
+        search={search}
         onSearch={onSearch}
         fileImport={{ connectorsPerFormat: importConnsPerFormat, onOpenImport: handleOpenImport }}
         cardPadding="horizontal"

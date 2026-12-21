@@ -1,4 +1,4 @@
-import React, { FunctionComponent } from 'react';
+import React, { FunctionComponent, useState } from 'react';
 import Typography from '@mui/material/Typography';
 import { useFormatter } from '../../../../components/i18n';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
@@ -24,6 +24,8 @@ const StixCoreObjectOrStixCoreRelationshipNotes: FunctionComponent<StixCoreObjec
 }) => {
   const { t_i18n } = useFormatter();
   const hiddenNote = useIsHiddenEntities('Note');
+  // The notes are searched by the API, with the term in the variables of the query
+  const [search, setSearch] = useState('');
   const paginationOptions = {
     count: SHOW_MORE_BATCHES.first,
     orderBy: 'created' as NotesOrdering,
@@ -39,6 +41,7 @@ const StixCoreObjectOrStixCoreRelationshipNotes: FunctionComponent<StixCoreObjec
       ],
       filterGroups: [],
     } as GqlFilterGroup,
+    ...(search ? { search } : {}),
   };
   let queryRef;
   let title;
@@ -79,6 +82,7 @@ const StixCoreObjectOrStixCoreRelationshipNotes: FunctionComponent<StixCoreObjec
             paginationOptions={paginationOptions}
             defaultMarkings={defaultMarkings}
             title={title}
+            onSearch={setSearch}
           />
         </React.Suspense>
       )}

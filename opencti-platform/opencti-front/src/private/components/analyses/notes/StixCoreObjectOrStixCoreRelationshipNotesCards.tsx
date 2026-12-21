@@ -32,6 +32,8 @@ import {
 import { StixCoreObjectOrStixCoreRelationshipNotesCards_data$key } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCards_data.graphql';
 import { StixCoreObjectOrStixCoreRelationshipNotesCardsPaginationQuery } from './__generated__/StixCoreObjectOrStixCoreRelationshipNotesCardsPaginationQuery.graphql';
 import useShowMore, { SHOW_MORE_BATCHES, toShowMorePagination } from '../../../../utils/hooks/useShowMore';
+import SearchInput from '../../../../components/SearchInput';
+import { NO_DATA_WIDGET_MESSAGE } from '../../../../components/dashboard/WidgetNoData';
 import SliderField from '../../../../components/fields/SliderField';
 import useDefaultValues from '../../../../utils/hooks/useDefaultValues';
 import { convertMarking } from '../../../../utils/edition';
@@ -50,6 +52,7 @@ export const stixCoreObjectOrStixCoreRelationshipNotesCardsQuery = graphql`
     $orderBy: NotesOrdering
     $orderMode: OrderingMode
     $filters: FilterGroup
+    $search: String
   ) {
     ...StixCoreObjectOrStixCoreRelationshipNotesCards_data
       @arguments(
@@ -58,6 +61,7 @@ export const stixCoreObjectOrStixCoreRelationshipNotesCardsQuery = graphql`
         orderBy: $orderBy
         orderMode: $orderMode
         filters: $filters
+        search: $search
       )
   }
 `;
@@ -70,6 +74,7 @@ const stixCoreObjectOrStixCoreRelationshipNotesCardsFragment = graphql`
     orderBy: { type: "NotesOrdering" }
     orderMode: { type: "OrderingMode" }
     filters: { type: "FilterGroup" }
+    search: { type: "String" }
   )
   @refetchable(queryName: "StixCoreObjectOrStixCoreRelationshipNotesCardsPaginationQuery") {
     notes(
@@ -78,6 +83,7 @@ const stixCoreObjectOrStixCoreRelationshipNotesCardsFragment = graphql`
       orderBy: $orderBy
       orderMode: $orderMode
       filters: $filters
+      search: $search
     ) @connection(key: "Pagination_notes") {
       pageInfo {
         endCursor
@@ -136,20 +142,30 @@ interface StixCoreObjectOrStixCoreRelationshipNotesCardsProps {
   paginationOptions: StixCoreObjectOrStixCoreRelationshipNotesCardsQuery$variables;
   readonly defaultMarkings?: readonly DefaultMarking[];
   title: string;
+  // The search of a term in the notes (an empty term lists all the notes), the term being in the paginationOptions
+  onSearch?: (term: string) => void;
 }
 
 type HeaderProps = {
   id: string;
+  // The term searched in the notes, and the search of a new term (empty: all the notes). No search input without it
+  search?: string;
+  onSearch?: (term: string) => void;
 } & Pick<StixCoreObjectOrStixCoreRelationshipNotesCardsProps, 'paginationOptions' | 'title'>;
 
-const Header = ({ title, id, paginationOptions }: HeaderProps) => {
+const Header = ({ title, id, paginationOptions, search = '', onSearch }: HeaderProps) => {
   const actions = (
-    <Security needs={[KNOWLEDGE_KNPARTICIPATE]}>
-      <AddNotes
-        stixCoreObjectOrStixCoreRelationshipId={id}
-        paginationOptions={paginationOptions}
-      />
-    </Security>
+    <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+      {onSearch && (
+        <SearchInput variant="thin" onSubmit={(value: string) => onSearch(value.trim())} keyword={search} />
+      )}
+      <Security needs={[KNOWLEDGE_KNPARTICIPATE]}>
+        <AddNotes
+          stixCoreObjectOrStixCoreRelationshipId={id}
+          paginationOptions={paginationOptions}
+        />
+      </Security>
+    </Stack>
   );
 
   return (
@@ -343,6 +359,7 @@ const StixCoreObjectOrStixCoreRelationshipNotesCards: FunctionComponent<
   paginationOptions,
   defaultMarkings,
   title,
+  onSearch,
 }) => {
   const { t_i18n } = useFormatter();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -353,6 +370,8 @@ const StixCoreObjectOrStixCoreRelationshipNotesCards: FunctionComponent<
     StixCoreObjectOrStixCoreRelationshipNotesCards_data$key
   >(stixCoreObjectOrStixCoreRelationshipNotesCardsFragment, queryData);
   const { data } = relayPagination;
+  // The notes are searched by the API when the user submits a term (Enter)
+  const search = paginationOptions.search ?? '';
 
   const notes = (data.notes?.edges ?? []).flatMap((edge) => (edge?.node ? [edge.node] : []));
   const { visibleCount, expanded, hiddenCount, toggle } = useShowMore({
@@ -443,9 +462,17 @@ const StixCoreObjectOrStixCoreRelationshipNotesCards: FunctionComponent<
         id={id}
         paginationOptions={paginationOptions}
         title={title}
+        // Without notes there is nothing to search, unless a search found none: the input stays to change or clear it
+        search={search}
+        onSearch={notes.length > 0 || search !== '' ? onSearch : undefined}
       />
 
       <Stack spacing={2}>
+        {notes.length === 0 && search !== '' && (
+          <Typography variant="body2" sx={{ textAlign: 'center', py: 2 }}>
+            {t_i18n(NO_DATA_WIDGET_MESSAGE)}
+          </Typography>
+        )}
         {notes.slice(0, visibleCount).map((node) => (
           <StixCoreObjectOrStixCoreRelationshipNoteCard
             key={node.id}

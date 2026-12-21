@@ -28,7 +28,8 @@ interface ExternalReferencesListProps {
   // Total of the references, from the connection pageInfo
   globalCount: number | null | undefined;
   pagination: ShowMorePagination;
-  // Search the references matching a term (an empty term lists them all): the panel has no search input without it
+  // The term searched, and the search of a new term (an empty term lists all the references): the panel has no search input without it
+  search?: string;
   onSearch?: (term: string) => void;
   // Refetch the loaded references every pollInterval ms; no polling when absent
   pollInterval?: number;
@@ -43,6 +44,7 @@ const ExternalReferencesList = ({
   edges,
   globalCount,
   pagination,
+  search = '',
   onSearch,
   pollInterval,
   fileImport,
@@ -59,12 +61,7 @@ const ExternalReferencesList = ({
   });
 
   // The references are searched by the API when the user submits the term (Enter), as in the other search inputs
-  const [search, setSearch] = useState('');
-  const handleSearch = (value: string) => {
-    const term = value.trim();
-    setSearch(term);
-    onSearch?.(term);
-  };
+  const handleSearch = (value: string) => onSearch?.(value.trim());
 
   // Removal of a reference from the object, after confirmation
   const deletion = useDeletion({});
@@ -123,7 +120,7 @@ const ExternalReferencesList = ({
               <SearchInput variant="thin" onSubmit={handleSearch} keyword={search} />
             )}
           </Stack>
-       )}
+        )}
       >
         {references.length > 0 ? (
           <List sx={{ pt: 0, mb: 0 }}>
