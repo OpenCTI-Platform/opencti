@@ -3478,6 +3478,7 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
                 ConnectorInfoErrorCollector(self.connector_info),
                 self.connector_logger,
                 self.metric,
+                advisory_exceptions_as_warnings=True,
             )
             .execute(message_callback)
             .succeeded
