@@ -1,5 +1,5 @@
 import { environment, getStoppingState, logApp, setStoppingState } from './config/conf';
-import platformInit, { checkFeatureFlags, checkSystemDependencies, checkTlsVerification } from './initialization';
+import platformInit, { checkFeatureFlags, checkGraphqlSecurity, checkSystemDependencies, checkTlsVerification } from './initialization';
 import cacheManager from './manager/cacheManager';
 import { checkOutboundRequests } from './utils/internal-destination';
 import { shutdownRedisClients } from './database/redis';
@@ -14,6 +14,7 @@ export const platformStart = async () => {
   try {
     checkFeatureFlags();
     checkTlsVerification();
+    checkGraphqlSecurity();
     try {
       checkOutboundRequests();
     } catch (outboundRequestsError) {
