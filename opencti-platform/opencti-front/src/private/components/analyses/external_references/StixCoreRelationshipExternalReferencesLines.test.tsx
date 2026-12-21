@@ -91,7 +91,7 @@ describe('StixCoreRelationshipExternalReferencesLines', () => {
     await user.click(await screen.findByRole('button', { name: 'Show more (13)' }));
     const operation = relayEnv.mock.getMostRecentOperation();
     expect(operation.request.node.operation.name).toBe('StixCoreRelationshipExternalReferencesLinesPaginationQuery');
-    expect(operation.request.variables).toEqual({ count: 10, cursor: 'cursor-6', id: RELATIONSHIP_ID });
+    expect(operation.request.variables).toEqual({ count: 10, cursor: 'cursor-6', search: null, id: RELATIONSHIP_ID });
     act(() => relayEnv.mock.resolve(operation, resolvePage(operation, 7, 10)));
 
     expect(await screen.findByText('Source 16')).toBeInTheDocument();
