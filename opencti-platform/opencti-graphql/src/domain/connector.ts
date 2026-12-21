@@ -62,6 +62,7 @@ import { createOnTheFlyUser } from '../modules/user/user-domain';
 import { addDraftWorkspace } from '../modules/draftWorkspace/draftWorkspace-domain';
 import type { Work } from '../types/work';
 import { AxiosError } from 'axios';
+import { InternalDestinationError } from '../utils/internal-destination';
 import { URL } from 'node:url';
 import { extractContentFrom } from '../utils/fileToContent';
 import type { FileHandle } from 'fs/promises';
@@ -573,7 +574,7 @@ export const fetchRemoteStreams = async (context: AuthContext, user: AuthUser, i
   `;
 
     const headers = !isEmptyField(token) ? { authorization: `Bearer ${token}` } : undefined;
-    const httpClientOptions: GetHttpClient = { headers, rejectUnauthorized: ssl_verify, responseType: 'json' };
+    const httpClientOptions: GetHttpClient = { headers, rejectUnauthorized: ssl_verify, responseType: 'json', feature: 'Synchronizer' };
     const httpClient = getHttpClient(httpClientOptions);
     const remoteUri = computeStreamRemoteUrl(uri);
     const { data } = await httpClient.post(remoteUri, { query });
@@ -582,6 +583,9 @@ export const fetchRemoteStreams = async (context: AuthContext, user: AuthUser, i
     let errorMessage = '';
     if (e instanceof AxiosError) {
       logApp.error('[OPENCTI-MODULE] Issue when trying to call OpenCTI remote stream', { httpStatus: e.status, message: e.message, streamURI: uri });
+      errorMessage = e.message;
+    } else if (e instanceof InternalDestinationError) {
+      logApp.error('[OPENCTI-MODULE] Issue when trying to call OpenCTI remote stream', { message: e.message, streamURI: uri });
       errorMessage = e.message;
     }
     throw ValidationError('Error getting the streams from remote OpenCTI', 'uri', { cause: errorMessage });

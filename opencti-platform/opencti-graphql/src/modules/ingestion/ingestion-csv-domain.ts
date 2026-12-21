@@ -346,6 +346,7 @@ export const fetchCsvFromUrl = async (
     certificates,
     maxContentLength: FEED_MAX_RESPONSE_SIZE,
     beforeRedirect: verifyIngestionRedirect,
+    feature: 'CSV feed',
   };
   const httpClient = getHttpClient(httpClientOptions);
   const keepLine = keepCsvLine(csvMapper);

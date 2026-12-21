@@ -1,8 +1,9 @@
-import EventSource from 'eventsource';
+import { createParser } from 'eventsource-parser';
 import { UnsupportedError } from '../config/errors';
 import { now } from '../utils/format';
 import { isEmptyField } from '../database/utils';
-import { getPlatformHttpProxyAgent, logApp, TLS_REJECT_UNAUTHORIZED } from '../config/conf';
+import { logApp } from '../config/conf';
+import { getHttpClient } from '../utils/http-client';
 
 // Feel free to migrate to typescript and move inside domain/connector.ts
 export const httpBase = (baseUri) => (baseUri.endsWith('/') ? baseUri : `${baseUri}/`);
@@ -22,33 +23,43 @@ export const createSyncHttpUri = (sync, state, testMode) => {
   return streamUri;
 };
 
+// The remote OpenCTI is a destination configured by users: internal networks are checked like the other synchronizer requests
+const SYNC_FEATURE = 'Synchronizer';
+
+// The shared HTTP client checks the remote OpenCTI, redirects included, and selects the proxy or direct agents
 export const testSync = async (context, user, sync) => {
   const eventSourceUri = createSyncHttpUri(sync, now(), true);
   const { token } = sync;
-  const ssl = sync.ssl_verify ?? TLS_REJECT_UNAUTHORIZED;
-  return new Promise((resolve, reject) => {
-    try {
-      const eventSource = new EventSource(eventSourceUri, {
-        rejectUnauthorized: ssl,
-        headers: !isEmptyField(token) ? { authorization: `Bearer ${token}` } : undefined,
-        agent: getPlatformHttpProxyAgent(eventSourceUri),
-      });
-      eventSource.on('connected', (d) => {
-        const { connectionId } = JSON.parse(d.data);
-        if (connectionId) {
-          eventSource.close();
-          resolve('Connection success');
-        } else {
-          eventSource.close();
-          reject(UnsupportedError('Server cant generate connection id'));
+  const headers = !isEmptyField(token) ? { authorization: `Bearer ${token}` } : undefined;
+  const abortController = new AbortController();
+  const streamClient = getHttpClient({ headers, rejectUnauthorized: sync.ssl_verify, responseType: 'stream', feature: SYNC_FEATURE });
+  let connectedData;
+  try {
+    const response = await streamClient.get(eventSourceUri, { signal: abortController.signal });
+    const parser = createParser({
+      onEvent(event) {
+        if (event.event === 'connected' && connectedData === undefined) {
+          connectedData = event.data;
         }
-      });
-      eventSource.on('error', (e) => {
-        eventSource.close();
-        reject(UnsupportedError(`Cant connect to remote opencti, ${e.message}`));
-      });
-    } catch (_e) {
-      reject(UnsupportedError('Cant connect to remote opencti, check your configuration'));
+      },
+    });
+    for await (const chunk of response.data) {
+      parser.feed(chunk.toString());
+      if (connectedData !== undefined) {
+        break;
+      }
     }
-  });
+  } catch (error) {
+    throw UnsupportedError(`Cant connect to remote opencti, ${error.message}`);
+  } finally {
+    abortController.abort();
+  }
+  if (connectedData === undefined) {
+    throw UnsupportedError('Cant connect to remote opencti, check your configuration');
+  }
+  const { connectionId } = JSON.parse(connectedData);
+  if (!connectionId) {
+    throw UnsupportedError('Server cant generate connection id');
+  }
+  return 'Connection success';
 };

@@ -154,6 +154,7 @@ export const executeJsonQuery = async (context: AuthContext, ingestion: BasicSto
     certificates,
     maxContentLength: FEED_MAX_RESPONSE_SIZE,
     beforeRedirect: verifyIngestionRedirect,
+    feature: 'JSON feed',
   };
   const httpClient = getHttpClient(httpClientOptions);
   // Prepare query params
