@@ -1392,10 +1392,11 @@ export const elFindByIds = async <T extends BasicStoreBase>(
       pushAll(hits, convertedHits);
     }
   }
+  const ownedHits = dropRedirectsOfOwnedIds(processIds, hits);
   if (toMap) {
-    return elConvertHitsToMap<T>(hits, { mapWithAllIds });
+    return elConvertHitsToMap<T>(ownedHits, { mapWithAllIds });
   }
-  return hits;
+  return ownedHits;
 };
 // In a draft, a live element and its draft copy can both match the draft filter for a short time:
 // copyLiveElementToDraft writes the copy before it adds the draft id to the live element.
@@ -1406,6 +1407,23 @@ export const preferDraftCopyHits = <T extends BasicStoreBase>(context: AuthConte
   const draftHits = hits.filter((hit) => isDraftIndex(hit._index));
   if (draftHits.length !== 1 || hits[0].internal_id !== hits[1].internal_id) return hits;
   return draftHits;
+};
+// An id can lead to two entities of different types: the one it is the standard id of, and a survivor that absorbed another
+// entity with this id before (opencti#20692). The survivor only answers for the absorbed entity when nothing else has the id:
+// it is left out when each requested id it matched is the standard id of an entity of another type.
+export const dropRedirectsOfOwnedIds = <T extends BasicStoreBase>(requestedIds: string[], hits: T[]): T[] => {
+  if (hits.length < 2) return hits;
+  const requested = new Set(requestedIds);
+  const ownerTypes = new Map(hits.filter((hit) => requested.has(hit.standard_id)).map((hit) => [hit.standard_id as string, hit.entity_type]));
+  if (ownerTypes.size === 0) return hits;
+  return hits.filter((hit) => {
+    if (requested.has(hit.internal_id) || requested.has(hit.standard_id)) return true;
+    const { x_opencti_stix_ids = [], i_aliases_ids = [], i_redirect_ids = [] } = hit as T & { i_aliases_ids?: string[]; i_redirect_ids?: string[] };
+    const knownMatches = [...(x_opencti_stix_ids ?? []), ...(i_aliases_ids ?? []), ...(i_redirect_ids ?? [])].filter((id) => requested.has(id));
+    // The other ids aren't loaded with the base data: a single requested id is the one that matched
+    const matches = knownMatches.length === 0 && requested.size === 1 ? [...requested] : knownMatches;
+    return matches.length === 0 || !matches.every((id) => ownerTypes.has(id) && ownerTypes.get(id) !== hit.entity_type);
+  });
 };
 export const elLoadById = async <T extends BasicStoreBase>(
   context: AuthContext,

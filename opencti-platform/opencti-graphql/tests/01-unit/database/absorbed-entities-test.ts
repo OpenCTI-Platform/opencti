@@ -11,7 +11,8 @@ import {
   selectRedirectTarget,
 } from '../../../src/database/absorbed-entities';
 import { generateAliasesId } from '../../../src/schema/identifier';
-import type { AbsorbedEntity, StoreEntity } from '../../../src/types/store';
+import { dropRedirectsOfOwnedIds } from '../../../src/database/engine';
+import type { AbsorbedEntity, BasicStoreBase, StoreEntity } from '../../../src/types/store';
 import type { AuthUser } from '../../../src/types/user';
 
 const user = { id: 'user-1' } as AuthUser;
@@ -121,6 +122,25 @@ describe('RFC-OCTI-0013/TST-008 choice of the entity an import lands on', () => 
     expect(selectRedirectTarget<object>('malware--x', 'malware--v4', [byAlias, byStixId, byEntry])).toBe(byEntry);
     expect(selectRedirectTarget<object>('malware--x', 'malware--v4', [byAlias, byStixId])).toBe(byStixId);
     expect(selectRedirectTarget<object>('malware--x', undefined, [byAlias])).toBe(byAlias);
+  });
+
+  it('gives an id to the entity it is the standard id of, before a survivor', () => {
+    const hit = (internal_id: string, standard_id: string, entity_type: string, ids: Record<string, string[]> = {}) => (
+      { internal_id, standard_id, entity_type, ...ids } as unknown as BasicStoreBase
+    );
+    const own = hit('1', 'malware--x', 'Malware');
+    const survivor = hit('2', 'tool--x', 'Tool', { x_opencti_stix_ids: ['malware--x', 'malware--v4'] });
+    expect(dropRedirectsOfOwnedIds(['malware--x'], [survivor, own])).toEqual([own]);
+    expect(dropRedirectsOfOwnedIds(['malware--x', 'other'], [survivor, own])).toEqual([own]);
+    // Loaded with the base data only: the ids it matched are unknown
+    expect(dropRedirectsOfOwnedIds(['malware--x'], [hit('2', 'tool--x', 'Tool'), own])).toEqual([own]);
+    expect(dropRedirectsOfOwnedIds(['malware--x', 'other'], [hit('2', 'tool--x', 'Tool'), own])).toHaveLength(2);
+    // Requested by another id too, or nothing else has the id
+    expect(dropRedirectsOfOwnedIds(['malware--x', 'tool--x'], [survivor, own])).toHaveLength(2);
+    expect(dropRedirectsOfOwnedIds(['malware--x', 'malware--v4'], [survivor, own])).toHaveLength(2);
+    expect(dropRedirectsOfOwnedIds(['malware--x'], [survivor])).toEqual([survivor]);
+    // A duplicate of the same type stays one
+    expect(dropRedirectsOfOwnedIds(['malware--x'], [hit('3', 'malware--y', 'Malware', { x_opencti_stix_ids: ['malware--x'] }), own])).toHaveLength(2);
   });
 
   it('adapts a relation only when its end was absorbed', () => {

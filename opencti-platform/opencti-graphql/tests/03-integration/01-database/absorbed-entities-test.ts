@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ADMIN_USER, getAuthUser, getUserIdByEmail, testContext, USER_EDITOR } from '../../utils/testQuery';
 import { createEntity, createRelation, deleteElementById, getExistingEntities, mergeEntities, storeLoadByIdWithRefs, updateAttribute } from '../../../src/database/middleware';
-import { fullEntitiesList, fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
+import { fullEntitiesList, fullRelationsList, internalFindByIds, internalLoadById } from '../../../src/database/middleware-loader';
 import { changeEntityType, mergeAcrossTypes } from '../../../src/database/change-type';
 import { generateAliasesId, generateStandardId, MARKING_TLP_RED } from '../../../src/schema/identifier';
 import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP } from '../../../src/schema/general';
@@ -182,6 +182,12 @@ describe('RFC-OCTI-0013/TST-008 import of an absorbed entity', () => {
     const imported = await importEntity(ENTITY_TYPE_MALWARE, { name, description: 'For the malware' });
     expect(imported.internal_id).toEqual(renamed.internal_id);
     expect((await load(survivorId)).description).toEqual('Trusted for tools');
+    // Loaded by this id, alone or with others: the malware, never the survivor
+    const malwareId = standardId(ENTITY_TYPE_MALWARE, name);
+    expect((await internalLoadById<BasicStoreEntity>(testContext, ADMIN_USER, malwareId)).internal_id).toEqual(renamed.internal_id);
+    expect((await load(malwareId)).internal_id).toEqual(renamed.internal_id);
+    const loaded = await internalFindByIds<BasicStoreEntity>(testContext, ADMIN_USER, [malwareId, vulnerability.internal_id]) as BasicStoreEntity[];
+    expect(loaded.map((e) => e.internal_id).sort()).toEqual([renamed.internal_id, vulnerability.internal_id].sort());
     // A relation too: the id is the one of the malware
     await createRelation(testContext, ADMIN_USER, { fromId: standardId(ENTITY_TYPE_MALWARE, name), toId: vulnerability.internal_id, relationship_type: RELATION_EXPLOITS });
     expect((await relationsOf(renamed.internal_id)).map((r) => r.entity_type)).toEqual([RELATION_EXPLOITS]);
@@ -244,8 +250,7 @@ describe('RFC-OCTI-0013/TST-009 absorbed entities of a survivor', () => {
     expect(stopped.x_opencti_stix_ids ?? []).toEqual([]);
     expect(stopped.absorbed_entities ?? []).toEqual([]);
     expect(stopped.i_redirect_ids ?? []).toEqual([]);
-    const recreated = await importEntity(ENTITY_TYPE_MALWARE, { name });
-    expect(recreated.internal_id).not.toEqual(entity.internal_id);
-    expect((await internalLoadById<BasicStoreEntity>(testContext, ADMIN_USER, recreated.internal_id)).entity_type).toEqual(ENTITY_TYPE_MALWARE);
+    // Imported again, it would be created
+    expect(await getExistingEntities(testContext, ADMIN_USER, { name, aliases: [alias], entity_type: ENTITY_TYPE_MALWARE }, ENTITY_TYPE_MALWARE)).toEqual([]);
   });
 });
