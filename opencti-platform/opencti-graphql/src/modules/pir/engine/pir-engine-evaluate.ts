@@ -656,7 +656,6 @@ const listMatchingRelationships = async (
         RELATIONSHIP_QUERY_TYPES,
         {
           ...sideArgs,
-          baseFields: ['updated_at'],
           filters: relaxedFilters,
         },
       ),
@@ -693,7 +692,6 @@ const listMatchingRelationships = async (
         PIR_MANAGER_USER,
         RELATIONSHIP_QUERY_TYPES,
         {
-          baseFields: ['updated_at'],
           filters: andFilterGroups(singleFilterGroup(IDS_FILTER, idsChunk), resolvedFilters, pir.pir_filters, NOT_NEGATIVE_FILTERS),
         },
       ),
@@ -877,7 +875,6 @@ const evaluateContainerRule = async (
   for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, toQuery.map((entityToFlag) => entityToFlag.id))) {
     // The objects of the containers are read to attribute each container to its entities to flag.
     const args = {
-      baseFields: ['updated_at'],
       filters: andFilterGroups(singleFilterGroup(OBJECT_CONTAINS_FILTER, idsChunk), evidenceFilters),
       withoutRels: false,
     };
