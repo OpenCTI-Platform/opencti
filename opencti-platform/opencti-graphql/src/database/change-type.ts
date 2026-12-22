@@ -39,6 +39,7 @@ import { getParentTypes } from '../schema/schemaUtils';
 import { schemaAttributesDefinition } from '../schema/schema-attributes';
 import { generateAliasesIdsForInstance, generateStandardId } from '../schema/identifier';
 import { isStixCoreRelationship, RELATION_RELATED_TO } from '../schema/stixCoreRelationship';
+import { RELATION_GRANTED_TO } from '../schema/stixRefRelationship';
 import { ENTITY_TYPE_STATUS } from '../schema/internalObject';
 import { getCustomFieldDefinitions, isCustomFieldDefinitionOfEntityType } from '../modules/customField/custom-field-cache';
 import type { BasicStoreEntityCustomFieldDefinition, CustomFieldValue } from '../modules/customField/custom-field-types';
@@ -308,14 +309,14 @@ export const isEmptyFieldValue = (name: string, value: unknown) => isEmptyValue(
 // Created by the platform, not the user: the user may not have these markings or see the author, and the change must not
 // fail for it. Published as any creation: a platform that replays the change through a stream gets the note from it
 // (see mergeAsChangeOfType).
-// In a merge, the note is about the absorbed entity. It is created once: a merge replayed from the stream of another
-// platform gets the note from that stream, before the merge.
+// In a merge, the notes are about the absorbed entity. If a run is retried after creating some of them and before
+// changing the document, existing notes for the same audience are reused so none are duplicated or skipped.
 const droppedValuesNoteAbstract = (entity: StoreEntity, survivor?: BasicStoreEntity) => {
   const name = extractEntityRepresentativeName(entity);
   return survivor ? `Values from absorbed ${entity.entity_type} ${name}` : `Values from ${entity.entity_type} ${name}`;
 };
 
-const findDroppedValuesNote = async (context: AuthContext, entity: StoreEntity, abstract: string) => {
+const findDroppedValuesNotes = async (context: AuthContext, entity: StoreEntity, abstract: string) => {
   const notes = await fullEntitiesList<BasicStoreEntity>(context, SYSTEM_USER, [ENTITY_TYPE_CONTAINER_NOTE], {
     filters: {
       mode: FilterMode.And,
@@ -323,16 +324,16 @@ const findDroppedValuesNote = async (context: AuthContext, entity: StoreEntity, 
       filterGroups: [],
     },
   });
-  return notes.find((note) => (note as any).attribute_abstract === abstract);
+  return notes.filter((note) => (note as any).attribute_abstract === abstract);
 };
 
-const createDroppedValuesNote = async (context: AuthContext, entity: StoreEntity, targetType: string, dropped: DroppedValues, survivor?: BasicStoreEntity) => {
+const grantedOrganizationsKey = (organizationIds: string[]) => unique(organizationIds).sort().join(',');
+
+export const createDroppedValuesNote = async (context: AuthContext, entity: StoreEntity, targetType: string, dropped: DroppedValues, survivor?: BasicStoreEntity) => {
   const name = extractEntityRepresentativeName(entity);
   const abstract = droppedValuesNoteAbstract(entity, survivor);
-  if (survivor) {
-    const existing = await findDroppedValuesNote(context, entity, abstract);
-    if (existing) return [existing];
-  }
+  const existingNotes = survivor ? await findDroppedValuesNotes(context, entity, abstract) : [];
+  const grantedKey = buildRefRelationKey(RELATION_GRANTED_TO);
   const intro = survivor
     ? `${entity.entity_type} \`${name}\` merged into ${targetType} \`${extractEntityRepresentativeName(survivor)}\`. ${targetType} has no field for these values:`
     : `\`${name}\` changed from ${entity.entity_type} to ${targetType}. ${targetType} has no field for these values:`;
@@ -346,6 +347,12 @@ const createDroppedValuesNote = async (context: AuthContext, entity: StoreEntity
       '|---|---|',
       ...rows,
     ].join('\n');
+    const targetOrgsKey = grantedOrganizationsKey(organizationIds);
+    const existing = existingNotes.find((note) => (note as any).content === content
+      && grantedOrganizationsKey((note as any)[grantedKey] ?? []) === targetOrgsKey);
+    if (existing) {
+      return Promise.resolve(existing);
+    }
     const input = {
       attribute_abstract: abstract,
       content,
@@ -1317,14 +1324,38 @@ export const mergeAcrossTypes = async (
   try {
     const mergeLock = await lockResources([source.internal_id, target.internal_id, ...targetIdentityIds(source, toType)]);
     lock = mergeLock;
+    // Re-read under the lock: a concurrent run may have finished, changed a type, or written the pending record while we waited
+    const lockedPending = await redisGetChangeTypePendingMerge(source.internal_id);
+    const lockedIsResume = lockedPending?.targetId === target.internal_id;
+    const lockedSource = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, source.internal_id);
+    const lockedTarget = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, target.internal_id);
+    if (!lockedSource || !lockedTarget) {
+      throw FunctionalError('Cannot access all entities for merging', { targetId: target.internal_id, sourceId: source.internal_id });
+    }
+    if (lockedTarget.entity_type !== toType) {
+      throw FunctionalError('The type of the entity changed in the meantime', { id: target.internal_id, fromType: toType, entityType: lockedTarget.entity_type });
+    }
     // The absorbed entity as it was, for the merge event: a platform that replays the stream knows it under this type
-    let original = pending?.original as StoreEntity | undefined;
-    if (!isResume) {
-      original = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, source.internal_id) as StoreEntity;
+    let original = lockedPending?.original as StoreEntity | undefined;
+    if (!lockedIsResume) {
+      if (lockedSource.entity_type === lockedTarget.entity_type) {
+        return undefined;
+      }
+      if (!isTypeConversionAllowed(lockedSource.entity_type, lockedTarget.entity_type)) {
+        throw FunctionalError('Types from different groups can\'t be merged', { targetType: lockedTarget.entity_type, sourceType: lockedSource.entity_type });
+      }
+      original = lockedSource;
       await redisSetChangeTypePendingMerge(source.internal_id, { targetId: target.internal_id, original });
     }
-    const fromType = (original as StoreEntity).entity_type;
-    await changeEntityType(context, user, source.internal_id, { fromType, toType }, onProgress, { mergeInto: target, lock: mergeLock, withNote: opts.withNote });
+    if (!original) {
+      throw FunctionalError('Cannot find the entity to change', { id: source.internal_id });
+    }
+    const fromType = original.entity_type;
+    await changeEntityType(context, user, source.internal_id, { fromType, toType }, onProgress, {
+      mergeInto: lockedTarget as unknown as BasicStoreEntity,
+      lock: mergeLock,
+      withNote: opts.withNote,
+    });
     // Internal attributes aren't merged: the redirect ids join the survivor's before the merge, which deletes the absorbed entity
     const changed = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, source.internal_id);
     const redirectIds: string[] = (changed as any)?.i_redirect_ids ?? [];

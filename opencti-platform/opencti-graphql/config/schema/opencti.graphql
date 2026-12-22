@@ -15612,6 +15612,7 @@ type SynchronizerEditMutations {
 ######## STIX OBJECT
 type StixEditMutations {
   delete(forceDelete: Boolean): ID @auth(for: [KNOWLEDGE_KNUPDATE_KNDELETE])
+  # Same-type merge, and replay of cross-type merges from another platform (user/API cross-type merges use stixDomainObjectEdit.changeType with mergeInto)
   merge(stixObjectsIds: [String]!): StixObject @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE])
 }
 
