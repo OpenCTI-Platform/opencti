@@ -121,8 +121,8 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // +3 by change-type-inferences-test (opencti#3571)
 // +6 by change-type-preview-test (opencti#3571)
 // +16 by cross-type-merge-test (opencti#3571)
-// +9 by absorbed-entities-test (opencti#3571)
-testCreatedCounter.malware = 132; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// +11 by absorbed-entities-test (opencti#3571)
+testCreatedCounter.malware = 134; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -179,8 +179,8 @@ testCreatedCounter['threat-actor'] = 58; // 3 created and deleted by upsert-limi
 // +4 by change-type-inferences-test (opencti#3571)
 // +1 by change-type-preview-test (opencti#3571)
 // +12 by cross-type-merge-test (opencti#3571)
-// +4 by absorbed-entities-test (opencti#3571)
-testCreatedCounter.tool = 29;
+// +5 by absorbed-entities-test (opencti#3571)
+testCreatedCounter.tool = 30;
 testCreatedCounter['tracking-number'] = 1;
 // Counts for:
 // - 3 created and deleted by vocabulary-import-test
@@ -270,8 +270,8 @@ testUpdatedCounter['case-rft'] = 3; // includes 1 by workflow-migration-test (le
 testUpdatedCounter['ipv4-addr'] = 5;
 // 3 updated by stixCyberObservable-test (2 upserts and 1 contributing field update in network traffic deduplication)
 testUpdatedCounter['network-traffic'] = 3;
-// +8 by absorbed-entities-test (opencti#3571)
-testUpdatedCounter.tool = 18;
+// +11 by absorbed-entities-test (opencti#3571)
+testUpdatedCounter.tool = 21;
 // 1 updated by stixCyberObservable-test (software purl upsert with another purl)
 testUpdatedCounter.software = 1;
 testUpdatedCounter.sighting = 8; // 2 upserts in relations-deduplication-test, 1 request access status scope by the status distribution tests of stixCoreObject-test
@@ -294,8 +294,8 @@ export const testMergedCounter: Record<string, number> = {};
 // +1 by change-type-inferences-test (opencti#3571)
 // +1 by change-type-preview-test (opencti#3571)
 // +10 by cross-type-merge-test (opencti#3571)
-// +7 by absorbed-entities-test (opencti#3571)
-testMergedCounter.tool = 28;
+// +9 by absorbed-entities-test (opencti#3571)
+testMergedCounter.tool = 30;
 // +2 by change-type-test (opencti#3571)
 // +4 by change-type-inferences-test (opencti#3571)
 // +1 by cross-type-merge-test (opencti#3571)
@@ -466,8 +466,8 @@ testDeletedCounter['threat-actor'] = 36; // 3 by upsert-limit-dates-test
 // +1 by change-type-inferences-test (opencti#3571)
 // +2 by change-type-preview-test (opencti#3571)
 // +12 by cross-type-merge-test (opencti#3571)
-// +6 by absorbed-entities-test (opencti#3571)
-testDeletedCounter.tool = 35;
+// +9 by absorbed-entities-test (opencti#3571)
+testDeletedCounter.tool = 38;
 // Counts for:
 // - 3 deleted by vocabulary-import-test
 // - 2 created and deleted by stixCoreObject-test (time series breakdown of a vocabulary value with an uppercase indexed form)

@@ -10,6 +10,7 @@ import {
   redirectInputsForUpsert,
   selectRedirectTarget,
 } from '../../../src/database/absorbed-entities';
+import { generateAliasesId } from '../../../src/schema/identifier';
 import type { AbsorbedEntity, StoreEntity } from '../../../src/types/store';
 import type { AuthUser } from '../../../src/types/user';
 
@@ -75,11 +76,26 @@ describe('RFC-OCTI-0013/TST-009 record of the absorbed entities', () => {
     expect(redirectInputsForUpsert(survivor, [{ key: 'name', value: ['Y'] }], { synchronized: true })).toEqual([]);
   });
 
-  it('adds the STIX ids of a redirected import to its entry', () => {
-    const survivor = malware({ x_opencti_stix_ids: ['malware--a'], absorbed_entities: [entryOf('malware--a')] });
-    const inputs = [{ key: 'x_opencti_stix_ids', value: ['malware--a', 'malware--new'] }];
-    const [input] = redirectInputsForUpsert(survivor, inputs, { redirectedId: 'malware--a' });
-    expect(input).toEqual({ key: 'absorbed_entities', value: [entryOf('malware--a', { stix_ids: ['malware--new'] })] });
+  it('adds the ids brought by a redirected import to its entry', () => {
+    const aliasId = (name: string) => generateAliasesId([name], { entity_type: 'Malware' })[0];
+    const entry = entryOf('malware--a', { alias_ids: [aliasId('Known')] });
+    const survivor = malware({ x_opencti_stix_ids: ['malware--a'], aliases: ['Known'], absorbed_entities: [entry], i_redirect_ids: [aliasId('Known')] });
+    const redirected = { type: 'Malware', ids: ['malware--a'], names: ['X', 'Known', 'New', 'Refused'] };
+    const inputs = [
+      { key: 'x_opencti_stix_ids', value: ['malware--a', 'malware--new'] },
+      { key: 'aliases', value: ['Known', 'New'] },
+    ];
+    const newIds = ['Known', 'X', 'New'].map(aliasId);
+    expect(redirectInputsForUpsert(survivor, inputs, { redirected })).toEqual([
+      { key: 'absorbed_entities', value: [{ ...entry, stix_ids: ['malware--new'], alias_ids: newIds }] },
+      { key: 'i_redirect_ids', value: newIds },
+    ]);
+    // Nothing new to learn
+    expect(redirectInputsForUpsert(survivor, [], { redirected: { ...redirected, names: ['Known'] } })).toEqual([]);
+    // Recognized by another of its ids than the key
+    const byAlias = { ...redirected, ids: ['malware--other', aliasId('Known')] };
+    expect(redirectInputsForUpsert(survivor, inputs, { redirected: byAlias })).toHaveLength(2);
+    expect(redirectInputsForUpsert(survivor, inputs, { redirected: { ...redirected, ids: ['malware--other'] } })).toEqual([]);
   });
 });
 

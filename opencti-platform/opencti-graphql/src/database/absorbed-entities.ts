@@ -4,9 +4,11 @@
 // Not behind CROSS_TYPE_MERGE: nothing here starts a merge, and the redirects already written must work with the flag off.
 import { extractEntityRepresentativeName } from './entity-representative';
 import { checkStixCoreRelationshipMapping } from './stix';
+import { isNotEmptyField } from './utils';
 import { convertTypeToStixType } from './stix-2-1-converter';
 import { getTypeConversionGroup, getTypeConversionTargets, isTypeConversionAllowed, resolveRelationConversion } from './type-conversion';
 import { absorbedEntities, customFieldValues, iRedirectIds, xOpenctiStixIds } from '../schema/attribute-definition';
+import { generateAliasesId, normalizeName } from '../schema/identifier';
 import { schemaAttributesDefinition } from '../schema/schema-attributes';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import { isStixCoreRelationship } from '../schema/stixCoreRelationship';
@@ -19,6 +21,7 @@ import type { EditInput } from '../generated/graphql';
 const unique = <T>(values: T[]): T[] => [...new Set(values)];
 
 type RedirectFields = Partial<Pick<BasicStoreEntity, 'absorbed_entities' | 'i_redirect_ids' | 'i_aliases_ids' | 'x_opencti_stix_ids'>>;
+interface NamedEntity { name?: string; aliases?: string[] }
 type AbsorbingEntity = RedirectFields & { standard_id: string };
 export interface Redirects { absorbed_entities: AbsorbedEntity[]; i_redirect_ids: string[] }
 
@@ -85,29 +88,68 @@ export const mergeRedirects = (survivor: AbsorbingEntity, sources: RedirectField
   };
 };
 
-// What an upsert that changes the STIX ids of a survivor changes in its record:
-// - a perfect synchronization that removes the key of an entry removes the entry: the redirect was stopped upstream;
-// - the STIX ids brought by the import of an absorbed entity join its entry (redirectedId: the standard id of the import).
+// The import of an absorbed entity, applied to its survivor
+export interface RedirectedImport {
+  type: string; // the type received
+  ids: string[]; // the ids it is known by, its standard id first
+  names: string[]; // its name and aliases
+}
+
+// The entry of the absorbed entity an import describes: by its key, then by any of its ids
+const findImportedEntry = (entries: AbsorbedEntity[], { ids }: RedirectedImport) => {
+  return entries.find((entry) => entry.id === ids[0])
+    ?? entries.find((entry) => [entry.id, ...entry.stix_ids, ...entry.alias_ids].some((id) => ids.includes(id)));
+};
+
+// The ids an import teaches join the entry of the absorbed entity: its new STIX ids, and the ids its names have under the type
+// received. Only the names the survivor has after the upsert: not those refused, or that belong to another entity.
+const learnIdsFromImport = (element: RedirectFields & NamedEntity, inputs: EditInput[], redirected: RedirectedImport): EditInput[] => {
+  const entries = element.absorbed_entities ?? [];
+  const imported = findImportedEntry(entries, redirected);
+  if (!imported) {
+    return [];
+  }
+  const valuesOf = (key: string) => inputs.filter((input) => input.key === key).flatMap((input) => (input.value ?? []) as string[]);
+  const currentIds: string[] = element.x_opencti_stix_ids ?? [];
+  const newStixIds = valuesOf(xOpenctiStixIds.name).filter((id) => !currentIds.includes(id));
+  const survivorNames = new Set([element.name, ...(element.aliases ?? []), ...valuesOf('name'), ...valuesOf('aliases')]
+    .filter((name) => isNotEmptyField(name)).map((name) => normalizeName(name)));
+  const takenNames = redirected.names.filter((name) => isNotEmptyField(name) && survivorNames.has(normalizeName(name)));
+  const redirectIds = element.i_redirect_ids ?? [];
+  const newAliasIds = (generateAliasesId(takenNames, { entity_type: redirected.type }) as string[])
+    .filter((id) => id !== imported.id && !redirectIds.includes(id));
+  if (newStixIds.length === 0 && newAliasIds.length === 0) {
+    return [];
+  }
+  const learned = { ...imported, stix_ids: unique([...imported.stix_ids, ...newStixIds]), alias_ids: unique([...imported.alias_ids, ...newAliasIds]) };
+  const learnedInputs: EditInput[] = [{ key: absorbedEntities.name, value: entries.map((entry) => (entry === imported ? learned : entry)) }];
+  if (newAliasIds.length > 0) {
+    learnedInputs.push({ key: iRedirectIds.name, value: [...redirectIds, ...newAliasIds] });
+  }
+  return learnedInputs;
+};
+
+// What an upsert of a survivor changes in its record:
+// - the import of an absorbed entity teaches the new ids it is known by;
+// - a perfect synchronization that removes the key of an entry removes the entry: the redirect was stopped upstream.
 export const redirectInputsForUpsert = (
-  element: RedirectFields,
+  element: RedirectFields & NamedEntity,
   inputs: EditInput[],
-  opts: { synchronized?: boolean; redirectedId?: string },
+  opts: { synchronized?: boolean; redirected?: RedirectedImport },
 ): EditInput[] => {
   const entries = element.absorbed_entities ?? [];
+  if (entries.length === 0) {
+    return [];
+  }
+  if (opts.redirected) {
+    return learnIdsFromImport(element, inputs, opts.redirected);
+  }
   const stixIdsInput = inputs.find((input) => input.key === xOpenctiStixIds.name);
-  if (entries.length === 0 || !stixIdsInput) {
+  if (!stixIdsInput) {
     return [];
   }
   const currentIds: string[] = element.x_opencti_stix_ids ?? [];
   const nextIds = (stixIdsInput.value ?? []) as string[];
-  if (opts.redirectedId) {
-    const newIds = nextIds.filter((id) => !currentIds.includes(id));
-    if (newIds.length === 0 || !entries.some((entry) => entry.id === opts.redirectedId)) {
-      return [];
-    }
-    const value = entries.map((entry) => (entry.id === opts.redirectedId ? { ...entry, stix_ids: unique([...entry.stix_ids, ...newIds]) } : entry));
-    return [{ key: absorbedEntities.name, value }];
-  }
   if (!opts.synchronized) {
     return [];
   }

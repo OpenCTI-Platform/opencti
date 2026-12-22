@@ -85,6 +85,38 @@ describe('RFC-OCTI-0013/TST-008 import of an absorbed entity', () => {
     expect(survivor.absorbed_entities?.[0].stix_ids).toEqual([stixId, otherId]);
   });
 
+  it('learns the aliases and the name brought by a redirected import', async () => {
+    const [first, learnedAlias, learnedName] = ['learner', 'learned alias', 'learned name'].map((n) => `RED ${n} ${suffix}`);
+    const learnerStixId = 'malware--7e1d6a0c-3f52-4b0e-9d57-64c1a8f0b933';
+    const learner = await importEntity(ENTITY_TYPE_MALWARE, { name: first, stix_id: learnerStixId });
+    await toTool(learner.internal_id);
+    await importEntity(ENTITY_TYPE_MALWARE, { name: first, aliases: [learnedAlias] });
+    // Another source only knows the alias
+    expect((await importEntity(ENTITY_TYPE_MALWARE, { name: learnedAlias })).internal_id).toEqual(learner.internal_id);
+    // Recognized by its STIX id, under a new name
+    await importEntity(ENTITY_TYPE_MALWARE, { name: learnedName, stix_id: learnerStixId });
+    expect((await importEntity(ENTITY_TYPE_MALWARE, { name: learnedName })).internal_id).toEqual(learner.internal_id);
+    const survivor = await load(learner.internal_id);
+    const learnedIds = [learnedAlias, learnedName].map((n) => aliasId(ENTITY_TYPE_MALWARE, n));
+    expect(survivor.i_redirect_ids).toEqual(expect.arrayContaining(learnedIds));
+    expect(survivor.absorbed_entities).toHaveLength(1);
+    expect(survivor.absorbed_entities?.[0].alias_ids).toEqual(expect.arrayContaining(learnedIds));
+  });
+
+  it('does not learn an alias the survivor did not take', async () => {
+    const weakName = `RED weak ${suffix}`;
+    const refusedAlias = `RED refused ${suffix}`;
+    const weak = await importEntity(ENTITY_TYPE_MALWARE, { name: weakName, confidence: 90 });
+    await toTool(weak.internal_id);
+    const other = await importEntity(ENTITY_TYPE_TOOL, { name: refusedAlias });
+    // The alias is the name of another tool
+    await importEntity(ENTITY_TYPE_MALWARE, { name: weakName, aliases: [refusedAlias], confidence: 90 });
+    const survivor = await load(weak.internal_id);
+    expect(survivor.aliases ?? []).not.toContain(refusedAlias);
+    expect(survivor.i_redirect_ids ?? []).not.toContain(aliasId(ENTITY_TYPE_MALWARE, refusedAlias));
+    expect((await load(other.internal_id)).i_redirect_ids ?? []).toEqual([]);
+  });
+
   it('adapts a relation the survivor does not allow, once', async () => {
     const relation = {
       fromId: standardId(ENTITY_TYPE_MALWARE, name),

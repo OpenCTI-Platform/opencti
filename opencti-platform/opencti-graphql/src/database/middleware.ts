@@ -243,6 +243,7 @@ import {
   isRedirectedImport,
   keepReceivedTypeFirst,
   mergeRedirects,
+  type RedirectedImport,
   redirectInputsForUpsert,
   selectRedirectTarget,
 } from './absorbed-entities';
@@ -4057,8 +4058,8 @@ const upsertElement = async (
   element: BasicStoreBase,
   type: string,
   basePatch: Record<string, any>,
-  // redirectedId: the standard id of the absorbed entity imported, when the element is its survivor (opencti#20692)
-  opts: { elementAlreadyResolved?: boolean; redirectedId?: string } & UpdateAttributeMetaResolvedOpts = {},
+  // redirected: the import of an absorbed entity, when the element is its survivor (opencti#20692)
+  opts: { elementAlreadyResolved?: boolean; redirected?: RedirectedImport } & UpdateAttributeMetaResolvedOpts = {},
 ) => {
   // -- Independent update
   let resolvedElement = element as StoreObject;
@@ -4106,7 +4107,7 @@ const upsertElement = async (
   const inputs = await generateInputsForUpsert(context, user, resolvedElement, type, updatePatch, confidenceForUpsert, validEnterpriseEdition) as EditInput[];
   pushAll(inputs, redirectInputsForUpsert(resolvedElement as BasicStoreEntity, inputs, {
     synchronized: context.synchronizedUpsert === true,
-    redirectedId: opts.redirectedId,
+    redirected: opts.redirected,
   }));
 
   // -- If modifications need to be done, add updated_at and modified
@@ -4616,7 +4617,7 @@ const upsertRedirectedEntity = async (
   survivor: BasicStoreEntity,
   receivedType: string,
   resolvedInput: Record<string, any>,
-  opts: CreateEntityRawOpts & { locks: string[]; redirectedId: string },
+  opts: CreateEntityRawOpts & { locks: string[] },
 ) => {
   const survivorType = survivor.entity_type;
   const element = await storeLoadByIdWithRefs<StoreEntity>(context, user, survivor.internal_id, { type: survivorType });
@@ -4632,7 +4633,12 @@ const upsertRedirectedEntity = async (
     const isNameTaken = others.some((e) => [e.name, ...(e.aliases ?? [])].some((name) => normalizeName(name) === normalizeName(input.name)));
     input = cleanEntityForIdsCollision(isNameTaken ? { ...input, name: element.name } : input, survivorType, element, others);
   }
-  return upsertElement(context, user, element, survivorType, input, { ...opts, elementAlreadyResolved: true });
+  const redirected = {
+    type: receivedType,
+    ids: getInputIds(receivedType, resolvedInput, false),
+    names: [resolvedInput.name, ...(resolvedInput.aliases ?? [])],
+  };
+  return upsertElement(context, user, element, survivorType, input, { ...opts, elementAlreadyResolved: true, redirected });
 };
 
 const internalCreateEntityRaw = async (
@@ -4767,7 +4773,7 @@ const internalCreateEntityRaw = async (
           // Capped above with the override of the received type
           redirectedInput.confidence = controlCreateInputWithUserConfidence(user, rawInput as ObjectWithConfidence, survivor.entity_type).confidenceLevelToApply;
         }
-        return await upsertRedirectedEntity(context, user, survivor, type, redirectedInput, { ...opts, locks: participantIds, redirectedId: standardId });
+        return await upsertRedirectedEntity(context, user, survivor, type, redirectedInput, { ...opts, locks: participantIds });
       }
       if (filteredEntities.length === 1) {
         const upsertEntityOpts = { ...opts, locks: participantIds, bypassIndividualUpdate: true, elementAlreadyResolved: true };
