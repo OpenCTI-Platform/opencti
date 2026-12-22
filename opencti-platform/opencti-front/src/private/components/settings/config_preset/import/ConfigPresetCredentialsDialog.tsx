@@ -30,6 +30,40 @@ const inputType = (secret: boolean, type: string) => {
   return type === 'integer' || type === 'number' ? 'number' : 'text';
 };
 
+type Translate = ReturnType<typeof useFormatter>['t_i18n'];
+
+// The sentences of the backend, matched here to be translated; any other one (the schema of a connector) is shown as is
+export const translateCredentialDescription = (t_i18n: Translate, description: string): string => {
+  switch (description) {
+    case 'URL of the webhook': return t_i18n('URL of the webhook');
+    case 'Password of the user of the URI': return t_i18n('Password of the user of the URI');
+    case 'Username of the basic authentication': return t_i18n('Username of the basic authentication');
+    case 'Password of the basic authentication': return t_i18n('Password of the basic authentication');
+    case 'Bearer token': return t_i18n('Bearer token');
+    case 'Client certificate': return t_i18n('Client certificate');
+    case 'Private key of the client certificate': return t_i18n('Private key of the client certificate');
+    case 'Certificate authority': return t_i18n('Certificate authority');
+    default: break;
+  }
+  const header = description.match(/^Value of the header (.+)$/)?.[1];
+  if (header) {
+    return t_i18n('Value of the header {name}', { values: { name: header } });
+  }
+  const parameter = description.match(/^Value of the parameter (.+)$/)?.[1];
+  if (parameter) {
+    return t_i18n('Value of the parameter {name}', { values: { name: parameter } });
+  }
+  const uriParameter = description.match(/^Value of the URI parameter (.+)$/)?.[1];
+  if (uriParameter) {
+    return t_i18n('Value of the URI parameter {name}', { values: { name: uriParameter } });
+  }
+  const queryAttribute = description.match(/^Default value of (.+)$/)?.[1];
+  if (queryAttribute) {
+    return t_i18n('Default value of {name}', { values: { name: queryAttribute } });
+  }
+  return description;
+};
+
 // The values are held in memory and sent with each import, never saved
 const ConfigPresetCredentialsDialog: FunctionComponent<ConfigPresetCredentialsDialogProps> = ({ open, itemLabel, credentials, values, onClose, onSubmit }) => {
   const { t_i18n } = useFormatter();
@@ -53,7 +87,7 @@ const ConfigPresetCredentialsDialog: FunctionComponent<ConfigPresetCredentialsDi
             autoComplete={secret ? 'new-password' : 'off'}
             label={key}
             required={required}
-            helperText={description || undefined}
+            helperText={translateCredentialDescription(t_i18n, description) || undefined}
             value={draft[key] ?? ''}
             onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.value }))}
           />
