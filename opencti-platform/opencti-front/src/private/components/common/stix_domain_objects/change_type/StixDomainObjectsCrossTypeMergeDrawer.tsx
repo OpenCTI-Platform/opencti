@@ -1,4 +1,4 @@
-import React, { ComponentProps, useEffect, useRef, useState } from 'react';
+import React, { ComponentProps, useCallback, useEffect, useRef, useState } from 'react';
 import { graphql } from 'react-relay';
 import { commitLocalUpdate } from 'relay-runtime';
 import { Link, useNavigate } from 'react-router';
@@ -209,13 +209,15 @@ const StepHeader = ({ step, absorbed, survivor }: { step: 1 | 2; absorbed: Cross
   );
 };
 
+// "failed": the entities are still there, to merge again
+type DrawerStep = 1 | 2 | 'task' | 'failed';
+
 interface CrossTypeMergeContentProps {
   entities: ReadonlyArray<CrossTypeMergeEntity>;
   initialSurvivorId?: string;
   initialStep: 1 | 2;
   onClose: () => void;
-  onCompleted?: () => void;
-  onStepChange: (step: 1 | 2 | 'task') => void;
+  onStepChange: (step: DrawerStep) => void;
   onBack?: () => void;
 }
 
@@ -224,7 +226,6 @@ const CrossTypeMergeContent = ({
   initialSurvivorId,
   initialStep,
   onClose,
-  onCompleted,
   onStepChange,
   onBack,
 }: CrossTypeMergeContentProps) => {
@@ -254,9 +255,11 @@ const CrossTypeMergeContent = ({
     };
   }, []);
 
+  const failed = !!task?.error && !task.merged;
   useEffect(() => {
-    onStepChange(task ? 'task' : step);
-  }, [step, task, onStepChange]);
+    if (failed) onStepChange('failed');
+    else onStepChange(task ? 'task' : step);
+  }, [step, task, failed, onStepChange]);
 
   // Step 2: compute the preview without writing anything
   useEffect(() => {
@@ -315,7 +318,6 @@ const CrossTypeMergeContent = ({
     commitLocalUpdate(environment, (store) => {
       store.delete(absorbed.id);
     });
-    onCompleted?.();
     onClose();
     navigate(`${resolveLink(survivor.entity_type)}/${survivor.id}`);
   };
@@ -594,6 +596,7 @@ interface StixDomainObjectsCrossTypeMergeDrawerProps {
   entities: ReadonlyArray<CrossTypeMergeEntity>;
   initialSurvivorId?: string;
   initialStep?: 1 | 2;
+  // The drawer closes with the merge done or still running: the absorbed entity is no longer one to select
   onCompleted?: () => void;
   // Where "Back" goes from the review when the drawer opened on it: the survivor choice by default
   onBack?: () => void;
@@ -609,12 +612,22 @@ const StixDomainObjectsCrossTypeMergeDrawer = ({
   onBack,
 }: StixDomainObjectsCrossTypeMergeDrawerProps) => {
   const { t_i18n } = useFormatter();
-  const [drawerStep, setDrawerStep] = useState<1 | 2 | 'task'>(initialStep);
+  const [drawerStep, setDrawerStep] = useState<DrawerStep>(initialStep);
+  // Read when closing: the follow-up of the task closes the drawer from a callback created at an earlier step
+  const currentStep = useRef<DrawerStep>(initialStep);
+  const handleStepChange = useCallback((step: DrawerStep) => {
+    currentStep.current = step;
+    setDrawerStep(step);
+  }, []);
+  const handleClose = () => {
+    if (currentStep.current === 'task') onCompleted?.();
+    onClose();
+  };
   return (
     <Drawer
       title={t_i18n('Merge entities')}
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       size={drawerStep === 2 ? 'large' : 'medium'}
       onExited={() => setDrawerStep(initialStep)}
     >
@@ -624,9 +637,8 @@ const StixDomainObjectsCrossTypeMergeDrawer = ({
             entities={entities}
             initialSurvivorId={initialSurvivorId}
             initialStep={initialStep}
-            onClose={onClose}
-            onCompleted={onCompleted}
-            onStepChange={setDrawerStep}
+            onClose={handleClose}
+            onStepChange={handleStepChange}
             onBack={onBack}
           />
         </React.Suspense>

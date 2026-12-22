@@ -233,4 +233,29 @@ describe('RFC-OCTI-0013/TST-005 StixDomainObjectsCrossTypeMergeDrawer', () => {
     expect(mocks.navigate).toHaveBeenCalledWith('/dashboard/arsenal/tools/tool-1');
     expect(onCompleted).toHaveBeenCalled();
   });
+
+  it('clears the selection when closed while the merge runs, and keeps it when the merge failed', async () => {
+    mocks.commit.mockImplementation(({ onCompleted: done }) => done({ stixDomainObjectEdit: { changeType: { id: 'task-1' } } }));
+    const mergeThenClose = async (shown: string) => {
+      const onClose = vi.fn();
+      const onCompleted = vi.fn();
+      const { user, unmount } = testRender(
+        <StixDomainObjectsCrossTypeMergeDrawer open onClose={onClose} onCompleted={onCompleted} entities={[tool, malware]} initialStep={2} />,
+      );
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Merge' })).toBeEnabled());
+      await user.click(screen.getByRole('button', { name: 'Merge' }));
+      await screen.findByText(shown);
+      const closeButtons = screen.getAllByRole('button', { name: 'Close' });
+      await user.click(closeButtons[closeButtons.length - 1]);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      unmount();
+      return onCompleted;
+    };
+
+    mocks.readTask.mockResolvedValue(task({ completed: false }));
+    expect(await mergeThenClose('The merge runs in the background. You can close this panel: it goes on.')).toHaveBeenCalledTimes(1);
+
+    mocks.readTask.mockResolvedValue(task({ work: { errors: [{ message: 'Lock timeout', source: 'malware-1' }] } }));
+    expect(await mergeThenClose('The merge failed')).not.toHaveBeenCalled();
+  });
 });
