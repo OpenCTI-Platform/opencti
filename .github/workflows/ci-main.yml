@@ -217,14 +217,14 @@ jobs:
         run: |
           runs_url="repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?per_page=100"
           codecov='[.check_runs[] | select(.app.slug == "codecov" and (.name | startswith("codecov/")))]'
-          deadline=$((SECONDS + 900))
+          deadline=$((SECONDS + 480))
           previous=""
           ready=false
           while :; do
             if runs=$(gh api "$runs_url" --jq "$codecov"); then
-              read -r total pending stale latest <<< "$(jq -r --arg start "$BATCH_START" '"\(length) \(map(select(.status != "completed")) | length) \(map(select(.status == "completed" and .completed_at < $start)) | length) \(map(.completed_at // "") | max // "")"' <<< "$runs")"
-              # An unchanged latest result across two polls means Codecov processed every upload of this run
-              if [ "${total:-0}" -gt 0 ] && [ "$pending" -eq 0 ] && [ "$stale" -eq 0 ] && [ "$latest" = "$previous" ]; then
+              read -r total pending fresh latest <<< "$(jq -r --arg start "$BATCH_START" '"\(length) \(map(select(.status != "completed")) | length) \(map(select(.status == "completed" and .completed_at >= $start)) | length) \(map(.completed_at // "") | max // "")"' <<< "$runs")"
+              # Codecov leaves a check untouched when its result is unchanged: one refreshed check and a stable latest result prove the batch is processed
+              if [ "${total:-0}" -gt 0 ] && [ "$pending" -eq 0 ] && [ "$fresh" -gt 0 ] && [ "$latest" = "$previous" ]; then
                 ready=true
                 break
               fi
@@ -234,8 +234,10 @@ jobs:
             sleep 30
           done
           failed=""
+          since="$BATCH_START"
+          if [ "$ready" = true ]; then since="1970-01-01T00:00:00Z"; fi
           if runs=$(gh api "$runs_url" --jq "$codecov"); then
-            failed=$(jq -r --arg start "$BATCH_START" '.[] | select(.status == "completed" and .completed_at >= $start and .conclusion == "failure") | "\(.name): \(.output.title // .conclusion)"' <<< "$runs")
+            failed=$(jq -r --arg start "$since" '.[] | select(.status == "completed" and .completed_at >= $start and .conclusion == "failure") | "\(.name): \(.output.title // .conclusion)"' <<< "$runs")
           fi
           if [ -n "$failed" ]; then
             echo "::error::Coverage is below target"
