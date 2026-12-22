@@ -305,6 +305,39 @@ describe('RFC-OCTI-0013/TST-006 Merge of entities of different types', () => {
     expect(notes).toEqual([]);
   });
 
+  it('preserves date-distinct source relations alongside an undated survivor relation', async () => {
+    const tool = await create(ENTITY_TYPE_TOOL, { name: `CTM dated tool ${suffix}` });
+    const malware = await create(ENTITY_TYPE_MALWARE, { name: `CTM dated malware ${suffix}` });
+    await createRelation(testContext, ADMIN_USER, {
+      fromId: tool.internal_id,
+      toId: ends.attackPattern.internal_id,
+      relationship_type: RELATION_USES,
+    });
+    await createRelation(testContext, ADMIN_USER, {
+      fromId: malware.internal_id,
+      toId: ends.attackPattern.internal_id,
+      relationship_type: RELATION_USES,
+      start_time: '2022-01-01T00:00:00.000Z',
+      stop_time: '2022-12-31T00:00:00.000Z',
+    });
+    await createRelation(testContext, ADMIN_USER, {
+      fromId: malware.internal_id,
+      toId: ends.attackPattern.internal_id,
+      relationship_type: RELATION_USES,
+      start_time: '2023-01-01T00:00:00.000Z',
+      stop_time: '2023-12-31T00:00:00.000Z',
+    });
+    const preview = await previewMerge(testContext, ADMIN_USER, tool.internal_id, malware.internal_id);
+    expect(movingTypes(preview)).toEqual({ [RELATION_USES]: 2 });
+
+    await mergeAcrossTypes(testContext, ADMIN_USER, tool.internal_id, [malware.internal_id]);
+
+    const after = (await relationsOf(tool.internal_id)).filter(
+      (r) => r.relationship_type === RELATION_USES && r.toId === ends.attackPattern.internal_id,
+    );
+    expect(after.length).toBe(3);
+  });
+
   it('names the absorbed entity with its type in the merge message', () => {
     const tool = { entity_type: ENTITY_TYPE_TOOL, name: 'Mimikatz' };
     expect(generateMergeMessage(tool, [{ entity_type: ENTITY_TYPE_MALWARE, name: 'Mimikatz (malware)' }]))

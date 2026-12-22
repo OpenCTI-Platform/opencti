@@ -2147,6 +2147,14 @@ const ed = (date?: string) => isEmptyField(date) || date === FROM_START_STR || d
 const noDate = (
   e: { first_seen?: string; last_seen?: string; start_time?: string; stop_time?: string },
 ) => ed(e.first_seen) && ed(e.last_seen) && ed(e.start_time) && ed(e.stop_time);
+const normalizedRelationDate = (value: unknown, defaultValue: string) => {
+  if (isEmptyField(value)) return '';
+  const iso = new Date(value as string).toISOString();
+  return iso === defaultValue ? '' : iso;
+};
+const coreRelationDateKey = (e: { start_time?: unknown; stop_time?: unknown }) => {
+  return `${normalizedRelationDate(e.start_time, FROM_START_STR)}|${normalizedRelationDate(e.stop_time, UNTIL_END_STR)}`;
+};
 // Exported for direct unit/benchmark testing of the merge relation filtering algorithm.
 export const filterTargetByExisting = async (
   context: AuthContext,
@@ -2154,7 +2162,9 @@ export const filterTargetByExisting = async (
   redirectSide: 'from' | 'to',
   sourcesDependencies: MergeEntitiesDependency,
   targetDependencies: MergeEntitiesDependency,
+  opts: { preserveDateDistinctCoreRelations?: boolean } = {},
 ): Promise<{ deletions: BasicStoreRelation[]; redirects: MergeEntityDependency[] }> => {
+  const { preserveDateDistinctCoreRelations = false } = opts;
   const cache = new Set<string>();
   const filtered: MergeEntityDependency[] = [];
   const sources = sourcesDependencies[`i_relations_${redirectSide}`];
@@ -2186,9 +2196,16 @@ export const filterTargetByExisting = async (
   }
   for (let index = 0; index < sources.length; index += 1) {
     const source = sources[index];
+    const preserveByDates = preserveDateDistinctCoreRelations
+      && isStixCoreRelationship(source.i_relation.entity_type)
+      && !isInferredIndex(source.i_relation._index);
+    const sourceDateKey = preserveByDates ? coreRelationDateKey(source.i_relation as unknown as { start_time?: unknown; stop_time?: unknown }) : '';
     // If the relation source is already in target = filtered
     const matchingTargets = targetsIndex.get(source.i_relation.entity_type)?.get(source.internal_id);
-    const hasExistingTarget = matchingTargets !== undefined && matchingTargets.some((t) => noDate(t.i_relation as unknown as any));
+    const hasExistingTarget = matchingTargets !== undefined && (preserveByDates
+      ? matchingTargets.some((t) => !isInferredIndex(t.i_relation._index)
+        && coreRelationDateKey(t.i_relation as unknown as { start_time?: unknown; stop_time?: unknown }) === sourceDateKey)
+      : matchingTargets.some((t) => noDate(t.i_relation as unknown as any)));
     // In case of single meta to move, check if the target have not already this relation.
     // If yes, we keep it, if not we rewrite it
     const relationRefType = redirectSide === 'from' ? source.i_relation.fromType : source.i_relation.toType;
@@ -2197,7 +2214,12 @@ export const filterTargetByExisting = async (
     const targetEntityRelValue = (targetEntity as any)[relationInputName];
     const existingSingleMeta = isSingleMeta && isNotEmptyField(targetEntityRelValue);
     // For single meta only rely on entity type to prevent relation duplications
-    const id = (isSingleMeta && redirectSide === 'from') ? source.i_relation.entity_type : `${source.i_relation.entity_type}-${source.internal_id}`;
+    let id = `${source.i_relation.entity_type}-${source.internal_id}`;
+    if (isSingleMeta && redirectSide === 'from') {
+      id = source.i_relation.entity_type;
+    } else if (preserveByDates) {
+      id = `${source.i_relation.entity_type}|${source.internal_id}|${sourceDateKey}`;
+    }
     // Self ref relationships is not allowed, need to compare the side that will be kept with the target
     const relationSideToKeep = redirectSide === 'from' ? 'toId' : 'fromId';
     const isSelfMeta = isStixRefRelationship(source.i_relation.entity_type) && (targetEntity.internal_id === source.i_relation[relationSideToKeep]);
@@ -2224,9 +2246,9 @@ const mergeEntitiesRaw = async (
   sourceEntities: BasicStoreObject[],
   targetDependencies: MergeEntitiesDependency,
   sourcesDependencies: MergeEntitiesDependency,
-  opts: { chosenFields?: Record<string, any>; allowCoreRelationships?: boolean } = {},
+  opts: { chosenFields?: Record<string, any>; allowCoreRelationships?: boolean; preserveDateDistinctCoreRelations?: boolean } = {},
 ): Promise<void> => {
-  const { chosenFields = {}, allowCoreRelationships = false } = opts;
+  const { chosenFields = {}, allowCoreRelationships = false, preserveDateDistinctCoreRelations = false } = opts;
   // 01 Check if everything is fully resolved.
   const elements = [targetEntity, ...sourceEntities];
   logApp.info(`[OPENCTI] Merging ${sourceEntities.map((i) => i.internal_id).join(',')} in ${targetEntity.internal_id}`);
@@ -2291,9 +2313,14 @@ const mergeEntitiesRaw = async (
   // - EVERYTHING I TARGET (->to) ==> We change to relationship FROM -> TARGET ENTITY
   // - EVERYTHING TARGETING ME (-> from) ==> We change to relationship TO -> TARGET ENTITY
   // region CHANGING FROM
-  const { deletions: fromDeletions, redirects: relationsToRedirectFrom } = await filterTargetByExisting(context, targetEntity, 'from', sourcesDependencies, targetDependencies);
+  const filterOpts = { preserveDateDistinctCoreRelations };
+  const { deletions: fromDeletions, redirects: relationsToRedirectFrom } = await filterTargetByExisting(
+    context, targetEntity, 'from', sourcesDependencies, targetDependencies, filterOpts,
+  );
   // region CHANGING TO
-  const { deletions: toDeletions, redirects: relationsFromRedirectTo } = await filterTargetByExisting(context, targetEntity, 'to', sourcesDependencies, targetDependencies);
+  const { deletions: toDeletions, redirects: relationsFromRedirectTo } = await filterTargetByExisting(
+    context, targetEntity, 'to', sourcesDependencies, targetDependencies, filterOpts,
+  );
   type UpdateConnection = {
     _index: string;
     id: string;
@@ -2620,7 +2647,7 @@ export const mergeEntities = async (
   sourceEntityIds: string[],
   // eventSources: the sources as the merge event shows them, when they changed before the merge (opencti#20690: an entity
   // of another type is merged under its original type)
-  opts: { locks?: string[]; chosenFields?: Record<string, any>; eventSources?: StoreObject[] } & EventOpts = {},
+  opts: { locks?: string[]; chosenFields?: Record<string, any>; eventSources?: StoreObject[]; preserveDateDistinctCoreRelations?: boolean } & EventOpts = {},
 ) => {
   // Pre-checks
   if (sourceEntityIds.includes(targetEntityId)) {

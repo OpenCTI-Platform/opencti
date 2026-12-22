@@ -717,7 +717,9 @@ export const changeTypeOperationCallback = (context, user, task, operations) => 
       };
       try {
         if (mergeInto) {
-          const merged = await mergeAcrossTypes(context, user, mergeInto, [element.internal_id], onProgress);
+          const merged = await mergeAcrossTypes(context, user, mergeInto, [element.internal_id], onProgress, {
+            expectedTypes: { fromType, toType },
+          });
           if (!merged) {
             throw FunctionalError('These entities can no longer be merged', { id: element.internal_id, mergeInto });
           }
