@@ -14,7 +14,7 @@ import setImagesWidth from './utils/pdfImageWidth';
 import setTableFullWidth, { defaultTableLayout, getMaxTableColumnCount, VERY_WIDE_TABLE_COLUMN_THRESHOLD, WIDE_TABLE_COLUMN_THRESHOLD } from './utils/pdfTableWidth';
 import addPageBreaks, { pdfPageBreaks } from './utils/pdfPageBreaks';
 import removeUnnecessaryHtml from './utils/pdfUnnecessarytHtml';
-import normalizeLineHeights from './utils/pdfLineHeight';
+import normalizeLineHeights, { LINE_HEIGHT_OPTIONS } from './utils/pdfLineHeight';
 import pdfBackground from './utils/pdfBackground';
 import pdfHeader from './utils/pdfHeader';
 import pdfFooter from './utils/pdfFooter';
@@ -90,7 +90,7 @@ export const htmlToPdf = (
 
   // Transform html string into a JS object that lib pdfmake can understand.
   const pdfMakeObject = htmlToPdfmake(htmlData, {
-    lineHeightMode: 'fontHeight', // Keeps the PDF spacing of html-to-pdfmake 2.
+    ...LINE_HEIGHT_OPTIONS,
     imagesByReference: true,
     ignoreStyles: ['font-family'], // Ignoring fonts to force Roboto later.
     defaultStyles: {
@@ -242,7 +242,7 @@ export const htmlToPdfReport = async (
 
   // Transform html string into a JS object that lib pdfmake can understand.
   const pdfMakeObject = htmlToPdfmake(htmlData, {
-    lineHeightMode: 'fontHeight', // Keeps the PDF spacing of html-to-pdfmake 2.
+    ...LINE_HEIGHT_OPTIONS,
     removeExtraBlanks: true,
     imagesByReference: true,
     ignoreStyles: ['font-family'], // Ignoring fonts to force Roboto later.

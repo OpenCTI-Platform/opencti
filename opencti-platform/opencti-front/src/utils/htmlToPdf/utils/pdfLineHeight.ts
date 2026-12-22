@@ -77,4 +77,11 @@ const normalizeLineHeights = (content: string) => {
   });
 };
 
+/**
+ * Options that keep the PDF spacing of html-to-pdfmake 2. Version 3 defaults to lineHeightMode "css",
+ * which changes the line heights pdfmake draws. Its typings do not declare this option yet, so it is
+ * spread into the options of htmlToPdfmake, where the excess-property check does not apply.
+ */
+export const LINE_HEIGHT_OPTIONS = { lineHeightMode: 'fontHeight' };
+
 export default normalizeLineHeights;

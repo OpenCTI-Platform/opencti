@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import htmlToPdfmake from 'html-to-pdfmake';
-import normalizeLineHeights from './pdfLineHeight';
+import normalizeLineHeights, { LINE_HEIGHT_OPTIONS } from './pdfLineHeight';
 
 const lineHeightOf = (html: string) => {
   const container = document.createElement('div');
@@ -9,7 +9,7 @@ const lineHeightOf = (html: string) => {
 };
 
 const pdfmakeLineHeightOf = (html: string) => {
-  const [paragraph] = htmlToPdfmake(normalizeLineHeights(html), { lineHeightMode: 'fontHeight' }) as unknown as { lineHeight?: number }[];
+  const [paragraph] = htmlToPdfmake(normalizeLineHeights(html), { ...LINE_HEIGHT_OPTIONS }) as unknown as { lineHeight?: number }[];
   return paragraph.lineHeight;
 };
 
