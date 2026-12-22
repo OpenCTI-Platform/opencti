@@ -1,8 +1,5 @@
-import React, { useState } from 'react';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
-import IconButton from '@common/button/IconButton';
-import MoreVert from '@mui/icons-material/MoreVert';
+import React, { useRef, useState } from 'react';
+import { Icon, IconButton, Menu, MenuContent, MenuItem, MenuTrigger } from '@filigran/design-system';
 import { graphql, useQueryLoader } from 'react-relay';
 import Drawer from '@components/common/drawer/Drawer';
 import { useFormatter } from '../../../../components/i18n';
@@ -26,18 +23,14 @@ export const notifierPopoverDeletionMutation = graphql`
 const NotifierPopover = ({ data, paginationOptions }: { data: NotifierLine_node$data; paginationOptions?: NotifiersLinesPaginationQuery$variables }) => {
   const { t_i18n } = useFormatter();
   const [queryRef, loadQuery] = useQueryLoader<NotifierEditionQuery>(notifierEditionQuery);
-  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+  // The menu must not take the focus back from the drawer or the dialog it opens
+  const openingFromMenu = useRef(false);
   const [displayEdit, setDisplayEdit] = useState<boolean>(false);
   const [commit] = useApiMutation(notifierPopoverDeletionMutation);
   const { canExport } = useNotifierConfigPresetAccess();
   const { exportNotifier, exporting } = useNotifierExport();
-  //  popover
-  const handleOpen = (event: React.MouseEvent<HTMLElement>) => {
-    setAnchorEl(event.currentTarget);
-  };
-  const handleClose = () => setAnchorEl(null);
   // delete
-  const deletion = useDeletion({ handleClose });
+  const deletion = useDeletion({});
   const { setDeleting, handleCloseDelete, handleOpenDelete } = deletion;
   const submitDelete = () => {
     commit({
@@ -57,28 +50,44 @@ const NotifierPopover = ({ data, paginationOptions }: { data: NotifierLine_node$
   const handleDisplayEdit = () => {
     loadQuery({ id: data.id }, { fetchPolicy: 'store-and-network' });
     setDisplayEdit(true);
-    handleClose();
-  };
-  const handleExport = () => {
-    exportNotifier(data.standard_id);
-    handleClose();
   };
   // Loader
   return (
     <>
-      <IconButton
-        aria-label={t_i18n('Open menu')}
-        onClick={handleOpen}
-        aria-haspopup="true"
-        style={{ marginTop: 3 }}
-        color="primary"
-      >
-        <MoreVert />
-      </IconButton>
-      <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={handleClose}>
-        <MenuItem onClick={handleDisplayEdit}>{t_i18n('Update')}</MenuItem>
-        {canExport && <MenuItem onClick={handleExport} disabled={exporting}>{t_i18n('Export')}</MenuItem>}
-        <MenuItem onClick={handleOpenDelete}>{t_i18n('Delete')}</MenuItem>
+      <Menu modal={false}>
+        <MenuTrigger asChild>
+          <IconButton
+            priority="tertiary"
+            aria-label={t_i18n('Open menu')}
+            icon={<Icon name="ellipsis-vertical" size={16} />}
+          />
+        </MenuTrigger>
+        <MenuContent
+          align="end"
+          onCloseAutoFocus={(event: Event) => {
+            if (!openingFromMenu.current) return;
+            openingFromMenu.current = false;
+            event.preventDefault();
+          }}
+        >
+          <MenuItem
+            onSelect={() => {
+              openingFromMenu.current = true;
+              handleDisplayEdit();
+            }}
+          >
+            {t_i18n('Update')}
+          </MenuItem>
+          {canExport && <MenuItem onSelect={() => exportNotifier(data.standard_id)} disabled={exporting}>{t_i18n('Export')}</MenuItem>}
+          <MenuItem
+            onSelect={() => {
+              openingFromMenu.current = true;
+              handleOpenDelete();
+            }}
+          >
+            {t_i18n('Delete')}
+          </MenuItem>
+        </MenuContent>
       </Menu>
       <DeleteDialog
         deletion={deletion}
