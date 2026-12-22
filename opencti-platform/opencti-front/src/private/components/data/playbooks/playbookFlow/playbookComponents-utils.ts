@@ -91,6 +91,18 @@ export const requiredChoiceFields = (schema: PlaybookComponentConfigSchema | nul
   });
 };
 
+/**
+ * Whether a field of a step form depends on another value and must be hidden.
+ * "Apply predefined rule": include_tested_entities applies only to the security coverage rule,
+ * and inferences does not apply to it.
+ */
+export const isConfigurationFieldHidden = (propName: string, values: Pick<PlaybookFlowFormData, 'rule'>): boolean => {
+  const isSecurityCoverageRule = values.rule === 'resolve_security_coverage';
+  if (propName === 'include_tested_entities') return !isSecurityCoverageRule;
+  if (propName === 'inferences') return isSecurityCoverageRule;
+  return false;
+};
+
 /** The required choices a form's values leave empty. */
 export const missingRequiredChoices = (
   schema: PlaybookComponentConfigSchema | null | undefined,

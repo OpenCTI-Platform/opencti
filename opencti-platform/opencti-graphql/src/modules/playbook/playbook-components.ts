@@ -54,6 +54,8 @@ import { PLAYBOOK_AI_AGENT_SEND_COMPONENT } from './components/ai-agent-send-com
 import { PLAYBOOK_XTM_ONE_FLOW_COMPONENT } from './components/xtm-one-flow-component';
 import { PLAYBOOK_NOTIFIER_COMPONENT } from './components/notifier-component';
 import { buildPlaybookEventContext, extractBundleBaseElement } from './playbook-utils';
+import { ENTITY_TYPE_SECURITY_COVERAGE, type StixSecurityCoverage } from '../securityCoverage/securityCoverage-types';
+import { findSecurityCoverageResultIds, findTestedEntityIds } from '../securityCoverage/securityCoverage-domain';
 
 // region built in playbook components
 interface LoggerConfiguration {
@@ -431,6 +433,7 @@ const RESOLVE_NEIGHBORS = 'resolve_neighbors';
 const RESOLVE_INDICATORS = 'resolve_indicators';
 const RESOLVE_OBSERVABLES = 'resolve_observables';
 const RESOLVE_CONTAINER_CONTAINING = 'resolve_containers_containing';
+const RESOLVE_SECURITY_COVERAGE = 'resolve_security_coverage';
 
 type StixWithSeenDates = StixThreatActor | StixCampaign | StixIncident | StixInfrastructure | StixMalware;
 const ENTITIES_DATE_SEEN_PREFIX = ['threat-actor--', 'campaign--', 'incident--', 'infrastructure--', 'malware--'];
@@ -438,6 +441,8 @@ type SeenFilter = { element: StixWithSeenDates; isImpactedBefore: boolean; isImp
 interface RuleConfiguration {
   rule: string;
   inferences: boolean;
+  // Only for RESOLVE_SECURITY_COVERAGE. Optional: the configurations saved before it do not have it.
+  include_tested_entities?: boolean;
 }
 const PLAYBOOK_RULE_COMPONENT_SCHEMA: JSONSchemaType<RuleConfiguration> = {
   type: 'object',
@@ -452,9 +457,11 @@ const PLAYBOOK_RULE_COMPONENT_SCHEMA: JSONSchemaType<RuleConfiguration> = {
         { const: RESOLVE_CONTAINER, title: 'Resolve container references (add in bundle)' },
         { const: RESOLVE_NEIGHBORS, title: 'Resolve neighbors relations and entities (add in bundle)' },
         { const: RESOLVE_CONTAINER_CONTAINING, title: 'Resolve containers containing the entity (add in bundle)' },
+        { const: RESOLVE_SECURITY_COVERAGE, title: 'Resolve Security Coverage linked entities (add in bundle)' },
       ],
     },
     inferences: { type: 'boolean', $ref: 'Include inferred objects', default: false },
+    include_tested_entities: { type: 'boolean', $ref: 'Include tested entities', default: false, nullable: true },
   },
   required: ['rule', 'inferences'],
 };
@@ -473,7 +480,7 @@ const PLAYBOOK_RULE_COMPONENT: PlaybookComponent<RuleConfiguration> = {
     const context = executionContext('playbook_components');
     const baseData = extractBundleBaseElement(dataInstanceId, bundle);
     const { id, type } = baseData.extensions[STIX_EXT_OCTI];
-    const { rule, inferences } = playbookNode.configuration;
+    const { rule, inferences, include_tested_entities: includeTestedEntities = false } = playbookNode.configuration;
     if (rule === RESOLVE_INDICATORS) {
       // RESOLVE_INDICATORS is for now only triggered on observable creation / update
       if (isStixCyberObservable(type)) {
@@ -564,6 +571,21 @@ const PLAYBOOK_RULE_COMPONENT: PlaybookComponent<RuleConfiguration> = {
       const containers = await fullEntitiesList(context, AUTOMATION_MANAGER_USER, [ENTITY_TYPE_CONTAINER], { filters, baseData: true });
       const containersToResolve = containers.map((container) => container.id);
       const elements = await stixLoadByIds(context, AUTOMATION_MANAGER_USER, containersToResolve) as StixObject[];
+      if (elements.length > 0) {
+        pushAll(bundle.objects, elements);
+        return { output_port: 'out', bundle };
+      }
+    }
+    if (rule === RESOLVE_SECURITY_COVERAGE && type === ENTITY_TYPE_SECURITY_COVERAGE) {
+      // Security Coverage -- (object-covered) --> covered entity
+      // Security Coverage <-- (result-of) -- Security Coverage Result -- (has-covered) --> tested entity
+      const securityCoverage = baseData as StixSecurityCoverage;
+      const resultIds = await findSecurityCoverageResultIds(context, AUTOMATION_MANAGER_USER, id);
+      const idsToResolve = [securityCoverage.covered_ref, ...resultIds].filter(isNotEmptyField);
+      if (includeTestedEntities) {
+        pushAll(idsToResolve, await findTestedEntityIds(context, AUTOMATION_MANAGER_USER, resultIds));
+      }
+      const elements = await stixLoadByIds(context, AUTOMATION_MANAGER_USER, R.uniq(idsToResolve)) as StixObject[];
       if (elements.length > 0) {
         pushAll(bundle.objects, elements);
         return { output_port: 'out', bundle };

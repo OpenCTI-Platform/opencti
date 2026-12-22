@@ -530,6 +530,18 @@ export const coverageInformation: NestedObjectAttribute = {
   },
 };
 
+// Date of the latest coverage result: of a security coverage result, of the tested entity of a has-covered relationship
+export const coverageLastResult: DateAttribute = {
+  name: 'coverage_last_result',
+  label: 'Last result',
+  type: 'date',
+  mandatoryType: 'no',
+  editDefault: false,
+  multiple: false,
+  upsert: true,
+  isFilterable: false,
+};
+
 export const opinionsMetrics: ObjectAttribute = {
   name: 'opinions_metrics',
   label: 'Opinion metrics',

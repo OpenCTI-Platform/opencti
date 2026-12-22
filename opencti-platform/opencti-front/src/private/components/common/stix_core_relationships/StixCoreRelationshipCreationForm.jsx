@@ -8,7 +8,7 @@ import * as R from 'ramda';
 import SelectFieldFds, { SelectItem } from '../../../../components/fields/SelectFieldFds';
 import ConfidenceField from '../form/ConfidenceField';
 import { fieldSpacingContainerStyle } from '../../../../utils/field';
-import DateTimePickerField from '../../../../components/DateTimePickerField';
+import DatePickerField from '../../../../components/fields/DatePickerField';
 import MarkdownField from '../../../../components/fields/markdownField/MarkdownField';
 import { hasKillChainPhase } from '../../../../utils/Relation';
 import KillChainPhasesField from '../form/KillChainPhasesField';
@@ -107,6 +107,9 @@ export const stixCoreRelationshipBasicShape = (t, isCoverage = false) => {
   if (isCoverage) {
     return {
       ...baseSchema,
+      coverage_last_result: Yup.date()
+        .typeError(t('The value must be a datetime (yyyy-MM-dd hh:mm (a|p)m)'))
+        .nullable(),
       coverage_information: Yup.array().of(
         Yup.object().shape({
           coverage_name: Yup.string().required(t('This field is required')),
@@ -171,7 +174,7 @@ const StixCoreRelationshipCreationForm = ({
       externalReferences: [],
       objectMarking: defaultMarkingDefinitions ?? [],
       createdBy: defaultCreatedBy ?? '',
-      ...(isCoverage && { coverage_information: [] }),
+      ...(isCoverage && { coverage_information: [], coverage_last_result: defaultTime }),
     },
   );
 
@@ -288,24 +291,16 @@ const StixCoreRelationshipCreationForm = ({
               containerStyle={fieldSpacingContainerStyle}
             />
             <Field
-              component={DateTimePickerField}
+              component={DatePickerField}
               name="start_time"
-              textFieldProps={{
-                label: t_i18n('Start time'),
-                variant: 'outlined',
-                fullWidth: true,
-                style: { marginTop: 20 },
-              }}
+              label={t_i18n('Start time')}
+              style={fieldSpacingContainerStyle}
             />
             <Field
-              component={DateTimePickerField}
+              component={DatePickerField}
               name="stop_time"
-              textFieldProps={{
-                label: t_i18n('Stop time'),
-                variant: 'outlined',
-                fullWidth: true,
-                style: { marginTop: 20 },
-              }}
+              label={t_i18n('Stop time')}
+              style={fieldSpacingContainerStyle}
             />
             <Field
               component={MarkdownField}
@@ -317,10 +312,18 @@ const StixCoreRelationshipCreationForm = ({
               style={fieldSpacingContainerStyle}
             />
             {isCoverage && (
-              <Field
-                component={CoverageInformationField}
-                name="coverage_information"
-              />
+              <>
+                <Field
+                  component={CoverageInformationField}
+                  name="coverage_information"
+                />
+                <Field
+                  component={DatePickerField}
+                  name="coverage_last_result"
+                  label={t_i18n('Last result')}
+                  style={fieldSpacingContainerStyle}
+                />
+              </>
             )}
             {hasKillChainPhase(values.relationship_type) ? (
               <KillChainPhasesField

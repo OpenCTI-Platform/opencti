@@ -4,7 +4,7 @@ import { useFormatter } from '../../../../../components/i18n';
 import { Field, Form, Formik } from 'formik';
 import TextField from '../../../../../components/TextField';
 import Button from '../../../../../components/common/button/Button';
-import DateTimePickerField from '../../../../../components/DateTimePickerField';
+import DatePickerField from '../../../../../components/fields/DatePickerField';
 import { FieldOption, fieldSpacingContainerStyle } from '../../../../../utils/field';
 import CoverageInformationField from '../../../common/form/CoverageInformationField';
 import FormButtonContainer from '@common/form/FormButtonContainer';
@@ -26,6 +26,7 @@ export interface SecurityCoverageResultFormData {
   externalUri: string;
   validFrom: Date | null;
   validTo: Date | null;
+  lastResult: Date | null;
 }
 
 interface SecurityCoverageResultFormDetailsProps {
@@ -58,6 +59,7 @@ const SecurityCoverageResultFormDetails = ({
       ),
     description: Yup.string().nullable(),
     confidence: Yup.number().nullable(),
+    lastResult: Yup.date().nullable().typeError(t_i18n('The value must be a datetime (yyyy-MM-dd hh:mm (a|p)m)')),
     validFrom: Yup.date().nullable().typeError(t_i18n('The value must be a datetime (yyyy-MM-dd hh:mm (a|p)m)')),
     validTo: Yup.date()
       .min(Yup.ref('validFrom'), t_i18n("The end date can't be before start date"))
@@ -91,6 +93,7 @@ const SecurityCoverageResultFormDetails = ({
     objectMarking: [],
     validFrom: null,
     validTo: null,
+    lastResult: new Date(),
     coverageInformation: [
       { coverage_name: null, coverage_score: null },
     ],
@@ -139,20 +142,22 @@ const SecurityCoverageResultFormDetails = ({
             className="mt-4"
           />
           <Field
-            component={DateTimePickerField}
-            name="validFrom"
-            textFieldProps={{
-              label: t_i18n('Valid from'),
-              style: { ...fieldSpacingContainerStyle },
-            }}
+            component={DatePickerField}
+            name="lastResult"
+            label={t_i18n('Last result')}
+            style={fieldSpacingContainerStyle}
           />
           <Field
-            component={DateTimePickerField}
+            component={DatePickerField}
+            name="validFrom"
+            label={t_i18n('Valid from')}
+            style={fieldSpacingContainerStyle}
+          />
+          <Field
+            component={DatePickerField}
             name="validTo"
-            textFieldProps={{
-              label: t_i18n('Valid to'),
-              style: { ...fieldSpacingContainerStyle },
-            }}
+            label={t_i18n('Valid to')}
+            style={fieldSpacingContainerStyle}
           />
           <CreatedByField
             name="createdBy"

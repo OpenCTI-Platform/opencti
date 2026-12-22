@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildUpdatePatchForUpsert, generateAttributesInputsForUpsert, isDateLimitSentinel, isStoredLimitDateKeptValid } from '../../../src/utils/upsert-utils';
 import { FROM_START_STR, UNTIL_END_STR } from '../../../src/utils/format';
 import { ENTITY_TYPE_INDICATOR } from '../../../src/modules/indicator/indicator-types';
+import { RELATION_HAS_COVERED } from '../../../src/schema/stixCoreRelationship';
 import { testContext } from '../../utils/testQuery';
 
 const makeUser = () => ({
@@ -125,6 +126,34 @@ describe('buildUpdatePatchForUpsert - indicator confidence gating', () => {
       const inputs = generateAttributesInputsForUpsert(synchronizedContext, makeUser(), existingIndicator, ENTITY_TYPE_INDICATOR, result, lowerConfidence);
       expect(inputs.find((i) => i.key === 'confidence')).toEqual({ key: 'confidence', value: [20] });
     });
+  });
+});
+
+describe('buildUpdatePatchForUpsert - has-covered coverage_last_result', () => {
+  const confidence = { confidenceLevelToApply: 100, isConfidenceMatch: true, isConfidenceUpper: false };
+  const existingHasCovered = {
+    entity_type: RELATION_HAS_COVERED,
+    standard_id: 'relationship--existing',
+    confidence: 100,
+    start_time: '2026-11-23T08:00:00.000Z',
+    stop_time: UNTIL_END_STR,
+    coverage_last_result: '2026-12-10T08:00:00.000Z',
+  };
+  const upsert = (patch: Record<string, unknown>) => buildUpdatePatchForUpsert(makeUser(), existingHasCovered, RELATION_HAS_COVERED, patch, confidence);
+
+  it('should take a more recent date', () => {
+    const result = upsert({ coverage_last_result: '2026-12-15T08:00:00.000Z' });
+    expect(result.coverage_last_result).toBe('2026-12-15T08:00:00.000Z');
+  });
+
+  it('should keep the stored date when the sent one is older', () => {
+    const result = upsert({ coverage_last_result: '2026-11-25T08:00:00.000Z' });
+    expect(result.coverage_last_result).toBe('2026-12-10T08:00:00.000Z');
+  });
+
+  it('should not add a date when none is sent', () => {
+    const result = upsert({ coverage_information: [{ coverage_name: 'detection', coverage_score: 50 }] });
+    expect(result.coverage_last_result).toBeUndefined();
   });
 });
 

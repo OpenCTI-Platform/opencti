@@ -38,7 +38,7 @@ describe('Component: StixCoreRelationshipCreationForm', () => {
 
   const fromEntities = [{ id: 'from-id', entity_type: 'Security-Coverage-Result', name: 'My coverage result' }];
 
-  const renderForm = (props: { toEntities: unknown[] | undefined; toEntityType?: string }) => {
+  const renderForm = (props: { toEntities: unknown[] | undefined; toEntityType?: string; isCoverage?: boolean }) => {
     testRender(
       <StixCoreRelationshipCreationForm
         fromEntities={fromEntities}
@@ -81,5 +81,24 @@ describe('Component: StixCoreRelationshipCreationForm', () => {
     expect(screen.getByText('CVE-2024-0001')).toBeInTheDocument();
     expect(screen.getByText('Vulnerability')).toBeInTheDocument();
     expect(screen.queryByText('Multiple entities selected')).not.toBeInTheDocument();
+  });
+
+  it('should date the start and stop times with the design system date picker', () => {
+    renderForm({ toEntities: [] });
+
+    expect(screen.getByRole('textbox', { name: 'Start time' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Stop time' })).toBeInTheDocument();
+  });
+
+  it('should propose a last result date, filled with the current date, for a coverage (#20949)', () => {
+    renderForm({ toEntities: [], isCoverage: true });
+
+    expect(screen.getByRole('textbox', { name: 'Last result' })).not.toHaveValue('');
+  });
+
+  it('should not propose a last result date outside a coverage', () => {
+    renderForm({ toEntities: [] });
+
+    expect(screen.queryByRole('textbox', { name: 'Last result' })).not.toBeInTheDocument();
   });
 });

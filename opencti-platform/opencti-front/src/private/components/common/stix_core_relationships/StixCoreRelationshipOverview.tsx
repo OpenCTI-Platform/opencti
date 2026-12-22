@@ -75,6 +75,7 @@ const fragment = graphql`
           coverage_name
           coverage_score
         }
+        coverage_last_result
         creators {
           id
           name
@@ -4443,6 +4444,20 @@ const StixCoreRelationshipOverview = ({
     ? getMainRepresentative(to)
     : t_i18n(`relationship_${to?.entity_type}`);
 
+  // has-covered: the scores and the last result fill the right column, sharing and kill chain phases go under the dates
+  const isHasCovered = relationship_type === 'has-covered';
+  const sharingAndKillChainPhases = (
+    <>
+      <StixCoreRelationshipSharing
+        elementId={stixCoreRelationship.id}
+      />
+      <StixCoreObjectKillChainPhasesView
+        killChainPhases={stixCoreRelationship.killChainPhases}
+        displayIcon
+      />
+    </>
+  );
+
   return (
     <Container>
       <Grid
@@ -4615,22 +4630,25 @@ const StixCoreRelationshipOverview = ({
                     {t_i18n('Stop time')}
                   </Label>
                   {nsdt(stixCoreRelationship.stop_time)}
+                  {isHasCovered && (
+                    <Box sx={{ marginTop: 2 }}>
+                      {sharingAndKillChainPhases}
+                    </Box>
+                  )}
                 </Grid>
                 <Grid size={6}>
-                  {relationship_type === 'has-covered'
-                    && (
-                      <Box sx={{ marginBottom: 2 }}>
-                        <SecurityCoverageInformation coverage_information={coverage_information} />
-                      </Box>
-                    )
+                  {isHasCovered
+                    ? (
+                        <>
+                          <SecurityCoverageInformation coverage_information={coverage_information} />
+                          <Label sx={{ marginTop: 2 }}>
+                            {t_i18n('Last result')}
+                          </Label>
+                          {nsdt(stixCoreRelationship.coverage_last_result)}
+                        </>
+                      )
+                    : sharingAndKillChainPhases
                   }
-                  <StixCoreRelationshipSharing
-                    elementId={stixCoreRelationship.id}
-                  />
-                  <StixCoreObjectKillChainPhasesView
-                    killChainPhases={stixCoreRelationship.killChainPhases}
-                    displayIcon
-                  />
                 </Grid>
               </Grid>
             </Stack>
