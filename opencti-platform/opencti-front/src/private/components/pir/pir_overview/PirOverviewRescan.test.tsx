@@ -70,7 +70,7 @@ describe('Component: PirOverviewRescan', () => {
     expect(screen.getByText('RUNNING step 4 of 4 · 45,210 checked')).toBeDefined();
   });
 
-  it('renders a failed rescan as critical, with its error in the tooltip', async () => {
+  it('renders a failed rescan as critical, without its error in the tooltip', async () => {
     testRender(
       <PirOverviewRescan
         rescan={buildRescan({
@@ -85,7 +85,9 @@ describe('Component: PirOverviewRescan', () => {
 
     await userEvent.hover(label);
 
-    expect(await screen.findByText(/Error: Search engine down/)).toBeDefined();
+    // The tooltip shows the counters only: the error of the scan is kept for the logs.
+    expect(await screen.findByText(/Flagged: 12/)).toBeDefined();
+    expect(screen.queryByText(/Search engine down/)).toBeNull();
   });
 
   it('renders the end date of a completed rescan', () => {
