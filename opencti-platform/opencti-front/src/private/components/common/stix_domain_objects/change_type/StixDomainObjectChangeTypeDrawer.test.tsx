@@ -49,6 +49,7 @@ vi.mock('../../../../../relay/environment', async (importOriginal) => ({
   fetchQuery: (_query: unknown, variables: Variables) => ({
     toPromise: () => {
       if ('entityType' in variables) return mocks.readTargets(variables);
+      if ('survivorId' in variables) return mocks.readPreview(variables);
       return 'newType' in variables ? mocks.readPreview(variables) : mocks.readTask(variables);
     },
   }),
@@ -118,6 +119,18 @@ describe('RFC-OCTI-0013/TST-005 StixDomainObjectChangeTypeDrawer', () => {
     expect(screen.getByRole('button', { name: 'Change type' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Open it' }));
     expect(mocks.navigate).toHaveBeenCalledWith('/dashboard/arsenal/tools/tool-1');
+  });
+
+  it('switches to the cross-type merge drawer at step 2 when clicking Merge into it instead (AC-013)', async () => {
+    mocks.readPreview
+      .mockRejectedValueOnce(refusal({ doc_code: 'CHANGE_TYPE_TARGET_EXISTS', existing_id: 'tool-1', existing_name: 'Emotet' }))
+      .mockResolvedValueOnce({ stixDomainObjectsMergePreview: { ...preview, sourceId: 'malware-1', survivorId: 'tool-1' } });
+    const { user } = await openDrawer();
+
+    await user.click(await screen.findByRole('button', { name: 'Merge into it instead' }));
+
+    await waitFor(() => expect(mocks.readPreview).toHaveBeenCalledWith({ survivorId: 'tool-1', sourceId: 'malware-1' }));
+    expect(await screen.findByRole('button', { name: 'Merge' })).toBeEnabled();
   });
 
   it('refuses without naming a hidden entity of the new type (AC-014)', async () => {

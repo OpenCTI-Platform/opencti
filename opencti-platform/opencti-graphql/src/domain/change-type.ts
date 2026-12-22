@@ -76,7 +76,7 @@ export const stixDomainObjectChangeTypePreviewRelations = async (
   context: AuthContext,
   user: AuthUser,
   id: string,
-  group: { relationshipType: string; side: 'from' | 'to'; otherType: string },
+  group: { relationshipType: string; side: 'from' | 'to'; otherType: string; otherId?: string | null; excludedId?: string | null },
   args: { first?: number | null; after?: string | null },
 ) => {
   enforceEnableFeatureFlag(CROSS_TYPE_MERGE_FEATURE_FLAG);
@@ -86,10 +86,12 @@ export const stixDomainObjectChangeTypePreviewRelations = async (
     throw FunctionalError('Cannot access the entity', { id });
   }
   const previewGroup: PreviewRelationGroup = {
-    ...group,
+    relationshipType: group.relationshipType,
+    side: group.side,
+    otherType: group.otherType,
     entityId: entity.internal_id,
-    excludedId: null,
-    otherId: null,
+    excludedId: group.excludedId ?? null,
+    otherId: group.otherId ?? null,
     action: PreviewRelationAction.Kept,
     newRelationshipType: null,
     count: 0,

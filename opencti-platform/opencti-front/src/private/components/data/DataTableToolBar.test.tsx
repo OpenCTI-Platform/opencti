@@ -1,5 +1,5 @@
 import React, { ComponentProps } from 'react';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender, { createMockUserContext } from '../../../utils/tests/test-render';
 import DataTableToolBar from './DataTableToolBar';
@@ -272,6 +272,88 @@ describe('DataTableToolBar', () => {
       testRender(toolbar(props), { userContext: context });
 
       expect(startButton()).not.toBeInTheDocument();
+    });
+  });
+
+  describe('RFC-OCTI-0013/TST-005 cross-type merge in toolbar', () => {
+    const crossTypeContext = (flagOn = true) => createMockUserContext({
+      me: { id: 'user-1', capabilities: [{ name: 'BYPASS' }], draftContext: null },
+      settings: {
+        platform_enterprise_edition: { license_validated: false },
+        platform_feature_flags: flagOn ? [{ id: 'CROSS_TYPE_MERGE', enable: true }] : [],
+        platform_user_statuses: [],
+      },
+      platformModuleHelpers: { isRuleEngineEnable: () => true },
+      schema: { scos: [], sdos: [], scrs: [], filterKeysSchema: new Map() },
+    });
+
+    it('enables Merge for two entities of compatible types and opens the cross-type merge drawer', async () => {
+      mocks.fetchQuery.mockReturnValue({ toPromise: () => Promise.resolve({ stixDomainObjectChangeTypeTargets: ['Tool'] }) });
+      testRender(toolbar({
+        numberOfSelectedElements: 2,
+        selectedElements: {
+          'malware-1': { id: 'malware-1', entity_type: 'Malware', name: 'Mimikatz' },
+          'tool-1': { id: 'tool-1', entity_type: 'Tool', name: 'Mimikatz' },
+        },
+      }), { userContext: crossTypeContext(true) });
+
+      await waitFor(() => expect(toolbarButton('merge')).toBeEnabled());
+      fireEvent.click(toolbarButton('merge'));
+
+      expect(await screen.findByText('Choose the entity to keep')).toBeInTheDocument();
+      expect(screen.getByText('Different types')).toBeInTheDocument();
+    });
+
+    it('disables Merge for two entities of incompatible groups and for more than two entities of differing types', async () => {
+      mocks.fetchQuery.mockReturnValue({ toPromise: () => Promise.resolve({ stixDomainObjectChangeTypeTargets: ['Tool'] }) });
+      const { unmount } = testRender(toolbar({
+        numberOfSelectedElements: 2,
+        selectedElements: {
+          'malware-1': { id: 'malware-1', entity_type: 'Malware', name: 'Mimikatz' },
+          'is-1': { id: 'is-1', entity_type: 'Intrusion-Set', name: 'APT28' },
+        },
+      }), { userContext: crossTypeContext(true) });
+
+      await waitFor(() => expect(mocks.fetchQuery).toHaveBeenCalled());
+      expect(toolbarButton('merge')).toBeDisabled();
+      unmount();
+
+      testRender(toolbar({
+        numberOfSelectedElements: 3,
+        selectedElements: {
+          'malware-1': { id: 'malware-1', entity_type: 'Malware', name: 'Mimikatz 1' },
+          'malware-2': { id: 'malware-2', entity_type: 'Malware', name: 'Mimikatz 2' },
+          'tool-1': { id: 'tool-1', entity_type: 'Tool', name: 'Mimikatz' },
+        },
+      }), { userContext: crossTypeContext(true) });
+
+      expect(toolbarButton('merge')).toBeDisabled();
+    });
+
+    it('keeps Merge disabled for differing types when the feature flag is off, and keeps today\'s drawer for same-type merges (AC-025)', () => {
+      const { unmount } = testRender(toolbar({
+        numberOfSelectedElements: 2,
+        selectedElements: {
+          'malware-1': { id: 'malware-1', entity_type: 'Malware', name: 'Mimikatz' },
+          'tool-1': { id: 'tool-1', entity_type: 'Tool', name: 'Mimikatz' },
+        },
+      }), { userContext: crossTypeContext(false) });
+
+      expect(toolbarButton('merge')).toBeDisabled();
+      unmount();
+
+      testRender(toolbar({
+        numberOfSelectedElements: 2,
+        selectedElements: {
+          'tool-1': { id: 'tool-1', entity_type: 'Tool', name: 'Mimikatz 1' },
+          'tool-2': { id: 'tool-2', entity_type: 'Tool', name: 'Mimikatz 2' },
+        },
+      }), { userContext: crossTypeContext(true) });
+
+      expect(toolbarButton('merge')).toBeEnabled();
+      fireEvent.click(toolbarButton('merge'));
+      expect(screen.queryByText('Review changes')).not.toBeInTheDocument();
+      expect(screen.getByText('Merged entity')).toBeInTheDocument();
     });
   });
 });

@@ -12,6 +12,7 @@ export interface TypeChangePreviewRelationGroupData {
   readonly relationshipType: string;
   readonly newRelationshipType: string | null | undefined;
   readonly otherType: string;
+  readonly otherId?: string | null | undefined;
   readonly side: 'from' | 'to' | '%future added value';
   readonly count: number;
   readonly combined: number;
@@ -62,6 +63,16 @@ export const contentSummary = (content: ReadonlyArray<TypeChangePreviewContentDa
 };
 
 export const contentTotal = (content: ReadonlyArray<TypeChangePreviewContentData>) => content.reduce((total, c) => total + c.count, 0);
+
+// Markings the survivor gains from the absorbed entity (highest per definition type): warns when access may narrow
+export const raisedMarkings = (
+  fields: ReadonlyArray<{ readonly name: string; readonly survivorValue: string | null | undefined; readonly value: string | null | undefined }>,
+): string[] => {
+  const markingField = fields.find((f) => f.name === 'objectMarking');
+  if (!markingField?.value || markingField.value === markingField.survivorValue) return [];
+  const current = new Set((markingField.survivorValue ?? '').split(', ').filter(Boolean));
+  return markingField.value.split(', ').filter((m) => m && !current.has(m));
+};
 
 const relationLabel = (relationshipType: string, otherType: string, side: TypeChangePreviewRelationGroupData['side'], t: Translate) => {
   const relation = t(`relationship_${relationshipType}`);

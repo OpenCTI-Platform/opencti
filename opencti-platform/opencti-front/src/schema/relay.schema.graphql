@@ -2899,6 +2899,7 @@ type ContextData {
   external_references: [ExternalReference!]
   file_id: String
   from_id: String
+  merged_sources: [MergedSource!]
   message: String!
   pir_ids: [String!]
   pir_match_from: Boolean
@@ -9588,6 +9589,12 @@ enum MemberType {
   User
 }
 
+type MergedSource {
+  entity_name: String!
+  entity_type: String!
+  id: String!
+}
+
 type MessagesStats {
   ack: String
   ack_details: AckDetails
@@ -12766,7 +12773,7 @@ type Query {
   stixCyberObservablesTimeSeries(filters: FilterGroup, search: String, types: [String]): [TimeSeries]
   stixDomainObject(id: String!): StixDomainObject
   stixDomainObjectChangeTypePreview(id: String!, newType: String!): TypeChangePreview
-  stixDomainObjectChangeTypePreviewRelations(after: ID, first: Int, id: String!, otherType: String!, relationshipType: String!, side: TypeChangePreviewSide!): StixCoreRelationshipConnection
+  stixDomainObjectChangeTypePreviewRelations(after: ID, excludedId: String, first: Int, id: String!, otherId: String, otherType: String!, relationshipType: String!, side: TypeChangePreviewSide!): StixCoreRelationshipConnection
   stixDomainObjectChangeTypeTargets(entityType: String!): [String!]!
   stixDomainObjects(after: ID, filters: FilterGroup, first: Int, orderBy: StixDomainObjectsOrdering, orderMode: OrderingMode, pirId: ID, search: String, types: [String]): StixDomainObjectConnection
   stixDomainObjectsDistribution(dateAttribute: String, elementWithTargetTypes: [String], field: String!, filters: FilterGroup, limit: Int, objectId: [String], operation: StatsOperation!, order: String, relationship_type: [String], search: String, toTypes: [String], types: [String]): [Distribution]

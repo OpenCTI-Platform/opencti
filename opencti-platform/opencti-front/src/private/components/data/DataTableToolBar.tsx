@@ -104,6 +104,8 @@ import { objectParticipantFieldMembersSearchQuery } from '../common/form/ObjectP
 import { vocabularyQuery } from '../common/form/OpenVocabField';
 import { statusFieldStatusesSearchQuery } from '../common/form/StatusField';
 import { ItemStatusWorkflow } from '../common/workflow/WorkflowBypassStatus';
+import StixDomainObjectsCrossTypeMergeDrawer, { type CrossTypeMergeEntity } from '../common/stix_domain_objects/change_type/StixDomainObjectsCrossTypeMergeDrawer';
+import { DataTableToolBarChangeTypeTargetsQuery } from './__generated__/DataTableToolBarChangeTypeTargetsQuery.graphql';
 import {
   buildTransitionOptions,
   buildWorkflowStatusOptions,
@@ -384,6 +386,12 @@ export const toolBarUsersLinesSearchQuery = graphql`
     }
 `;
 
+const dataTableToolBarChangeTypeTargetsQuery = graphql`
+  query DataTableToolBarChangeTypeTargetsQuery($entityType: String!) {
+    stixDomainObjectChangeTypeTargets(entityType: $entityType)
+  }
+`;
+
 type WorkflowStatus = DataTableToolBarWorkflowQuery['response']['workflowStatuses'][number];
 
 // An option of the value pickers: an entity, a vocabulary, a status, a workflow transition...
@@ -517,6 +525,9 @@ const DataTableToolBar = ({
   const [displayEnrichment, setDisplayEnrichment] = useState(false);
   const [displayRescan, setDisplayRescan] = useState(false);
   const [displayMerge, setDisplayMerge] = useState(false);
+  const [displayCrossTypeMerge, setDisplayCrossTypeMerge] = useState(false);
+  const [crossTypeMergeEntities, setCrossTypeMergeEntities] = useState<CrossTypeMergeEntity[]>([]);
+  const [crossTypeCompatible, setCrossTypeCompatible] = useState<boolean | null>(null);
   const [displayAddInContainer, setDisplayAddInContainer] = useState(false);
   const [displayShare, setDisplayShare] = useState(false);
   const [displayUnshare, setDisplayUnshare] = useState(false);
@@ -729,6 +740,11 @@ const DataTableToolBar = ({
 
   const handleCloseMerge = () => {
     setDisplayMerge(false);
+  };
+
+  const handleCloseCrossTypeMerge = () => {
+    setDisplayCrossTypeMerge(false);
+    setCrossTypeMergeEntities([]);
   };
 
   const handleAddStep = () => {
@@ -2259,8 +2275,73 @@ const DataTableToolBar = ({
     ]);
   // endregion
   // region merge
+  const crossTypeMergeEnabled = isFeatureEnable('CROSS_TYPE_MERGE');
   const typesAreNotMergable = notMergableTypes.includes(selectedTypes[0]);
   const enableMerge = !typesAreNotMergable && !mergeDisable;
+  const isCrossTypeSelection = crossTypeMergeEnabled && typesAreDifferent && !selectAll;
+  const crossTypeFirstType = isCrossTypeSelection && numberOfSelectedElements === 2 ? (selectedElementsList[0]?.entity_type ?? '') : '';
+  const crossTypeSecondType = isCrossTypeSelection && numberOfSelectedElements === 2 ? (selectedElementsList[1]?.entity_type ?? '') : '';
+
+  useEffect(() => {
+    if (!crossTypeFirstType || !crossTypeSecondType || isInDraft) {
+      setCrossTypeCompatible(null);
+      return undefined;
+    }
+    let cancelled = false;
+    setCrossTypeCompatible(null);
+    fetchQuery(dataTableToolBarChangeTypeTargetsQuery, { entityType: crossTypeFirstType }, { fetchPolicy: 'store-or-network' })
+      .toPromise()
+      .then((data) => {
+        if (cancelled) return;
+        const targets = (data as DataTableToolBarChangeTypeTargetsQuery['response'] | null)?.stixDomainObjectChangeTypeTargets ?? [];
+        setCrossTypeCompatible(targets.includes(crossTypeSecondType));
+      })
+      .catch(() => {
+        if (!cancelled) setCrossTypeCompatible(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [crossTypeFirstType, crossTypeSecondType, isInDraft]);
+
+  const canCrossTypeMerge = isCrossTypeSelection && numberOfSelectedElements === 2 && crossTypeCompatible === true;
+  const mergeTooltip = (() => {
+    if (isCrossTypeSelection && numberOfSelectedElements > 2) {
+      return t_i18n('Only two entities can be merged when their types differ');
+    }
+    if (isCrossTypeSelection && numberOfSelectedElements === 2 && crossTypeCompatible === false) {
+      return t_i18n('Types from different groups can\'t be merged');
+    }
+    return t_i18n('Merge');
+  })();
+  const mergeDisabled = isCrossTypeSelection
+    ? !canCrossTypeMerge || preventMerge || processing
+    : typesAreDifferent
+      || numberOfSelectedElements < 2
+      || numberOfSelectedElements > 4
+      || preventMerge
+      || selectAll
+      || processing;
+  const handleOpenSelectedMerge = () => {
+    if (canCrossTypeMerge) {
+      setCrossTypeMergeEntities(
+        selectedElementsList.map((element) => ({
+          id: element.id,
+          entity_type: element.entity_type ?? '',
+          name: getMainRepresentative(element),
+          description: element.description,
+          x_opencti_description: element.x_opencti_description,
+          aliases: element.aliases,
+          x_opencti_aliases: element.x_opencti_aliases,
+          createdBy: element.createdBy,
+          objectMarking: element.objectMarking,
+        })),
+      );
+      setDisplayCrossTypeMerge(true);
+      return;
+    }
+    handleOpenMerge();
+  };
   const typesAreNotAddableInContainer = notAddableTypes.includes(selectedTypes[0])
     || (entityTypeFilterValues.length === 1
       && notScannableTypes.includes(entityTypeFilterValues[0]));
@@ -2490,17 +2571,10 @@ const DataTableToolBar = ({
               <>
                 {enableMerge && !removeAuthMembersEnabled && !removeFromDraftEnabled && !isInDraft && !isUserDatatable && (
                   <IconButton
-                    tooltip={t_i18n('Merge')}
+                    tooltip={mergeTooltip}
                     aria-label="merge"
-                    disabled={
-                      typesAreDifferent
-                      || numberOfSelectedElements < 2
-                      || numberOfSelectedElements > 4
-                      || preventMerge
-                      || selectAll
-                      || processing
-                    }
-                    onClick={handleOpenMerge}
+                    disabled={mergeDisabled}
+                    onClick={handleOpenSelectedMerge}
                     size="small"
                   >
                     <MergeOutlined fontSize="small" />
@@ -2798,6 +2872,12 @@ const DataTableToolBar = ({
           </FormButtonContainer>
         </div>
       </Drawer>
+      <StixDomainObjectsCrossTypeMergeDrawer
+        open={displayCrossTypeMerge}
+        onClose={handleCloseCrossTypeMerge}
+        entities={crossTypeMergeEntities}
+        onCompleted={handleClearSelectedElements}
+      />
       <Drawer
         title={t_i18n('Merge entities')}
         open={displayMerge}

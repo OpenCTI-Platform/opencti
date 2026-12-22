@@ -621,6 +621,11 @@ type HistoryChange {
   changes_added: [String!]
   changes_removed: [String!]
 }
+type MergedSource {
+  id: String!
+  entity_type: String!
+  entity_name: String!
+}
 type ContextData {
   file_id: String
   entity_id: String
@@ -636,6 +641,7 @@ type ContextData {
   pir_score: Int @auth(for: [PIRAPI])
   pir_match_from: Boolean @auth(for: [PIRAPI])
   changes: [HistoryChange]
+  merged_sources: [MergedSource!]
 }
 type Log {
   id: ID!
@@ -14676,6 +14682,8 @@ type Query {
     relationshipType: String!
     side: TypeChangePreviewSide!
     otherType: String!
+    otherId: String
+    excludedId: String
     first: Int
     after: ID
   ): StixCoreRelationshipConnection @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
