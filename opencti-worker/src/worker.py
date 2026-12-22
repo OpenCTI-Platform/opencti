@@ -342,6 +342,7 @@ class Worker:  # pylint: disable=too-few-public-methods, too-many-instance-attri
                                 push_thread_pool_selector.submit, is_realtime
                             ),
                             push_handler.handle_message,
+                            on_close=push_handler.close,
                         )
 
                     # Listen for webhook message

@@ -132,6 +132,9 @@
       "max_ttl": 60000,
       "extension_threshold": 5000
     },
+    "meta_ref_bulk": {
+      "requests_per_second": 10000
+    },
     "live_stream": {
       "cache_max_size": 5000,
       "cache_max_time": 2,
