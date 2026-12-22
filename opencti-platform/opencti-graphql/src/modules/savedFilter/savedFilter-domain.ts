@@ -78,7 +78,6 @@ export const fieldPatchSavedFilter = async (context: AuthContext, user: AuthUser
   if (input.some((editInput) => !PATCHABLE_SAVED_FILTER_KEYS.includes(editInput.key))) {
     throw ForbiddenAccess('These saved filter attributes cannot be updated', { keys: input.map((i) => i.key) });
   }
-  input.filter((editInput) => editInput.key === 'filters').forEach((editInput) => editInput.value.forEach(assertNoDashboardVariable));
 
   // Only the creator can update a saved filter unless the user has the KNOWLEDGE_KNSHAREFILTERS capability
   if (!isUserHasCapability(user, KNOWLEDGE_KNSHAREFILTERS)) {
