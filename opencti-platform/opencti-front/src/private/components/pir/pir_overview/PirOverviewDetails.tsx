@@ -14,17 +14,16 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import React from 'react';
-import { graphql, useFragment, useQueryLoader } from 'react-relay';
+import { graphql, useFragment } from 'react-relay';
 import { Grid, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { PirOverviewDetailsRedisFragment$key } from '@components/pir/pir_overview/__generated__/PirOverviewDetailsRedisFragment.graphql';
 import { PirOverviewDetailsFragment$key } from './__generated__/PirOverviewDetailsFragment.graphql';
-import { PirOverviewDetailsRefreshQuery } from './__generated__/PirOverviewDetailsRefreshQuery.graphql';
 import ExpandableMarkdown from '../../../../components/ExpandableMarkdown';
 import { useFormatter } from '../../../../components/i18n';
 import ItemCreators from '../../../../components/ItemCreators';
 import FilterIconButton from '../../../../components/FilterIconButton';
-import { minutesBetweenDates, streamEventIdToDate, stringFormatMinutes, TEN_SECONDS } from '../../../../utils/Time';
+import { minutesBetweenDates, streamEventIdToDate, stringFormatMinutes } from '../../../../utils/Time';
 import PirCriteriaDisplay from '../PirCriteriaDisplay';
 import type { Theme } from '../../../../components/Theme';
 import CardAccordion from '../../../../components/common/card/CardAccordion';
@@ -32,7 +31,6 @@ import { pirCriteriaToFilterGroups } from '../pir-criteria-utils';
 import Tag from '@common/tag/Tag';
 import Label from '../../../../components/common/label/Label';
 import PirOverviewRescan from './PirOverviewRescan';
-import useInterval from '../../../../utils/hooks/useInterval';
 
 const detailsFragment = graphql`
   fragment PirOverviewDetailsFragment on Pir {
@@ -66,17 +64,6 @@ const detailsFragment = graphql`
   }
 `;
 
-// The details of a PIR read again while its rescan goes on, with the last event of the stream so that the delay of the
-// live processing stays consistent: the store updates the fragments.
-const detailsRefreshQuery = graphql`
-  query PirOverviewDetailsRefreshQuery($id: ID!) {
-    pir(id: $id) {
-      ...PirOverviewDetailsFragment
-    }
-    ...PirOverviewDetailsRedisFragment
-  }
-`;
-
 const detailsRedisFragment = graphql`
   fragment PirOverviewDetailsRedisFragment on Query {
     redisStreamInfo {
@@ -98,21 +85,6 @@ const PirOverviewDetails = ({ data, dataStream }: PirOverviewDetailsProps) => {
   const { t_i18n, fldt, n } = useFormatter();
   const pir = useFragment(detailsFragment, data);
   const { redisStreamInfo } = useFragment(detailsRedisFragment, dataStream);
-  const [, loadDetails] = useQueryLoader<PirOverviewDetailsRefreshQuery>(detailsRefreshQuery);
-
-  // A pending, running or failed rescan (a failed one is attempted again later) changes on its own: its progress is
-  // read again every ten seconds, until it is completed.
-  const isRescanOngoing = !!pir.pirRescan && pir.pirRescan.status !== 'COMPLETED';
-  useInterval(
-    () => {
-      if (isRescanOngoing) {
-        loadDetails({ id: pir.id }, { fetchPolicy: 'network-only' });
-      }
-    },
-    TEN_SECONDS,
-    false,
-  );
-
   const lastEventDate = streamEventIdToDate(pir.lastEventId);
   const lastStreamEventDate = streamEventIdToDate(redisStreamInfo?.lastEventId);
   const diffInMinutes = minutesBetweenDates(lastEventDate, lastStreamEventDate);
