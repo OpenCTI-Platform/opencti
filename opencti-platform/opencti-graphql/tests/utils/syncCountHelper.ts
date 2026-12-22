@@ -101,7 +101,8 @@ testCreatedCounter['kill-chain-phase'] = 10;
 // - 3 created and deleted by stixCoreObject-test (time series breakdown)
 // - 14 created and deleted by the config preset import tests (apply 12, cache 1, paging 1)
 // - 1 created and deleted by draftWorkspace-copy-race-test
-testCreatedCounter.label = 39;
+// - 39 created by label-merge-test (21 deleted, the others merged) and 6 created and deleted by meta-ref-bulk-test
+testCreatedCounter.label = 84;
 testCreatedCounter.language = 1;
 // Includes 1 created and deleted by publicDashboard-test (time series breakdown)
 // and 3 created and deleted by country-alias-duplicate-test
@@ -122,7 +123,8 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // +6 by change-type-preview-test (opencti#3571)
 // +16 by cross-type-merge-test (opencti#3571)
 // +11 by absorbed-entities-test (opencti#3571)
-testCreatedCounter.malware = 134; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// +22 by label-merge-test (1 merged) and +8 by meta-ref-bulk-test, all deleted
+testCreatedCounter.malware = 164; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -154,7 +156,7 @@ testCreatedCounter['ssh-key'] = 1;
 // +32 by change-type-preview-test (opencti#3571)
 // +79 by cross-type-merge-test (opencti#3571)
 // +2 by absorbed-entities-test (opencti#3571)
-testCreatedCounter.relationship = 392;
+testCreatedCounter.relationship = 393;
 // Includes 11 created and deleted by stixCoreObject-test and 5 by publicDashboard-test (time series breakdown), and 1 by audit-test (audits breakdown)
 // Plus 3 created and deleted by workflow-entity-write-test
 // Includes 5 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
@@ -164,7 +166,7 @@ testCreatedCounter.relationship = 392;
 // +10 by change-type-test (opencti#3571)
 // +7 by change-type-preview-test (opencti#3571)
 // +8 by cross-type-merge-test (opencti#3571)
-testCreatedCounter.report = 114;
+testCreatedCounter.report = 117;
 // +7 by change-type-inferences-test (opencti#3571)
 testCreatedCounter.sighting = 17; // 3 created and deleted by relations-deduplication-test, 2 by the status distribution tests of stixCoreObject-test
 // 1 created and deleted by stixCyberObservable-test (software purl)
@@ -222,7 +224,8 @@ testUpdatedCounter.identity = 41;
 // 1 by ingestionDeduplication-domain-test (an edit in the platform), 1 by upsert-limit-dates-test (real dates upserted)
 // +1 by change-type-test (opencti#3571)
 // +2 by absorbed-entities-test (opencti#3571)
-testUpdatedCounter.malware = 31; // and 1 org sharing by the request access workflow tests, 3 by manipulate-knowledge-component-test (creator)
+// +1 by label-merge-test (a label added while a merge runs)
+testUpdatedCounter.malware = 32; // and 1 org sharing by the request access workflow tests, 3 by manipulate-knowledge-component-test (creator)
 testUpdatedCounter.file = 27;
 testUpdatedCounter['intrusion-set'] = 23; // includes 5 by the investigation status tests of investigation-enrichment-test
 testUpdatedCounter['data-component'] = 7;
@@ -252,7 +255,8 @@ testUpdatedCounter.indicator = 35;
 testUpdatedCounter['kill-chain-phase'] = 3;
 // Counts for:
 // - 1 updated by label-import-test
-testUpdatedCounter.label = 2;
+// - 2 updated by label-merge-test (edits allowed beside a running merge, then after it)
+testUpdatedCounter.label = 4;
 testUpdatedCounter['malware-analysis'] = 3;
 testUpdatedCounter.note = 3;
 // Observed data is imported twice by the loader test: the second import is an upsert that increments number_seen (1)
@@ -300,7 +304,8 @@ testMergedCounter.tool = 30;
 // +4 by change-type-inferences-test (opencti#3571)
 // +1 by cross-type-merge-test (opencti#3571)
 // +1 by absorbed-entities-test (opencti#3571)
-testMergedCounter.malware = 8;
+// +1 by label-merge-test (a generic merge that is not one of labels)
+testMergedCounter.malware = 9;
 // +4 by change-type-test (opencti#3571)
 // +1 by change-type-preview-test (opencti#3571)
 // +4 by cross-type-merge-test (opencti#3571)
@@ -320,6 +325,10 @@ testMergedCounter['case-incident'] = 2; // 1 by workflow-closing-reason-test mer
 testMergedCounter['intrusion-set'] = 12;
 testMergedCounter['case-rfi'] = 1; // requestAccess-test merge of a decided RFI
 testMergedCounter['kill-chain-phase'] = 1; // killChainPhase-merge-test
+// label-merge-test: through the task, the generic merge (2), a resumed merge, an event left by a failed merge then the
+// next one, an unfinished merge then the next one, the merge a request naming only part of a stopped one was refused,
+// the one a request adding a label to it was refused, and the merge a stream replay repeats without a second event
+testMergedCounter.label = 11;
 
 export const testDeletedCounter: Record<string, number> = {};
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test
@@ -404,7 +413,8 @@ testDeletedCounter['kill-chain-phase'] = 6;
 // - 3 created and deleted by stixCoreObject-test (time series breakdown)
 // - 14 deleted by the config preset import tests (apply 12, cache 1, paging 1)
 // - 1 by draftWorkspace-copy-race-test
-testDeletedCounter.label = 26;
+// - 21 deleted by label-merge-test (the merged labels have no delete event) and 6 by meta-ref-bulk-test
+testDeletedCounter.label = 53;
 testDeletedCounter.language = 1;
 // Includes 1 created and deleted by publicDashboard-test (time series breakdown)
 // and 3 created and deleted by country-alias-duplicate-test
@@ -424,7 +434,8 @@ testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // +5 by change-type-preview-test (opencti#3571)
 // +6 by cross-type-merge-test (opencti#3571)
 // +3 by absorbed-entities-test (opencti#3571)
-testDeletedCounter.malware = 85; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// +21 by label-merge-test (the merged one has no delete event) and +8 by meta-ref-bulk-test
+testDeletedCounter.malware = 114; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['malware-analysis'] = 2;
 testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;
@@ -453,7 +464,7 @@ testDeletedCounter.relationship = 26; // includes 5 created and deleted by stixR
 // +10 by change-type-test (opencti#3571)
 // +7 by change-type-preview-test (opencti#3571)
 // +8 by cross-type-merge-test (opencti#3571)
-testDeletedCounter.report = 105;
+testDeletedCounter.report = 108;
 testDeletedCounter.sighting = 7; // 3 created and deleted by relations-deduplication-test, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['ssh-key'] = 1;
 testDeletedCounter.task = 1;

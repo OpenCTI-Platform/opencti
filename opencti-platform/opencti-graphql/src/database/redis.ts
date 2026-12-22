@@ -1509,6 +1509,26 @@ export const redisDeleteChangeTypePendingMerge = async (sourceId: string) => {
 };
 // endregion - change of type pending event
 
+// region label merge pending event
+// The stream event of a label merge, kept from the write of the kept label until the event is published, for the same
+// reason as a change of type: the merged labels are deleted in between, a resumed run can't build the event again.
+const LABEL_MERGE_PENDING_EVENT_TTL = 7 * 24 * 60 * 60; // 7 days
+const labelMergePendingEventKey = (targetId: string) => `label_merge_pending_event_${targetId}`;
+
+export const redisSetLabelMergePendingEvent = async (targetId: string, event: object) => {
+  await getClientBase().set(labelMergePendingEventKey(targetId), JSON.stringify(event), 'EX', LABEL_MERGE_PENDING_EVENT_TTL);
+};
+
+export const redisGetLabelMergePendingEvent = async (targetId: string): Promise<unknown | null> => {
+  const raw = await getClientBase().get(labelMergePendingEventKey(targetId));
+  return raw ? JSON.parse(raw) : null;
+};
+
+export const redisDeleteLabelMergePendingEvent = async (targetId: string) => {
+  await getClientBase().del(labelMergePendingEventKey(targetId));
+};
+// endregion - label merge pending event
+
 // region config preset import session
 // The wizard state of an administrator, one JSON document per user. Not an indexed entity, for the same reason as the user merge journal.
 export const CONFIG_PRESET_IMPORT_SESSION_TTL = 30 * 24 * 60 * 60; // 30 days, renewed on every write

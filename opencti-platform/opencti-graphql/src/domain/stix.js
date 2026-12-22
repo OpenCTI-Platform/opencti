@@ -19,6 +19,7 @@ import { BUS_TOPICS, logApp } from '../config/conf';
 import { internalFindByIds, internalLoadById, storeLoadById } from '../database/middleware-loader';
 import { completeContextDataForEntity, publishUserAction } from '../listener/UserActionListener';
 import { mergeAcrossTypes, mergeAsChangeOfType } from '../database/change-type';
+import { mergeAsLabelMerge } from '../modules/label/label-merge';
 import { checkAndConvertFilters } from '../utils/filtering/filtering-utils';
 import { specialTypesExtensions } from '../database/file-storage';
 import { getExportFilter } from '../utils/getExportFilter';
@@ -66,6 +67,10 @@ export const stixObjectMerge = async (context, user, targetId, sourceIds) => {
   const merged = await mergeAcrossTypes(context, user, targetId, sourceIds, undefined, { withNote: false });
   if (merged) {
     return merged;
+  }
+  const labelMerged = await mergeAsLabelMerge(context, user, targetId, sourceIds);
+  if (labelMerged) {
+    return labelMerged;
   }
   return mergeEntities(context, user, targetId, sourceIds);
 };

@@ -290,6 +290,9 @@ describe('Retention Manager tests ', () => {
         retention_unit: 'days',
         scope: 'knowledge',
         filters: emptyStringFilters,
+        // Inactive so the background retention manager skips it: an active rule lets it delete
+        // report1 while a later test deletes it too, which times out on the entity lock.
+        active: false,
       },
     };
     const fileRule_toCreate = {
@@ -299,6 +302,7 @@ describe('Retention Manager tests ', () => {
         retention_unit: 'days',
         scope: 'file',
         filters: emptyStringFilters,
+        active: false, // same reason: the manager would delete the test's file while a later test does
       },
     };
     const draftRule_toCreate = {
@@ -308,6 +312,7 @@ describe('Retention Manager tests ', () => {
         retention_unit: 'days',
         scope: 'draft',
         filters: emptyStringFilters,
+        active: false, // same reason: the manager would delete draft workspaces other tests still use
       },
     };
     const knowledgeRuleQuery = await queryAsAdmin({
