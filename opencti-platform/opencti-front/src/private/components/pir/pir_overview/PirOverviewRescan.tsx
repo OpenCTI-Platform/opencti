@@ -54,7 +54,6 @@ const PirOverviewRescan = ({ rescan }: PirOverviewRescanProps) => {
     unflagged,
     refreshed,
     ended_at,
-    error,
   } = rescan;
 
   /**
@@ -89,7 +88,6 @@ const PirOverviewRescan = ({ rescan }: PirOverviewRescanProps) => {
     `${t_i18n('Flagged')}: ${intl.formatNumber(flagged)}`,
     `${t_i18n('Unflagged')}: ${intl.formatNumber(unflagged)}`,
     `${t_i18n('Refreshed')}: ${intl.formatNumber(refreshed)}`,
-    ...(error ? [`${t_i18n('Error')}: ${error}`] : []),
   ];
 
   return (
