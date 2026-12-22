@@ -35,38 +35,25 @@ const InvestigationAddStixCoreObjects = (props) => {
   const setOpen = onOpenChange ?? setLocalOpen;
 
   const isTypeDomainObject = (types) => {
-    return !types
-      || types.some((r) => stixDomainObjectTypes.indexOf(r) >= 0)
-      || (types.length === 1 && types[0] === 'Stix-Domain-Object');
+    return types.some((r) => stixDomainObjectTypes.indexOf(r) >= 0)
+      || types.includes('Stix-Domain-Object');
   };
   const isTypeObservable = (types) => {
-    return !types
-      || types.some((r) => stixCyberObservableTypes.indexOf(r) >= 0)
-      || (types.length === 1 && types[0] === 'Stix-Cyber-Observable');
+    return types.some((r) => stixCyberObservableTypes.indexOf(r) >= 0)
+      || types.includes('Stix-Cyber-Observable');
   };
   const resolveAvailableTypes = () => {
-    if (
-      targetStixCoreObjectTypes
-      && isTypeDomainObject(targetStixCoreObjectTypes)
-      && !isTypeObservable(targetStixCoreObjectTypes)
-    ) {
-      return 'Stix-Domain-Object';
+    if (targetStixCoreObjectTypes) {
+      const isDomainObject = isTypeDomainObject(targetStixCoreObjectTypes);
+      const isObservable = isTypeObservable(targetStixCoreObjectTypes);
+      if (isDomainObject && !isObservable) {
+        return 'Stix-Domain-Object';
+      }
+      if (isObservable && !isDomainObject) {
+        return 'Stix-Cyber-Observable';
+      }
     }
-    if (
-      targetStixCoreObjectTypes
-      && isTypeObservable(targetStixCoreObjectTypes)
-      && !isTypeDomainObject(targetStixCoreObjectTypes)
-    ) {
-      return 'Stix-Cyber-Observable';
-    }
-    if (
-      !targetStixCoreObjectTypes
-      || (isTypeObservable(targetStixCoreObjectTypes)
-        && isTypeDomainObject(targetStixCoreObjectTypes))
-    ) {
-      return 'Stix-Core-Object';
-    }
-    return null;
+    return 'Stix-Core-Object';
   };
 
   const LOCAL_STORAGE_KEY = `investigation-${workspaceId}-add-objects`;
@@ -90,7 +77,6 @@ const InvestigationAddStixCoreObjects = (props) => {
             filterGroups: [],
           }
         : emptyFilterGroup,
-      types: [resolveAvailableTypes()],
       numberOfElements: {
         number: 0,
         symbol: '',
@@ -145,6 +131,8 @@ const InvestigationAddStixCoreObjects = (props) => {
   const keyword = mapping && (searchTerm ?? '').length === 0 ? selectedText : searchTerm;
   const searchPaginationOptions = {
     ...addObjectsPaginationOptions,
+    // Derived from the props and never stored: a previously stored value would take precedence
+    types: [resolveAvailableTypes()],
     search: keyword,
   };
 

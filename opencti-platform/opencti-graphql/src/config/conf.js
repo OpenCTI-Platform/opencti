@@ -673,6 +673,10 @@ export const XTM_COUNTERPARTS_FEATURE_FLAG = 'XTM_COUNTERPARTS';
 // (use isFeatureEnabled(CROSS_TYPE_MERGE_FEATURE_FLAG) to check activation)
 export const CROSS_TYPE_MERGE_FEATURE_FLAG = 'CROSS_TYPE_MERGE';
 
+// Merge labels in bulk, including labels applied millions of times
+// (use isFeatureEnabled(LABEL_MERGE_FEATURE_FLAG) to check activation)
+export const LABEL_MERGE_FEATURE_FLAG = 'LABEL_MERGE';
+
 // Asynchronous translog durability of the platform indices (use isFeatureEnabled(ES_TRANSLOG_ASYNC_FEATURE_FLAG)
 // to check activation): asks for 'async' instead of the Elasticsearch default 'request', which the platform
 // keeps otherwise. Elasticsearch only.

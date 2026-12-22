@@ -18,7 +18,12 @@ export const resetListColumns = async (request: APIRequestContext, listKey = REP
   const preferences: Record<string, { default?: string }> = data.me.datatable_view_preferences ? JSON.parse(data.me.datatable_view_preferences) : {};
   if (!(listKey in preferences)) return;
   const viewId = preferences[listKey].default;
-  if (viewId) {
+  // The preference can outlive its view (already deleted by the list's reset or an earlier cleanup), and deleting a
+  // view that no longer exists is refused: delete only a view that is found, and reset the preference in every case.
+  const view = viewId
+    ? await graphqlRequest<{ dataTableView: { id: string } | null }>(request, `query { dataTableView(id: "${viewId}") { id } }`, `Read the table view ${viewId}`)
+    : undefined;
+  if (view?.dataTableView) {
     await graphqlRequest(request, `mutation { dataTableViewDelete(id: "${viewId}") }`, `Delete the table view ${viewId}`);
   }
   delete preferences[listKey];

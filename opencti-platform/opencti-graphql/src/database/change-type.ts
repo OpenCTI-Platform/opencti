@@ -4,7 +4,7 @@
 // Entry points are gated by CROSS_TYPE_MERGE_FEATURE_FLAG.
 import type { AuthContext, AuthUser } from '../types/user';
 import type { BasicStoreBase, BasicStoreEntity, BasicStoreObject, BasicStoreRelation, BasicWorkflowStatus, StoreEntity } from '../types/store';
-import { isUserHasCapability, KNOWLEDGE_KNUPDATE_KNMERGE, RULE_MANAGER_USER, SYSTEM_USER } from '../utils/access';
+import { isOrganizationUnrestrictedForEntityType, isUserHasCapability, KNOWLEDGE_KNUPDATE_KNMERGE, RULE_MANAGER_USER, SYSTEM_USER } from '../utils/access';
 import { controlUserConfidenceAgainstElement } from '../utils/confidence-level';
 import { getDraftContext } from '../utils/draftContext';
 import { CROSS_TYPE_MERGE_FEATURE_FLAG, isFeatureEnabled, logApp } from '../config/conf';
@@ -31,7 +31,7 @@ import type { MergeEvent } from '../types/event';
 import { getEntitiesListFromCache } from './cache';
 import { moveAllFilesFromEntityToAnother } from './file-storage';
 import { extractEntityRepresentativeName } from './entity-representative';
-import { buildRefRelationKey, INPUT_CREATED_BY, INPUT_MARKINGS, isAbstract } from '../schema/general';
+import { buildRefRelationKey, INPUT_CREATED_BY, INPUT_GRANTED_REFS, INPUT_MARKINGS, isAbstract } from '../schema/general';
 import { getParentTypes } from '../schema/schemaUtils';
 import { schemaAttributesDefinition } from '../schema/schema-attributes';
 import { generateAliasesIdsForInstance, generateStandardId } from '../schema/identifier';
@@ -42,6 +42,7 @@ import type { BasicStoreEntityCustomFieldDefinition, CustomFieldValue } from '..
 import { cleanupEntityWorkflow, hasPendingWorkflowTransition } from '../modules/workflow/domain/workflow-domain';
 import { StatusScope } from '../generated/graphql';
 import { FROM_START_STR, now, UNTIL_END_STR } from '../utils/format';
+import { dateForEndAttributes, dateForStartAttributes } from '../schema/fieldDataAdapter';
 import { ENTITY_TYPE_CONTAINER_NOTE } from '../schema/stixDomainObject';
 import { getActivatedRules } from '../domain/rules';
 import { isModuleActivated } from './cluster-module';
@@ -209,7 +210,7 @@ export const checkChangeType = async (context: AuthContext, user: AuthUser, enti
     throw FunctionalError('Cannot change the type of this entity into this type', { sourceType: entity.entity_type, targetType });
   }
   if (await hasPendingWorkflowTransition(context, user, entity.internal_id)) {
-    throw FunctionalError('Cannot change the type of an entity while a workflow transition is running', { id: entity.internal_id });
+    throw FunctionalError('Cannot change the type of an entity while a workflow transition is running', { id: entity.internal_id, doc_code: 'CHANGE_TYPE_WORKFLOW_PENDING' });
   }
   const targetIds = targetIdentityIds(entity, targetType);
   const found = await internalFindByIds<BasicStoreEntity>(context, SYSTEM_USER, targetIds, { type: targetType }) as BasicStoreEntity[];
@@ -239,7 +240,29 @@ export interface DroppedValue {
   kind: 'attribute' | 'ref' | 'custom';
   // As shown to a user: names of the objects for a ref
   display: string;
+  // A ref only: the markings of its objects, and, when its objects are not visible to every reader of the entity,
+  // the intersection of their organizations (empty = platform organization only) for a dedicated note
+  markingIds?: string[];
+  organizationIds?: string[];
 }
+
+// Organizations that can see both the entity and a dropped ref target under OpenCTI's org segregation
+// (empty granted_refs = platform organization only, except for types in STIX_ORGANIZATIONS_UNRESTRICTED).
+// Returns undefined when every reader of the entity can already see the target (the value stays in the entity's note);
+// otherwise returns the intersection (possibly empty = platform organization only), for a dedicated note.
+export const refNoteOrganizations = (
+  entityOrganizationIds: string[],
+  target: { entity_type: string; organizationIds: string[] },
+): string[] | undefined => {
+  if (isOrganizationUnrestrictedForEntityType(target.entity_type)) {
+    return undefined;
+  }
+  const effective = unique(entityOrganizationIds).filter((id) => target.organizationIds.includes(id)).sort();
+  if (effective.length === unique(entityOrganizationIds).length) {
+    return undefined;
+  }
+  return effective;
+};
 
 export const formatDisplayValue = (value: unknown): string => {
   const values = Array.isArray(value) ? value : [value];
@@ -259,7 +282,17 @@ export const formatCustomFieldValue = (value: CustomFieldValue) => {
   return [int_value, float_value, string_value, boolean_value, date_value, select_value, select_values].find((v) => v !== null && v !== undefined);
 };
 
-export const isEmptyValue = (value: unknown) => value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
+export const isEmptyValue = (value: unknown) => value === null || value === undefined || value === ''
+  || (Array.isArray(value) && value.length === 0);
+
+// The dates that bound an interval (first seen, last seen...) hold a default when they have no value: nothing to keep or to
+// write in the note. Only for them: elsewhere, 1970-01-01 is a real value (a date of birth, for example).
+const isIntervalDefaultDate = (name: string, value: unknown) => {
+  const date = value instanceof Date && !Number.isNaN(value.getTime()) ? value.toISOString() : value;
+  return (dateForStartAttributes.includes(name) && date === FROM_START_STR) || (dateForEndAttributes.includes(name) && date === UNTIL_END_STR);
+};
+
+export const isEmptyFieldValue = (name: string, value: unknown) => isEmptyValue(value) || isIntervalDefaultDate(name, value);
 
 // The note keeps the values the new type has no field for, with the entity's markings and author, plus the markings of
 // the objects whose names it copies (a sample marked more strictly than the entity, for example).
@@ -268,23 +301,43 @@ export const isEmptyValue = (value: unknown) => value === null || value === unde
 // (see mergeAsChangeOfType).
 const createDroppedValuesNote = async (context: AuthContext, entity: StoreEntity, targetType: string, dropped: DroppedValues) => {
   const name = extractEntityRepresentativeName(entity);
-  const rows = dropped.values.map(({ label, display }) => `| ${label} | ${formatNoteCell(display)} |`);
-  const content = [
-    `\`${name}\` changed from ${entity.entity_type} to ${targetType}. ${targetType} has no field for these values:`,
-    '',
-    '| Field | Value |',
-    '|---|---|',
-    ...rows,
-  ].join('\n');
-  const input = {
-    attribute_abstract: `Values from ${entity.entity_type} ${name}`,
-    content,
-    objects: [entity.internal_id],
-    objectMarking: unique([...(entity[INPUT_MARKINGS] ?? []).map((m) => m.internal_id), ...dropped.refsMarkingIds]),
-    createdBy: entity[INPUT_CREATED_BY]?.internal_id,
-    created: now(),
+  const entityMarkingIds = (entity[INPUT_MARKINGS] ?? []).map((m) => m.internal_id);
+  const createNote = (values: DroppedValue[], organizationIds: string[]) => {
+    const rows = values.map(({ label, display }) => `| ${label} | ${formatNoteCell(display)} |`);
+    const content = [
+      `\`${name}\` changed from ${entity.entity_type} to ${targetType}. ${targetType} has no field for these values:`,
+      '',
+      '| Field | Value |',
+      '|---|---|',
+      ...rows,
+    ].join('\n');
+    const input = {
+      attribute_abstract: `Values from ${entity.entity_type} ${name}`,
+      content,
+      objects: [entity.internal_id],
+      objectMarking: unique([...entityMarkingIds, ...values.flatMap((value) => value.markingIds ?? [])]),
+      createdBy: entity[INPUT_CREATED_BY]?.internal_id,
+      objectOrganization: organizationIds,
+      created: now(),
+    };
+    return createEntity(context, SYSTEM_USER, input, ENTITY_TYPE_CONTAINER_NOTE) as Promise<BasicStoreEntity>;
   };
-  return createEntity(context, SYSTEM_USER, input, ENTITY_TYPE_CONTAINER_NOTE) as Promise<BasicStoreEntity>;
+  // The entity's organizations: on a platform that segregates by organization, its users still see the values
+  const notes: BasicStoreEntity[] = [];
+  const shared = dropped.values.filter((value) => value.organizationIds === undefined);
+  if (shared.length > 0) {
+    notes.push(await createNote(shared, unique((entity[INPUT_GRANTED_REFS] ?? []).map((o) => o.internal_id))));
+  }
+  // Values of objects not visible to every reader of the entity: a note per narrower audience (empty = platform org only)
+  const restricted = new Map<string, DroppedValue[]>();
+  dropped.values.filter((value) => value.organizationIds !== undefined).forEach((value) => {
+    const key = (value.organizationIds as string[]).join(',');
+    restricted.set(key, [...(restricted.get(key) ?? []), value]);
+  });
+  for (const values of restricted.values()) {
+    notes.push(await createNote(values, values[0].organizationIds as string[]));
+  }
+  return notes;
 };
 // endregion
 
@@ -632,7 +685,8 @@ export interface ChangeTypeResult {
   relationsConverted: number;
   relationsCombined: number;
   relationsRemoved: number;
-  noteId: string | undefined;
+  // The notes of dropped values: more than one when some values are restricted to other organizations
+  noteIds: string[];
   timings: Record<string, number>;
 }
 
@@ -804,13 +858,47 @@ export const computeDroppedValues = async (context: AuthContext, entity: StoreEn
   };
   const droppedCustomFields = customFieldValues.filter(isDroppedCustomField);
   const droppedRefs = getDroppedRefs(sourceType, targetType);
+  // The objects of the refs, with their markings and organizations
+  const refTargetIds = droppedRefs.flatMap((ref) => [(entity as any)[ref.name]].flat().filter(Boolean)).map((target: BasicStoreBase) => target.internal_id);
+  const refTargets = refTargetIds.length > 0 ? await storeLoadByIdsWithRefs(context, SYSTEM_USER, refTargetIds) : [];
+  const refTargetsById = new Map(refTargets.map((target) => [target.internal_id, target as StoreEntity]));
+  const entityOrganizationIds = unique((entity[INPUT_GRANTED_REFS] ?? []).map((o) => o.internal_id));
+  // Each target goes to the entity's note (undefined) or a narrower audience (intersection, possibly [] for platform org only)
+  const audienceOf = (targetId: string): string[] | undefined => {
+    const loaded = refTargetsById.get(targetId);
+    if (!loaded) {
+      return entityOrganizationIds.length > 0 ? [] : undefined;
+    }
+    const organizationIds = (loaded[INPUT_GRANTED_REFS] ?? []).map((o) => o.internal_id);
+    return refNoteOrganizations(entityOrganizationIds, { entity_type: loaded.entity_type, organizationIds });
+  };
+  const refValues = (ref: { name: string; label: string }): DroppedValue[] => {
+    const targets = [(entity as any)[ref.name]].flat().filter(Boolean) as BasicStoreBase[];
+    const byAudience = new Map<string, { organizationIds?: string[]; group: BasicStoreBase[] }>();
+    targets.forEach((target) => {
+      const organizationIds = audienceOf(target.internal_id);
+      const key = organizationIds === undefined ? 'shared' : `restricted:${organizationIds.join(',')}`;
+      const existing = byAudience.get(key);
+      if (existing) {
+        existing.group.push(target);
+      } else {
+        byAudience.set(key, { organizationIds, group: [target] });
+      }
+    });
+    return Array.from(byAudience.values()).map(({ organizationIds, group }) => ({
+      name: ref.name,
+      label: ref.label,
+      kind: 'ref' as const,
+      display: formatDisplayValue(Array.isArray((entity as any)[ref.name]) ? group : group[0]),
+      markingIds: unique(group.flatMap((target) => (refTargetsById.get(target.internal_id)?.[INPUT_MARKINGS] ?? []).map((m) => m.internal_id))),
+      ...(organizationIds !== undefined ? { organizationIds } : {}),
+    }));
+  };
   const values: DroppedValue[] = [
     ...droppedAttributes
-      .filter((attribute) => !isEmptyValue((entity as any)[attribute.name]))
+      .filter((attribute) => !isEmptyFieldValue(attribute.name, (entity as any)[attribute.name]))
       .map((attribute) => ({ name: attribute.name, label: attribute.label, kind: 'attribute' as const, display: formatDisplayValue((entity as any)[attribute.name]) })),
-    ...droppedRefs
-      .filter((ref) => !isEmptyValue((entity as any)[ref.name]))
-      .map((ref) => ({ name: ref.name, label: ref.label, kind: 'ref' as const, display: formatDisplayValue((entity as any)[ref.name]) })),
+    ...droppedRefs.flatMap(refValues),
     ...droppedCustomFields
       .filter((value) => !isEmptyValue(formatCustomFieldValue(value)))
       .map((value) => ({
@@ -820,13 +908,8 @@ export const computeDroppedValues = async (context: AuthContext, entity: StoreEn
         display: formatDisplayValue(formatCustomFieldValue(value)),
       })),
   ];
-  // Markings of the objects whose names go into the note
-  const refTargetIds = droppedRefs.flatMap((ref) => [(entity as any)[ref.name]].flat().filter(Boolean)).map((target: BasicStoreBase) => target.internal_id);
-  const refTargets = refTargetIds.length > 0 ? await storeLoadByIdsWithRefs(context, SYSTEM_USER, refTargetIds) : [];
-  const refsMarkingIds = refTargets.flatMap((target) => ((target as StoreEntity)[INPUT_MARKINGS] ?? []).map((marking) => marking.internal_id));
   return {
     values,
-    refsMarkingIds: unique(refsMarkingIds) as string[],
     attributeNames: droppedAttributes.map((attribute) => attribute.name),
     keptCustomFieldValues: customFieldValues.filter((value) => !isDroppedCustomField(value)),
     hasDroppedCustomFields: droppedCustomFields.length > 0,
@@ -964,14 +1047,14 @@ export const changeEntityType = async (
     await onProgress({ processed, expected });
     endStep('plan');
     let relationsRemoved = 0;
-    let noteId: string | undefined;
+    let noteIds: string[] = [];
     let standardId: string = entity.standard_id;
     if (!isResume) {
       // The note is created before anything is deleted: a replay never loses its values, at worst creates it twice
       const dropped = await computeDroppedValues(context, entity, toType);
       if (withNote && dropped.values.length > 0) {
-        const note = await createDroppedValuesNote(context, entity, toType, dropped);
-        noteId = note.internal_id;
+        const notes = await createDroppedValuesNote(context, entity, toType, dropped);
+        noteIds = notes.map((note) => note.internal_id);
       }
       await cleanInferencesBeforeRetype(context, entityId, groups, types, rules);
       const deletion = await deleteDroppedContent(context, entity, toType, toRemove, rules);
@@ -1021,7 +1104,7 @@ export const changeEntityType = async (
       relationsConverted,
       relationsCombined,
       relationsRemoved,
-      noteId,
+      noteIds,
       timings,
     };
   } catch (err: any) {
@@ -1042,7 +1125,7 @@ export const changeEntityType = async (
     await onProgress({ processed, expected });
   }
   endStep('inferences');
-  const logged = Object.fromEntries(Object.entries(result).filter(([key]) => !['previousStandardId', 'standardId', 'noteId'].includes(key)));
+  const logged = Object.fromEntries(Object.entries(result).filter(([key]) => !['previousStandardId', 'standardId', 'noteIds'].includes(key)));
   logApp.info('[OPENCTI] Entity type changed', { ...logged, inferencesFailed, id: entityId });
   return result;
 };

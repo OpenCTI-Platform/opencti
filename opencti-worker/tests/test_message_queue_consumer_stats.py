@@ -161,7 +161,7 @@ class TestConsumeQueueWiring:
         def run_now(fn):
             fn()
             done = MagicMock()
-            done.running.return_value = False
+            done.done.return_value = True
             return done
 
         consumer.submit_fn = run_now
@@ -192,13 +192,13 @@ class TestConsumeQueueWiring:
 
         # First message completes at once, the second one runs for 90 seconds
         long_task = MagicMock()
-        long_task.running.side_effect = [True, True, True, False]
+        long_task.done.side_effect = [False, False, False, True]
 
         def submit(fn):
             if not consumer._stats.processed:
                 fn()
                 done = MagicMock()
-                done.running.return_value = False
+                done.done.return_value = True
                 return done
             return long_task
 

@@ -1951,20 +1951,20 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@filigran/chatbot@npm:15.0.1":
-  version: 15.0.1
-  resolution: "@filigran/chatbot@npm:15.0.1"
+"@filigran/chatbot@npm:16.0.0":
+  version: 16.0.0
+  resolution: "@filigran/chatbot@npm:16.0.0"
   dependencies:
     remark-parse: "npm:^11.0.0"
     unified: "npm:^11.0.0"
   peerDependencies:
-    "@filigran/design-system": ^1.17.0
+    "@filigran/design-system": ^1.18.0
     react: ">=18"
     react-dom: ">=18"
     react-markdown: ">=10"
     remark-breaks: ">=4"
     remark-gfm: ">=4"
-  checksum: 10c0/24ef806d3ec2aefce45b3ad0d600a696e7a29f4adfd39550a81abd307f6b66a437085680e619e3436625dc4aff86a14432bca7ab352bb4b810a41a312d84aec5
+  checksum: 10c0/1fe9bcaae6de1189df757b0cfb6881f6beed46597c638f01a6ab211c627795f8c4715441e6fdefd3234893f2f4d057ef652f3ad3be8ee597eddfc519a69cd0e3
   languageName: node
   linkType: hard
 
@@ -2111,14 +2111,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@formatjs/intl@npm:6.2.1":
-  version: 6.2.1
-  resolution: "@formatjs/intl@npm:6.2.1"
+"@formatjs/intl@npm:6.2.2":
+  version: 6.2.2
+  resolution: "@formatjs/intl@npm:6.2.2"
   dependencies:
     "@formatjs/fast-memoize": "npm:3.1.8"
     "@formatjs/icu-messageformat-parser": "npm:3.5.23"
-    intl-messageformat: "npm:12.2.1"
-  checksum: 10c0/ae91cf3f4f9f3532b0d5665717e04f55cdcc02aa7c3693068e2460c55cbd617079d5efca7c8e325d7d99eace22c8f15bde4d7893295f9ef9c508f3e8826115ff
+    intl-messageformat: "npm:12.2.2"
+  checksum: 10c0/319c632d1313ee5eb36c05eadb6b4bfcb2b251c8f2ecb3509d898601d29b9ebdb75c148afd52f22f968c906c252b97f10654ea47040af5f0ee8c69064f292943
   languageName: node
   linkType: hard
 
@@ -3646,16 +3646,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@langchain/openai@npm:1.8.8":
-  version: 1.8.8
-  resolution: "@langchain/openai@npm:1.8.8"
+"@langchain/openai@npm:1.9.0":
+  version: 1.9.0
+  resolution: "@langchain/openai@npm:1.9.0"
   dependencies:
     js-tiktoken: "npm:^1.0.12"
     openai: "npm:^7.47.0"
     zod: "npm:^4.6.6"
   peerDependencies:
-    "@langchain/core": ^1.5.4
-  checksum: 10c0/a05b6df16208dbc1fefead3b7b8a9ffe23ef249b68c435876ce54b813365d43d5fecfeb1f3cba56b96c1d9fa061bbe3e4bff214760c24999a9b3f898fc372082
+    "@langchain/core": ^1.5.6
+  checksum: 10c0/ced1193811761b68adc465c530499b17b07ada383cd2ca38c32e614b8919c7b45b620bac32a8a9e7cc7bbc25a5bae32faa7463b5eeb42dbbea74b5144544284a
   languageName: node
   linkType: hard
 
@@ -3755,9 +3755,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@maplibre/maplibre-gl-style-spec@npm:^27.0.0":
-  version: 27.5.0
-  resolution: "@maplibre/maplibre-gl-style-spec@npm:27.5.0"
+"@maplibre/maplibre-gl-style-spec@npm:^27.6.0":
+  version: 27.6.0
+  resolution: "@maplibre/maplibre-gl-style-spec@npm:27.6.0"
   dependencies:
     "@mapbox/jsonlint-lines-primitives": "npm:^2.0.3"
     "@mapbox/unitbezier": "npm:^1.0.0"
@@ -3769,20 +3769,20 @@ __metadata:
     gl-style-format: dist/gl-style-format.mjs
     gl-style-migrate: dist/gl-style-migrate.mjs
     gl-style-validate: dist/gl-style-validate.mjs
-  checksum: 10c0/e0636cdf8a6d7388dd684e2a27b197266ff050c4a7cb2881bd50d07b34f8ceed7230b3f77a0eaddfadcb7f4fdc29af2f05765f89986be2dca4e265bfed29d107
+  checksum: 10c0/323f3bc86757e3384ce38a54f4e5797e4b13971f8c0338f74c74ba8366366c266591300fa2a0882a38383b85fbd87b022a264b7d892836ce701a875a5b3f56f8
   languageName: node
   linkType: hard
 
-"@maplibre/mlt@npm:^1.4.0":
-  version: 1.5.0
-  resolution: "@maplibre/mlt@npm:1.5.0"
+"@maplibre/mlt@npm:^1.6.0":
+  version: 1.6.1
+  resolution: "@maplibre/mlt@npm:1.6.1"
   dependencies:
     "@mapbox/point-geometry": "npm:^1.1.0"
-  checksum: 10c0/2fd7fa48e75560212dd2c76d1a746765868096d60b5c16a413bf8593004d89a6df7d31b2a4dcdd668e7a5429183444a2304cf14f44eb14e548f6e9d2be8dc5bb
+  checksum: 10c0/ce69faef694e7a23876f6b2ad4f982ac9c382975fd30d1c3732426b24f2a0dd7a5b8d8bd6ba651d152f54963072afff545d95e53b75e977f1e2c0bca5b520335
   languageName: node
   linkType: hard
 
-"@maplibre/vt-pbf@npm:^4.3.3":
+"@maplibre/vt-pbf@npm:^4.3.5":
   version: 4.3.5
   resolution: "@maplibre/vt-pbf@npm:4.3.5"
   dependencies:
@@ -4191,9 +4191,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@mui/x-date-pickers@npm:9.19.0":
-  version: 9.19.0
-  resolution: "@mui/x-date-pickers@npm:9.19.0"
+"@mui/x-date-pickers@npm:9.20.0":
+  version: 9.20.0
+  resolution: "@mui/x-date-pickers@npm:9.20.0"
   dependencies:
     "@babel/runtime": "npm:^7.29.7 || ^8.0.0"
     "@mui/utils": "npm:^9.6.0"
@@ -4235,7 +4235,7 @@ __metadata:
       optional: true
     moment-jalaali:
       optional: true
-  checksum: 10c0/4c6fd4534e002a8c689acaf288c2ceb806d17a22539c963a6245c7adb8910d3dd22223793ca4a079c28d0fc599435b9a254d88e707b5f4907266031215abbe3f
+  checksum: 10c0/9a854936904d6f836641b67027176eb5509299493e075abde6d7764d6872a526e1821374e13a91f17b730bf60384bff4b715c08d4a937825f3b552ad370add0c
   languageName: node
   linkType: hard
 
@@ -8253,13 +8253,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/pdfmake@npm:0.3.5":
-  version: 0.3.5
-  resolution: "@types/pdfmake@npm:0.3.5"
+"@types/pdfmake@npm:0.3.6":
+  version: 0.3.6
+  resolution: "@types/pdfmake@npm:0.3.6"
   dependencies:
     "@types/node": "npm:*"
     "@types/pdfkit": "npm:*"
-  checksum: 10c0/b2443a7f07776579217b8cf619bfaa4dbedcb933647001d9df2cd2fcf45eb41af9974b7e91e25491193840635fe678958f19c43c4f8e985d168206b3f60d1bf0
+  checksum: 10c0/c2deee742f9de806a118a9020c04d516b6af1ec6c213f56f63583c3545e12f699772068c9f7c230d0d49f9aadfdd2e5343c922dec66ef0538046d16966ff3040
   languageName: node
   linkType: hard
 
@@ -13043,13 +13043,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fast-equals@npm:^4.0.3":
-  version: 4.0.3
-  resolution: "fast-equals@npm:4.0.3"
-  checksum: 10c0/87fd2609c945ee61e9ed4d041eb2a8f92723fc02884115f67e429dd858d880279e962334894f116b3e9b223f387d246e3db5424ae779287849015ddadbf5ff27
-  languageName: node
-  linkType: hard
-
 "fast-equals@npm:^5.3.3":
   version: 5.4.8
   resolution: "fast-equals@npm:5.4.8"
@@ -14407,10 +14400,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"helmet@npm:8.3.1":
-  version: 8.3.1
-  resolution: "helmet@npm:8.3.1"
-  checksum: 10c0/206713452d45ac26550faeae494003a5d832214547a4eb94f2348a4b757906ed5af50229d6d5a75b0cdeef3d3b0c76d13bd4fa0aa5acfc3ea94462b6fa4638fe
+"helmet@npm:9.0.0":
+  version: 9.0.0
+  resolution: "helmet@npm:9.0.0"
+  checksum: 10c0/42e58dc4521550e026bb0c3d3c316cdea276c5b93bfe3969bef5d96fc2043b378a7ffab306be8984a2ceae4d9e4fc089087bfec49e6fabf71e358b985ad1f2fb
   languageName: node
   linkType: hard
 
@@ -14854,13 +14847,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"intl-messageformat@npm:12.2.1":
-  version: 12.2.1
-  resolution: "intl-messageformat@npm:12.2.1"
+"intl-messageformat@npm:12.2.2":
+  version: 12.2.2
+  resolution: "intl-messageformat@npm:12.2.2"
   dependencies:
     "@formatjs/fast-memoize": "npm:3.1.8"
     "@formatjs/icu-messageformat-parser": "npm:3.5.23"
-  checksum: 10c0/c326552ddcf219d6a0da763bfc049dcb1c64d40532dc9f6bbaf331c5ec011cf18f04c6e6210cf6cdfb7d9afa8fe5fa90b42321e61b3465c5ed54112ffbdfcb6c
+  checksum: 10c0/d9b6bab943c2ea14d7687a13c0a40011844d1c36d41488beaa179eb3d76738220c94d0ccb36f47a78ef52538f23ccfabd9815427f155d6f51a14d80931ba048b
   languageName: node
   linkType: hard
 
@@ -16403,10 +16396,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lru-cache@npm:11.6.0, lru-cache@npm:^11.0.0, lru-cache@npm:^11.1.0, lru-cache@npm:^11.2.1, lru-cache@npm:^11.6.0":
-  version: 11.6.0
-  resolution: "lru-cache@npm:11.6.0"
-  checksum: 10c0/ed8fa3a937130f927be3aca00c58293841bf516dea3fe1e7de11d685941fc9c090dc3345d8e664647af4d4b3c9d095913b7f7eb5ba345068903efb66c940c8a3
+"lru-cache@npm:11.6.2, lru-cache@npm:^11.0.0, lru-cache@npm:^11.1.0, lru-cache@npm:^11.2.1, lru-cache@npm:^11.6.0":
+  version: 11.6.2
+  resolution: "lru-cache@npm:11.6.2"
+  checksum: 10c0/a11978e83ca35516462ad015b17f43f8daf1fe3b007e552d699b344ce9fbdeb1434a9f4fd6a14f5ab818b1272f021f73c39653b4195e74a30c051eba12f05c6a
   languageName: node
   linkType: hard
 
@@ -16544,18 +16537,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"maplibre-gl@npm:6.22.0":
-  version: 6.22.0
-  resolution: "maplibre-gl@npm:6.22.0"
+"maplibre-gl@npm:6.23.0":
+  version: 6.23.0
+  resolution: "maplibre-gl@npm:6.23.0"
   dependencies:
     "@mapbox/point-geometry": "npm:^1.1.0"
     "@mapbox/tiny-sdf": "npm:^2.3.0"
     "@mapbox/unitbezier": "npm:^1.0.0"
     "@mapbox/vector-tile": "npm:^3.0.0"
     "@maplibre/geojson-vt": "npm:^7.0.1"
-    "@maplibre/maplibre-gl-style-spec": "npm:^27.0.0"
-    "@maplibre/mlt": "npm:^1.4.0"
-    "@maplibre/vt-pbf": "npm:^4.3.3"
+    "@maplibre/maplibre-gl-style-spec": "npm:^27.6.0"
+    "@maplibre/mlt": "npm:^1.6.0"
+    "@maplibre/vt-pbf": "npm:^4.3.5"
     "@types/geojson": "npm:^7946.0.16"
     bidi-js: "npm:^1.1.0"
     earcut: "npm:^3.2.4"
@@ -16564,10 +16557,9 @@ __metadata:
     murmurhash-js: "npm:^1.0.0"
     pbf: "npm:^5.2.1"
     potpack: "npm:^2.1.0"
-    quickselect: "npm:^3.0.0"
     tinyqueue: "npm:^3.0.0"
     zustand: "npm:^5.1.0"
-  checksum: 10c0/bd70f33865941babc3ac4fa9ae847c00ecd7ced8270affbb1a792ccb6e7aac3f1b193cbaebf2ff8b36d18ef1ee389583140ee1c86f8e9598cce9bd6ef0f642e4
+  checksum: 10c0/c6131e725bb128f175a86bc97a63d906604c94b80fc8f0c5931faf9f55aebabd8caf16ebe68405ef7713c621e1ee0054ba604eb12fdf0fd193600d9482513d92
   languageName: node
   linkType: hard
 
@@ -18391,9 +18383,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"openai@npm:7.77.0, openai@npm:^7.47.0":
-  version: 7.77.0
-  resolution: "openai@npm:7.77.0"
+"openai@npm:7.79.0, openai@npm:^7.47.0":
+  version: 7.79.0
+  resolution: "openai@npm:7.79.0"
   peerDependencies:
     "@aws-sdk/credential-provider-node": ">=3.972.0 <4"
     "@smithy/hash-node": ">=4.3.0 <5"
@@ -18417,7 +18409,7 @@ __metadata:
       optional: true
     zod:
       optional: true
-  checksum: 10c0/2a617fc3f6e57fec07551f405efe9699a6dda417d5136bcc01956d82794be06d056c3779db439ec09a8dcb7a3b22b8d2bac8164b6069da5b3f7658518a16855f
+  checksum: 10c0/d7c94be410ae9926d985d2b7cd0a117cd8a118f284886da24f232a0aa46613636ce892d968406bb585bd7d1d8ec17a048b639a14b21be9319c43bc189f60ba9b
   languageName: node
   linkType: hard
 
@@ -18431,7 +18423,7 @@ __metadata:
     "@emotion/styled": "npm:11.14.1"
     "@eslint/js": "npm:10.0.1"
     "@faker-js/faker": "npm:10.6.0"
-    "@filigran/chatbot": "npm:15.0.1"
+    "@filigran/chatbot": "npm:16.0.0"
     "@filigran/chatbot-legacy": "npm:@filigran/chatbot@1.1.2"
     "@filigran/design-system": "npm:1.18.0"
     "@fontsource/geologica": "npm:5.3.1"
@@ -18445,7 +18437,7 @@ __metadata:
     "@mui/icons-material": "npm:9.6.0"
     "@mui/lab": "npm:9.0.0-beta.11"
     "@mui/material": "npm:9.6.0"
-    "@mui/x-date-pickers": "npm:9.19.0"
+    "@mui/x-date-pickers": "npm:9.20.0"
     "@opentelemetry/api": "npm:1.10.0"
     "@opentelemetry/core": "npm:3.2.0"
     "@opentelemetry/sdk-logs": "npm:3.2.0"
@@ -18516,7 +18508,7 @@ __metadata:
     json5: "npm:2.2.3"
     knip: "npm:6.56.2"
     license-checker-rseidelsohn: "npm:5.0.1"
-    maplibre-gl: "npm:6.22.0"
+    maplibre-gl: "npm:6.23.0"
     markdown-to-jsx: "npm:9.12.0"
     marked: "npm:18.4.2"
     mdi-material-ui: "npm:8.0.0"
@@ -18534,11 +18526,11 @@ __metadata:
     react-cookie: "npm:8.1.2"
     react-csv: "npm:2.2.2"
     react-dom: "npm:19.3.1"
-    react-draggable: "npm:4.7.2"
+    react-draggable: "npm:5.0.0"
     react-force-graph-2d: "npm:1.29.4"
     react-force-graph-3d: "npm:1.30.0"
-    react-grid-layout: "npm:2.4.0"
-    react-intl: "npm:12.2.3"
+    react-grid-layout: "npm:3.1.0"
+    react-intl: "npm:12.2.4"
     react-markdown: "npm:10.1.0"
     react-material-ui-carousel: "npm:3.4.2"
     react-mde: "npm:11.5.0"
@@ -18600,7 +18592,7 @@ __metadata:
     "@jorgeferrero/stream-to-buffer": "npm:2.0.6"
     "@langchain/core": "npm:1.5.6"
     "@langchain/mistralai": "npm:1.2.0"
-    "@langchain/openai": "npm:1.8.8"
+    "@langchain/openai": "npm:1.9.0"
     "@lezer/javascript": "npm:1.5.8"
     "@luckycatfactory/esbuild-graphql-loader": "npm:3.8.1"
     "@mistralai/mistralai": "npm:2.7.0"
@@ -18698,7 +18690,7 @@ __metadata:
     graphql-tag: "npm:2.13.0"
     graphql-upload: "npm:18.0.3"
     graphql-ws: "npm:6.5.0"
-    helmet: "npm:8.3.1"
+    helmet: "npm:9.0.0"
     http-proxy-agent: "npm:9.1.0"
     https-proxy-agent: "npm:9.1.0"
     ioredis: "npm:6.2.0"
@@ -18710,7 +18702,7 @@ __metadata:
     jwt-decode: "npm:4.0.0"
     knip: "npm:6.56.2"
     license-checker-rseidelsohn: "npm:5.0.1"
-    lru-cache: "npm:11.6.0"
+    lru-cache: "npm:11.6.2"
     luxon: "npm:3.7.2"
     marked: "npm:18.4.2"
     migrate: "npm:2.1.0"
@@ -18722,7 +18714,7 @@ __metadata:
     node-forge: "npm:1.4.5"
     node-gyp-build: "npm:4.8.4"
     nodemailer: "npm:10.6.7"
-    openai: "npm:7.77.0"
+    openai: "npm:7.79.0"
     openid-client: "npm:6.9.1"
     openid-clientv5: "npm:openid-client@5.7.1"
     opentelemetry-node-metrics: "npm:3.0.0"
@@ -18756,7 +18748,7 @@ __metadata:
     vitest: "npm:5.1.2"
     winston: "npm:3.19.0"
     winston-daily-rotate-file: "npm:5.0.0"
-    ws: "npm:8.23.3"
+    ws: "npm:8.23.4"
     xml2js: "npm:0.6.2"
     zod: "npm:4.6.7"
   languageName: unknown
@@ -19747,7 +19739,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"prop-types@npm:15, prop-types@npm:15.8.1, prop-types@npm:15.x, prop-types@npm:^15.5.10, prop-types@npm:^15.6.2, prop-types@npm:^15.8.1":
+"prop-types@npm:15, prop-types@npm:15.8.1, prop-types@npm:^15.5.10, prop-types@npm:^15.6.2, prop-types@npm:^15.8.1":
   version: 15.8.1
   resolution: "prop-types@npm:15.8.1"
   dependencies:
@@ -20199,16 +20191,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-draggable@npm:4.7.2, react-draggable@npm:^4.4.6, react-draggable@npm:^4.5.0":
-  version: 4.7.2
-  resolution: "react-draggable@npm:4.7.2"
-  dependencies:
-    clsx: "npm:^2.1.1"
-    prop-types: "npm:^15.8.1"
+"react-draggable@npm:5.0.0, react-draggable@npm:^5.0.0":
+  version: 5.0.0
+  resolution: "react-draggable@npm:5.0.0"
   peerDependencies:
+    "@types/react": ">= 16.3.0"
     react: ">= 16.3.0"
     react-dom: ">= 16.3.0"
-  checksum: 10c0/37d4c520582b0777778b3edb1d2871b32ae4881e585bb26e6136b1cc4a3dfc2055334bdbd527b5cab8e33f0c44c428a11db6879ad80f2fe9f34d171db9a1a371
+  peerDependenciesMeta:
+    "@types/react":
+      optional: true
+  checksum: 10c0/26212b4acb7eb3157f6157cdac6fade1bb7cc68fdc9915a7852e7a76e341b87a484cd0753eb6efe09dec266a482673b06aa01bcc20ad654f70175d74f84cd1f1
   languageName: node
   linkType: hard
 
@@ -20245,32 +20238,30 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-grid-layout@npm:2.4.0":
-  version: 2.4.0
-  resolution: "react-grid-layout@npm:2.4.0"
+"react-grid-layout@npm:3.1.0":
+  version: 3.1.0
+  resolution: "react-grid-layout@npm:3.1.0"
   dependencies:
-    clsx: "npm:^2.1.1"
-    fast-equals: "npm:^4.0.3"
-    react-draggable: "npm:^4.4.6"
-    react-resizable: "npm:^3.2.0"
+    react-draggable: "npm:^5.0.0"
+    react-resizable: "npm:^5.0.0"
   peerDependencies:
     react: ">= 16.3.0"
     react-dom: ">= 16.3.0"
-  checksum: 10c0/ddfbb5e25bb4e51162111f6f46605cde28f560130d8818db136079ffc105f16b2a71ee74aef95856bd057f5fae17dc9f69c0aa3ea957f4107dfa2d282181da82
+  checksum: 10c0/989754fddf768b10e31221fec7d958941ff2d5240eacb1372862cda45bb5f00257fe3bf37e9af5a2359287ea3af8e10cc701eefc2a8c6f1a06d8f304331eff40
   languageName: node
   linkType: hard
 
-"react-intl@npm:12.2.3":
-  version: 12.2.3
-  resolution: "react-intl@npm:12.2.3"
+"react-intl@npm:12.2.4":
+  version: 12.2.4
+  resolution: "react-intl@npm:12.2.4"
   dependencies:
     "@formatjs/icu-messageformat-parser": "npm:3.5.23"
-    "@formatjs/intl": "npm:6.2.1"
-    intl-messageformat: "npm:12.2.1"
+    "@formatjs/intl": "npm:6.2.2"
+    intl-messageformat: "npm:12.2.2"
   peerDependencies:
     "@types/react": ">=18.0.0"
     react: ">=18.0.0"
-  checksum: 10c0/25e6506ca40686361b9249b5f2bf1720f24a208bed48763f64d84c17c5a21ee53c0a710d392038cd72878a88fe3723989a682fd5d0db2e24c31d8ed1d9084187
+  checksum: 10c0/4e05f6a5c57c3d4c4914221112bf7f784bc35ab76ec28c9db59dab75f3dd5a4ed8898e7ee8152c4c8f2dc6be665d5881904d9c8a4d83066625b79cdf8a8fe1f3
   languageName: node
   linkType: hard
 
@@ -20505,16 +20496,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-resizable@npm:^3.2.0":
-  version: 3.2.0
-  resolution: "react-resizable@npm:3.2.0"
+"react-resizable@npm:^5.0.0":
+  version: 5.0.0
+  resolution: "react-resizable@npm:5.0.0"
   dependencies:
-    prop-types: "npm:15.x"
-    react-draggable: "npm:^4.5.0"
+    react-draggable: "npm:^5.0.0"
   peerDependencies:
     react: ">= 16.3"
     react-dom: ">= 16.3"
-  checksum: 10c0/b589bca0b1135dc4bf875f09dd677821bfe4b468e5c9ec7e37d91a06ca49281f3dec289d5aa41a7cc0f4603872610b0c5d1d077287c3fef73a5c9339d3216598
+  checksum: 10c0/56c34861b97d66b9ff74ba44d79ea83c1e1ca3bb02bf193981e622c043a2419bdf041a620fbd6e9855be92db22833fe6c90c191dcf27063e9f13b3c92d46829d
   languageName: node
   linkType: hard
 
@@ -23988,9 +23978,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ws@npm:8.23.3, ws@npm:^8.18.0, ws@npm:^8.23.2":
-  version: 8.23.3
-  resolution: "ws@npm:8.23.3"
+"ws@npm:8.23.4, ws@npm:^8.18.0, ws@npm:^8.23.2":
+  version: 8.23.4
+  resolution: "ws@npm:8.23.4"
   peerDependencies:
     bufferutil: ^4.0.1
     utf-8-validate: ">=5.0.2"
@@ -23999,7 +23989,7 @@ __metadata:
       optional: true
     utf-8-validate:
       optional: true
-  checksum: 10c0/ca3dae11b6a6d2f053b094c5bf3d5ecf870b6ffb871229a0e7222a52859e0e6fc67724e45c357ada3dc8a08bddcee85b38d7551be56df28516926adb4a6e1d75
+  checksum: 10c0/81233c045521475503b5d7a36d60103bdafbdbb9640ef2c6413e1f11002cc0c88271ddfe0a0df1370e4d8d2021cffeaf25bab16c01eb4b7946f1b1ab0f31b836
   languageName: node
   linkType: hard
 
