@@ -230,6 +230,46 @@ export const iAliasedIds: TextAttribute = {
   isFilterable: false,
 };
 
+// Alias ids of the entities absorbed by this one (opencti#3571): i_aliases_ids is computed with the type, so those of another
+// type would be lost by a change of type or a merge. Read by the lookups by id, with or without CROSS_TYPE_MERGE: the
+// redirects already written must keep working when the flag is turned off, and an attribute under a disabled flag is not registered.
+export const iRedirectIds: TextAttribute = {
+  name: 'i_redirect_ids',
+  label: 'Redirected ids',
+  type: 'string',
+  format: 'short', // Not ID as alias is not really an entity
+  update: false,
+  mandatoryType: 'no',
+  editDefault: false,
+  multiple: true,
+  upsert: false,
+  isFilterable: false,
+};
+
+// The entities of another type absorbed by this one, keyed by their former standard id, which is the same on every
+// synchronized platform (opencti#3571). Not under CROSS_TYPE_MERGE either, for the same reason.
+export const absorbedEntities: NestedObjectAttribute = {
+  name: 'absorbed_entities',
+  label: 'Absorbed entities',
+  type: 'object',
+  format: 'nested',
+  update: false,
+  mandatoryType: 'no',
+  editDefault: false,
+  multiple: true,
+  upsert: false,
+  isFilterable: false,
+  mappings: [
+    { name: 'id', label: 'Former standard id', type: 'string', format: 'short', mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: false },
+    { name: 'entity_type', label: 'Former type', type: 'string', format: 'short', mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: false },
+    { name: 'name', label: 'Former name', type: 'string', format: 'short', mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: false },
+    { name: 'stix_ids', label: 'Former STIX ids', type: 'string', format: 'short', mandatoryType: 'no', editDefault: false, multiple: true, upsert: false, isFilterable: false },
+    { name: 'alias_ids', label: 'Former alias ids', type: 'string', format: 'short', mandatoryType: 'no', editDefault: false, multiple: true, upsert: false, isFilterable: false },
+    { name: 'user_id', label: 'Absorbed by', type: 'string', format: 'id', entityTypes: [ENTITY_TYPE_USER], mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: false },
+    { name: 'date', label: 'Absorbed on', type: 'date', mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: false },
+  ],
+};
+
 export const lastEventId: TextAttribute = {
   name: 'lastEventId',
   label: 'Last event id',
