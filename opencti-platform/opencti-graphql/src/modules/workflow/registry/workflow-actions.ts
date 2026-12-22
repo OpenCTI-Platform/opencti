@@ -1,5 +1,5 @@
 import { logApp } from '../../../config/conf';
-import { draftWorkspaceEditAuthorizedMembers, validateDraftWorkspace } from '../../draftWorkspace/draftWorkspace-domain';
+import { draftWorkspaceEditAuthorizedMembers, publishDraftWorkspaceFromWorkflow } from '../../draftWorkspace/draftWorkspace-domain';
 import type { AsyncActionSlot, Context } from '../types/workflow-types';
 import { generateInternalId } from '../../../schema/identifier';
 import { z } from 'zod';
@@ -84,7 +84,7 @@ export const ActionRegistry: Record<string, ActionFunction> = {
   },
   validateDraft: async (executionContext) => {
     const { entity, user, context } = executionContext;
-    await validateDraftWorkspace(context, user, entity.id);
+    await publishDraftWorkspaceFromWorkflow(context, user, entity.id);
   },
   updateAuthorizedMembers: async (executionContext, params) => {
     const { entity, context, user } = executionContext;
