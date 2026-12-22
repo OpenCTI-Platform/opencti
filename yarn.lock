@@ -17894,10 +17894,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nodemailer@npm:10.6.7":
-  version: 10.6.7
-  resolution: "nodemailer@npm:10.6.7"
-  checksum: 10c0/1934eda4d79a7c0767ef2a964bcd312eb1d38e578da4e29500935b029b5e146d7e8eb995f64b2305bae92156a063603d80b176ab352e355d31d5e45580851b06
+"nodemailer@npm:10.6.8":
+  version: 10.6.8
+  resolution: "nodemailer@npm:10.6.8"
+  checksum: 10c0/ba3f80aaf768d0cc7d7d2288063d72240e5d624f67d3a044bbd9feec34c3a77fa35d17ec206b6ef16376b34ec2d696ac498a6bd239585f3c3e3fb187314e1d00
   languageName: node
   linkType: hard
 
@@ -18713,7 +18713,7 @@ __metadata:
     node-fetch: "npm:3.3.2"
     node-forge: "npm:1.4.5"
     node-gyp-build: "npm:4.8.4"
-    nodemailer: "npm:10.6.7"
+    nodemailer: "npm:10.6.8"
     openai: "npm:7.79.0"
     openid-client: "npm:6.9.1"
     openid-clientv5: "npm:openid-client@5.7.1"
