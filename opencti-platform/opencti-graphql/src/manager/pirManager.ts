@@ -30,7 +30,7 @@ import { pushBundleToWorker } from '../database/rabbitmq';
 import convertEntityPirToStix from '../modules/pir/pir-converter';
 import { buildStixBundle } from '../database/stix-2-1-converter';
 import { STIX_EXT_OCTI } from '../types/stix-2-1-extensions';
-import type { PirDecisionInput, PirFlagElementInput, PirUnflagElementInput } from '../generated/graphql';
+import type { PirDecisionInput } from '../generated/graphql';
 import { evaluatePirBatch } from '../modules/pir/engine/pir-engine';
 import { chunkPirDecisionInputs, mergePirDecisionInputs, toPirDecisionInputs } from '../modules/pir/pir-decisions';
 import { newPirEngineMetrics, reportPirBatchMetrics } from '../modules/pir/engine/pir-engine-metrics';
@@ -74,19 +74,18 @@ export const PIR_DECISIONS_MESSAGE_MAX_BYTES = 4 * 1024 * 1024;
 
 /**
  * Push a PIR operation to the queue of the PIR, for the worker to call the matching mutation as PIR_MANAGER_USER.
- * The manager pushes pir_apply_decisions only: pir_flag_element and pir_unflag_element are the operations of the
- * messages queued before the upgrade, still applied by the worker.
+ * The manager pushes pir_apply_decisions only.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
- * @param operation The operation: pir_flag_element, pir_unflag_element or pir_apply_decisions.
+ * @param operation The operation: pir_apply_decisions.
  * @param input The input of the mutation.
  */
 const pushPirOperationToQueue = async (
   context: AuthContext,
   pir: BasicStoreEntityPir,
-  operation: 'pir_flag_element' | 'pir_unflag_element' | 'pir_apply_decisions',
-  input: PirFlagElementInput | PirUnflagElementInput | PirDecisionInput[],
+  operation: 'pir_apply_decisions',
+  input: PirDecisionInput[],
 ) => {
   const stixPir = convertEntityPirToStix(pir as StoreEntityPir);
   stixPir.extensions[STIX_EXT_OCTI].opencti_operation = operation;

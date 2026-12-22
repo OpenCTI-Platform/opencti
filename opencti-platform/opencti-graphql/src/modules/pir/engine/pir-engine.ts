@@ -930,3 +930,56 @@ export const evaluatePirBatch = async (
 
   return decisions;
 };
+
+/**
+ * Evaluate every criterion of a PIR for some entities to flag, without stream events: each entity to flag of a
+ * criterion's entity types to flag is checked against all its rules, from Elasticsearch (ids-only rules aside). It is
+ * the core of the rescan, which sweeps every entity to flag. It only reads: nothing is flagged.
+ *
+ * @param context To call internal stuff.
+ * @param pir The PIR.
+ * @param profiles The profiles of the rules of the PIR (see buildPirRuleProfiles), built once per scan.
+ * @param entitiesToFlag The entities to flag, of any type (a criterion only checks those of its entity types to flag).
+ * @param metrics The metrics, completed in place.
+ * @returns The evidence of each entity to flag matching a criterion, per criterion id, and the (criterion, entity to
+ * flag) pairs whose evaluation failed, as `${criterionId}:${entityToFlagId}`: nothing can be decided for them.
+ */
+export const evaluatePirEntitiesToFlag = async (
+  context: AuthContext,
+  pir: ParsedPir,
+  profiles: Map<string, RuleProfile>,
+  entitiesToFlag: Candidate[],
+  metrics: PirEngineMetrics,
+): Promise<{ results: Map<string, RuleResult>; failed: Set<string> }> => {
+  const results = new Map<string, RuleResult>();
+  const failed = new Set<string>();
+
+  for (const criterion of pir.pir_criteria) {
+    const candidates = entitiesToFlag.filter((entityToFlag) => isTypeMatching(entityToFlag.entityType, criterion.entity_types_to_flag));
+    if (candidates.length === 0) {
+      continue;
+    }
+    const ruleOrder = await ruleOrderOf(context, criterion, profiles);
+    const {
+      matched,
+      failedIds,
+    } = await evaluateCriterionIsolatingErrors(
+      context,
+      pir,
+      criterion,
+      ruleOrder,
+      candidates,
+      [],
+      profiles,
+      new Map(),
+      metrics,
+    );
+    results.set(criterion.id, matched);
+    failedIds.forEach((entityToFlagId) => failed.add(`${criterion.id}:${entityToFlagId}`));
+  }
+
+  return {
+    results,
+    failed,
+  };
+};

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chunkPirDecisionInputs, mergePirDecisionInputs, planPirDecisionWrites, toPirDecisionInputs } from '../../../../src/modules/pir/pir-decisions';
+import { chunkPirDecisionInputs, guardPirRescanInputs, mergePirDecisionInputs, planPirDecisionWrites, toPirDecisionInputs } from '../../../../src/modules/pir/pir-decisions';
 import type { PirDecisionInput } from '../../../../src/generated/graphql';
 import type { BasicStoreObject } from '../../../../src/types/store';
 import type { BasicStoreEntityPir, BasicStoreRelationPir, PirExplanation } from '../../../../src/modules/pir/pir-types';
@@ -118,6 +118,195 @@ describe('Pir decisions: mergePirDecisionInputs()', () => {
 
     expect(merged.map((entry) => entry.sourceId)).toEqual(['S2', 'S1']);
     expect(merged[0].explanations).toEqual([buildInputExplanation(C1, 'e1'), buildInputExplanation(C2, 'e2')]);
+  });
+
+  it('merges two rescan entries of a source, with their seen explanations, and keeps them from the rescan', () => {
+    const merged = mergePirDecisionInputs([
+      {
+        sourceId: 'S1',
+        explanations: [buildInputExplanation(C1, 'e1')],
+        unflagCriterionIds: [],
+        fromRescan: true,
+      },
+      {
+        sourceId: 'S1',
+        explanations: [],
+        unflagCriterionIds: [C2],
+        fromRescan: true,
+        seenExplanations: [buildInputExplanation(C2, 'e2')],
+      },
+    ]);
+
+    expect(merged).toEqual([{
+      sourceId: 'S1',
+      explanations: [buildInputExplanation(C1, 'e1')],
+      unflagCriterionIds: [C2],
+      fromRescan: true,
+      seenExplanations: [buildInputExplanation(C2, 'e2')],
+      seenUnexplainedCriterionIds: [],
+    }]);
+  });
+
+  it('keeps per criterion what the later rescan entry of a source read: explained or not', () => {
+    const merged = mergePirDecisionInputs([
+      {
+        sourceId: 'S1',
+        explanations: [buildInputExplanation(C1, 'e1')],
+        unflagCriterionIds: [],
+        fromRescan: true,
+        seenUnexplainedCriterionIds: [C1],
+        seenExplanations: [buildInputExplanation(C2, 'e2')],
+      },
+      {
+        sourceId: 'S1',
+        explanations: [buildInputExplanation(C1, 'e3'), buildInputExplanation(C2, 'e4')],
+        unflagCriterionIds: [],
+        fromRescan: true,
+        seenUnexplainedCriterionIds: [C2],
+        seenExplanations: [buildInputExplanation(C1, 'e1')],
+      },
+    ]);
+
+    expect(merged).toEqual([{
+      sourceId: 'S1',
+      explanations: [buildInputExplanation(C1, 'e3'), buildInputExplanation(C2, 'e4')],
+      unflagCriterionIds: [],
+      fromRescan: true,
+      seenExplanations: [buildInputExplanation(C1, 'e1')],
+      seenUnexplainedCriterionIds: [C2],
+    }]);
+  });
+
+  it('refuses entries mixing a rescan and live ones', () => {
+    expect(() => mergePirDecisionInputs([
+      { sourceId: 'S1', explanations: [buildInputExplanation(C1, 'e1')], unflagCriterionIds: [], fromRescan: true },
+      { sourceId: 'S1', explanations: [buildInputExplanation(C2, 'e2')], unflagCriterionIds: [] },
+    ])).toThrow('cannot be applied together');
+  });
+});
+
+describe('Pir decisions: guardPirRescanInputs()', () => {
+  const rescan = (input: Partial<PirDecisionInput>): PirDecisionInput => ({
+    sourceId: 'S1',
+    explanations: [],
+    unflagCriterionIds: [],
+    fromRescan: true,
+    ...input,
+  });
+  const stored = (explanations: PirExplanation[]): Map<string, BasicStoreRelationPir[]> => new Map([[
+    'S1',
+    [{ pir_explanation: explanations } as unknown as BasicStoreRelationPir],
+  ]]);
+
+  it('keeps the dependencies that exist and drops an explanation left empty', () => {
+    const { entries, emptied } = guardPirRescanInputs(
+      [rescan({
+        explanations: [
+          { criterion_id: C1, dependencies: [{ element_id: 'e1' }, { element_id: 'gone' }] },
+          { criterion_id: C2, dependencies: [{ element_id: 'gone' }] },
+        ],
+        seenUnexplainedCriterionIds: [C1, C2],
+      })],
+      new Set(['e1']),
+      new Map(),
+    );
+
+    expect(entries).toEqual([rescan({
+      explanations: [buildInputExplanation(C1, 'e1')],
+      seenUnexplainedCriterionIds: [C1, C2],
+    })]);
+    expect(emptied).toBe(0);
+  });
+
+  it('drops and counts an entry the guard left with nothing to apply', () => {
+    const { entries, emptied } = guardPirRescanInputs(
+      [rescan({
+        explanations: [buildInputExplanation(C1, 'gone')],
+        seenUnexplainedCriterionIds: [C1],
+      })],
+      new Set(),
+      new Map(),
+    );
+
+    expect(entries).toEqual([]);
+    expect(emptied).toBe(1);
+  });
+
+  it('skips an unflag whose stored explanation is not the one seen, or without seen explanation', () => {
+    const { entries } = guardPirRescanInputs(
+      [rescan({
+        unflagCriterionIds: [C1, C2],
+        seenExplanations: [buildInputExplanation(C1, 'old')],
+      })],
+      new Set(),
+      stored([buildExplanation(C1, 'new'), buildExplanation(C2, 'e2')]),
+    );
+
+    expect(entries).toEqual([]);
+  });
+
+  it('keeps an unflag of the explanation seen, or of a criterion not stored', () => {
+    const { entries } = guardPirRescanInputs(
+      [rescan({
+        unflagCriterionIds: [C1, C2],
+        seenExplanations: [buildInputExplanation(C1, 'e1')],
+      })],
+      new Set(),
+      stored([buildExplanation(C1, 'e1')]),
+    );
+
+    expect(entries[0].unflagCriterionIds).toEqual([C1, C2]);
+  });
+
+  it('skips a flag of a criterion explained since the scan read it as not explained', () => {
+    const { entries, emptied } = guardPirRescanInputs(
+      [rescan({
+        explanations: [buildInputExplanation(C1, 'e1')],
+        seenUnexplainedCriterionIds: [C1],
+      })],
+      new Set(['e1']),
+      stored([buildExplanation(C1, 'live')]),
+    );
+
+    expect(entries).toEqual([]);
+    expect(emptied).toBe(1);
+  });
+
+  it('skips a refresh whose stored explanation is not the one seen, or is gone', () => {
+    const refresh = rescan({
+      explanations: [buildInputExplanation(C1, 'e1')],
+      seenExplanations: [buildInputExplanation(C1, 'old')],
+    });
+
+    expect(guardPirRescanInputs([refresh], new Set(['e1']), stored([buildExplanation(C1, 'live')])).entries).toEqual([]);
+    expect(guardPirRescanInputs([refresh], new Set(['e1']), stored([])).entries).toEqual([]);
+  });
+
+  it('keeps a refresh of the explanation seen and a flag of a criterion still not explained', () => {
+    const entry = rescan({
+      explanations: [buildInputExplanation(C1, 'e1'), buildInputExplanation(C2, 'e2')],
+      seenExplanations: [buildInputExplanation(C1, 'old')],
+      seenUnexplainedCriterionIds: [C2],
+    });
+
+    expect(guardPirRescanInputs([entry], new Set(['e1', 'e2']), stored([buildExplanation(C1, 'old')])).entries)
+      .toEqual([entry]);
+  });
+
+  it('skips a flag without what the scan read', () => {
+    const { entries } = guardPirRescanInputs(
+      [rescan({ explanations: [buildInputExplanation(C1, 'e1')] })],
+      new Set(['e1']),
+      new Map(),
+    );
+
+    expect(entries).toEqual([]);
+  });
+
+  it('returns the live entries as they are', () => {
+    const live = { sourceId: 'S1', explanations: [buildInputExplanation(C1, 'gone')], unflagCriterionIds: [C2] };
+
+    expect(guardPirRescanInputs([live], new Set(), stored([])).entries).toEqual([live]);
   });
 });
 
