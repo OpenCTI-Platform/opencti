@@ -366,7 +366,7 @@ testDeletedCounter.infrastructure = 1;
 // - 1 created and deleted by pir-rescan-test
 // +2 by change-type-inferences-test (opencti#3571)
 // +2 by change-type-preview-test (opencti#3571)
-testDeletedCounter['intrusion-set'] = 97;
+testDeletedCounter['intrusion-set'] = 98;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 // 1 created and deleted by rule-component-test (observable an indicator is based on)
 testDeletedCounter['ipv4-addr'] = 3;
