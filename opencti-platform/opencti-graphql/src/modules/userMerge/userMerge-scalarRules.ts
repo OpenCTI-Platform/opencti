@@ -41,6 +41,7 @@ export const USER_MERGE_SCALAR_DISPOSITIONS: Record<string, UserMergeScalarDispo
   '*.creator_id': { kind: 'covered', registerRow: 'basic-object.creator-id' },
   // Discovered by walking into the object mappings, see userMerge-scalarDiscovery.
   '*.i_attributes.user_id': { kind: 'excluded', reason: 'another-chunk', detail: 'Last modifier of each attribute, rewritten by the history chunk' },
+  '*.absorbed_entities.user_id': { kind: 'covered', registerRow: 'stix-domain-object.absorbed-entities-user-id' },
   [`${ENTITY_TYPE_INTERNAL_FILE}.metaData.creator_id`]: { kind: 'covered', registerRow: 'internal-file.metadata-creator-id' },
   // One version mapping reached under three roots: one register row, three targets.
   [`${ENTITY_TYPE_WORKFLOW_DEFINITION}.published_version.createdBy`]: {

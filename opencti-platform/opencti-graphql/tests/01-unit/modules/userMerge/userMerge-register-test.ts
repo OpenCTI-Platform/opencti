@@ -14,9 +14,11 @@ import { findRegisterRow, registerRowsByDisposition, USER_MERGE_REGISTER, UserMe
  *
  * v8 adds the default values an entity setting or a mapper applies to every entity it creates
  * afterwards, which name users and had no row.
+ *
+ * The user who made an entity absorb another one (opencti#20692) is a transfer row added since.
  */
 const V8_DISTRIBUTION: Record<UserMergeDisposition, number> = {
-  [UserMergeDisposition.Transfer]: 44,
+  [UserMergeDisposition.Transfer]: 45,
   [UserMergeDisposition.Invalidate]: 20,
   [UserMergeDisposition.Conditional]: 21,
   [UserMergeDisposition.Retain]: 12,

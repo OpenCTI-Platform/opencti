@@ -24,6 +24,7 @@ const TEST_DOCUMENT_IDS = [
   'merge-test-work-running',
   'merge-test-connector',
   'merge-test-creators',
+  'merge-test-absorbed',
 ];
 
 const document = (internalId: string, entityType: string, extra: Record<string, unknown>) => ({
@@ -67,6 +68,9 @@ describe('userMerge scalar handler', () => {
     await elIndex(INDEX_INTERNAL_OBJECTS, document('merge-test-work-done', 'work', { user_id: SOURCE_ID, status: 'complete' }));
     await elIndex(INDEX_INTERNAL_OBJECTS, document('merge-test-work-running', 'work', { user_id: SOURCE_ID, status: 'progress' }));
     await elIndex(INDEX_INTERNAL_OBJECTS, document('merge-test-connector', 'Connector', { connector_user_id: SOURCE_ID }));
+    await elIndex(INDEX_INTERNAL_OBJECTS, document('merge-test-absorbed', 'Tool', {
+      absorbed_entities: [{ id: 'malware--merge-test-1', user_id: SOURCE_ID }, { id: 'malware--merge-test-2', user_id: OTHER_ID }],
+    }));
     await elIndex(INDEX_INTERNAL_OBJECTS, document('merge-test-creators', 'Sync', { user_id: OTHER_ID, creator_id: [SOURCE_ID, OTHER_ID] }));
   });
 
@@ -106,7 +110,7 @@ describe('userMerge scalar handler', () => {
   it('should rewrite every matched reference', async () => {
     const result = await merge(false);
     expect(result.status).toEqual(UserMergeStatus.Success);
-    expect(result.report?.total_updated).toEqual(5);
+    expect(result.report?.total_updated).toEqual(6);
     const sync = await readDocument('merge-test-sync-1') as { user_id: string };
     const workDone = await readDocument('merge-test-work-done') as { user_id: string };
     const workRunning = await readDocument('merge-test-work-running') as { user_id: string };
@@ -125,6 +129,11 @@ describe('userMerge scalar handler', () => {
   it('should replace rather than append on a multiple field', async () => {
     const creators = await readDocument('merge-test-creators') as { creator_id: string[] };
     expect(creators.creator_id.sort()).toEqual([OTHER_ID, TARGET_ID].sort());
+  });
+
+  it('should rewrite who absorbed an entity, entry by entry', async () => {
+    const survivor = await readDocument('merge-test-absorbed') as { absorbed_entities: { user_id: string }[] };
+    expect(survivor.absorbed_entities.map((entry) => entry.user_id)).toEqual([TARGET_ID, OTHER_ID]);
   });
 
   it('should be a no-op when replayed', async () => {

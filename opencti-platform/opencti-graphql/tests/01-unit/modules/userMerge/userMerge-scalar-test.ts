@@ -24,9 +24,9 @@ describe('userMerge scalar targets', () => {
     expect(new Set(ids).size).toEqual(ids.length);
   });
 
-  it('should scope every target to entity types except the genuinely global one', () => {
+  it('should scope every target to entity types except those declared on an abstract type', () => {
     const unscoped = userMergeScalarTargets().filter((target) => !target.entityTypes).map((target) => target.id);
-    expect(unscoped).toEqual(['basic-object-creator-id']);
+    expect(unscoped).toEqual(['stix-domain-object-absorbed-entities-user-id', 'basic-object-creator-id']);
   });
 
   it('should group the entities sharing a register row into a single target', () => {
