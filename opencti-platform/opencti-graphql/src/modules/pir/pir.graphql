@@ -53,6 +53,34 @@ type PirInformation {
     pir_explanation: [PirExplanation!]!
 }
 
+enum PirRescanStatus {
+    PENDING
+    RUNNING
+    COMPLETED
+    FAILED
+}
+
+# The scan of what the platform holds, run at the creation of a PIR and after an upgrade.
+type PirRescan {
+    status: PirRescanStatus!
+    # The new matches are flagged only when their evidence was updated since this date.
+    period_start: DateTime!
+    requested_at: DateTime!
+    started_at: DateTime
+    ended_at: DateTime
+    # Index of the current step, from 0, out of step_count.
+    step: Int!
+    step_count: Int!
+    checked: Int!
+    flagged: Int!
+    unflagged: Int!
+    refreshed: Int!
+    unchanged: Int!
+    out_of_period: Int!
+    # Message of the last failure.
+    error: String
+}
+
 type Pir implements InternalObject & BasicObject {
     id: ID!
     entity_type: String!
@@ -72,6 +100,7 @@ type Pir implements InternalObject & BasicObject {
     pir_criteria: [PirCriterion!]!
     pir_filters: String!
     lastEventId: String!
+    pirRescan: PirRescan
     authorizedMembers: [MemberAccess!]!
     currentUserAccessRight: String
     pirContainers(
@@ -248,6 +277,14 @@ input PirDecisionInput {
     sourceId: ID!
     explanations: [PirExplanationInput!]!
     unflagCriterionIds: [ID!]!
+    # True for a decision of the rescan: it is guarded against the live writes done since the scan read the data
+    fromRescan: Boolean
+    # Rescan only: for each refreshed or unflagged criterion, the explanation the scan read. The refresh or the unflag
+    # is skipped when the stored explanation has changed since
+    seenExplanations: [PirExplanationInput!]
+    # Rescan only: the flagged criteria the scan read as not explained. The flag is skipped when the criterion has been
+    # explained since
+    seenUnexplainedCriterionIds: [ID!]
 }
 
 type PirApplyDecisionsResult {
@@ -265,29 +302,6 @@ input PirAddInput {
     pir_criteria: [PirCriterionInput!]!
     pir_filters: FilterGroup!
     authorized_members: [MemberAccessInput!]
-}
-
-# Criterion of the previous version of the PIR: accepted for one release,
-# for the messages queued before the upgrade.
-input PirLegacyCriterionInput {
-    weight: Int!
-    filters: FilterGroup!
-}
-
-input PirFlagElementInput {
-    sourceId: ID!
-    explanations: [PirExplanationInput!]
-    # Deprecated, accepted for one release: the fields below are only sent by messages queued before the upgrade.
-    relationshipId: ID
-    matchingCriteria: [PirLegacyCriterionInput!]
-    relationshipAuthorId: ID
-}
-
-input PirUnflagElementInput {
-    sourceId: ID!
-    criterionIds: [ID!]
-    # Deprecated, accepted for one release: only sent by messages queued before the upgrade.
-    relationshipId: ID
 }
 
 input PirRelationshipsTimeSeriesParameters {
@@ -309,7 +323,5 @@ type Mutation {
     pirFieldPatch(id: ID!, input: [EditInput!]!): Pir @auth(for: [PIRAPI_PIRUPDATE])
     pirEditAuthorizedMembers(id: ID!, input:[MemberAccessInput!]!): Pir @auth(for: [PIRAPI_PIRUPDATE])
     pirDelete(id: ID!): ID @auth(for: [PIRAPI_PIRUPDATE])
-    pirFlagElement(id: ID!, input: PirFlagElementInput!): ID @auth(for: [BYPASS])
-    pirUnflagElement(id: ID!, input: PirUnflagElementInput!): ID @auth(for: [BYPASS])
     pirApplyDecisions(id: ID!, input: [PirDecisionInput!]!): PirApplyDecisionsResult @auth(for: [BYPASS])
 }

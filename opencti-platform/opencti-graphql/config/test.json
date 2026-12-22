@@ -119,6 +119,9 @@
   "telemetry_manager": {
     "enabled": false
   },
+  "pir_rescan_manager": {
+    "enabled": false
+  },
   "providers": {
     "local": {
       "strategy": "LocalStrategy"

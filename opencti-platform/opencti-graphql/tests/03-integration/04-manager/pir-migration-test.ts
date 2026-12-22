@@ -7,11 +7,12 @@ import * as engine from '../../../src/database/engine';
 import { elReplace } from '../../../src/database/engine';
 import { resetCacheForEntity } from '../../../src/database/cache';
 import { fetchStreamEventsRangeFromEventId, fetchStreamInfo } from '../../../src/database/stream/stream-handler';
+import * as connectorRabbitmq from '../../../src/modules/connector/connector-rabbitmq';
 import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
 import { logMigration } from '../../../src/config/conf';
-import { deletePir, pirAdd, pirFlagElement } from '../../../src/modules/pir/pir-domain';
+import { deletePir, pirAdd } from '../../../src/modules/pir/pir-domain';
 import { parsePir, updatePirInformationOnEntity } from '../../../src/modules/pir/pir-utils';
-import { migratePirCriteriaAsRules } from '../../../src/modules/pir/pir-migration';
+import { migratePirCriteriaAsRules, migratePirRescanAfterUpgrade } from '../../../src/modules/pir/pir-migration';
 import { evaluatePirBatch } from '../../../src/modules/pir/engine/pir-engine';
 import { pirApplyDecisions } from '../../../src/modules/pir/pir-apply-decisions';
 import { toPirDecisionInputs } from '../../../src/modules/pir/pir-decisions';
@@ -601,25 +602,6 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
       .toEqual([is5TargetsFrance.id, is5TargetsFrance.id]);
   });
 
-  it('adds the dependency of a flag message of the previous format', async () => {
-    const [, spainCriterion] = (await loadPir(landscapePir.id)).pir_criteria;
-    const is1TargetsSpain = await addTargets(is1, spain);
-
-    await pirFlagElement(testContext, PIR_MANAGER_USER, landscapePir.id, {
-      sourceId: is1.id,
-      relationshipId: is1TargetsSpain.id,
-      matchingCriteria: [{
-        filters: targetsFilters(spain.id),
-        weight: 2,
-      }],
-    });
-
-    const is1Flag = flagOf(await listFlags(landscapePir.id), is1);
-    expect(is1Flag?.pir_explanation.find((explanation) => explanation.criterion.id === spainCriterion.id)?.dependencies)
-      .toEqual([{ element_id: is1TargetsSpain.id }]);
-    expect(is1Flag?.pir_score).toBe(75);
-  });
-
   it('converts the flags of the previous version of a PIR whose criteria are already converted, the PIR counted as skipped', async () => {
     // A run interrupted after the criteria were written: the flags still hold copies of the criteria.
     const pir = await addCurrentPir('criteria converted, flags not');
@@ -746,6 +728,101 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
           author_id: null,
         }],
       }]);
+    }
+  });
+});
+
+describe('Pir migration: migratePirRescanAfterUpgrade()', () => {
+  const pirIds: string[] = [];
+
+  /**
+   * Create a PIR, deleted after the tests.
+   *
+   * @param name The name of the PIR.
+   * @param rescanDays The number of days to rescan.
+   * @returns The PIR, as stored.
+   */
+  const addRescanPir = async (name: string, rescanDays: number): Promise<BasicStoreEntityPir> => {
+    const created = await pirAdd(testContext, ADMIN_USER, {
+      name: `${PREFIX} ${name}`,
+      pir_type: PirType.ThreatCustom,
+      pir_rescan_days: rescanDays,
+      pir_filters: {
+        mode: FilterMode.And,
+        filters: [],
+        filterGroups: [],
+      },
+      pir_criteria: [{
+        name: 'targets anything',
+        weight: 1,
+        entity_types_to_flag: [ENTITY_TYPE_INTRUSION_SET],
+        mode: FilterMode.And,
+        rules: [{
+          kind: PirRuleKind.Relationship,
+          relationship_side: PirRelationshipSide.From,
+          filters: targetsFilters('any'),
+        }],
+      }],
+    }) as BasicStoreEntityPir;
+    pirIds.push(created.id);
+
+    return loadPir(created.id);
+  };
+
+  beforeAll(() => {
+    vi.spyOn(enterpriseEdition, 'checkEnterpriseEdition').mockResolvedValue();
+    vi.spyOn(enterpriseEdition, 'isEnterpriseEdition').mockResolvedValue(true);
+  });
+
+  afterAll(async () => {
+    try {
+      for (const pirId of pirIds) {
+        await deletePir(testContext, ADMIN_USER, pirId);
+      }
+      resetCacheForEntity(ENTITY_TYPE_PIR);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('the upgrade migration gives every pir a pending upgrade scan and keeps its live cursor', async () => {
+    const withDays = await addRescanPir('upgrade with days', 7);
+    const withoutDays = await addRescanPir('upgrade without days', 0);
+
+    await migratePirRescanAfterUpgrade(testContext, SYSTEM_USER);
+
+    const DAY_MS = 24 * 3600 * 1000;
+    for (const [before, days] of [[withDays, 7], [withoutDays, 0]] as const) {
+      const after = await loadPir(before.id);
+      const state = JSON.parse(after.pir_rescan as string);
+      expect(state.status).toBe('pending');
+      expect(state.period_start).toBe(new Date(new Date(before.created_at).getTime() - days * DAY_MS).toISOString());
+      expect(state.checked).toBe(0);
+      expect(after.lastEventId).toBe(before.lastEventId);
+    }
+  });
+
+  it('goes on and marks every pir when the queues of one pir cannot be purged', async () => {
+    const first = await addRescanPir('purge failure first', 3);
+    const second = await addRescanPir('purge failure second', 3);
+    const purgedIds: string[] = [];
+    const purgeSpy = vi.spyOn(connectorRabbitmq, 'purgeConnectorQueues').mockImplementation(async (connector) => {
+      purgedIds.push(connector.id);
+      if (connector.id === first.id) {
+        throw new Error('queue not found');
+      }
+    });
+    try {
+      await migratePirRescanAfterUpgrade(testContext, SYSTEM_USER);
+    } finally {
+      purgeSpy.mockRestore();
+    }
+
+    expect(purgedIds).toContain(first.id);
+    expect(purgedIds).toContain(second.id);
+    for (const pir of [first, second]) {
+      const state = JSON.parse((await loadPir(pir.id)).pir_rescan as string);
+      expect(state.status).toBe('pending');
     }
   });
 });

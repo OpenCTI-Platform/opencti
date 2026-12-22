@@ -4322,14 +4322,12 @@ class OpenCTIStix2:
             self.opencti.stix.merge(id=target_id, object_ids=source_ids)
         elif operation == "patch":
             self.apply_patch(item=item)
-        elif operation == "pir_flag_element":
-            element_id = item["id"]
-            pir_input = item["input"]
-            self.opencti.pir.pir_flag_element(id=element_id, input=pir_input)
-        elif operation == "pir_unflag_element":
-            element_id = item["id"]
-            pir_input = item["input"]
-            self.opencti.pir.pir_unflag_element(id=element_id, input=pir_input)
+        elif operation in ("pir_flag_element", "pir_unflag_element"):
+            # Single-entity PIR mutations no longer exist: a message queued before the upgrade is dropped.
+            self.opencti.app_logger.warning(
+                "obsolete PIR operation dropped",
+                {"operation": operation, "id": item.get("id")},
+            )
         elif operation == "pir_apply_decisions":
             element_id = item["id"]
             pir_input = item["input"]

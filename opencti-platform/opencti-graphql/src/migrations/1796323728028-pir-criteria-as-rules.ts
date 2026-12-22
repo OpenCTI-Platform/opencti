@@ -1,12 +1,13 @@
 import { logMigration } from '../config/conf';
-import { migratePirCriteriaAsRules } from '../modules/pir/pir-migration';
+import { migratePirCriteriaAsRules, migratePirRescanAfterUpgrade } from '../modules/pir/pir-migration';
 import { executionContext, SYSTEM_USER } from '../utils/access';
 
 const message = '[MIGRATION] PIR criteria as rules';
 
 /**
  * Migrate the PIRs: criteria { filters, weight } become named criteria made of one relationship rule, and the
- * explanations of the in-pir relationships, copies of the criteria, become criterion ids.
+ * explanations of the in-pir relationships, copies of the criteria, become criterion ids. Then every PIR gets a
+ * pending scan from the Elasticsearch state, and its queues are purged.
  *
  * @param next Called once the migration is done.
  */
@@ -20,7 +21,8 @@ export const up = async (next: () => void) => {
     flags,
     dropped,
   } = await migratePirCriteriaAsRules(context, SYSTEM_USER);
-  logMigration.info(`${message} > done in ${Date.now() - startTime} ms, ${pirs} PIRs migrated, ${skipped} skipped, ${flags} flags rewritten, ${dropped} explanations dropped`);
+  const rescanned = await migratePirRescanAfterUpgrade(context, SYSTEM_USER);
+  logMigration.info(`${message} > done in ${Date.now() - startTime} ms, ${pirs} PIRs migrated, ${skipped} skipped, ${flags} flags rewritten, ${dropped} explanations dropped, ${rescanned} PIRs set to be scanned`);
   next();
 };
 

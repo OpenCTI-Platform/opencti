@@ -14,7 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import { v4 as uuidv4 } from 'uuid';
-import { type FilterGroup, type PirFlagElementInput, PirType } from '../../generated/graphql';
+import { type FilterGroup, PirType } from '../../generated/graphql';
 import type { ParsedPir, ParsedPirCriterion, PirCriterion, PirDependency, PirExplanation } from './pir-types';
 import { extractRestrictingRelationshipTypes } from './pir-relationship-types';
 import { ABSTRACT_STIX_CORE_OBJECT, ENTITY_TYPE_THREAT_ACTOR } from '../../schema/general';
@@ -120,43 +120,6 @@ export const findCriterionForLegacyFilters = (pir: ParsedPir, legacyFilters: Fil
     return types.length === legacyTypes.length && types.every((type) => legacyTypes.includes(type));
   });
   return sameTypes.length === 1 ? sameTypes[0].id : null;
-};
-
-/**
- * Convert a flag message of the previous version (a relationship and the filters of the criteria it matched)
- * to explanations by criterion id. Each explanation only holds the relationship as dependency: the caller adds it
- * to the current explanation of the criterion.
- *
- * @param pir The parsed PIR.
- * @param input The flag input holding relationshipId and matchingCriteria.
- * @returns One explanation per criterion found, and the number of criteria that could not be found.
- */
-export const toLegacyFlagExplanations = (
-  pir: ParsedPir,
-  input: PirFlagElementInput,
-): { explanations: PirExplanation[]; unmatched: number } => {
-  const {
-    relationshipId,
-    relationshipAuthorId,
-    matchingCriteria,
-  } = input;
-  const criterionIds = new Set<string>();
-  let unmatched = 0;
-
-  (matchingCriteria ?? []).forEach((legacyCriterion) => {
-    const criterionId = findCriterionForLegacyFilters(pir, legacyCriterion.filters);
-    if (criterionId) {
-      criterionIds.add(criterionId);
-    } else {
-      unmatched += 1;
-    }
-  });
-
-  const explanations = [...criterionIds].map((criterionId) => ({
-    criterion: { id: criterionId },
-    dependencies: [{ element_id: relationshipId as string, author_id: relationshipAuthorId }],
-  }));
-  return { explanations, unmatched };
 };
 
 /**

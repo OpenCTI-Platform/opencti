@@ -383,6 +383,31 @@ def test_pir_apply_decisions_operation_dispatch(opencti_stix2: OpenCTIStix2):
     )
 
 
+@pytest.mark.parametrize("operation", ["pir_flag_element", "pir_unflag_element"])
+def test_obsolete_pir_operations_are_dropped(opencti_stix2: OpenCTIStix2, operation):
+    opencti_stix2.opencti.pir = MagicMock()
+    opencti_stix2.opencti.app_logger = MagicMock()
+    item = {
+        "id": "pir--1",
+        "type": "pir",
+        "input": {"sourceId": "source-1", "explanations": []},
+        "extensions": {
+            "extension-definition--ea279b3e-5c71-4632-ac08-831c66a786ba": {
+                "opencti_operation": operation
+            }
+        },
+    }
+
+    opencti_stix2.import_item(item)
+
+    assert opencti_stix2.opencti.pir.method_calls == []
+    opencti_stix2.opencti.app_logger.warning.assert_called_once()
+    assert (
+        "obsolete PIR operation dropped"
+        in opencti_stix2.opencti.app_logger.warning.call_args[0][0]
+    )
+
+
 # --- env parsing --------------------------------------------------------------------------------
 
 

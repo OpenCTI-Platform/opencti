@@ -59,6 +59,8 @@ export interface BasicStoreEntityPir extends BasicStoreEntity {
   pir_rescan_days: number;
   pir_criteria: PirCriterion[];
   pir_filters: string;
+  // Serialized state of the rescan of the PIR (see PirRescanState).
+  pir_rescan?: string;
   lastEventId: string;
   restricted_members: Array<AuthorizedMember>;
 }
@@ -70,6 +72,8 @@ export interface StoreEntityPir extends StoreEntity {
   pir_rescan_days: number;
   pir_criteria: PirCriterion[];
   pir_filters: string;
+  // Serialized state of the rescan of the PIR (see PirRescanState).
+  pir_rescan?: string;
   lastEventId: string;
   restricted_members: Array<AuthorizedMember>;
 }

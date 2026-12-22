@@ -19,12 +19,9 @@ import { Form, Formik } from 'formik';
 import React, { useState } from 'react';
 import * as Yup from 'yup';
 import { useFormatter } from '../../../../components/i18n';
-import Loader, { LoaderVariant } from '../../../../components/Loader';
-import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
-import { PirCreationFormGeneralSettingsRedisStreamQuery } from './__generated__/PirCreationFormGeneralSettingsRedisStreamQuery.graphql';
 import { PirCreationFormData } from './pir-form-utils';
 import PirCreationFormCriteria from './PirCreationFormCriteria';
-import PirCreationFormGeneralSettings, { redisStreamQuery } from './PirCreationFormGeneralSettings';
+import PirCreationFormGeneralSettings from './PirCreationFormGeneralSettings';
 import PirCreationFormStepper from './PirCreationFormStepper';
 
 interface PirCreationFormProps {
@@ -35,8 +32,6 @@ interface PirCreationFormProps {
 const PirCreationForm = ({ onCancel, onSubmit }: PirCreationFormProps) => {
   const { t_i18n } = useFormatter();
   const [step, setStep] = useState(0);
-
-  const redisQueryRef = useQueryLoading<PirCreationFormGeneralSettingsRedisStreamQuery>(redisStreamQuery);
 
   const validation = Yup.object().shape({
     pir_type: Yup.string().trim().required(t_i18n('This field is required')),
@@ -95,15 +90,7 @@ const PirCreationForm = ({ onCancel, onSubmit }: PirCreationFormProps) => {
               />
 
               <Form>
-                {step === 0 && (
-                  <>
-                    {redisQueryRef && (
-                      <React.Suspense fallback={<Loader variant={LoaderVariant.inElement} />}>
-                        <PirCreationFormGeneralSettings redisQueryRef={redisQueryRef} />
-                      </React.Suspense>
-                    )}
-                  </>
-                )}
+                {step === 0 && <PirCreationFormGeneralSettings />}
                 {step === 1 && <PirCreationFormCriteria />}
               </Form>
             </Stack>
