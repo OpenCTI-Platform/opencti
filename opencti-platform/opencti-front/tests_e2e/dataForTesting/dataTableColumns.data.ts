@@ -24,7 +24,16 @@ export const resetListColumns = async (request: APIRequestContext, listKey = REP
     ? await graphqlRequest<{ dataTableView: { id: string } | null }>(request, `query { dataTableView(id: "${viewId}") { id } }`, `Read the table view ${viewId}`)
     : undefined;
   if (view?.dataTableView) {
-    await graphqlRequest(request, `mutation { dataTableViewDelete(id: "${viewId}") }`, `Delete the table view ${viewId}`);
+    // The preference can outlive its view (already deleted by a previous attempt or run): the platform answers a missing
+    // view with a permission error on delete, so the view is deleted only when it is still there.
+    const view = await graphqlRequest<{ dataTableView: { id: string } | null }>(
+      request,
+      `query { dataTableView(id: "${viewId}") { id } }`,
+      `Read the table view ${viewId}`,
+    );
+    if (view.dataTableView) {
+      await graphqlRequest(request, `mutation { dataTableViewDelete(id: "${viewId}") }`, `Delete the table view ${viewId}`);
+    }
   }
   delete preferences[listKey];
   // The preferences are a JSON string: a JSON string literal is also a valid GraphQL string literal.
