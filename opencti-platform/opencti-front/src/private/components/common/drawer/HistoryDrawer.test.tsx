@@ -2,7 +2,7 @@ import React from 'react';
 import { screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender, { createMockUserContext } from '../../../../utils/tests/test-render';
-import HistoryDrawer from './HistoryDrawer';
+import HistoryDrawer, { FORMER_HISTORY_PAGE } from './HistoryDrawer';
 
 const mocks = vi.hoisted(() => ({
   useLazyLoadQuery: vi.fn(),
@@ -36,6 +36,7 @@ const mergeLogResponse = {
 
 const formerHistoryResponse = {
   logs: {
+    pageInfo: { hasNextPage: true },
     edges: [{
       node: {
         id: 'old-log-1',
@@ -74,7 +75,21 @@ describe('RFC-OCTI-0013/TST-005 HistoryDrawer former history link (AC-022)', () 
     expect(screen.getByRole('button', { name: 'See the former history of Malware Mimikatz' })).toBeInTheDocument();
   });
 
-  it('hides the former history link when CROSS_TYPE_MERGE is off', () => {
+  it('loads more of the former history on request', async () => {
+    mocks.useLazyLoadQuery.mockImplementation((_query: unknown, variables: Record<string, unknown>) => {
+      if ('id' in variables) return mergeLogResponse;
+      return { logs: { ...formerHistoryResponse.logs, pageInfo: { hasNextPage: variables.first === FORMER_HISTORY_PAGE } } };
+    });
+    const { user } = testRender(<HistoryDrawer open onClose={vi.fn()} title="Knowledge log details" logId="log-1" />, { userContext: userContext(true) });
+    await user.click(screen.getByRole('button', { name: 'See the former history of Malware Mimikatz' }));
+
+    await user.click(screen.getByRole('button', { name: 'Show more' }));
+
+    expect(mocks.useLazyLoadQuery).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ first: 2 * FORMER_HISTORY_PAGE }));
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the link of a merge already done when CROSS_TYPE_MERGE is turned off (AC-051)', () => {
     mocks.useLazyLoadQuery.mockReturnValue(mergeLogResponse);
 
     testRender(
@@ -82,6 +97,6 @@ describe('RFC-OCTI-0013/TST-005 HistoryDrawer former history link (AC-022)', () 
       { userContext: userContext(false) },
     );
 
-    expect(screen.queryByRole('button', { name: /See the former history/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'See the former history of Malware Mimikatz' })).toBeInTheDocument();
   });
 });

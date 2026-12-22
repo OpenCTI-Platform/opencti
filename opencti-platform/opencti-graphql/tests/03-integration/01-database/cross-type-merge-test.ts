@@ -7,6 +7,7 @@ import { redisGetChangeTypePendingMerge, redisPeekChangeTypePendingRules, redisS
 import { fetchStreamEventsRangeFromEventId, fetchStreamInfo } from '../../../src/database/stream/stream-handler';
 import { stixDomainObjectChangeType } from '../../../src/domain/change-type';
 import { deleteTask, findById as findTaskById } from '../../../src/domain/backgroundTask';
+import { buildHistoryElementsFromEvents } from '../../../src/manager/historyManager';
 import { taskHandlerGenerator } from '../../../src/manager/taskManager';
 import { ACTION_TYPE_CHANGE_TYPE, createListTask } from '../../../src/domain/backgroundTask-common';
 import { getRule } from '../../../src/domain/rules';
@@ -143,13 +144,14 @@ const movingTypes = (preview: TypeChangePreview) => {
   return counts;
 };
 // Merge events published on the stream since an event
-const mergeEventsSince = async (startEventId: string) => {
+const mergeStreamEventsSince = async (startEventId: string) => {
   const merges: any[] = [];
   await fetchStreamEventsRangeFromEventId<any>(startEventId, (events) => {
-    merges.push(...events.filter((e) => e.data.type === 'merge').map((e) => e.data));
+    merges.push(...events.filter((e) => e.data.type === 'merge'));
   }, { streamBatchSize: 5000 });
   return merges;
 };
+const mergeEventsSince = async (startEventId: string) => (await mergeStreamEventsSince(startEventId)).map((e) => e.data);
 const notesAbout = async (id: string) => fullEntitiesList<BasicStoreEntity>(testContext, ADMIN_USER, [ENTITY_TYPE_CONTAINER_NOTE], {
   filters: { mode: 'and', filters: [{ key: ['objects'], values: [id] }], filterGroups: [] },
 } as any);
@@ -282,8 +284,14 @@ describe('RFC-OCTI-0013/TST-006 Merge of entities of different types', () => {
 
     await mergeAcrossTypes(testContext, ADMIN_USER, tool.internal_id, [malware.internal_id]);
 
-    const events = (await mergeEventsSince(lastEventId)).filter((e) => e.data.id === tool.standard_id);
-    expect(events.map((e) => e.context.sources.map((source: { id: string }) => source.id))).toEqual([[malware.standard_id]]);
+    const events = (await mergeStreamEventsSince(lastEventId)).filter((e) => e.data.data.id === tool.standard_id);
+    expect(events.map((e) => e.data.context.sources.map((source: { id: string }) => source.id))).toEqual([[malware.standard_id]]);
+    // The history entry built from this event links to the former history of the absorbed entity (AC-022)
+    const [entry] = await buildHistoryElementsFromEvents(testContext, events);
+    expect(entry.context_data).toMatchObject({
+      id: tool.internal_id,
+      merged_sources: [{ id: malware.internal_id, entity_type: ENTITY_TYPE_MALWARE, entity_name: malware.name }],
+    });
   });
 
   it('forgets a recorded merge once the entity changes type on its own', async () => {

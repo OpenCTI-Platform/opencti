@@ -6238,6 +6238,7 @@
   "The main organization requires the Enterprise Edition": "주 조직에는 Enterprise Edition이 필요합니다",
   "The Max Confidence Level is currently defined at the user level. It overrides Max Confidence Level from user's groups.": "최대 신뢰 수준이 현재 사용자 수준에서 정의되어 있습니다. 사용자 그룹의 최대 신뢰 수준을 재정의합니다.",
   "The Max Confidence Level is currently inherited from...": "최대 신뢰 수준은 현재 {link} 그룹에서 상속됩니다.",
+  "The merge is done, but some inferences could not be created": "병합은 완료되었지만 일부 추론을 생성할 수 없습니다",
   "The merge failed": "병합에 실패했습니다",
   "The merge runs in the background. You can close this panel: it goes on.": "병합이 백그라운드에서 실행됩니다. 이 패널을 닫아도 계속 진행됩니다.",
   "The min value cannot be greater than max value": "최소 값은 최대 값보다 클 수 없습니다",

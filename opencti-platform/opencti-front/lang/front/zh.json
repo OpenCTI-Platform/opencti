@@ -6238,6 +6238,7 @@
   "The main organization requires the Enterprise Edition": "主组织需要企业版",
   "The Max Confidence Level is currently defined at the user level. It overrides Max Confidence Level from user's groups.": "最大置信度目前是在用户级别定义的。它覆盖用户组的最大置信度。",
   "The Max Confidence Level is currently inherited from...": "当前最大置信度是从组 {link} 继承的。",
+  "The merge is done, but some inferences could not be created": "合并已完成，但部分推断无法创建",
   "The merge failed": "合并失败",
   "The merge runs in the background. You can close this panel: it goes on.": "合并正在后台运行。您可以关闭此面板：它会继续执行。",
   "The min value cannot be greater than max value": "最小值不能大于最大值",

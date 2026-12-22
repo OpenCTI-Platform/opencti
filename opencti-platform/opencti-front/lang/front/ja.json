@@ -6238,6 +6238,7 @@
   "The main organization requires the Enterprise Edition": "主要組織には Enterprise Edition が必要です",
   "The Max Confidence Level is currently defined at the user level. It overrides Max Confidence Level from user's groups.": "現在、最大信頼度はユーザーレベルで定義されています。これはユーザーグループのMax Confidence Levelを上書きします。",
   "The Max Confidence Level is currently inherited from...": "最大信頼度は現在グループ{link}から継承されています。",
+  "The merge is done, but some inferences could not be created": "マージは完了しましたが、一部の推論を作成できませんでした",
   "The merge failed": "マージに失敗しました",
   "The merge runs in the background. You can close this panel: it goes on.": "マージはバックグラウンドで実行されます。このパネルを閉じても処理は続行されます。",
   "The min value cannot be greater than max value": "最小値を最大値より大きくすることはできません",

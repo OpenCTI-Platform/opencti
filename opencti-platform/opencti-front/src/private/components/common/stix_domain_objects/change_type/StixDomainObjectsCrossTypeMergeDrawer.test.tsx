@@ -215,4 +215,22 @@ describe('RFC-OCTI-0013/TST-005 StixDomainObjectsCrossTypeMergeDrawer', () => {
     expect(screen.getByText('Lock timeout')).toBeInTheDocument();
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
+
+  it('says the merge is done when only the inference rules failed, and opens the survivor', async () => {
+    mocks.commit.mockImplementation(({ onCompleted: done }) => done({ stixDomainObjectEdit: { changeType: { id: 'task-1' } } }));
+    // The error is listed on the survivor: the absorbed entity is gone
+    mocks.readTask.mockResolvedValueOnce(task({ work: { errors: [{ message: 'Rule insert failed', source: 'tool-1' }] } }));
+    const onCompleted = vi.fn();
+    const { user } = testRender(
+      <StixDomainObjectsCrossTypeMergeDrawer open onClose={vi.fn()} onCompleted={onCompleted} entities={[tool, malware]} initialStep={2} />,
+    );
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Merge' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Merge' }));
+
+    expect(await screen.findByText('The merge is done, but some inferences could not be created')).toBeInTheDocument();
+    expect(screen.queryByText('The merge failed')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open it' }));
+    expect(mocks.navigate).toHaveBeenCalledWith('/dashboard/arsenal/tools/tool-1');
+    expect(onCompleted).toHaveBeenCalled();
+  });
 });

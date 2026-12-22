@@ -1,13 +1,12 @@
 import Drawer from '@components/common/drawer/Drawer';
 import Button from '@common/button/Button';
 import { Stack } from '@mui/material';
-import { FunctionComponent, Suspense, useState } from 'react';
+import { FunctionComponent, Suspense, useState, useTransition } from 'react';
 import { graphql, useLazyLoadQuery } from 'react-relay';
 import Alert from '../../../../components/Alert';
 import ChangesTable, { Change } from '../../../../components/common/table/ChangesTable';
 import Loader from '../../../../components/Loader';
 import { useFormatter } from '../../../../components/i18n';
-import useHelper from '../../../../utils/hooks/useHelper';
 import useHistoryFormatting from '../../../../utils/hooks/useHistoryFormatting';
 import { HistoryDrawerQuery } from './__generated__/HistoryDrawerQuery.graphql';
 import { HistoryDrawerFormerHistoryQuery } from './__generated__/HistoryDrawerFormerHistoryQuery.graphql';
@@ -30,7 +29,6 @@ const historyDrawerQuery = graphql`
         name
       }
       context_data(tz: $tz, locale: $locale, unit_system: $unit_system, date_format: $date_format, time_format: $time_format) {
-        entity_type
         message
         changes {
           field
@@ -65,6 +63,9 @@ const formerHistoryQuery = graphql`
       orderMode: $orderMode
       filters: $filters
     ) {
+      pageInfo {
+        hasNextPage
+      }
       edges {
         node {
           id
@@ -81,9 +82,14 @@ interface AbsorbedSource {
   readonly entity_name: string;
 }
 
+export const FORMER_HISTORY_PAGE = 50;
+
 const FormerHistoryContent: FunctionComponent<{ source: AbsorbedSource; onBack: () => void }> = ({ source, onBack }) => {
   const { t_i18n } = useFormatter();
   const historyFormatting = useHistoryFormatting();
+  const [first, setFirst] = useState(FORMER_HISTORY_PAGE);
+  // The entries already listed stay on screen while more are loaded
+  const [loadingMore, startTransition] = useTransition();
   const data = useLazyLoadQuery<HistoryDrawerFormerHistoryQuery>(formerHistoryQuery, {
     filters: {
       mode: 'and',
@@ -93,7 +99,7 @@ const FormerHistoryContent: FunctionComponent<{ source: AbsorbedSource; onBack: 
         { key: ['event_type'], values: ['mutation', 'create', 'update', 'delete', 'merge'] },
       ],
     },
-    first: 50,
+    first,
     orderBy: 'timestamp',
     orderMode: 'desc',
     ...historyFormatting,
@@ -113,6 +119,18 @@ const FormerHistoryContent: FunctionComponent<{ source: AbsorbedSource; onBack: 
           {logs.map(({ node }) => (
             <StixCoreObjectHistoryLine key={node.id} node={node} isRelation={false} />
           ))}
+          {data?.logs?.pageInfo.hasNextPage && (
+            <div>
+              <Button
+                variant="tertiary"
+                size="small"
+                disabled={loadingMore}
+                onClick={() => startTransition(() => setFirst((count) => count + FORMER_HISTORY_PAGE))}
+              >
+                {t_i18n('Show more')}
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         <span>{t_i18n('No history about this entity.')}</span>
@@ -127,7 +145,6 @@ interface HistoryDrawerContentProps {
 
 const HistoryDrawerContent: FunctionComponent<HistoryDrawerContentProps> = ({ logId }) => {
   const { t_i18n } = useFormatter();
-  const { isFeatureEnable } = useHelper();
   const [formerSource, setFormerSource] = useState<AbsorbedSource | null>(null);
   const variables = { id: logId, ...useHistoryFormatting() };
   const data = useLazyLoadQuery<HistoryDrawerQuery>(historyDrawerQuery, variables);
@@ -149,10 +166,8 @@ const HistoryDrawerContent: FunctionComponent<HistoryDrawerContentProps> = ({ lo
       removed: (c.changes_removed ?? []).map(toPlainHistoryValue),
       added: (c.changes_added ?? []).map(toPlainHistoryValue),
     }));
-  const entityType = data?.log?.context_data?.entity_type;
-  const crossTypeMergedSources = isFeatureEnable('CROSS_TYPE_MERGE')
-    ? (data?.log?.context_data?.merged_sources ?? []).filter((source) => source.entity_type !== entityType)
-    : [];
+  // Shown whatever the state of the feature flag, which only stops new merges: only a merge across types has some
+  const mergedSources = data?.log?.context_data?.merged_sources ?? [];
 
   return (
     <Stack sx={{
@@ -171,9 +186,9 @@ const HistoryDrawerContent: FunctionComponent<HistoryDrawerContentProps> = ({ lo
         )}
       />
 
-      {crossTypeMergedSources.length > 0 && (
+      {mergedSources.length > 0 && (
         <Stack sx={{ gap: 1 }}>
-          {crossTypeMergedSources.map((source) => (
+          {mergedSources.map((source) => (
             <div key={source.id}>
               <Button variant="tertiary" size="small" onClick={() => setFormerSource(source)}>
                 {t_i18n('See the former history of {type} {name}', {

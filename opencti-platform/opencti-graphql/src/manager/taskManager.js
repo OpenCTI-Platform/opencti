@@ -749,7 +749,8 @@ export const changeTypeOperationCallback = (context, user, task, operations) => 
           await updateTask(context, task.id, { task_resumed_by: retry.id });
           message = `${error.message} (resumed by the task ${retry.id})`;
         }
-        errors.push({ error: message, source: element.internal_id });
+        // The merge drawer reads the source: the survivor means that the merge is done, and only its rules are left
+        errors.push({ error: message, source: resumeId });
       }
       appliedCount += 1;
     }

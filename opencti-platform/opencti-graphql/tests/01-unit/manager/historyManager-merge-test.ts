@@ -16,16 +16,19 @@ const stixObject = (id: string, type: string, name: string) => ({
 });
 
 describe('RFC-OCTI-0013/TST-006 historyManager merged_sources (AC-022)', () => {
-  it('records absorbed entities of a merge and leaves out a change-of-type self-merge', () => {
+  it('records the absorbed entity of a merge across types only', () => {
     const crossTypeMerge = {
       type: 'merge',
       context: {
         sources: [stixObject('malware-1', 'Malware', 'Mimikatz')],
       },
     } as unknown as MergeEvent;
-    expect(extractMergedSources(crossTypeMerge, 'tool-1')).toEqual([
+    expect(extractMergedSources(crossTypeMerge, { id: 'tool-1', type: 'Tool' })).toEqual([
       { id: 'malware-1', entity_type: 'Malware', entity_name: 'Mimikatz' },
     ]);
+
+    // Two entities of the same type: the entry of today's merge stays as it is
+    expect(extractMergedSources(crossTypeMerge, { id: 'malware-2', type: 'Malware' })).toEqual([]);
 
     // A change of type publishes a merge of the entity's previous identity into itself (same internal_id)
     const selfChangeType = {
@@ -34,6 +37,6 @@ describe('RFC-OCTI-0013/TST-006 historyManager merged_sources (AC-022)', () => {
         sources: [stixObject('entity-1', 'Malware', 'PsExec')],
       },
     } as unknown as MergeEvent;
-    expect(extractMergedSources(selfChangeType, 'entity-1')).toEqual([]);
+    expect(extractMergedSources(selfChangeType, { id: 'entity-1', type: 'Tool' })).toEqual([]);
   });
 });

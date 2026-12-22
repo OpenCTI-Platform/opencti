@@ -641,6 +641,7 @@ type ContextData {
   pir_score: Int @auth(for: [PIRAPI])
   pir_match_from: Boolean @auth(for: [PIRAPI])
   changes: [HistoryChange]
+  # No @ff on purpose: read by the history of every entity, and kept for the merges done before the flag was turned off
   merged_sources: [MergedSource!]
 }
 type Log {

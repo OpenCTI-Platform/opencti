@@ -141,8 +141,12 @@ export const generatePirContextData = (event: SseEvent<StreamDataEvent>): Partia
   };
 };
 
-export const extractMergedSources = (mergeEvent: MergeEvent, targetId: string) => (mergeEvent.context?.sources ?? [])
-  .filter((source) => source.extensions[STIX_EXT_OCTI].id !== targetId)
+// Entities of another type absorbed by a merge (opencti#3571): the entry links to their former history. Left out: a merge of
+// entities of the same type, whose entry stays as it is, and a change of type, published as a merge of the entity into itself.
+// Not behind the feature flag: only a merge across types has such sources, starting one is what the flag stops, and the
+// entry of a merge already done must be complete and readable once the flag is off.
+export const extractMergedSources = (mergeEvent: MergeEvent, target: { id: string; type: string }) => (mergeEvent.context?.sources ?? [])
+  .filter((source) => source.extensions[STIX_EXT_OCTI].id !== target.id && source.extensions[STIX_EXT_OCTI].type !== target.type)
   .map((source) => ({
     id: source.extensions[STIX_EXT_OCTI].id,
     entity_type: source.extensions[STIX_EXT_OCTI].type,
@@ -198,7 +202,7 @@ export const buildHistoryElementsFromEvents = async (context: AuthContext, event
     }
     if (event.event === EVENT_TYPE_MERGE) {
       const mergeEvent = event.data as unknown as MergeEvent;
-      const mergedSources = extractMergedSources(mergeEvent, stix.extensions[STIX_EXT_OCTI].id);
+      const mergedSources = extractMergedSources(mergeEvent, stix.extensions[STIX_EXT_OCTI]);
       if (mergedSources.length > 0) {
         contextData.merged_sources = mergedSources;
       }

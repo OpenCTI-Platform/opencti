@@ -523,6 +523,7 @@ const StixDomainObjectChangeTypeDrawer = ({ open, onClose, entity }: StixDomainO
         entities={[mergeTarget, entity]}
         initialSurvivorId={mergeTarget.id}
         initialStep={2}
+        onBack={() => setMergeTarget(null)}
       />
     );
   }

@@ -276,8 +276,8 @@ describe('DataTableToolBar', () => {
   });
 
   describe('RFC-OCTI-0013/TST-005 cross-type merge in toolbar', () => {
-    const crossTypeContext = (flagOn = true) => createMockUserContext({
-      me: { id: 'user-1', capabilities: [{ name: 'BYPASS' }], draftContext: null },
+    const crossTypeContext = (flagOn = true, capabilities = [{ name: 'BYPASS' }]) => createMockUserContext({
+      me: { id: 'user-1', capabilities, draftContext: null },
       settings: {
         platform_enterprise_edition: { license_validated: false },
         platform_feature_flags: flagOn ? [{ id: 'CROSS_TYPE_MERGE', enable: true }] : [],
@@ -328,6 +328,19 @@ describe('DataTableToolBar', () => {
       }), { userContext: crossTypeContext(true) });
 
       expect(toolbarButton('merge')).toBeDisabled();
+    });
+
+    it('never asks for the types of the group for a user who may not merge', () => {
+      mocks.fetchQuery.mockClear();
+      testRender(toolbar({
+        numberOfSelectedElements: 2,
+        selectedElements: {
+          'malware-1': { id: 'malware-1', entity_type: 'Malware', name: 'Mimikatz' },
+          'tool-1': { id: 'tool-1', entity_type: 'Tool', name: 'Mimikatz' },
+        },
+      }), { userContext: crossTypeContext(true, [{ name: 'KNOWLEDGE_KNUPDATE' }]) });
+
+      expect(mocks.fetchQuery).not.toHaveBeenCalledWith(expect.anything(), { entityType: 'Malware' }, expect.anything());
     });
 
     it('keeps Merge disabled for differing types when the feature flag is off, and keeps today\'s drawer for same-type merges (AC-025)', () => {

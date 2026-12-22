@@ -6238,6 +6238,7 @@
   "The main organization requires the Enterprise Edition": "La organización principal requiere la Enterprise Edition",
   "The Max Confidence Level is currently defined at the user level. It overrides Max Confidence Level from user's groups.": "El Nivel de Confianza Máximo se define actualmente a nivel de usuario. Anula el Nivel de Confianza Máximo de los grupos de usuarios.",
   "The Max Confidence Level is currently inherited from...": "El nivel de confianza máximo se hereda actualmente del grupo {link}.",
+  "The merge is done, but some inferences could not be created": "La fusión se ha realizado, pero algunas inferencias no se pudieron crear",
   "The merge failed": "La fusión falló",
   "The merge runs in the background. You can close this panel: it goes on.": "La fusión se ejecuta en segundo plano. Puede cerrar este panel: continuará.",
   "The min value cannot be greater than max value": "El valor mínimo no puede ser mayor que el valor máximo",

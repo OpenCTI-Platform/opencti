@@ -15,6 +15,7 @@ import {
   type ChangeTypeRelationGroup,
   checkChangeType,
   checkChangeTypeAllowed,
+  checkTypeConversion,
   computeDroppedValues,
   computeRelationGroups,
   type DroppedValue,
@@ -680,8 +681,9 @@ export const previewMerge = async (context: AuthContext, user: AuthUser, survivo
   }
   // Both loaded with the user's access already
   controlUserConfidenceAgainstElement(user, survivor);
-  controlUserConfidenceAgainstElement(user, source);
   const targetType = survivor.entity_type;
+  // Refused for the same reasons as the merge itself: confidence under both types, workflow transition running
+  await checkTypeConversion(context, user, source as unknown as BasicStoreEntity, targetType);
   const relations = await computeRelationPreview(context, user, source as unknown as BasicStoreEntity, targetType, survivor as unknown as BasicStoreEntity);
   const { content, hiddenContent } = await computeContentPreview(context, user, source.internal_id, relations.indicators);
   const fields = await computeMergeFields(context, survivor, source);

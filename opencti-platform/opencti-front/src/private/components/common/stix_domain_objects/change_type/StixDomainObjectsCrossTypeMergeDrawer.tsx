@@ -92,6 +92,7 @@ const taskQuery = graphql`
       work {
         errors {
           message
+          source
         }
       }
     }
@@ -121,6 +122,8 @@ interface TaskProgress {
   processed: number;
   expected: number;
   error?: string;
+  // The merge itself is done, but the inference rules could not all be applied after it
+  merged?: boolean;
   lost?: boolean;
 }
 
@@ -213,6 +216,7 @@ interface CrossTypeMergeContentProps {
   onClose: () => void;
   onCompleted?: () => void;
   onStepChange: (step: 1 | 2 | 'task') => void;
+  onBack?: () => void;
 }
 
 const CrossTypeMergeContent = ({
@@ -222,6 +226,7 @@ const CrossTypeMergeContent = ({
   onClose,
   onCompleted,
   onStepChange,
+  onBack,
 }: CrossTypeMergeContentProps) => {
   const { t_i18n } = useFormatter();
   const navigate = useNavigate();
@@ -306,6 +311,15 @@ const CrossTypeMergeContent = ({
   const sourceLabel = t_i18n(`entity_${absorbed.entity_type}`);
   const targetLabel = t_i18n(`entity_${survivor.entity_type}`);
 
+  const openSurvivor = () => {
+    commitLocalUpdate(environment, (store) => {
+      store.delete(absorbed.id);
+    });
+    onCompleted?.();
+    onClose();
+    navigate(`${resolveLink(survivor.entity_type)}/${survivor.id}`);
+  };
+
   const followTask = (taskId: string, failedReads = 0) => {
     const stopFollowing = () => setTask((previous) => ({ ...(previous ?? { id: taskId, processed: 0, expected: 0 }), lost: true }));
     fetchQuery<StixDomainObjectsCrossTypeMergeDrawerTaskQuery>(taskQuery, { id: taskId }, { fetchPolicy: 'network-only' })
@@ -324,7 +338,8 @@ const CrossTypeMergeContent = ({
           polling.current = setTimeout(() => followTask(taskId), TASK_POLL_INTERVAL);
           return;
         }
-        const error = current.work?.errors?.find((e) => e?.message)?.message ?? undefined;
+        const workError = current.work?.errors?.find((e) => e?.message);
+        const error = workError?.message ?? undefined;
         const resumedBy = current.task_resumed_by ?? undefined;
         if (resumedBy) {
           setTask({ id: resumedBy, processed, expected });
@@ -332,7 +347,8 @@ const CrossTypeMergeContent = ({
           return;
         }
         if (error) {
-          setTask({ id: taskId, processed, expected, error });
+          // Listed on the survivor: the absorbed entity is already merged, only the inferences are incomplete
+          setTask({ id: taskId, processed, expected, error, merged: workError?.source === survivor.id });
           return;
         }
         MESSAGING$.notifySuccess(
@@ -340,12 +356,7 @@ const CrossTypeMergeContent = ({
             values: { source: sourceLabel, sourceName: absorbed.name, target: targetLabel, targetName: survivor.name },
           }),
         );
-        commitLocalUpdate(environment, (store) => {
-          store.delete(absorbed.id);
-        });
-        onCompleted?.();
-        onClose();
-        navigate(`${resolveLink(survivor.entity_type)}/${survivor.id}`);
+        openSurvivor();
       })
       .catch(() => {
         if (closed.current) return;
@@ -383,9 +394,21 @@ const CrossTypeMergeContent = ({
             values: { source: sourceLabel, sourceName: absorbed.name, target: targetLabel, targetName: survivor.name },
           })}
         </Text>
-        <ProgressBar value={percent} aria-label={t_i18n('Progress of the merge')} tone={task.error ? 'error' : 'default'} />
+        <ProgressBar value={percent} aria-label={t_i18n('Progress of the merge')} tone={task.error && !task.merged ? 'error' : 'default'} />
         {task.expected > 0 && <Text variant="content-caption">{`${task.processed} / ${task.expected}`}</Text>}
-        {task.error && <Alert severity="error" title={t_i18n('The merge failed')} description={task.error} />}
+        {task.error && !task.merged && <Alert severity="error" title={t_i18n('The merge failed')} description={task.error} />}
+        {task.error && task.merged && (
+          <Alert
+            severity="warning"
+            title={t_i18n('The merge is done, but some inferences could not be created')}
+            description={task.error}
+            action={(
+              <Button variant="secondary" size="small" onClick={openSurvivor}>
+                {t_i18n('Open it')}
+              </Button>
+            )}
+          />
+        )}
         {!task.error && task.lost && (
           <Alert
             severity="warning"
@@ -556,7 +579,7 @@ const CrossTypeMergeContent = ({
         </>
       )}
       <FormButtonContainer>
-        <Button variant="secondary" onClick={() => setStep(1)}>{t_i18n('Back')}</Button>
+        <Button variant="secondary" onClick={onBack ?? (() => setStep(1))}>{t_i18n('Back')}</Button>
         <Button onClick={handleConfirmMerge} disabled={!preview || !!block || merging}>
           {t_i18n('Merge')}
         </Button>
@@ -572,6 +595,8 @@ interface StixDomainObjectsCrossTypeMergeDrawerProps {
   initialSurvivorId?: string;
   initialStep?: 1 | 2;
   onCompleted?: () => void;
+  // Where "Back" goes from the review when the drawer opened on it: the survivor choice by default
+  onBack?: () => void;
 }
 
 const StixDomainObjectsCrossTypeMergeDrawer = ({
@@ -581,6 +606,7 @@ const StixDomainObjectsCrossTypeMergeDrawer = ({
   initialSurvivorId,
   initialStep = 1,
   onCompleted,
+  onBack,
 }: StixDomainObjectsCrossTypeMergeDrawerProps) => {
   const { t_i18n } = useFormatter();
   const [drawerStep, setDrawerStep] = useState<1 | 2 | 'task'>(initialStep);
@@ -601,6 +627,7 @@ const StixDomainObjectsCrossTypeMergeDrawer = ({
             onClose={onClose}
             onCompleted={onCompleted}
             onStepChange={setDrawerStep}
+            onBack={onBack}
           />
         </React.Suspense>
       ) : <div />}

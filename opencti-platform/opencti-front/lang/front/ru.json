@@ -6238,6 +6238,7 @@
   "The main organization requires the Enterprise Edition": "Для основной организации требуется Enterprise Edition",
   "The Max Confidence Level is currently defined at the user level. It overrides Max Confidence Level from user's groups.": "Максимальный уровень доверия в настоящее время определяется на уровне пользователя. Он отменяет значение Max Confidence Level из групп пользователей.",
   "The Max Confidence Level is currently inherited from...": "Максимальный уровень доверия в настоящее время унаследован от...",
+  "The merge is done, but some inferences could not be created": "Объединение выполнено, но некоторые выводы не удалось создать",
   "The merge failed": "Не удалось выполнить объединение",
   "The merge runs in the background. You can close this panel: it goes on.": "Объединение выполняется в фоновом режиме. Вы можете закрыть эту панель — процесс продолжится.",
   "The min value cannot be greater than max value": "Минимальное значение не может быть больше максимального",

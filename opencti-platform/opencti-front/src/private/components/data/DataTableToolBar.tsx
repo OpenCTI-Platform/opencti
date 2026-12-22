@@ -79,7 +79,7 @@ import type { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
 import { getEntityTypeThreeFirstLevelsFilterValues, removeIdAndIncorrectKeysFromFilterGroupObject, serializeFilterGroupForBackend } from '../../../utils/filters/filtersUtils';
 import useAuth from '../../../utils/hooks/useAuth';
 import useHelper from '../../../utils/hooks/useHelper';
-import {
+import useGranted, {
   AUTOMATION,
   AUTOMATION_AUTMANAGE,
   BYPASS,
@@ -527,7 +527,8 @@ const DataTableToolBar = ({
   const [displayMerge, setDisplayMerge] = useState(false);
   const [displayCrossTypeMerge, setDisplayCrossTypeMerge] = useState(false);
   const [crossTypeMergeEntities, setCrossTypeMergeEntities] = useState<CrossTypeMergeEntity[]>([]);
-  const [crossTypeCompatible, setCrossTypeCompatible] = useState<boolean | null>(null);
+  // null while the types of the group are loaded
+  const [crossTypeCompatible, setCrossTypeCompatible] = useState<boolean | 'failed' | null>(null);
   const [displayAddInContainer, setDisplayAddInContainer] = useState(false);
   const [displayShare, setDisplayShare] = useState(false);
   const [displayUnshare, setDisplayUnshare] = useState(false);
@@ -2275,7 +2276,8 @@ const DataTableToolBar = ({
     ]);
   // endregion
   // region merge
-  const crossTypeMergeEnabled = isFeatureEnable('CROSS_TYPE_MERGE');
+  const canMerge = useGranted([KNOWLEDGE_KNUPDATE_KNMERGE]);
+  const crossTypeMergeEnabled = isFeatureEnable('CROSS_TYPE_MERGE') && canMerge;
   const typesAreNotMergable = notMergableTypes.includes(selectedTypes[0]);
   const enableMerge = !typesAreNotMergable && !mergeDisable;
   const isCrossTypeSelection = crossTypeMergeEnabled && typesAreDifferent && !selectAll;
@@ -2297,7 +2299,7 @@ const DataTableToolBar = ({
         setCrossTypeCompatible(targets.includes(crossTypeSecondType));
       })
       .catch(() => {
-        if (!cancelled) setCrossTypeCompatible(false);
+        if (!cancelled) setCrossTypeCompatible('failed');
       });
     return () => {
       cancelled = true;
@@ -2311,6 +2313,9 @@ const DataTableToolBar = ({
     }
     if (isCrossTypeSelection && numberOfSelectedElements === 2 && crossTypeCompatible === false) {
       return t_i18n('Types from different groups can\'t be merged');
+    }
+    if (isCrossTypeSelection && crossTypeCompatible === 'failed') {
+      return t_i18n('The types this entity can change into could not be loaded');
     }
     return t_i18n('Merge');
   })();

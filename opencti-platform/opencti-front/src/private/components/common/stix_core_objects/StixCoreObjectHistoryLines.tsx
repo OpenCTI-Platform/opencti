@@ -11,7 +11,6 @@ import ListItem from '@mui/material/ListItem';
 import { ListItemButton } from '@mui/material';
 import HistoryDrawer from '@components/common/drawer/HistoryDrawer';
 import useInterval from '../../../../utils/hooks/useInterval';
-import useHelper from '../../../../utils/hooks/useHelper';
 import { FIVE_SECONDS } from '../../../../utils/Time';
 import { useFormatter } from '../../../../components/i18n';
 import Card from '../../../../components/common/card/Card';
@@ -47,14 +46,11 @@ export const StixCoreObjectHistoryLinesFragment = graphql`
         node {
           id
           context_data(tz: $tz, locale: $locale, unit_system: $unit_system, date_format: $date_format, time_format: $time_format) {
-            entity_type
             changes {
               field
             }
             merged_sources {
               id
-              entity_type
-              entity_name
             }
           }
           ...StixCoreObjectHistoryLine_node @arguments(tz: $tz, locale: $locale, unit_system: $unit_system, date_format: $date_format, time_format: $time_format)
@@ -80,8 +76,6 @@ const StixCoreObjectHistoryLines: FunctionComponent<StixCoreObjectHistoryLinesPr
   paginationOptions,
 }) => {
   const { t_i18n } = useFormatter();
-  const { isFeatureEnable } = useHelper();
-  const crossTypeMergeEnabled = isFeatureEnable('CROSS_TYPE_MERGE');
   const [open, setOpen] = useState(false);
   const [selectedLog, setSelectedLog] = useState<string | undefined>(undefined);
   const queryData = usePreloadedQuery(stixCoreObjectHistoryLinesQuery, queryRef);
@@ -122,9 +116,8 @@ const StixCoreObjectHistoryLines: FunctionComponent<StixCoreObjectHistoryLinesPr
           {logs.filter((l) => !!l).map((logEdge) => {
             const log = logEdge.node;
             const hasChanges = (log.context_data?.changes ?? []).length > 0;
-            const hasCrossTypeMergedSources = crossTypeMergeEnabled
-              && (log.context_data?.merged_sources ?? []).some((source) => source.entity_type !== log.context_data?.entity_type);
-            const hasDetails = hasChanges || hasCrossTypeMergedSources;
+            // A merge across types links to the former history of the absorbed entity, whatever the state of the feature flag
+            const hasDetails = hasChanges || (log.context_data?.merged_sources ?? []).length > 0;
             return (
               <React.Fragment key={log.id}>
                 <ListItem dense={true} divider={true} disablePadding>

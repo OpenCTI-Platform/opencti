@@ -131,6 +131,11 @@ describe('RFC-OCTI-0013/TST-005 StixDomainObjectChangeTypeDrawer', () => {
 
     await waitFor(() => expect(mocks.readPreview).toHaveBeenCalledWith({ survivorId: 'tool-1', sourceId: 'malware-1' }));
     expect(await screen.findByRole('button', { name: 'Merge' })).toBeEnabled();
+
+    // Back returns to the change of type, which has no survivor to choose
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('button', { name: 'Change type' })).toBeInTheDocument();
+    expect(screen.queryByText('Choose the entity to keep')).not.toBeInTheDocument();
   });
 
   it('refuses without naming a hidden entity of the new type (AC-014)', async () => {

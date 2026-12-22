@@ -6238,6 +6238,7 @@
   "The main organization requires the Enterprise Edition": "The main organization requires the Enterprise Edition",
   "The Max Confidence Level is currently defined at the user level. It overrides Max Confidence Level from user's groups.": "The Max Confidence Level is currently defined at the user level. It overrides Max Confidence Level from user's groups.",
   "The Max Confidence Level is currently inherited from...": "The Max Confidence Level is currently inherited from the group {link}.",
+  "The merge is done, but some inferences could not be created": "The merge is done, but some inferences could not be created",
   "The merge failed": "The merge failed",
   "The merge runs in the background. You can close this panel: it goes on.": "The merge runs in the background. You can close this panel: it goes on.",
   "The min value cannot be greater than max value": "The min value cannot be greater than max value",
