@@ -1095,6 +1095,7 @@ enum BackgroundTaskActionType {
   ADD_RELATED_COVERED_ENTITIES
   REMOVE_CUSTOM_FIELD_VALUES
   CHANGE_TYPE
+  LABEL_MERGE
 }
 enum BackgroundTaskContextType {
   ATTRIBUTE
@@ -2159,6 +2160,15 @@ type Label implements BasicObject & StixObject & StixMetaObject {
   creators: [Creator!]
   toStix(version: Version): String
   editContext: [EditUserContext!]
+}
+type LabelUsage {
+  label: Label!
+  entitiesCount: Int!
+}
+type LabelMergePreview {
+  target: LabelUsage!
+  sources: [LabelUsage!]!
+  relabelledCount: Int!
 }
 input LabelAddInput {
   stix_id: StixId
@@ -14496,6 +14506,7 @@ type Query {
     filters: FilterGroup
     search: String
   ): LabelConnection @auth(for: [KNOWLEDGE, SETTINGS_SETLABELS])
+  labelMergePreview(ids: [ID!]!): LabelMergePreview @auth(for: [SETTINGS_SETLABELS]) @ff(flags: ["LABEL_MERGE"])
   externalReference(id: String!): ExternalReference @auth(for: [KNOWLEDGE])
   externalReferences(
     first: Int
@@ -16122,6 +16133,7 @@ type Mutation {
   markingDefinitionEdit(id: ID!): MarkingDefinitionEditMutations @auth(for: [SETTINGS_SETMARKINGS])
   labelAdd(input: LabelAddInput!): Label @auth(for: [SETTINGS_SETLABELS])
   labelEdit(id: ID!): LabelEditMutations @auth(for: [SETTINGS_SETLABELS])
+  labelsMerge(ids: [ID!]!): ListTask @auth(for: [SETTINGS_SETLABELS]) @ff(flags: ["LABEL_MERGE"])
   externalReferenceAdd(input: ExternalReferenceAddInput!): ExternalReference @auth(for: [KNOWLEDGE_KNUPDATE])
   externalReferenceEdit(id: ID!): ExternalReferenceEditMutations @auth
   killChainPhaseAdd(input: KillChainPhaseAddInput!): KillChainPhase @auth(for: [SETTINGS_SETKILLCHAINPHASES, KNOWLEDGE_KNUPDATE])

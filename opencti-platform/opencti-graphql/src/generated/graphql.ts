@@ -1816,6 +1816,7 @@ export enum BackgroundTaskActionType {
   Delete = 'DELETE',
   Enrichment = 'ENRICHMENT',
   EnrollPlaybook = 'ENROLL_PLAYBOOK',
+  LabelMerge = 'LABEL_MERGE',
   Merge = 'MERGE',
   Promote = 'PROMOTE',
   Remove = 'REMOVE',
@@ -15805,6 +15806,19 @@ export type LabelEditMutationsFieldPatchArgs = {
   input: Array<InputMaybe<EditInput>>;
 };
 
+export type LabelMergePreview = {
+  __typename?: 'LabelMergePreview';
+  relabelledCount: Scalars['Int']['output'];
+  sources: Array<LabelUsage>;
+  target: LabelUsage;
+};
+
+export type LabelUsage = {
+  __typename?: 'LabelUsage';
+  entitiesCount: Scalars['Int']['output'];
+  label: Label;
+};
+
 export enum LabelsOrdering {
   Score = '_score',
   Color = 'color',
@@ -18341,6 +18355,7 @@ export type Mutation = {
   killChainPhaseEdit?: Maybe<KillChainPhaseEditMutations>;
   labelAdd?: Maybe<Label>;
   labelEdit?: Maybe<LabelEditMutations>;
+  labelsMerge?: Maybe<ListTask>;
   languageAdd?: Maybe<Language>;
   languageContextClean?: Maybe<Language>;
   languageContextPatch?: Maybe<Language>;
@@ -20010,6 +20025,11 @@ export type MutationLabelAddArgs = {
 
 export type MutationLabelEditArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationLabelsMergeArgs = {
+  ids: Array<Scalars['ID']['input']>;
 };
 
 
@@ -26121,6 +26141,7 @@ export type Query = {
   killChainPhase?: Maybe<KillChainPhase>;
   killChainPhases?: Maybe<KillChainPhaseConnection>;
   label?: Maybe<Label>;
+  labelMergePreview?: Maybe<LabelMergePreview>;
   labels?: Maybe<LabelConnection>;
   language?: Maybe<Language>;
   languages?: Maybe<LanguageConnection>;
@@ -27785,6 +27806,11 @@ export type QueryKillChainPhasesArgs = {
 
 export type QueryLabelArgs = {
   id: Scalars['String']['input'];
+};
+
+
+export type QueryLabelMergePreviewArgs = {
+  ids: Array<Scalars['ID']['input']>;
 };
 
 
@@ -43100,6 +43126,8 @@ export type ResolversTypes = ResolversObject<{
   LabelConnection: ResolverTypeWrapper<Omit<LabelConnection, 'edges'> & { edges: Array<ResolversTypes['LabelEdge']> }>;
   LabelEdge: ResolverTypeWrapper<Omit<LabelEdge, 'node'> & { node: ResolversTypes['Label'] }>;
   LabelEditMutations: ResolverTypeWrapper<Omit<LabelEditMutations, 'contextClean' | 'contextPatch' | 'fieldPatch'> & { contextClean?: Maybe<ResolversTypes['Label']>, contextPatch?: Maybe<ResolversTypes['Label']>, fieldPatch?: Maybe<ResolversTypes['Label']> }>;
+  LabelMergePreview: ResolverTypeWrapper<Omit<LabelMergePreview, 'sources' | 'target'> & { sources: Array<ResolversTypes['LabelUsage']>, target: ResolversTypes['LabelUsage'] }>;
+  LabelUsage: ResolverTypeWrapper<Omit<LabelUsage, 'label'> & { label: ResolversTypes['Label'] }>;
   LabelsOrdering: LabelsOrdering;
   Language: ResolverTypeWrapper<BasicStoreEntityLanguage>;
   LanguageAddInput: LanguageAddInput;
@@ -44310,6 +44338,8 @@ export type ResolversParentTypes = ResolversObject<{
   LabelConnection: Omit<LabelConnection, 'edges'> & { edges: Array<ResolversParentTypes['LabelEdge']> };
   LabelEdge: Omit<LabelEdge, 'node'> & { node: ResolversParentTypes['Label'] };
   LabelEditMutations: Omit<LabelEditMutations, 'contextClean' | 'contextPatch' | 'fieldPatch'> & { contextClean?: Maybe<ResolversParentTypes['Label']>, contextPatch?: Maybe<ResolversParentTypes['Label']>, fieldPatch?: Maybe<ResolversParentTypes['Label']> };
+  LabelMergePreview: Omit<LabelMergePreview, 'sources' | 'target'> & { sources: Array<ResolversParentTypes['LabelUsage']>, target: ResolversParentTypes['LabelUsage'] };
+  LabelUsage: Omit<LabelUsage, 'label'> & { label: ResolversParentTypes['Label'] };
   Language: BasicStoreEntityLanguage;
   LanguageAddInput: LanguageAddInput;
   LanguageConnection: Omit<LanguageConnection, 'edges'> & { edges?: Maybe<Array<Maybe<ResolversParentTypes['LanguageEdge']>>> };
@@ -50469,6 +50499,17 @@ export type LabelEditMutationsResolvers<ContextType = any, ParentType extends Re
   fieldPatch?: Resolver<Maybe<ResolversTypes['Label']>, ParentType, ContextType, RequireFields<LabelEditMutationsFieldPatchArgs, 'input'>>;
 }>;
 
+export type LabelMergePreviewResolvers<ContextType = any, ParentType extends ResolversParentTypes['LabelMergePreview'] = ResolversParentTypes['LabelMergePreview']> = ResolversObject<{
+  relabelledCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  sources?: Resolver<Array<ResolversTypes['LabelUsage']>, ParentType, ContextType>;
+  target?: Resolver<ResolversTypes['LabelUsage'], ParentType, ContextType>;
+}>;
+
+export type LabelUsageResolvers<ContextType = any, ParentType extends ResolversParentTypes['LabelUsage'] = ResolversParentTypes['LabelUsage']> = ResolversObject<{
+  entitiesCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  label?: Resolver<ResolversTypes['Label'], ParentType, ContextType>;
+}>;
+
 export type LanguageResolvers<ContextType = any, ParentType extends ResolversParentTypes['Language'] = ResolversParentTypes['Language']> = ResolversObject<{
   aliases?: Resolver<Maybe<Array<Maybe<ResolversTypes['String']>>>, ParentType, ContextType>;
   avatar?: Resolver<Maybe<ResolversTypes['OpenCtiFile']>, ParentType, ContextType>;
@@ -51558,6 +51599,7 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   killChainPhaseEdit?: Resolver<Maybe<ResolversTypes['KillChainPhaseEditMutations']>, ParentType, ContextType, RequireFields<MutationKillChainPhaseEditArgs, 'id'>>;
   labelAdd?: Resolver<Maybe<ResolversTypes['Label']>, ParentType, ContextType, RequireFields<MutationLabelAddArgs, 'input'>>;
   labelEdit?: Resolver<Maybe<ResolversTypes['LabelEditMutations']>, ParentType, ContextType, RequireFields<MutationLabelEditArgs, 'id'>>;
+  labelsMerge?: Resolver<Maybe<ResolversTypes['ListTask']>, ParentType, ContextType, RequireFields<MutationLabelsMergeArgs, 'ids'>>;
   languageAdd?: Resolver<Maybe<ResolversTypes['Language']>, ParentType, ContextType, RequireFields<MutationLanguageAddArgs, 'input'>>;
   languageContextClean?: Resolver<Maybe<ResolversTypes['Language']>, ParentType, ContextType, RequireFields<MutationLanguageContextCleanArgs, 'id'>>;
   languageContextPatch?: Resolver<Maybe<ResolversTypes['Language']>, ParentType, ContextType, RequireFields<MutationLanguageContextPatchArgs, 'id' | 'input'>>;
@@ -53488,6 +53530,7 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   killChainPhase?: Resolver<Maybe<ResolversTypes['KillChainPhase']>, ParentType, ContextType, RequireFields<QueryKillChainPhaseArgs, 'id'>>;
   killChainPhases?: Resolver<Maybe<ResolversTypes['KillChainPhaseConnection']>, ParentType, ContextType, Partial<QueryKillChainPhasesArgs>>;
   label?: Resolver<Maybe<ResolversTypes['Label']>, ParentType, ContextType, RequireFields<QueryLabelArgs, 'id'>>;
+  labelMergePreview?: Resolver<Maybe<ResolversTypes['LabelMergePreview']>, ParentType, ContextType, RequireFields<QueryLabelMergePreviewArgs, 'ids'>>;
   labels?: Resolver<Maybe<ResolversTypes['LabelConnection']>, ParentType, ContextType, Partial<QueryLabelsArgs>>;
   language?: Resolver<Maybe<ResolversTypes['Language']>, ParentType, ContextType, RequireFields<QueryLanguageArgs, 'id'>>;
   languages?: Resolver<Maybe<ResolversTypes['LanguageConnection']>, ParentType, ContextType, Partial<QueryLanguagesArgs>>;
@@ -58204,6 +58247,8 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   LabelConnection?: LabelConnectionResolvers<ContextType>;
   LabelEdge?: LabelEdgeResolvers<ContextType>;
   LabelEditMutations?: LabelEditMutationsResolvers<ContextType>;
+  LabelMergePreview?: LabelMergePreviewResolvers<ContextType>;
+  LabelUsage?: LabelUsageResolvers<ContextType>;
   Language?: LanguageResolvers<ContextType>;
   LanguageConnection?: LanguageConnectionResolvers<ContextType>;
   LanguageEdge?: LanguageEdgeResolvers<ContextType>;
