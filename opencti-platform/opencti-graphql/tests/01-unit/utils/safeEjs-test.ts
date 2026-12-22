@@ -851,10 +851,14 @@ describe('check safeRenderClient worker pool', () => {
 
   it('should not make a render wait behind busy workers', async () => {
     const poolSize: number = conf.get('safe_ejs:idle_pool_size');
-    const busy = Array.from({ length: poolSize }, () => safeRenderClient('<% while(true) {} %>', {}, { timeout: 1500 }).catch(() => 'busy'));
-    const start = performance.now();
+    let busySettled = 0;
+    const busy = Array.from({ length: poolSize }, () => safeRenderClient('<% while(true) {} %>', {}, { timeout: 1500 })
+      .catch(() => 'busy')
+      .finally(() => { busySettled += 1; }));
     expect(await safeRenderClient('<%= it.value %>', { it: { value: 'not queued' } }, { timeout: 1000 })).toEqual('not queued');
-    expect(performance.now() - start).toBeLessThan(500);
+    // Not queued means served while every busy render still holds its worker: a wall-clock bound would also
+    // count the cold start of the extra worker, which a loaded runner stretches past any fixed budget.
+    expect(busySettled).toBe(0);
     await Promise.all(busy);
   });
 
