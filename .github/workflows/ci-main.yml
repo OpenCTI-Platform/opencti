@@ -102,8 +102,11 @@ jobs:
     if: ${{ always() && github.event.pull_request.head.repo.fork != true }}
     permissions:
       contents: read
-      statuses: read
+      checks: read
     steps:
+      - name: Record the start of this upload batch
+        run: echo "BATCH_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
       - name: Stop when a test job did not succeed
         if: ${{ needs.wf-backend-test.result != 'success' || needs.wf-frontend-quality.result != 'success' || needs.wf-frontend-test.result != 'success' || needs.wf-client-python-test.result != 'success' }}
         run: |
@@ -130,6 +133,7 @@ jobs:
           files: coverage-reports/coverage-opencti-graphql-integration/coverage-final.json
           flags: opencti-graphql-integration
           fail_ci_if_error: false
+          disable_search: true
           override_branch: ${{ github.head_ref || github.ref_name }}
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -141,6 +145,7 @@ jobs:
           files: coverage-reports/coverage-opencti-graphql-rules/coverage-final.json
           flags: opencti-graphql-rules
           fail_ci_if_error: false
+          disable_search: true
           override_branch: ${{ github.head_ref || github.ref_name }}
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -152,6 +157,7 @@ jobs:
           files: coverage-reports/coverage-opencti-graphql-unit/coverage-final.json
           flags: opencti-graphql-unit
           fail_ci_if_error: false
+          disable_search: true
           override_branch: ${{ github.head_ref || github.ref_name }}
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -163,6 +169,7 @@ jobs:
           files: coverage-reports/coverage-opencti-front/coverage-final.json
           flags: opencti-front
           fail_ci_if_error: false
+          disable_search: true
           override_branch: ${{ github.head_ref || github.ref_name }}
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -174,6 +181,7 @@ jobs:
           files: coverage-reports/coverage-opencti-client-python-3.10/coverage.xml
           flags: opencti-client-python
           fail_ci_if_error: false
+          disable_search: true
           override_branch: ${{ github.head_ref || github.ref_name }}
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -185,6 +193,7 @@ jobs:
           files: coverage-reports/coverage-opencti-client-python-3.11/coverage.xml
           flags: opencti-client-python
           fail_ci_if_error: false
+          disable_search: true
           override_branch: ${{ github.head_ref || github.ref_name }}
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -196,6 +205,7 @@ jobs:
           files: coverage-reports/coverage-opencti-client-python-3.12/coverage.xml
           flags: opencti-client-python
           fail_ci_if_error: false
+          disable_search: true
           override_branch: ${{ github.head_ref || github.ref_name }}
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -204,28 +214,38 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          statuses="repos/${GITHUB_REPOSITORY}/commits/${SHA}/status"
+          runs_url="repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?per_page=100"
+          codecov='[.check_runs[] | select(.app.slug == "codecov" and (.name | startswith("codecov/")))]'
           deadline=$((SECONDS + 900))
+          previous=""
+          ready=false
           while :; do
-            total=$(gh api "$statuses" --jq '[.statuses[] | select(.context | startswith("codecov/"))] | length') || total=0
-            pending=$(gh api "$statuses" --jq '[.statuses[] | select(.context | startswith("codecov/")) | select(.state == "pending")] | length') || pending=1
-            if [ "$total" -gt 0 ] && [ "$pending" -eq 0 ]; then
-              break
+            if runs=$(gh api "$runs_url" --jq "$codecov"); then
+              read -r total pending stale latest <<< "$(jq -r --arg start "$BATCH_START" '"\(length) \(map(select(.status != "completed")) | length) \(map(select(.status == "completed" and .completed_at < $start)) | length) \(map(.completed_at // "") | max // "")"' <<< "$runs")"
+              # An unchanged latest result across two polls means Codecov processed every upload of this run
+              if [ "${total:-0}" -gt 0 ] && [ "$pending" -eq 0 ] && [ "$stale" -eq 0 ] && [ "$latest" = "$previous" ]; then
+                ready=true
+                break
+              fi
+              previous="$latest"
             fi
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "::warning::Codecov did not report in time, the coverage gate passes"
-              exit 0
-            fi
+            [ "$SECONDS" -ge "$deadline" ] && break
             sleep 30
           done
-          failed=$(gh api "$statuses" --jq '.statuses[] | select(.context | startswith("codecov/")) | select(.state == "failure") | "\(.context): \(.description)"')
+          failed=""
+          if runs=$(gh api "$runs_url" --jq "$codecov"); then
+            failed=$(jq -r --arg start "$BATCH_START" '.[] | select(.status == "completed" and .completed_at >= $start and .conclusion == "failure") | "\(.name): \(.output.title // .conclusion)"' <<< "$runs")
+          fi
           if [ -n "$failed" ]; then
             echo "::error::Coverage is below target"
             echo "$failed"
             exit 1
           fi
-          echo "Coverage is at or above target"
-
+          if [ "$ready" = true ]; then
+            echo "Coverage is at or above target"
+          else
+            echo "::warning::Codecov did not finish reporting in time, the coverage gate passes"
+          fi
 
   wf-license-check:
     name: License check
