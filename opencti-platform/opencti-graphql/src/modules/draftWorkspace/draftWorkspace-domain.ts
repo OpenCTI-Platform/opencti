@@ -1,5 +1,5 @@
 import { BUS_TOPICS, logApp } from '../../config/conf';
-import { FunctionalError, UnsupportedError } from '../../config/errors';
+import { FunctionalError, ForbiddenAccess, UnsupportedError } from '../../config/errors';
 import { elDeleteDraftContextFromUsers, elDeleteDraftContextFromWorks, elDeleteDraftElements, resolveDraftUpdateFiles } from '../../database/draft-engine';
 import { buildUpdateFieldPatch } from '../../database/draft-utils';
 import { elAggregationCount, elCount, elList, elLoadById, loadDraftElement } from '../../database/engine';
@@ -36,7 +36,15 @@ import { deleteAllDraftFiles } from '../../database/file-storage';
 import { STIX_EXT_OCTI } from '../../types/stix-2-1-extensions';
 import type { BasicStoreCommon, BasicStoreEntity, BasicStoreRelation } from '../../types/store';
 import type { AuthContext, AuthUser } from '../../types/user';
-import { getUserAccessRight, KNOWLEDGE_KNUPDATE_KNMANAGEAUTHMEMBERS, SYSTEM_USER } from '../../utils/access';
+import {
+  getUserAccessRight,
+  isUserHasCapability,
+  KNOWLEDGE_KNUPDATE_KNDELETE,
+  KNOWLEDGE_KNUPDATE_KNMANAGEAUTHMEMBERS,
+  MEMBER_ACCESS_RIGHT_ADMIN,
+  MEMBER_ACCESS_RIGHT_EDIT,
+  SYSTEM_USER,
+} from '../../utils/access';
 import { editAuthorizedMembers } from '../../utils/authorizedMembers';
 import { getDraftContext } from '../../utils/draftContext';
 import { addFilter } from '../../utils/filtering/filtering-utils';
@@ -373,8 +381,17 @@ export const buildDraftValidationBundle = async (context: AuthContext, user: Aut
   return buildStixBundle([...createStixEntities, ...deleteStixEntitiesModified, ...updateStixEntitiesWithPatch]);
 };
 
+// Edit or manage access on the draft. Every user has it on a draft without authorized members.
+const hasDraftEditAccess = (user: AuthUser, draft: BasicStoreEntityDraftWorkspace) => {
+  const userAccessRight = getUserAccessRight(user, draft);
+  return userAccessRight === MEMBER_ACCESS_RIGHT_EDIT || userAccessRight === MEMBER_ACCESS_RIGHT_ADMIN;
+};
+
 export const validateDraftWorkspace = async (context: AuthContext, user: AuthUser, draft_id: string) => {
   const draftWorkspace = await checkAndReturnDraft(context, user, draft_id);
+  if (!hasDraftEditAccess(user, draftWorkspace) || !isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNDELETE)) {
+    throw ForbiddenAccess();
+  }
   if (draftWorkspace.draft_status !== DRAFT_STATUS_OPEN) {
     throw FunctionalError('Draft workspace cannot be validated in this state', { draftId: draft_id, status: draftWorkspace.draft_status });
   }
