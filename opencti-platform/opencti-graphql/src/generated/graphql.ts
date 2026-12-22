@@ -32286,6 +32286,7 @@ export type SecurityCoverageResultEditInput = {
   add_related_entities?: InputMaybe<SecurityCoverageSelectedEntitiesInput>;
   confidence?: InputMaybe<Scalars['Int']['input']>;
   coverage_information?: InputMaybe<Array<SecurityCoverageExpectation>>;
+  coverage_last_result?: InputMaybe<Scalars['DateTime']['input']>;
   coverage_valid_from?: InputMaybe<Scalars['DateTime']['input']>;
   coverage_valid_to?: InputMaybe<Scalars['DateTime']['input']>;
   createdBy?: InputMaybe<Scalars['String']['input']>;
@@ -33609,6 +33610,7 @@ export type StixCoreRelationship = BasicRelationship & StixRelationship & {
   containers?: Maybe<ContainerConnection>;
   containersNumber?: Maybe<Number>;
   coverage_information?: Maybe<Array<CoverageResult>>;
+  coverage_last_result?: Maybe<Scalars['DateTime']['output']>;
   created?: Maybe<Scalars['DateTime']['output']>;
   createdBy?: Maybe<Identity>;
   created_at: Scalars['DateTime']['output'];
@@ -33730,6 +33732,7 @@ export type StixCoreRelationshipAddInput = {
   clientMutationId?: InputMaybe<Scalars['String']['input']>;
   confidence?: InputMaybe<Scalars['Int']['input']>;
   coverage_information?: InputMaybe<Array<SecurityCoverageExpectation>>;
+  coverage_last_result?: InputMaybe<Scalars['DateTime']['input']>;
   created?: InputMaybe<Scalars['DateTime']['input']>;
   createdBy?: InputMaybe<Scalars['String']['input']>;
   customFieldValues?: InputMaybe<Array<CustomFieldValueAddInput>>;
@@ -55005,6 +55008,7 @@ export type StixCoreRelationshipResolvers<ContextType = any, ParentType extends 
   containers?: Resolver<Maybe<ResolversTypes['ContainerConnection']>, ParentType, ContextType, Partial<StixCoreRelationshipContainersArgs>>;
   containersNumber?: Resolver<Maybe<ResolversTypes['Number']>, ParentType, ContextType>;
   coverage_information?: Resolver<Maybe<Array<ResolversTypes['CoverageResult']>>, ParentType, ContextType>;
+  coverage_last_result?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   created?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   createdBy?: Resolver<Maybe<ResolversTypes['Identity']>, ParentType, ContextType>;
   created_at?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;

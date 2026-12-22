@@ -20,10 +20,11 @@ describe('Component: StixCoreRelationshipEditionOverviewComponent', () => {
     entitySettings: { edges: [] },
   });
 
-  const relationship = (relationshipType: string) => {
+  const relationship = (relationshipType: string, coverageLastResult: string | null = null) => {
     return {
       relationship_type: relationshipType,
       coverage_information: [],
+      coverage_last_result: coverageLastResult,
       editContext: [],
     } as unknown as StixCoreRelationshipEditionOverview_stixCoreRelationship$data;
   };
@@ -71,5 +72,45 @@ describe('Component: StixCoreRelationshipEditionOverviewComponent', () => {
 
     const coverageEdition = screen.queryByText('Coverage Information');
     expect(coverageEdition).not.toBeInTheDocument();
+  });
+
+  it('should edit the start and stop times with the design system date picker', () => {
+    testRender(
+      <StixCoreRelationshipEditionOverviewComponent
+        stixCoreRelationship={relationship('targets')}
+        handleClose={vi.fn()}
+        noStoreUpdate
+      />,
+      { userContext },
+    );
+
+    expect(screen.getByRole('textbox', { name: 'Start time' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Stop time' })).toBeInTheDocument();
+  });
+
+  it('should edit the last result date of a has-covered relationship (#20949)', () => {
+    testRender(
+      <StixCoreRelationshipEditionOverviewComponent
+        stixCoreRelationship={relationship('has-covered', new Date(2026, 10, 15, 14, 30).toISOString())}
+        handleClose={vi.fn()}
+        noStoreUpdate
+      />,
+      { userContext },
+    );
+
+    expect(screen.getByRole('textbox', { name: 'Last result' })).toHaveValue('2026-11-15 02:30 PM');
+  });
+
+  it('should not propose a last result date for another relationship', () => {
+    testRender(
+      <StixCoreRelationshipEditionOverviewComponent
+        stixCoreRelationship={relationship('targets')}
+        handleClose={vi.fn()}
+        noStoreUpdate
+      />,
+      { userContext },
+    );
+
+    expect(screen.queryByRole('textbox', { name: 'Last result' })).not.toBeInTheDocument();
   });
 });
