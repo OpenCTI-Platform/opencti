@@ -128,7 +128,7 @@ import {
   PROVIDERS,
 } from '../modules/authenticationProvider/providers-configuration';
 import { addOrganization } from '../modules/organization/organization-domain';
-import { checkApiBasicAuthAllowed } from '../modules/user/user-basic-auth';
+import { checkApiBasicAuthAllowed, checkApiBasicAuthTwoFactor, warnApiBasicAuthTwoFactor } from '../modules/user/user-basic-auth';
 import validator from 'validator';
 import { logAuthInfo } from '../modules/authenticationProvider/providers-logger';
 import { hashSHA256 } from '../utils/hash';
@@ -1695,8 +1695,10 @@ export const getUserByEmail = async (email) => {
   return await elLoadBy(context, SYSTEM_USER, 'user_email', normalizeEmail(email), ENTITY_TYPE_USER);
 };
 
-export const login = async (email, password) => {
+// checkAccount can refuse the account as soon as it is loaded: its password is never checked
+export const login = async (email, password, { checkAccount } = {}) => {
   const user = await getUserByEmail(email);
+  checkAccount?.(user);
   if (!user) throw AuthenticationFailure();
   const dbPassword = getOwnPasswordHash(user);
   if (!dbPassword) throw AuthenticationFailure();
@@ -2078,14 +2080,19 @@ export const authenticateUserByBasicAuth = async (context, req, basicAuth) => {
   const settings = await getEntityFromCache(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
   checkApiBasicAuthAllowed(settings);
   const platformUsers = await getEntitiesMapFromCache(context, SYSTEM_USER, ENTITY_TYPE_USER);
-  const loggedUser = await login(basicAuth.username, basicAuth.password);
+  const loggedUser = await login(basicAuth.username, basicAuth.password, {
+    checkAccount: (account) => checkApiBasicAuthTwoFactor(settings, account),
+  });
   const user = platformUsers.get(loggedUser.id);
   if (user) {
     if (!isUserHasCapability(user, 'APIACCESS_USEBASICAUTH')) {
       throw ForbiddenAccess('You are not allowed to use API basic auth');
     }
     // Basic auth uses the local password, so local-password expiry gates it.
-    return internalAuthenticateUser(context, req, user, { localPassword: true });
+    const authenticatedUser = await internalAuthenticateUser(context, req, user, { localPassword: true });
+    // After a successful login only, from the account just loaded by login() rather than from the cache
+    warnApiBasicAuthTwoFactor(loggedUser, settings);
+    return authenticatedUser;
   }
   throw FunctionalError('Cannot identify user with basic auth');
 };

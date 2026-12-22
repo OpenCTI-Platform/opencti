@@ -23,6 +23,7 @@ import { initializeStreamStack } from './database/stream/stream-handler';
 import { initializeAuthenticationProviders } from './modules/authenticationProvider/providers';
 import { initializeAdminUser } from './domain/user';
 import { getHttpMaxRedirects, getInvalidHttpMaxRedirects, isHttpSecureByDefault } from './http/httpConfig';
+import { isAuthenticationSecureByDefault } from './modules/user/user-basic-auth';
 import type { BasicStoreEntityMigrationStatus } from './types/store';
 import type { AuthContext } from './types/user';
 
@@ -61,6 +62,14 @@ export const checkHttpSecurity = () => {
       value: invalidMaxRedirects,
       default: getHttpMaxRedirects(),
     });
+  }
+};
+
+export const checkAuthenticationSecurity = () => {
+  if (!isAuthenticationSecureByDefault()) {
+    logApp.warn('[OPENCTI] Authentication secure defaults are disabled (app:authentication:secure_by_default=false): '
+      + 'while API Basic authentication is enabled, it is accepted for the accounts with two-factor authentication, without their second factor. '
+      + 'It will be refused by default in an upcoming version: set APP__AUTHENTICATION__SECURE_BY_DEFAULT=true to opt in now.');
   }
 };
 
