@@ -1,6 +1,7 @@
 import * as R from 'ramda';
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { EditInput, MemberAccessInput } from '../../generated/graphql';
+import { authorizedMembers } from '../../schema/attribute-definition';
 import { MEMBER_ACCESS_CREATOR, MEMBER_ACCESS_RIGHT_VIEW } from '../../utils/access';
 import { ConfigImportMode, type ConfigImportOptions, type ConfigImportResult } from '../configImport/configImport-types';
 import {
@@ -131,8 +132,10 @@ export const importNotifier = async (
     authorized_members: createdMembers,
   });
 
+  // What an overwrite would keep, whatever the mode: the user can switch an item to it after the preview
+  const shown = notifierCredentials(connectorId, data.notifier_configuration, sameName.length === 1 ? sameName[0] : undefined);
+
   if (mode === ConfigImportMode.Copy) {
-    const shown = notifierCredentials(connectorId, data.notifier_configuration);
     const isTaken = async (candidate: string) => {
       if (reservedNames?.has(candidate)) {
         return true;
@@ -156,7 +159,6 @@ export const importNotifier = async (
     return { status: 'created', exists: sameName.length > 0, configuration: data, reason: joinConfigImportReasons([copyReason, membersReason]), credentials: shown };
   }
 
-  const shown = notifierCredentials(connectorId, data.notifier_configuration, sameName.length === 1 ? sameName[0] : undefined);
   if (reservedNames?.has(data.name)) {
     return refused('failed', 'duplicate', 'Another notifier of the bundle has this name', false, data, shown);
   }
@@ -195,7 +197,7 @@ export const importNotifier = async (
     changes.push({ key: 'notifier_configuration', value: [prepared.stored] });
   }
   if (membersChanged) {
-    changes.push({ key: 'authorized_members', value: nextMembers });
+    changes.push({ key: authorizedMembers.name, value: nextMembers });
   }
   if (changes.length === 0) {
     return refused('skipped', 'unchanged', joinConfigImportReasons([CONFIG_IMPORT_UNCHANGED_REASON, overwriteMembersReason]) as string, true, data, shown);

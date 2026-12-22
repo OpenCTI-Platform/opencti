@@ -1914,6 +1914,7 @@ describe('ConfigPresetImportWizard', () => {
       const rendered = await openPreview(session(), scorePreview);
       await rendered.user.click(screen.getByRole('button', { name: 'Enter the configuration of MITRE' }));
       expect(screen.getByLabelText(/MITRE_API_KEY/)).toHaveAttribute('type', 'password');
+      expect(screen.getByLabelText(/MITRE_API_KEY/)).toHaveAttribute('autocomplete', 'new-password');
       expect(screen.getByLabelText(/MITRE_SCORE/)).toHaveAttribute('type', 'number');
       await rendered.user.type(screen.getByLabelText(/MITRE_API_KEY/), 'secret-key');
       expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();

@@ -372,7 +372,7 @@ describe('Config preset exportable types query', () => {
       },
       {
         key: 'savedFilters',
-        label: 'Saved searches',
+        label: 'Saved filters',
         description: 'Saved filters shared with groups, organizations or the whole platform',
         group: { key: 'customization', label: 'Customization' },
         items: [],

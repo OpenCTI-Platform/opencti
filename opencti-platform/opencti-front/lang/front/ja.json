@@ -13,6 +13,7 @@
   "Dashboard variables cannot be used in a saved filter": "ダッシュボード変数は保存済みフィルターで使用できません",
   "Export the published workflow": "公開済みのワークフローをエクスポート",
   "Export this saved filter": "この保存済みフィルターをエクスポート",
+  "Only the saved filters shared with a group, an organization or the whole platform can be exported": "グループ、組織、またはプラットフォーム全体と共有された保存済みフィルターのみエクスポートできます",
   "Filter values not found, kept as they are: {ids}": "フィルター値が見つかりません。そのまま保持されます: {ids}",
   "Import a workflow": "ワークフローをインポート",
   "Import saved filters": "保存済みフィルターをインポート",

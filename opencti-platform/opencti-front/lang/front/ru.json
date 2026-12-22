@@ -13,6 +13,7 @@
   "Dashboard variables cannot be used in a saved filter": "Переменные панели нельзя использовать в сохранённом фильтре",
   "Export the published workflow": "Экспортировать опубликованный рабочий процесс",
   "Export this saved filter": "Экспортировать этот сохранённый фильтр",
+  "Only the saved filters shared with a group, an organization or the whole platform can be exported": "Экспортировать можно только сохранённые фильтры, общие для группы, организации или всей платформы",
   "Filter values not found, kept as they are: {ids}": "Значения фильтра не найдены, сохранены как есть: {ids}",
   "Import a workflow": "Импортировать рабочий процесс",
   "Import saved filters": "Импортировать сохранённые фильтры",

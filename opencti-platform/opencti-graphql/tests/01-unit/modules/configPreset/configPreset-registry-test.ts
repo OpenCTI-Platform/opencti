@@ -259,7 +259,7 @@ describe('Config preset registry', () => {
       // The published workflows: none of the entity settings of the fixtures has one
       { id: 'workflows', label: 'Workflows', description: 'Workflows of the entity types, published on import', group: 'customization', itemIds: [] },
       // The shared saved filters: the fixtures have none
-      { id: 'savedFilters', label: 'Saved searches', description: 'Saved filters shared with groups, organizations or the whole platform', group: 'customization', itemIds: [] },
+      { id: 'savedFilters', label: 'Saved filters', description: 'Saved filters shared with groups, organizations or the whole platform', group: 'customization', itemIds: [] },
       // The custom decay rules by name, never a built-in one, and the decay exclusion rules by name
       { id: 'decayRules', label: 'Decay rules', description: 'Custom decay rules, imported inactive', group: 'customization', itemIds: [ipDecayRule.standard_id] },
       {

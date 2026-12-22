@@ -13,6 +13,7 @@
   "Dashboard variables cannot be used in a saved filter": "Dashboard variables cannot be used in a saved filter",
   "Export the published workflow": "Export the published workflow",
   "Export this saved filter": "Export this saved filter",
+  "Only the saved filters shared with a group, an organization or the whole platform can be exported": "Only the saved filters shared with a group, an organization or the whole platform can be exported",
   "Filter values not found, kept as they are: {ids}": "Filter values not found, kept as they are: {ids}",
   "Import a workflow": "Import a workflow",
   "Import saved filters": "Import saved filters",

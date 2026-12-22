@@ -13,6 +13,7 @@
   "Dashboard variables cannot be used in a saved filter": "Las variables de panel no se pueden usar en un filtro guardado",
   "Export the published workflow": "Exportar el flujo de trabajo publicado",
   "Export this saved filter": "Exportar este filtro guardado",
+  "Only the saved filters shared with a group, an organization or the whole platform can be exported": "Solo se pueden exportar los filtros guardados compartidos con un grupo, una organización o toda la plataforma",
   "Filter values not found, kept as they are: {ids}": "Valores de filtro no encontrados, se conservan tal cual: {ids}",
   "Import a workflow": "Importar un flujo de trabajo",
   "Import saved filters": "Importar filtros guardados",

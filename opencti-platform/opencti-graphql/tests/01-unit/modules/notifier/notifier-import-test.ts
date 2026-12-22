@@ -11,6 +11,9 @@ vi.mock('../../../../src/database/middleware-loader', async (importOriginal) => 
   internalFindByIdsMapped: vi.fn(),
 }));
 
+import '../../../../src/modules/notifier/notifier';
+import { ENTITY_TYPE_NOTIFIER } from '../../../../src/modules/notifier/notifier-types';
+import { schemaAttributesDefinition } from '../../../../src/schema/schema-attributes';
 import { addNotifier, findNotifiersByName, notifierEdit } from '../../../../src/modules/notifier/notifier-domain';
 import { internalFindByIdsMapped } from '../../../../src/database/middleware-loader';
 import { importNotifier, NOTIFIER_RESTRICTED_TO_IMPORTER_REASON } from '../../../../src/modules/notifier/notifier-import';
@@ -194,16 +197,17 @@ describe('importNotifier', () => {
       vi.mocked(findNotifiersByName).mockResolvedValue([existing({ restricted_members: [] })] as never);
       expect(await run(configuration({ description: 'New description' }))).toMatchObject({ status: 'overwritten' });
       const input = vi.mocked(notifierEdit).mock.calls[0][3];
-      expect(input.map(({ key }) => key)).toEqual(['notifier_connector_id', 'notifier_configuration', 'description', 'authorized_members']);
+      expect(input.map(({ key }) => key)).toEqual(['notifier_connector_id', 'notifier_configuration', 'description', 'restricted_members']);
+      expect(input.every(({ key }) => !!schemaAttributesDefinition.getAttribute(ENTITY_TYPE_NOTIFIER, key))).toBe(true);
       expect(editedValue('notifier_configuration')).toEqual([JSON.stringify(emailConfiguration)]);
       expect(editedValue('description')).toEqual(['New description']);
-      expect(editedValue('authorized_members')).toEqual([{ id: GROUP_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW }]);
+      expect(editedValue('restricted_members')).toEqual([{ id: GROUP_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW }]);
     });
 
     it('keeps the members that are not groups nor organizations next to the ones of the bundle', async () => {
       vi.mocked(findNotifiersByName).mockResolvedValue([existing({ restricted_members: [{ id: USER_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW }] })] as never);
       await run(configuration());
-      expect(editedValue('authorized_members')).toEqual([{ id: USER_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW }, { id: GROUP_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW }]);
+      expect(editedValue('restricted_members')).toEqual([{ id: USER_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW }, { id: GROUP_INTERNAL, access_right: MEMBER_ACCESS_RIGHT_VIEW }]);
     });
 
     it('keeps the stored url, headers and parameters of a webhook when none is given', async () => {
@@ -278,7 +282,7 @@ describe('importNotifier', () => {
       vi.mocked(findNotifiersByName).mockResolvedValue([existing()] as never);
       const result = await run(configuration({ authorized_members: [{ id: MISSING_GROUP, access_right: MEMBER_ACCESS_RIGHT_VIEW }] }));
       expect(result.reason).toContain(NOTIFIER_RESTRICTED_TO_IMPORTER_REASON);
-      expect(editedValue('authorized_members')).toEqual([{ id: user.id, access_right: MEMBER_ACCESS_RIGHT_VIEW }]);
+      expect(editedValue('restricted_members')).toEqual([{ id: user.id, access_right: MEMBER_ACCESS_RIGHT_VIEW }]);
     });
 
     it('does not restrict to the importing user when the members are planned by earlier items of a dry run', async () => {
@@ -310,7 +314,7 @@ describe('importNotifier', () => {
       vi.mocked(findNotifiersByName).mockResolvedValue([existing({ restricted_members: [{ id: MEMBER_ACCESS_ALL, access_right: MEMBER_ACCESS_RIGHT_VIEW }] })] as never);
       const members = [{ id: MEMBER_ACCESS_ALL, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: [GROUP_STANDARD] }];
       expect(await run(configuration({ authorized_members: members }))).toMatchObject({ status: 'overwritten' });
-      expect(editedValue('authorized_members')).toEqual([{ id: MEMBER_ACCESS_ALL, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: [GROUP_INTERNAL] }]);
+      expect(editedValue('restricted_members')).toEqual([{ id: MEMBER_ACCESS_ALL, access_right: MEMBER_ACCESS_RIGHT_VIEW, groups_restriction_ids: [GROUP_INTERNAL] }]);
     });
   });
 
@@ -345,10 +349,15 @@ describe('importNotifier', () => {
       expect(JSON.parse(created.notifier_configuration)).toMatchObject(filledWebhook);
     });
 
-    it('refuses a webhook copy that has no url, and reports that its name exists', async () => {
+    it('refuses a webhook copy that has no url, and tells what an overwrite would keep', async () => {
       vi.mocked(findNotifiersByName).mockImplementation(async (_c, _u, name) => (name === 'Slack webhook' ? [existingWebhook()] : []) as never);
       const result = await run(webhookConfiguration(), { mode: ConfigImportMode.Copy });
       expect(result).toMatchObject({ status: 'failed', code: 'credentials_required', exists: true });
+      expect(result.credentials?.map(({ key, stored }) => ({ key, stored }))).toEqual([
+        { key: 'url', stored: true },
+        { key: 'header:Authorization', stored: true },
+        { key: 'param:token', stored: true },
+      ]);
       expect(addNotifier).not.toHaveBeenCalled();
     });
 

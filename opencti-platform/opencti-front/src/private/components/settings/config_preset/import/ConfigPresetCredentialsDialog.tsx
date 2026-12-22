@@ -49,7 +49,8 @@ const ConfigPresetCredentialsDialog: FunctionComponent<ConfigPresetCredentialsDi
           <Input
             key={key}
             type={inputType(secret, type)}
-            autoComplete="off"
+            // Browsers ignore "off" on a password field and fill it with the password of the platform
+            autoComplete={secret ? 'new-password' : 'off'}
             label={key}
             required={required}
             helperText={description || undefined}

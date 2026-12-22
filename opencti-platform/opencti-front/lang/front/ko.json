@@ -13,6 +13,7 @@
   "Dashboard variables cannot be used in a saved filter": "대시보드 변수는 저장된 필터에서 사용할 수 없습니다",
   "Export the published workflow": "게시된 워크플로 내보내기",
   "Export this saved filter": "이 저장된 필터 내보내기",
+  "Only the saved filters shared with a group, an organization or the whole platform can be exported": "그룹, 조직 또는 전체 플랫폼과 공유된 저장된 필터만 내보낼 수 있습니다",
   "Filter values not found, kept as they are: {ids}": "필터 값을 찾을 수 없어 그대로 유지됨: {ids}",
   "Import a workflow": "워크플로 가져오기",
   "Import saved filters": "저장된 필터 가져오기",
