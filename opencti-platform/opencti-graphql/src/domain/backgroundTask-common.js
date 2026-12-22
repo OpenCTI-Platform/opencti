@@ -12,13 +12,15 @@ import {
   isUserHasCapability,
   KNOWLEDGE_KNASKIMPORT,
   KNOWLEDGE_KNUPDATE,
+  KNOWLEDGE_KNUPDATE_KNDELETE,
+  KNOWLEDGE_KNUPDATE_KNMERGE,
   MEMBER_ACCESS_RIGHT_ADMIN,
   SETTINGS_SET_ACCESSES,
   SETTINGS_SETCUSTOMIZATION,
   SETTINGS_SETLABELS,
   SYSTEM_USER,
 } from '../utils/access';
-import { isKnowledge, KNOWLEDGE_UPDATE } from '../schema/general';
+import { isKnowledge } from '../schema/general';
 import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../config/errors';
 import { elIndex } from '../database/engine';
 import { INDEX_INTERNAL_OBJECTS, isNotEmptyField } from '../database/utils';
@@ -225,23 +227,23 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
       throw ForbiddenAccess();
     }
   } else if (scope === BackgroundTaskScope.Knowledge) { // 02. Background task of scope Knowledge
-    // 2.1. The user should have the capability KNOWLEDGE_UPDATE
-    const isAuthorized = isUserHasCapability(user, KNOWLEDGE_UPDATE);
+    // 2.1. The user should have the capability KNOWLEDGE_KNUPDATE
+    const isAuthorized = isUserHasCapability(user, KNOWLEDGE_KNUPDATE);
     if (!isAuthorized) {
       throw ForbiddenAccess();
     }
     const askForDeletionRelatedAction = actions.filter((a) => isDeleteRestrictedAction(a)).length > 0;
     if (askForDeletionRelatedAction) {
-      // 2.2. If deletion related action available, the user should have the capability KNOWLEDGE_DELETE
-      const isDeletionRelatedActionAuthorized = isUserHasCapability(user, 'KNOWLEDGE_KNUPDATE_KNDELETE');
+      // 2.2. If deletion related action available, the user should have the capability KNOWLEDGE_KNUPDATE_KNDELETE
+      const isDeletionRelatedActionAuthorized = isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNDELETE);
       if (!isDeletionRelatedActionAuthorized) {
         throw ForbiddenAccess();
       }
     }
-    // 2.3. If merge action, the user should have the capability KNOWLEDGE_MERGE
+    // 2.3. If merge action, the user should have the capability KNOWLEDGE_KNUPDATE_KNMERGE
     const askForMergeAction = actions.filter((a) => a.type === ACTION_TYPE_MERGE || a.type === ACTION_TYPE_CHANGE_TYPE).length > 0;
     if (askForMergeAction) {
-      const isMergeActionAuthorized = isUserHasCapability(user, 'KNOWLEDGE_KNUPDATE_KNMERGE');
+      const isMergeActionAuthorized = isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNMERGE);
       if (!isMergeActionAuthorized) {
         throw ForbiddenAccess();
       }
