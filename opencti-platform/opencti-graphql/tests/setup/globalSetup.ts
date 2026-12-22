@@ -28,6 +28,7 @@ import { ADMIN_USER, createTestUsers, isPlatformAlive, testContext } from '../ut
 import { initializeStreamStack } from '../../src/database/stream/stream-handler';
 import { initializeAuthenticationProviders } from '../../src/modules/authenticationProvider/providers';
 import { initializeAdminUser } from '../../src/modules/user/user-domain';
+import { assertIdsUniqueness } from '../utils/idUniquenessHelper';
 import { checkSystemDependencies } from '../../src/boot-utils';
 
 /**
@@ -153,5 +154,7 @@ export const setup = async () => {
 };
 
 export const teardown = async () => {
+  // One id must resolve to one document, or elLoadById fails in production.
+  await assertIdsUniqueness();
   // Better to let vite kill it in 5s than wait +60s for a gracefully stop.
 };
