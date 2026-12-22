@@ -724,6 +724,8 @@ export const changeTypeOperationCallback = (context, user, task, operations) => 
             ids: [element.internal_id],
             scope: task.scope,
           });
+          // The change type drawer follows the task that resumes the change
+          await updateTask(context, task.id, { task_resumed_by: retry.id });
           message = `${error.message} (resumed by the task ${retry.id})`;
         }
         errors.push({ error: message, source: element.internal_id });

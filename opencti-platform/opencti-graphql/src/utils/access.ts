@@ -874,7 +874,7 @@ export const isOrganizationAllowed = (context: AuthContext, element: BasicStoreC
   return isEntityOrganizationsAllowed(context, element.internal_id, elementOrganizations, user, hasPlatformOrg);
 };
 
-const isOrganizationUnrestrictedForEntityType = (entityType: string | undefined) => {
+export const isOrganizationUnrestrictedForEntityType = (entityType: string | undefined) => {
   // The type can be missing or unknown for raw stix coming from outside the platform (ex: a location
   // without x_opencti_location_type in a bundle returned by a connector): apply the organization check.
   if (!entityType || !(isBasicObject(entityType) || isBasicRelationship(entityType))) {

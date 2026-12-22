@@ -149,6 +149,7 @@ const RootThreatActorGroup = ({ queryRef, threatActorGroupId }: RootThreatActorG
             />
             <StixDomainObjectHeader
               entityType="Threat-Actor-Group"
+              enableChangeType
               stixDomainObject={threatActorGroup}
               xtmCounterpartId={threatActorGroup.id}
               EditComponent={(

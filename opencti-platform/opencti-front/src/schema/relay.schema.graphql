@@ -8609,6 +8609,7 @@ type ListTask implements BackgroundTask {
   task_expected_number: Int
   task_ids: [ID!]
   task_processed_number: Int
+  task_resumed_by: String
   type: BackgroundTaskType
   work: Work
 }
@@ -12765,6 +12766,8 @@ type Query {
   stixCyberObservablesTimeSeries(filters: FilterGroup, search: String, types: [String]): [TimeSeries]
   stixDomainObject(id: String!): StixDomainObject
   stixDomainObjectChangeTypePreview(id: String!, newType: String!): TypeChangePreview
+  stixDomainObjectChangeTypePreviewRelations(after: ID, first: Int, id: String!, otherType: String!, relationshipType: String!, side: TypeChangePreviewSide!): StixCoreRelationshipConnection
+  stixDomainObjectChangeTypeTargets(entityType: String!): [String!]!
   stixDomainObjects(after: ID, filters: FilterGroup, first: Int, orderBy: StixDomainObjectsOrdering, orderMode: OrderingMode, pirId: ID, search: String, types: [String]): StixDomainObjectConnection
   stixDomainObjectsDistribution(dateAttribute: String, elementWithTargetTypes: [String], field: String!, filters: FilterGroup, limit: Int, objectId: [String], operation: StatsOperation!, order: String, relationship_type: [String], search: String, toTypes: [String], types: [String]): [Distribution]
   stixDomainObjectsExportFiles(exportContext: ExportContext!, first: Int): FileConnection

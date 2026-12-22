@@ -86,7 +86,8 @@ const SCENARIOS: Array<{ sourceType: string; targetType: string; input: Record<s
   {
     sourceType: ENTITY_TYPE_MALWARE,
     targetType: ENTITY_TYPE_TOOL,
-    input: { malware_types: ['trojan'], is_family: true },
+    // The default dates the API gives a malware created without them
+    input: { malware_types: ['trojan'], is_family: true, first_seen: '1970-01-01T00:00:00.000Z', last_seen: '5138-11-16T09:46:40.000Z' },
     relations: [
       { type: RELATION_USES, side: 'from', end: 'attackPattern' },
       { type: RELATION_EXPLOITS, side: 'from', end: 'vulnerability', dated: true },
@@ -148,7 +149,7 @@ const countTypes = (relations: BasicStoreRelation[]) => {
   return counts;
 };
 
-describe('Preview of a change of type or a merge', () => {
+describe('RFC-OCTI-0013/TST-004 Preview of a change of type or a merge', () => {
   let editor: AuthUser;
 
   beforeAll(async () => {
@@ -216,12 +217,12 @@ describe('Preview of a change of type or a merge', () => {
     // Fields: the ones previewed to the note are the ones in the note, the kept ones are still there
     const noteFields = preview.fields.filter((f) => f.status === PreviewFieldStatus.Note);
     if (noteFields.length > 0) {
-      const note = track(await internalLoadById<any>(testContext, ADMIN_USER, result.noteId as string));
+      const note = track(await internalLoadById<any>(testContext, ADMIN_USER, result.noteIds[0]));
       expect(note.entity_type).toBe(ENTITY_TYPE_CONTAINER_NOTE);
       const rows = note.content.split('\n').filter((line: string) => line.startsWith('| ') && !line.startsWith('| Field'));
       expect(rows.map((row: string) => row.split(' | ')[0].slice(2))).toEqual(noteFields.map((f) => f.label));
     } else {
-      expect(result.noteId).toBeUndefined();
+      expect(result.noteIds).toEqual([]);
     }
     const changed = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, entity.internal_id);
     preview.fields.filter((f) => f.status === PreviewFieldStatus.Kept && f.kind === 'attribute').forEach((field) => {
@@ -237,6 +238,9 @@ describe('Preview of a change of type or a merge', () => {
       expect(workflow).toMatchObject({ status: PreviewFieldStatus.Reset, sourceValue: sourceStatus.name });
       expect(workflow?.value).not.toBeNull();
     }
+    // A date with no value holds a default date: neither listed nor written in the note
+    const defaultDates = ['1970-01-01T00:00:00.000Z', '5138-11-16T09:46:40.000Z'];
+    expect(preview.fields.filter((f) => defaultDates.some((date) => [f.value, f.sourceValue].includes(date)))).toEqual([]);
   });
 
   it('lists what the user can see and says that hidden content moves too', async () => {
@@ -368,11 +372,40 @@ describe('Preview of a change of type or a merge', () => {
       combined: 0,
       relations: { edges: [{ node: { id: relation.internal_id } }] },
     }]);
+    // A group's relations a page at a time, without computing the preview again
+    const { data: page } = await queryAsAdminWithSuccess({
+      query: gql`
+        query ChangeTypePreviewRelations($id: String!, $relationshipType: String!, $side: TypeChangePreviewSide!, $otherType: String!) {
+          stixDomainObjectChangeTypePreviewRelations(id: $id, relationshipType: $relationshipType, side: $side, otherType: $otherType, first: 10) {
+            pageInfo { globalCount hasNextPage }
+            edges { node { id } }
+          }
+        }
+      `,
+      variables: { id: entity.internal_id, relationshipType: RELATION_VARIANT_OF, side: 'from', otherType: ENTITY_TYPE_MALWARE },
+    });
+    expect(page?.stixDomainObjectChangeTypePreviewRelations).toEqual({
+      pageInfo: { globalCount: 1, hasNextPage: false },
+      edges: [{ node: { id: relation.internal_id } }],
+    });
     // Same-type merges keep today's merge screen
     const sameType = await queryAsAdmin({
       query: gql`query MergePreview($survivorId: String!, $sourceId: String!) { stixDomainObjectsMergePreview(survivorId: $survivorId, sourceId: $sourceId) { targetType } }`,
       variables: { survivorId: entity.internal_id, sourceId: ends.otherMalware.internal_id },
     });
     expect(sameType.errors?.[0]?.message).toBe('A merge preview is only for entities of different types');
+  });
+
+  it('lists the types an entity can be changed into: the other types of its group only', async () => {
+    const targets = async (entityType: string) => {
+      const { data } = await queryAsAdminWithSuccess({
+        query: gql`query ChangeTypeTargets($entityType: String!) { stixDomainObjectChangeTypeTargets(entityType: $entityType) }`,
+        variables: { entityType },
+      });
+      return data?.stixDomainObjectChangeTypeTargets;
+    };
+    expect(await targets(ENTITY_TYPE_MALWARE)).toEqual([ENTITY_TYPE_TOOL]);
+    expect(await targets(ENTITY_TYPE_INTRUSION_SET)).toEqual([ENTITY_TYPE_THREAT_ACTOR_GROUP, ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL]);
+    expect(await targets(ENTITY_TYPE_CONTAINER_REPORT)).toEqual([]);
   });
 });
