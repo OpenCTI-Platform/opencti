@@ -8,6 +8,7 @@ import {
   findFilterFromKey,
   findFiltersFromKeys,
   formatFiltersInPirContext,
+  getAvailableFilterKeysForEntityTypes,
   getAvailableOperatorForFilter,
   getFilterDefinitionFromFilterKeysMap,
   isGenericNestedFilterDefinition,
@@ -318,6 +319,50 @@ describe('Filters utils', () => {
       const result = removeIdAndIncorrectKeysFromFilterGroupObject(filters, ['entity_type', 'objectLabel']);
       expect(result!.filterGroups.length).toEqual(1);
       expect(result!.filterGroups[0].filters[0].key).toEqual('objectLabel');
+    });
+
+    it('should keep the PIR context and the PIR user filters sent by the PIR lists toolbar', () => {
+      const pirId = 'pir-id';
+      const userFilters: FilterGroup = {
+        mode: 'and',
+        filters: [
+          { id: 'f1', key: 'pir_score', values: ['70'], operator: 'gte', mode: 'or' },
+          { id: 'f2', key: 'entity_type', values: ['Intrusion-Set'], operator: 'eq', mode: 'or' },
+        ],
+        filterGroups: [],
+      };
+      // same shape as the contextFilters built in PirKnowledgeEntities
+      const contextFilters: FilterGroup = {
+        mode: 'and',
+        filters: [
+          { key: 'entity_type', operator: 'eq', mode: 'or', values: ['Stix-Domain-Object'] },
+          {
+            key: 'regardingOf',
+            operator: 'eq',
+            mode: 'and',
+            values: [
+              { key: 'id', values: [pirId], operator: 'eq', mode: 'or' },
+              { key: 'relationship_type', values: ['in-pir'], operator: 'eq', mode: 'or' },
+            ],
+          },
+        ],
+        filterGroups: [formatFiltersInPirContext(userFilters, pirId)],
+      };
+      // the keys the toolbar passes: those of the schema for the type of the list, plus entity_type
+      const availableFilterKeys = getAvailableFilterKeysForEntityTypes(filterKeysSchema, ['Stix-Core-Object']).concat(['entity_type']);
+      expect(availableFilterKeys).toContain('regardingOf');
+      const result = removeIdAndIncorrectKeysFromFilterGroupObject(contextFilters, availableFilterKeys);
+      expect(result!.filters.map((f) => f.key)).toEqual(['entity_type', 'regardingOf']);
+      expect(result!.filters[0].values).toEqual(['Stix-Domain-Object']);
+      const regardingOf = result!.filters.find((f) => f.key === 'regardingOf');
+      expect(regardingOf?.values).toEqual([
+        { key: 'id', values: [pirId], operator: 'eq', mode: 'or' },
+        { key: 'relationship_type', values: ['in-pir'], operator: 'eq', mode: 'or' },
+      ]);
+      const userGroup = result!.filterGroups[0];
+      expect(userGroup.filters.map((f) => f.key)).toEqual(['pir_score', 'entity_type']);
+      const pirScore = userGroup.filters.find((f) => f.key === 'pir_score');
+      expect(pirScore?.values).toContainEqual({ key: 'pir_ids', values: [pirId] });
     });
   });
 
