@@ -45,9 +45,11 @@ export const addSavedFilter = (context: AuthContext, user: AuthUser, input: Save
   const contextOutOfDraft = { ...context, draft_context: '' };
   // construct final creation input
   const canShare = isUserHasCapability(user, KNOWLEDGE_KNSHAREFILTERS);
+  // authorized_members must not be forwarded: entity creation would copy it over restricted_members
+  const { authorized_members, ...attributes } = input;
   const savedFiltersToCreate = {
-    ...input,
-    restricted_members: initializeAuthorizedMembers(canShare ? input.authorized_members : undefined, user),
+    ...attributes,
+    restricted_members: initializeAuthorizedMembers(canShare ? authorized_members : undefined, user),
   };
   return createInternalObject<StoreEntitySavedFilter>(contextOutOfDraft, user, savedFiltersToCreate, ENTITY_TYPE_SAVED_FILTER);
 };
@@ -65,11 +67,17 @@ export const deleteSavedFilter = async (context: AuthContext, user: AuthUser, sa
   return deleteInternalObject(contextOutOfDraft, user, savedFilterId, ENTITY_TYPE_SAVED_FILTER);
 };
 
+// Sharing is only done through savedFilterEditAuthorizedMembers, which requires KNOWLEDGE_KNSHAREFILTERS
+const PATCHABLE_SAVED_FILTER_KEYS = ['name', 'filters', 'scope'];
+
 export const fieldPatchSavedFilter = async (context: AuthContext, user: AuthUser, args: MutationSavedFilterFieldPatchArgs) => {
   const { id, input } = args;
   const savedFilter = await findSavedFilter(context, user, id);
   if (!savedFilter) throw FunctionalError('Saved filter cannot be found', { id });
   if (!input) throw FunctionalError('No input given for field patch', { input });
+  if (input.some((editInput) => !PATCHABLE_SAVED_FILTER_KEYS.includes(editInput.key))) {
+    throw ForbiddenAccess('These saved filter attributes cannot be updated', { keys: input.map((i) => i.key) });
+  }
 
   // Only the creator can update a saved filter unless the user has the KNOWLEDGE_KNSHAREFILTERS capability
   if (!isUserHasCapability(user, KNOWLEDGE_KNSHAREFILTERS)) {
