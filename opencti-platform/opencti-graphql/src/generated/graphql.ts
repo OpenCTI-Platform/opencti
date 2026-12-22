@@ -18409,11 +18409,10 @@ export type Mutation = {
   otpUserDeactivation?: Maybe<MeUser>;
   pingConnector?: Maybe<Connector>;
   pirAdd?: Maybe<Pir>;
+  pirApplyDecisions?: Maybe<PirApplyDecisionsResult>;
   pirDelete?: Maybe<Scalars['ID']['output']>;
   pirEditAuthorizedMembers?: Maybe<Pir>;
   pirFieldPatch?: Maybe<Pir>;
-  pirFlagElement?: Maybe<Scalars['ID']['output']>;
-  pirUnflagElement?: Maybe<Scalars['ID']['output']>;
   playbookAdd?: Maybe<Playbook>;
   playbookAddLink: Scalars['String']['output'];
   playbookAddNode: Scalars['String']['output'];
@@ -20385,6 +20384,12 @@ export type MutationPirAddArgs = {
 };
 
 
+export type MutationPirApplyDecisionsArgs = {
+  id: Scalars['ID']['input'];
+  input: Array<PirDecisionInput>;
+};
+
+
 export type MutationPirDeleteArgs = {
   id: Scalars['ID']['input'];
 };
@@ -20399,18 +20404,6 @@ export type MutationPirEditAuthorizedMembersArgs = {
 export type MutationPirFieldPatchArgs = {
   id: Scalars['ID']['input'];
   input: Array<EditInput>;
-};
-
-
-export type MutationPirFlagElementArgs = {
-  id: Scalars['ID']['input'];
-  input: PirFlagElementInput;
-};
-
-
-export type MutationPirUnflagElementArgs = {
-  id: Scalars['ID']['input'];
-  input: PirUnflagElementInput;
 };
 
 
@@ -24823,6 +24816,7 @@ export type Pir = BasicObject & InternalObject & {
   name: Scalars['String']['output'];
   parent_types: Array<Scalars['String']['output']>;
   pirContainers?: Maybe<ContainerConnection>;
+  pirRescan?: Maybe<PirRescan>;
   pir_criteria: Array<PirCriterion>;
   pir_filters: Scalars['String']['output'];
   pir_rescan_days: Scalars['Int']['output'];
@@ -24854,6 +24848,12 @@ export type PirAddInput = {
   pir_type: PirType;
 };
 
+export type PirApplyDecisionsResult = {
+  __typename?: 'PirApplyDecisionsResult';
+  applied: Scalars['Int']['output'];
+  skipped: Scalars['Int']['output'];
+};
+
 export type PirConnection = {
   __typename?: 'PirConnection';
   edges: Array<PirEdge>;
@@ -24862,13 +24862,29 @@ export type PirConnection = {
 
 export type PirCriterion = {
   __typename?: 'PirCriterion';
-  filters: Scalars['String']['output'];
+  entity_types_to_flag: Array<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  mode: FilterMode;
+  name: Scalars['String']['output'];
+  rules: Array<PirRule>;
   weight: Scalars['Int']['output'];
 };
 
 export type PirCriterionInput = {
-  filters: FilterGroup;
+  entity_types_to_flag: Array<Scalars['String']['input']>;
+  mode: FilterMode;
+  name: Scalars['String']['input'];
+  rules: Array<PirRuleInput>;
   weight: Scalars['Int']['input'];
+};
+
+export type PirDecisionInput = {
+  explanations: Array<PirExplanationInput>;
+  fromRescan?: InputMaybe<Scalars['Boolean']['input']>;
+  seenExplanations?: InputMaybe<Array<PirExplanationInput>>;
+  seenUnexplainedCriterionIds?: InputMaybe<Array<Scalars['ID']['input']>>;
+  sourceId: Scalars['ID']['input'];
+  unflagCriterionIds: Array<Scalars['ID']['input']>;
 };
 
 export type PirDependency = {
@@ -24890,20 +24906,18 @@ export type PirEdge = {
 
 export type PirExplanation = {
   __typename?: 'PirExplanation';
-  criterion: PirCriterion;
+  criterion: PirExplanationCriterion;
   dependencies: Array<PirDependency>;
 };
 
-export type PirExplanationInput = {
-  criterion: PirCriterionInput;
-  dependencies: Array<PirDependencyInput>;
+export type PirExplanationCriterion = {
+  __typename?: 'PirExplanationCriterion';
+  id: Scalars['ID']['output'];
 };
 
-export type PirFlagElementInput = {
-  matchingCriteria: Array<PirCriterionInput>;
-  relationshipAuthorId?: InputMaybe<Scalars['ID']['input']>;
-  relationshipId: Scalars['ID']['input'];
-  sourceId: Scalars['ID']['input'];
+export type PirExplanationInput = {
+  criterion_id: Scalars['ID']['input'];
+  dependencies: Array<PirDependencyInput>;
 };
 
 export type PirInformation = {
@@ -24962,6 +24976,11 @@ export enum PirRelationshipOrdering {
   UpdatedAt = 'updated_at'
 }
 
+export enum PirRelationshipSide {
+  From = 'from',
+  To = 'to'
+}
+
 export type PirRelationshipsTimeSeriesParameters = {
   confidences?: InputMaybe<Array<InputMaybe<Scalars['Int']['input']>>>;
   dynamicFrom?: InputMaybe<FilterGroup>;
@@ -24975,6 +24994,50 @@ export type PirRelationshipsTimeSeriesParameters = {
   search?: InputMaybe<Scalars['String']['input']>;
 };
 
+export type PirRescan = {
+  __typename?: 'PirRescan';
+  checked: Scalars['Int']['output'];
+  ended_at?: Maybe<Scalars['DateTime']['output']>;
+  error?: Maybe<Scalars['String']['output']>;
+  flagged: Scalars['Int']['output'];
+  out_of_period: Scalars['Int']['output'];
+  period_start: Scalars['DateTime']['output'];
+  refreshed: Scalars['Int']['output'];
+  requested_at: Scalars['DateTime']['output'];
+  started_at?: Maybe<Scalars['DateTime']['output']>;
+  status: PirRescanStatus;
+  step: Scalars['Int']['output'];
+  step_count: Scalars['Int']['output'];
+  unchanged: Scalars['Int']['output'];
+  unflagged: Scalars['Int']['output'];
+};
+
+export enum PirRescanStatus {
+  Completed = 'COMPLETED',
+  Failed = 'FAILED',
+  Pending = 'PENDING',
+  Running = 'RUNNING'
+}
+
+export type PirRule = {
+  __typename?: 'PirRule';
+  filters: Scalars['String']['output'];
+  kind: PirRuleKind;
+  relationship_side?: Maybe<PirRelationshipSide>;
+};
+
+export type PirRuleInput = {
+  filters: FilterGroup;
+  kind: PirRuleKind;
+  relationship_side?: InputMaybe<PirRelationshipSide>;
+};
+
+export enum PirRuleKind {
+  Container = 'container',
+  Entity = 'entity',
+  Relationship = 'relationship'
+}
+
 export type PirScore = {
   __typename?: 'PirScore';
   pir_id: Scalars['ID']['output'];
@@ -24986,11 +25049,6 @@ export enum PirType {
   ThreatLandscape = 'THREAT_LANDSCAPE',
   ThreatOrigin = 'THREAT_ORIGIN'
 }
-
-export type PirUnflagElementInput = {
-  relationshipId: Scalars['ID']['input'];
-  sourceId: Scalars['ID']['input'];
-};
 
 export enum PlatformBootstrapStatus {
   Completed = 'completed',
@@ -43272,25 +43330,32 @@ export type ResolversTypes = ResolversObject<{
   PhoneNumberAddInput: PhoneNumberAddInput;
   Pir: ResolverTypeWrapper<BasicStoreEntityPir>;
   PirAddInput: PirAddInput;
+  PirApplyDecisionsResult: ResolverTypeWrapper<PirApplyDecisionsResult>;
   PirConnection: ResolverTypeWrapper<Omit<PirConnection, 'edges'> & { edges: Array<ResolversTypes['PirEdge']> }>;
   PirCriterion: ResolverTypeWrapper<PirCriterion>;
   PirCriterionInput: PirCriterionInput;
+  PirDecisionInput: PirDecisionInput;
   PirDependency: ResolverTypeWrapper<PirDependency>;
   PirDependencyInput: PirDependencyInput;
   PirEdge: ResolverTypeWrapper<Omit<PirEdge, 'node'> & { node: ResolversTypes['Pir'] }>;
   PirExplanation: ResolverTypeWrapper<PirExplanation>;
+  PirExplanationCriterion: ResolverTypeWrapper<PirExplanationCriterion>;
   PirExplanationInput: PirExplanationInput;
-  PirFlagElementInput: PirFlagElementInput;
   PirInformation: ResolverTypeWrapper<PirInformation>;
   PirOrdering: PirOrdering;
   PirRelationship: ResolverTypeWrapper<Omit<PirRelationship, 'creators' | 'from' | 'to'> & { creators?: Maybe<Array<ResolversTypes['Creator']>>, from?: Maybe<ResolversTypes['StixDomainObject']>, to?: Maybe<ResolversTypes['Pir']> }>;
   PirRelationshipConnection: ResolverTypeWrapper<Omit<PirRelationshipConnection, 'edges'> & { edges: Array<ResolversTypes['PirRelationshipEdge']> }>;
   PirRelationshipEdge: ResolverTypeWrapper<Omit<PirRelationshipEdge, 'node'> & { node: ResolversTypes['PirRelationship'] }>;
   PirRelationshipOrdering: PirRelationshipOrdering;
+  PirRelationshipSide: PirRelationshipSide;
   PirRelationshipsTimeSeriesParameters: PirRelationshipsTimeSeriesParameters;
+  PirRescan: ResolverTypeWrapper<PirRescan>;
+  PirRescanStatus: PirRescanStatus;
+  PirRule: ResolverTypeWrapper<PirRule>;
+  PirRuleInput: PirRuleInput;
+  PirRuleKind: PirRuleKind;
   PirScore: ResolverTypeWrapper<PirScore>;
   PirType: PirType;
-  PirUnflagElementInput: PirUnflagElementInput;
   PlatformBootstrapStatus: PlatformBootstrapStatus;
   PlatformCriticalAlert: ResolverTypeWrapper<Omit<PlatformCriticalAlert, 'details'> & { details?: Maybe<ResolversTypes['PlatformCriticalAlertDetails']> }>;
   PlatformCriticalAlertDetails: ResolverTypeWrapper<Omit<PlatformCriticalAlertDetails, 'groups'> & { groups: Array<ResolversTypes['Group']> }>;
@@ -44462,22 +44527,26 @@ export type ResolversParentTypes = ResolversObject<{
   PhoneNumberAddInput: PhoneNumberAddInput;
   Pir: BasicStoreEntityPir;
   PirAddInput: PirAddInput;
+  PirApplyDecisionsResult: PirApplyDecisionsResult;
   PirConnection: Omit<PirConnection, 'edges'> & { edges: Array<ResolversParentTypes['PirEdge']> };
   PirCriterion: PirCriterion;
   PirCriterionInput: PirCriterionInput;
+  PirDecisionInput: PirDecisionInput;
   PirDependency: PirDependency;
   PirDependencyInput: PirDependencyInput;
   PirEdge: Omit<PirEdge, 'node'> & { node: ResolversParentTypes['Pir'] };
   PirExplanation: PirExplanation;
+  PirExplanationCriterion: PirExplanationCriterion;
   PirExplanationInput: PirExplanationInput;
-  PirFlagElementInput: PirFlagElementInput;
   PirInformation: PirInformation;
   PirRelationship: Omit<PirRelationship, 'creators' | 'from' | 'to'> & { creators?: Maybe<Array<ResolversParentTypes['Creator']>>, from?: Maybe<ResolversParentTypes['StixDomainObject']>, to?: Maybe<ResolversParentTypes['Pir']> };
   PirRelationshipConnection: Omit<PirRelationshipConnection, 'edges'> & { edges: Array<ResolversParentTypes['PirRelationshipEdge']> };
   PirRelationshipEdge: Omit<PirRelationshipEdge, 'node'> & { node: ResolversParentTypes['PirRelationship'] };
   PirRelationshipsTimeSeriesParameters: PirRelationshipsTimeSeriesParameters;
+  PirRescan: PirRescan;
+  PirRule: PirRule;
+  PirRuleInput: PirRuleInput;
   PirScore: PirScore;
-  PirUnflagElementInput: PirUnflagElementInput;
   PlatformCriticalAlert: Omit<PlatformCriticalAlert, 'details'> & { details?: Maybe<ResolversParentTypes['PlatformCriticalAlertDetails']> };
   PlatformCriticalAlertDetails: Omit<PlatformCriticalAlertDetails, 'groups'> & { groups: Array<ResolversParentTypes['Group']> };
   PlatformEE: PlatformEe;
@@ -51625,11 +51694,10 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   otpUserDeactivation?: Resolver<Maybe<ResolversTypes['MeUser']>, ParentType, ContextType, RequireFields<MutationOtpUserDeactivationArgs, 'id'>>;
   pingConnector?: Resolver<Maybe<ResolversTypes['Connector']>, ParentType, ContextType, RequireFields<MutationPingConnectorArgs, 'id'>>;
   pirAdd?: Resolver<Maybe<ResolversTypes['Pir']>, ParentType, ContextType, RequireFields<MutationPirAddArgs, 'input'>>;
+  pirApplyDecisions?: Resolver<Maybe<ResolversTypes['PirApplyDecisionsResult']>, ParentType, ContextType, RequireFields<MutationPirApplyDecisionsArgs, 'id' | 'input'>>;
   pirDelete?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationPirDeleteArgs, 'id'>>;
   pirEditAuthorizedMembers?: Resolver<Maybe<ResolversTypes['Pir']>, ParentType, ContextType, RequireFields<MutationPirEditAuthorizedMembersArgs, 'id' | 'input'>>;
   pirFieldPatch?: Resolver<Maybe<ResolversTypes['Pir']>, ParentType, ContextType, RequireFields<MutationPirFieldPatchArgs, 'id' | 'input'>>;
-  pirFlagElement?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationPirFlagElementArgs, 'id' | 'input'>>;
-  pirUnflagElement?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationPirUnflagElementArgs, 'id' | 'input'>>;
   playbookAdd?: Resolver<Maybe<ResolversTypes['Playbook']>, ParentType, ContextType, RequireFields<MutationPlaybookAddArgs, 'input'>>;
   playbookAddLink?: Resolver<ResolversTypes['String'], ParentType, ContextType, RequireFields<MutationPlaybookAddLinkArgs, 'id' | 'input'>>;
   playbookAddNode?: Resolver<ResolversTypes['String'], ParentType, ContextType, RequireFields<MutationPlaybookAddNodeArgs, 'id' | 'input'>>;
@@ -52814,6 +52882,7 @@ export type PirResolvers<ContextType = any, ParentType extends ResolversParentTy
   name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pirContainers?: Resolver<Maybe<ResolversTypes['ContainerConnection']>, ParentType, ContextType, Partial<PirPirContainersArgs>>;
+  pirRescan?: Resolver<Maybe<ResolversTypes['PirRescan']>, ParentType, ContextType>;
   pir_criteria?: Resolver<Array<ResolversTypes['PirCriterion']>, ParentType, ContextType>;
   pir_filters?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   pir_rescan_days?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -52826,13 +52895,22 @@ export type PirResolvers<ContextType = any, ParentType extends ResolversParentTy
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
+export type PirApplyDecisionsResultResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirApplyDecisionsResult'] = ResolversParentTypes['PirApplyDecisionsResult']> = ResolversObject<{
+  applied?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  skipped?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
 export type PirConnectionResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirConnection'] = ResolversParentTypes['PirConnection']> = ResolversObject<{
   edges?: Resolver<Array<ResolversTypes['PirEdge']>, ParentType, ContextType>;
   pageInfo?: Resolver<ResolversTypes['PageInfo'], ParentType, ContextType>;
 }>;
 
 export type PirCriterionResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirCriterion'] = ResolversParentTypes['PirCriterion']> = ResolversObject<{
-  filters?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  entity_types_to_flag?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  mode?: Resolver<ResolversTypes['FilterMode'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  rules?: Resolver<Array<ResolversTypes['PirRule']>, ParentType, ContextType>;
   weight?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
@@ -52847,8 +52925,12 @@ export type PirEdgeResolvers<ContextType = any, ParentType extends ResolversPare
 }>;
 
 export type PirExplanationResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirExplanation'] = ResolversParentTypes['PirExplanation']> = ResolversObject<{
-  criterion?: Resolver<ResolversTypes['PirCriterion'], ParentType, ContextType>;
+  criterion?: Resolver<ResolversTypes['PirExplanationCriterion'], ParentType, ContextType>;
   dependencies?: Resolver<Array<ResolversTypes['PirDependency']>, ParentType, ContextType>;
+}>;
+
+export type PirExplanationCriterionResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirExplanationCriterion'] = ResolversParentTypes['PirExplanationCriterion']> = ResolversObject<{
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
 }>;
 
 export type PirInformationResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirInformation'] = ResolversParentTypes['PirInformation']> = ResolversObject<{
@@ -52888,6 +52970,29 @@ export type PirRelationshipConnectionResolvers<ContextType = any, ParentType ext
 export type PirRelationshipEdgeResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirRelationshipEdge'] = ResolversParentTypes['PirRelationshipEdge']> = ResolversObject<{
   cursor?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   node?: Resolver<ResolversTypes['PirRelationship'], ParentType, ContextType>;
+}>;
+
+export type PirRescanResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirRescan'] = ResolversParentTypes['PirRescan']> = ResolversObject<{
+  checked?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  ended_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  error?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  flagged?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  out_of_period?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  period_start?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  refreshed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  requested_at?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  started_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['PirRescanStatus'], ParentType, ContextType>;
+  step?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  step_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  unchanged?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  unflagged?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type PirRuleResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirRule'] = ResolversParentTypes['PirRule']> = ResolversObject<{
+  filters?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['PirRuleKind'], ParentType, ContextType>;
+  relationship_side?: Resolver<Maybe<ResolversTypes['PirRelationshipSide']>, ParentType, ContextType>;
 }>;
 
 export type PirScoreResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirScore'] = ResolversParentTypes['PirScore']> = ResolversObject<{
@@ -58317,15 +58422,19 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   Persona?: PersonaResolvers<ContextType>;
   PhoneNumber?: PhoneNumberResolvers<ContextType>;
   Pir?: PirResolvers<ContextType>;
+  PirApplyDecisionsResult?: PirApplyDecisionsResultResolvers<ContextType>;
   PirConnection?: PirConnectionResolvers<ContextType>;
   PirCriterion?: PirCriterionResolvers<ContextType>;
   PirDependency?: PirDependencyResolvers<ContextType>;
   PirEdge?: PirEdgeResolvers<ContextType>;
   PirExplanation?: PirExplanationResolvers<ContextType>;
+  PirExplanationCriterion?: PirExplanationCriterionResolvers<ContextType>;
   PirInformation?: PirInformationResolvers<ContextType>;
   PirRelationship?: PirRelationshipResolvers<ContextType>;
   PirRelationshipConnection?: PirRelationshipConnectionResolvers<ContextType>;
   PirRelationshipEdge?: PirRelationshipEdgeResolvers<ContextType>;
+  PirRescan?: PirRescanResolvers<ContextType>;
+  PirRule?: PirRuleResolvers<ContextType>;
   PirScore?: PirScoreResolvers<ContextType>;
   PlatformCriticalAlert?: PlatformCriticalAlertResolvers<ContextType>;
   PlatformCriticalAlertDetails?: PlatformCriticalAlertDetailsResolvers<ContextType>;

@@ -21,9 +21,35 @@ import type { AuthorizedMember } from '../../utils/access';
 export const ENTITY_TYPE_PIR = 'Pir';
 export const PIR_TYPES = Object.values(PirType);
 
-export interface PirCriterion {
+/**
+ * The lock of the decisions of a PIR. Every write of its decisions (in batches or one entity at a time) and every
+ * deletion of the PIR take it, so a deletion never runs while decisions are written: it waits for the write, then
+ * deletes what it wrote. An update of the PIR itself (its stream cursor, its name) does not take it, so it never
+ * waits on the decisions.
+ *
+ * @param pirId The id of the PIR.
+ * @returns The id to lock.
+ */
+export const pirDecisionsLockId = (pirId: string): string => `pir-decisions:${pirId}`;
+
+export type PirRuleKind = 'entity' | 'relationship' | 'container';
+export type PirRelationshipSide = 'from' | 'to';
+
+// A rule as stored: its filters are saved as a JSON string.
+export interface PirRule {
+  kind: PirRuleKind;
+  relationship_side?: PirRelationshipSide;
   filters: string;
+}
+
+// A criterion as stored.
+export interface PirCriterion {
+  id: string;
+  name: string;
   weight: number;
+  entity_types_to_flag: string[];
+  mode: 'and' | 'or';
+  rules: PirRule[];
 }
 
 export interface BasicStoreEntityPir extends BasicStoreEntity {
@@ -33,6 +59,8 @@ export interface BasicStoreEntityPir extends BasicStoreEntity {
   pir_rescan_days: number;
   pir_criteria: PirCriterion[];
   pir_filters: string;
+  // Serialized state of the rescan of the PIR (see PirRescanState).
+  pir_rescan?: string;
   lastEventId: string;
   restricted_members: Array<AuthorizedMember>;
 }
@@ -44,6 +72,8 @@ export interface StoreEntityPir extends StoreEntity {
   pir_rescan_days: number;
   pir_criteria: PirCriterion[];
   pir_filters: string;
+  // Serialized state of the rescan of the PIR (see PirRescanState).
+  pir_rescan?: string;
   lastEventId: string;
   restricted_members: Array<AuthorizedMember>;
 }
@@ -52,9 +82,19 @@ export interface StixPir extends StixInternal {
   name: string;
 }
 
-export interface ParsedPirCriterion {
+export interface ParsedPirRule {
+  kind: PirRuleKind;
+  relationship_side?: PirRelationshipSide;
   filters: FilterGroup;
+}
+
+export interface ParsedPirCriterion {
+  id: string;
+  name: string;
   weight: number;
+  entity_types_to_flag: string[];
+  mode: 'and' | 'or';
+  rules: ParsedPirRule[];
 }
 
 export interface ParsedPir {
@@ -63,7 +103,7 @@ export interface ParsedPir {
   pir_type: PirType;
   description: string;
   pir_rescan_days: number;
-  // Criteria are filters with a weight,
+  // Criteria are sets of rules with a weight,
   // they are used to compute matching score.
   pir_criteria: ParsedPirCriterion[];
   // Filters do not count when computing score, their role
@@ -71,14 +111,14 @@ export interface ParsedPir {
   pir_filters: FilterGroup;
 }
 
-interface PirDependency {
+export interface PirDependency {
   element_id: string;
   author_id?: string | null;
 }
 
 export interface PirExplanation {
   dependencies: PirDependency[];
-  criterion: PirCriterion;
+  criterion: { id: string };
 }
 
 export interface BasicStoreRelationPir extends BasicStoreRelation {
@@ -89,6 +129,9 @@ export interface BasicStoreRelationPir extends BasicStoreRelation {
 
 export interface StoreRelationPir extends StoreRelation, BasicStoreRelationPir {
 }
+
+// What to do with the in-pir ref of a source: set it, remove it, or leave it.
+export type PirSourceAction = 'set' | 'remove' | 'none';
 
 export interface PirInformation {
   pir_id: string;

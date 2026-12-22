@@ -13,63 +13,49 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import { now } from 'moment';
 import * as R from 'ramda';
 import type { AuthContext, AuthUser } from '../../types/user';
-import {
-  type EntityOptions,
-  internalLoadById,
-  pageEntitiesConnection,
-  pageRelationsConnection,
-  type RelationOptions,
-  storeLoadById,
-  topRelationsList,
-} from '../../database/middleware-loader';
-import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, type PirExplanation, type StoreEntityPir } from './pir-types';
+import { type EntityOptions, pageEntitiesConnection, pageRelationsConnection, type RelationOptions, storeLoadById } from '../../database/middleware-loader';
+import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, type StoreEntityPir } from './pir-types';
 import {
   type EditInput,
-  EditOperation,
-  type FilterGroup,
   FilterMode,
   type MemberAccessInput,
   type PirAddInput,
-  type PirFlagElementInput,
-  type PirUnflagElementInput,
+  type PirRescan,
+  PirRescanStatus,
   type QueryPirLogsArgs,
   type QueryPirRelationshipsArgs,
   type QueryPirRelationshipsDistributionArgs,
   type QueryPirRelationshipsMultiTimeSeriesArgs,
 } from '../../generated/graphql';
-import { createEntity, deleteRelationsByFromAndTo, distributionRelations, timeSeriesRelations } from '../../database/middleware';
+import { createEntity, distributionRelations, timeSeriesRelations } from '../../database/middleware';
 import { publishUserAction } from '../../listener/UserActionListener';
 import { notify } from '../../database/redis';
 import { BUS_TOPICS, logApp } from '../../config/conf';
 import { deleteInternalObject, editInternalObject } from '../../domain/internalObject';
-import type { BasicStoreCommon, BasicStoreObject } from '../../types/store';
+import type { BasicStoreObject } from '../../types/store';
 import { RELATION_OBJECT } from '../../schema/stixRefRelationship';
-import { createPirRelation, serializePir, updatePirExplanations } from './pir-utils';
+import { extractPirReferencedIds, parsePir, serializePir } from './pir-utils';
 import { getPirWithAccessCheck } from './pir-checkPirAccess';
-import { ForbiddenAccess, FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../../config/errors';
-import { ABSTRACT_STIX_REF_RELATIONSHIP, ENTITY_TYPE_CONTAINER } from '../../schema/general';
-import { addDynamicFromAndToToFilters, addFilter, extractFilterKeyValues, isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
+import { validatePirCriteria } from './pir-validation';
+import { FunctionalError } from '../../config/errors';
+import { ENTITY_TYPE_CONTAINER } from '../../schema/general';
+import { addDynamicFromAndToToFilters, addFilter, isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
 import { validateFilterGroupForStixMatch } from '../../utils/filtering/filtering-stix/stix-filtering';
-import {
-  INSTANCE_DYNAMIC_REGARDING_OF,
-  INSTANCE_REGARDING_OF,
-  OBJECT_CONTAINS_FILTER,
-  RELATION_TO_FILTER,
-  RELATION_TYPE_SUBFILTER,
-} from '../../utils/filtering/filtering-constants';
+import { INSTANCE_DYNAMIC_REGARDING_OF, INSTANCE_REGARDING_OF, OBJECT_CONTAINS_FILTER, RELATION_TYPE_SUBFILTER } from '../../utils/filtering/filtering-constants';
 import { checkEnterpriseEdition } from '../../enterprise-edition/ee';
 import { editAuthorizedMembers } from '../../utils/authorizedMembers';
-import { isBypassUser, MEMBER_ACCESS_ALL, MEMBER_ACCESS_RIGHT_ADMIN, MEMBER_ACCESS_RIGHT_VIEW } from '../../utils/access';
+import { MEMBER_ACCESS_ALL, MEMBER_ACCESS_RIGHT_ADMIN, MEMBER_ACCESS_RIGHT_VIEW, PIR_MANAGER_USER } from '../../utils/access';
 import { RELATION_IN_PIR } from '../../schema/internalRelationship';
 import { READ_INDEX_HISTORY } from '../../database/utils';
 import { ENTITY_TYPE_HISTORY, ENTITY_TYPE_PIR_HISTORY } from '../../schema/internalObject';
 import { elPaginate, type PaginateOpts } from '../../database/engine';
 import { registerConnectorQueues, unregisterConnector } from '../connector/connector-rabbitmq';
-import { lockResources } from '../../lock/master-lock';
 import type { LogConnection } from '../../types/log';
+import type { PirRescanState } from './rescan/pir-rescan-types';
+import { newPirRescanState, parsePirRescanState, serializePirRescanState } from './rescan/pir-rescan-state';
+import { pirRescanPeriodStart } from './rescan/pir-rescan-period';
 
 export const findById = async (context: AuthContext, user: AuthUser, id: string) => {
   await checkEnterpriseEdition(context);
@@ -153,9 +139,8 @@ export const findPirContainers = async (
   opts?: EntityOptions<BasicStoreObject>,
 ) => {
   await checkEnterpriseEdition(context);
-  // fetch filters entities ids
-  const pirFilters: FilterGroup[] = pir.pir_criteria.map((c) => JSON.parse(c.filters));
-  const pirToIdFilterIds = pirFilters.flatMap((f) => extractFilterKeyValues(RELATION_TO_FILTER, f));
+  // fetch the ids referenced by the rules of every criterion
+  const pirReferencedIds = extractPirReferencedIds(parsePir(pir));
   // fetch the containers containing those ids or containing flagged entities ids
   const flaggedEntitiesFilter = {
     mode: FilterMode.And,
@@ -171,10 +156,13 @@ export const findPirContainers = async (
   const containsFilter = {
     mode: FilterMode.Or,
     filters: [
-      {
-        key: [OBJECT_CONTAINS_FILTER],
-        values: pirToIdFilterIds,
-      },
+      // a filter without value is invalid: skipped when the rules reference no id
+      ...(pirReferencedIds.length > 0
+        ? [{
+            key: [OBJECT_CONTAINS_FILTER],
+            values: pirReferencedIds,
+          }]
+        : []),
       {
         key: [INSTANCE_DYNAMIC_REGARDING_OF],
         values: [
@@ -197,13 +185,23 @@ export const findPirContainers = async (
 
 export const pirAdd = async (context: AuthContext, user: AuthUser, input: PirAddInput) => {
   await checkEnterpriseEdition(context);
+  // Criteria must be valid before anything else is checked or created
+  await validatePirCriteria(context, user, input.pir_type, input.pir_criteria);
   // Pir filters are evaluated on stream events, they must be compatible with stix matching
   await validateFilterGroupForStixMatch(context, user, input.pir_filters);
-  for (const criterion of input.pir_criteria) {
-    await validateFilterGroupForStixMatch(context, user, criterion.filters);
-  }
   // -- create Pir --
-  const rescanStartDate = now() - (input.pir_rescan_days * 24 * 3600 * 1000); // rescan start date in milliseconds
+  // The live stream is read from the creation of the PIR, the past is covered by its scan (none with 0 rescan days).
+  // created_at is set while the PIR is stored, a few milliseconds after this date.
+  const creationDate = new Date();
+  const rescan = input.pir_rescan_days > 0
+    ? newPirRescanState(
+        pirRescanPeriodStart({
+          created_at: creationDate,
+          pir_rescan_days: input.pir_rescan_days,
+        }),
+        creationDate,
+      )
+    : null;
   const authorized_members = input.authorized_members ?? [
     {
       id: user.id,
@@ -216,7 +214,8 @@ export const pirAdd = async (context: AuthContext, user: AuthUser, input: PirAdd
   ];
   const finalInput = {
     ...serializePir(input),
-    lastEventId: `${rescanStartDate}-0`,
+    lastEventId: `${creationDate.getTime()}-0`,
+    ...(rescan ? { pir_rescan: serializePirRescanState(rescan) } : {}),
     authorized_members,
   };
   const created: BasicStoreEntityPir = await createEntity(
@@ -263,125 +262,62 @@ export const updatePir = async (context: AuthContext, user: AuthUser, pirId: str
   return editInternalObject<StoreEntityPir>(context, user, pirId, ENTITY_TYPE_PIR, input, opts);
 };
 
-/**
- * Called when an event of create new relationship matches a Pir criteria.
- * If the source of the relationship is already flagged: update its dependencies,
- * otherwise: create a new in-pir relationship between the source and the PIR.
- *
- * @param context To be able to call engine.
- * @param user User making the request.
- * @param pirStandardId The standard ID of the PIR matched by the relationship.
- * @param input The data needed to create the dependency.
- */
-export const pirFlagElement = async (
-  context: AuthContext,
-  user: AuthUser,
-  pirStandardId: string,
-  input: PirFlagElementInput,
-) => {
-  // check rights
-  if (!isBypassUser(user)) {
-    throw ForbiddenAccess();
-  }
-  const pir = await getPirWithAccessCheck(context, user, pirStandardId);
-
-  const { relationshipId, sourceId, matchingCriteria, relationshipAuthorId } = input;
-
-  // lock resources
-  let lock;
-  const lockIds = [sourceId, pir.id];
-  try {
-    // Try to get the lock in redis
-    lock = await lockResources(lockIds);
-
-    const source = await internalLoadById<BasicStoreCommon>(context, user, sourceId);
-    if (source) { // if element still exist
-      const sourceFlagged = (source[RELATION_IN_PIR] ?? []).includes(pir.id);
-      // build dependencies
-      const pirDependencies = matchingCriteria.map((criterion) => ({
-        dependencies: [{ element_id: relationshipId, author_id: relationshipAuthorId }],
-        criterion: {
-          ...criterion,
-          filters: JSON.stringify(criterion.filters),
-        },
-      }));
-
-      // create or update the pir relation
-      if (sourceFlagged) {
-        await updatePirExplanations(context, user, sourceId, pir.id, pirDependencies, lockIds, EditOperation.Add);
-      } else {
-        await createPirRelation(context, user, sourceId, pir.id, pirDependencies, lockIds);
-      }
-    }
-  } catch (err: any) {
-    if (err.name === TYPE_LOCK_ERROR) {
-      throw LockTimeoutError({ inputIds: lockIds });
-    }
-    throw err;
-  } finally {
-    if (lock) await lock.unlock();
-  }
-
-  return pir.id;
+// The statuses of a rescan state, as exposed in the API.
+const PIR_RESCAN_STATUSES: Record<PirRescanState['status'], PirRescanStatus> = {
+  pending: PirRescanStatus.Pending,
+  running: PirRescanStatus.Running,
+  completed: PirRescanStatus.Completed,
+  failed: PirRescanStatus.Failed,
 };
 
 /**
- * Called when a relationship delete event matches a PIR criteria.
- * The in-pir relationship between the source and the PIR should be either deleted
- * or updated (remove the corresponding dependency)
+ * Give the rescan of a PIR as exposed in the API: its state without the resume cursor nor the retry bookkeeping.
  *
- * @param context To be able to call engine.
- * @param user User making the request.
- * @param pirStandardId The standard ID of the PIR matched by the relationship.
- * @param input Relationship id and source id.
+ * @param pir The PIR, as stored.
+ * @returns The rescan, null when the PIR has never been scanned.
  */
-export const pirUnflagElement = async (
+export const findPirRescan = (pir: BasicStoreEntityPir): PirRescan | null => {
+  const state = parsePirRescanState(pir);
+  if (!state) {
+    return null;
+  }
+
+  const {
+    after: _after,
+    failures: _failures,
+    retry_at: _retryAt,
+    status,
+    ...exposed
+  } = state;
+
+  return {
+    ...exposed,
+    status: PIR_RESCAN_STATUSES[status],
+  };
+};
+
+/**
+ * Save the state of the scan of a PIR, as the PIR manager: only pir_rescan is written, without audit log, like the
+ * live cursor (lastEventId). Like any update of the PIR, it emits an update event (the PIR cache is refreshed) and does
+ * not take the lock of the decisions of the PIR (pirDecisionsLockId), so it never waits on a decisions write.
+ *
+ * @param context To call internal stuff.
+ * @param pirId The id of the PIR.
+ * @param state The state to save.
+ */
+export const savePirRescanState = async (
   context: AuthContext,
-  user: AuthUser,
-  pirStandardId: string,
-  input: PirUnflagElementInput,
-) => {
-  if (!isBypassUser(user)) {
-    throw ForbiddenAccess();
-  }
-  const pir = await getPirWithAccessCheck(context, user, pirStandardId);
-
-  const { relationshipId, sourceId } = input;
-
-  // lock resources
-  let lock;
-  const lockIds = [sourceId, pir.id];
-  try {
-    // Try to get the lock in redis
-    lock = await lockResources(lockIds);
-
-    // fetch in-pir rels between the entity and the pir
-    const rels = await topRelationsList(context, user, RELATION_IN_PIR, { fromId: sourceId, toId: pir.id });
-    // eslint-disable-next-line no-restricted-syntax
-    for (const rel of rels) {
-      const relDependencies = (rel as any).pir_explanation as PirExplanation[];
-      // fetch dependencies not concerning the relationship
-      const newRelDependencies = relDependencies.filter((dep) => !dep.dependencies
-        .map((d) => d.element_id)
-        .includes(relationshipId));
-      if (newRelDependencies.length === 0) {
-        // delete the in-pir relationship between source and PIR
-        await deleteRelationsByFromAndTo(context, user, sourceId, pir.id, RELATION_IN_PIR, ABSTRACT_STIX_REF_RELATIONSHIP);
-      } else if (newRelDependencies.length < relDependencies.length) {
-        // update dependencies
-        await updatePirExplanations(context, user, sourceId, pir.id, newRelDependencies, lockIds);
-      }
-    }
-  } catch (err: any) {
-    if (err.name === TYPE_LOCK_ERROR) {
-      throw LockTimeoutError({ inputIds: lockIds });
-    }
-    throw err;
-  } finally {
-    if (lock) await lock.unlock();
-  }
-
-  return pir.id;
+  pirId: string,
+  state: PirRescanState,
+): Promise<void> => {
+  await editInternalObject<StoreEntityPir>(
+    context,
+    PIR_MANAGER_USER,
+    pirId,
+    ENTITY_TYPE_PIR,
+    [{ key: 'pir_rescan', value: [serializePirRescanState(state)] }],
+    { auditLogEnabled: false },
+  );
 };
 
 export const pirEditAuthorizedMembers = async (

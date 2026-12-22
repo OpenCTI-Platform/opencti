@@ -18,8 +18,6 @@ import { graphql, useFragment } from 'react-relay';
 import { Grid, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { PirOverviewDetailsRedisFragment$key } from '@components/pir/pir_overview/__generated__/PirOverviewDetailsRedisFragment.graphql';
-import { InformationOutline } from 'mdi-material-ui';
-import Tooltip from '@mui/material/Tooltip';
 import { PirOverviewDetailsFragment$key } from './__generated__/PirOverviewDetailsFragment.graphql';
 import ExpandableMarkdown from '../../../../components/ExpandableMarkdown';
 import { useFormatter } from '../../../../components/i18n';
@@ -29,12 +27,14 @@ import { minutesBetweenDates, streamEventIdToDate, stringFormatMinutes } from '.
 import PirCriteriaDisplay from '../PirCriteriaDisplay';
 import type { Theme } from '../../../../components/Theme';
 import CardAccordion from '../../../../components/common/card/CardAccordion';
-import { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
+import { pirCriteriaToFilterGroups } from '../pir-criteria-utils';
 import Tag from '@common/tag/Tag';
 import Label from '../../../../components/common/label/Label';
+import PirOverviewRescan from './PirOverviewRescan';
 
 const detailsFragment = graphql`
   fragment PirOverviewDetailsFragment on Pir {
+    id
     description
     pir_rescan_days
     created_at
@@ -45,9 +45,22 @@ const detailsFragment = graphql`
     }
     pir_filters
     pir_criteria {
-      filters
+      rules {
+        filters
+      }
     }
     queue_messages
+    pirRescan {
+      status
+      step
+      step_count
+      checked
+      flagged
+      unflagged
+      refreshed
+      ended_at
+      error
+    }
   }
 `;
 
@@ -64,17 +77,19 @@ interface PirOverviewDetailsProps {
   dataStream: PirOverviewDetailsRedisFragment$key;
 }
 
+/**
+ * Card with the details of a PIR, including its processing state (live stream and rescan).
+ */
 const PirOverviewDetails = ({ data, dataStream }: PirOverviewDetailsProps) => {
   const theme = useTheme<Theme>();
   const { t_i18n, fldt, n } = useFormatter();
   const pir = useFragment(detailsFragment, data);
   const { redisStreamInfo } = useFragment(detailsRedisFragment, dataStream);
-
   const lastEventDate = streamEventIdToDate(pir.lastEventId);
   const lastStreamEventDate = streamEventIdToDate(redisStreamInfo?.lastEventId);
   const diffInMinutes = minutesBetweenDates(lastEventDate, lastStreamEventDate);
 
-  const criteria: FilterGroup[] = pir.pir_criteria.map((c) => JSON.parse(c.filters));
+  const criteria = pirCriteriaToFilterGroups(pir.pir_criteria);
 
   return (
     <Grid size={{ xs: 12 }}>
@@ -104,20 +119,17 @@ const PirOverviewDetails = ({ data, dataStream }: PirOverviewDetailsProps) => {
                 variant="tag"
               />
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <Label>{t_i18n('Processing delay')}</Label>
-              <Typography variant="body2" gutterBottom style={{ display: 'flex' }}>
-                <span>
-                  {diffInMinutes > 1 ? `${stringFormatMinutes(diffInMinutes, t_i18n)} ${t_i18n('behind live stream')}` : t_i18n('ON TIME')}
-                </span>
-                <Tooltip title={`${t_i18n('Last event processed')}: ${fldt(lastEventDate)}`}>
-                  <InformationOutline
-                    fontSize="small"
-                    color="primary"
-                    style={{ cursor: 'default', marginLeft: 8 }}
-                  />
-                </Tooltip>
-              </Typography>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(1) }}>
+              <Label>{t_i18n('Processing')}</Label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: theme.spacing(1) }}>
+                <Typography variant="body2">{t_i18n('Live stream')}:</Typography>
+                <Tag
+                  label={diffInMinutes > 1 ? `${stringFormatMinutes(diffInMinutes, t_i18n)} ${t_i18n('behind live stream')}` : t_i18n('ON TIME')}
+                  labelTextTransform="none"
+                  tooltipTitle={`${t_i18n('Last event processed')}: ${fldt(lastEventDate)}`}
+                />
+              </div>
+              <PirOverviewRescan rescan={pir.pirRescan} />
               <Tag label={`${n(pir.queue_messages)} ${t_i18n('messages in queue')}`} />
             </div>
             <div>
