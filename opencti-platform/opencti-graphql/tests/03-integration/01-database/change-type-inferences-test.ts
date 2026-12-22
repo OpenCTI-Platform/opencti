@@ -58,12 +58,12 @@ const changeType = async (id: string, fromType: string, toType: string, rule: Ru
   const result = await changeEntityType(testContext, ADMIN_USER, id, { fromType, toType }, undefined, { rules: [rule] });
   expect(await redisPeekChangeTypePendingRules(id)).toBeNull();
   // Values the new type has no field for go to a note, deleted with the rest
-  if (result.noteId) createdIds.push({ id: result.noteId, type: ENTITY_TYPE_CONTAINER_NOTE });
+  result.noteIds.forEach((id) => createdIds.push({ id, type: ENTITY_TYPE_CONTAINER_NOTE }));
   return result;
 };
 
 // Rules are passed to the engine and applied directly, without activating them platform-wide
-describe('Change of type: inferences', () => {
+describe('RFC-OCTI-0013/TST-003 Change of type: inferences', () => {
   afterAll(async () => {
     // Entities changed type during the tests: deleted by their abstract type
     for (const { id } of createdIds.reverse()) {

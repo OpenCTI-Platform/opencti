@@ -49,8 +49,8 @@ testCreatedCounter['email-addr'] = 1;
 testCreatedCounter.event = 2;
 testCreatedCounter['external-reference'] = 18; // includes 1 created and deleted by publicDashboard-test (reference on an import file)
 testCreatedCounter.feedback = 2;
-// +1 by change-type-test (opencti#3571)
-testCreatedCounter.file = 12;
+// +3 by change-type-test (opencti#3571)
+testCreatedCounter.file = 14;
 testCreatedCounter.grouping = 2;
 testCreatedCounter.iccid = 4;
 // Includes 1 created and deleted by stixCoreObject-test, 1 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
@@ -110,20 +110,20 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown), and 5 by ingestionDeduplication-domain-test,
 // and 2 by upsert-limit-dates-test, and 1 by the investigation status tests of investigation-enrichment-test
 // and 2 by dataTableView-attributes-test
-// +12 by change-type-test (opencti#3571)
+// +13 by change-type-test (opencti#3571)
 // Includes 1 created and deleted by manipulate-knowledge-component-test (creator)
 // +3 by change-type-inferences-test (opencti#3571)
 // +6 by change-type-preview-test (opencti#3571)
-testCreatedCounter.malware = 106; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+testCreatedCounter.malware = 107; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 testCreatedCounter['network-traffic'] = 2;
-// +7 by change-type-test (opencti#3571)
+// +10 by change-type-test (opencti#3571)
 // +1 by change-type-inferences-test (opencti#3571)
 // +3 by change-type-preview-test (opencti#3571)
-testCreatedCounter.note = 18;
+testCreatedCounter.note = 21;
 // 1 in the dataset + 2 created by observedData-domain-test
 testCreatedCounter['observed-data'] = 3;
 testCreatedCounter.opinion = 5;
@@ -157,10 +157,10 @@ testCreatedCounter.sighting = 17; // 3 created and deleted by relations-deduplic
 // 1 created and deleted by stixCyberObservable-test (software purl)
 testCreatedCounter.software = 3;
 testCreatedCounter.task = 1;
-// +6 by change-type-test (opencti#3571)
+// +7 by change-type-test (opencti#3571)
 // +3 by change-type-inferences-test (opencti#3571)
 // +3 by change-type-preview-test (opencti#3571)
-testCreatedCounter['threat-actor'] = 48; // 3 created and deleted by upsert-limit-dates-test
+testCreatedCounter['threat-actor'] = 49; // 3 created and deleted by upsert-limit-dates-test
 // +3 by change-type-test (opencti#3571)
 // +4 by change-type-inferences-test (opencti#3571)
 // +1 by change-type-preview-test (opencti#3571)
@@ -270,10 +270,10 @@ testUpdatedCounter['security-coverage'] = 4;
 testUpdatedCounter['security-coverage-result'] = 4;
 
 export const testMergedCounter: Record<string, number> = {};
-// +8 by change-type-test (opencti#3571)
+// +9 by change-type-test (opencti#3571)
 // +1 by change-type-inferences-test (opencti#3571)
 // +1 by change-type-preview-test (opencti#3571)
-testMergedCounter.tool = 10;
+testMergedCounter.tool = 11;
 // +2 by change-type-test (opencti#3571)
 // +4 by change-type-inferences-test (opencti#3571)
 testMergedCounter.malware = 6;
@@ -286,10 +286,10 @@ testMergedCounter.file = 3;
 testMergedCounter.artifact = 1;
 testMergedCounter['attack-pattern'] = 1;
 testMergedCounter['case-incident'] = 2; // 1 by workflow-closing-reason-test merge case
-// +3 by change-type-test (opencti#3571)
+// +4 by change-type-test (opencti#3571)
 // +2 by change-type-inferences-test (opencti#3571)
 // +2 by change-type-preview-test (opencti#3571)
-testMergedCounter['intrusion-set'] = 8;
+testMergedCounter['intrusion-set'] = 9;
 testMergedCounter['case-rfi'] = 1; // requestAccess-test merge of a decided RFI
 testMergedCounter['kill-chain-phase'] = 1; // killChainPhase-merge-test
 
@@ -327,8 +327,8 @@ testDeletedCounter['email-addr'] = 1;
 testDeletedCounter.event = 2;
 testDeletedCounter['external-reference'] = 2; // includes 1 created and deleted by publicDashboard-test (reference on an import file)
 testDeletedCounter.feedback = 2;
-// +1 by change-type-test (opencti#3571)
-testDeletedCounter.file = 8;
+// +3 by change-type-test (opencti#3571)
+testDeletedCounter.file = 10;
 testDeletedCounter.grouping = 2;
 // Includes 1 created and deleted by stixCoreObject-test, 1 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
 // and 2 by ingestionDeduplication-domain-test
@@ -352,10 +352,10 @@ testDeletedCounter.infrastructure = 1;
 // - 2 created and deleted by upsert-limit-dates-test
 // - 4 by the has-covered cleanup tests of securityCoverage-utils-test
 // - 9 by the investigation status tests of investigation-enrichment-test
-// +3 by change-type-test (opencti#3571)
+// +4 by change-type-test (opencti#3571)
 // +2 by change-type-inferences-test (opencti#3571)
 // +2 by change-type-preview-test (opencti#3571)
-testDeletedCounter['intrusion-set'] = 75;
+testDeletedCounter['intrusion-set'] = 76;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 // 1 created and deleted by rule-component-test (observable an indicator is based on)
 testDeletedCounter['ipv4-addr'] = 3;
@@ -394,10 +394,10 @@ testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 testDeletedCounter['network-traffic'] = 2;
-// +7 by change-type-test (opencti#3571)
+// +10 by change-type-test (opencti#3571)
 // +1 by change-type-inferences-test (opencti#3571)
 // +3 by change-type-preview-test (opencti#3571)
-testDeletedCounter.note = 17;
+testDeletedCounter.note = 20;
 testDeletedCounter['observed-data'] = 2; // created and deleted by observedData-domain-test
 testDeletedCounter.opinion = 4;
 testDeletedCounter.persona = 1;
@@ -421,10 +421,10 @@ testDeletedCounter.task = 1;
 // +1 by change-type-inferences-test (opencti#3571)
 // +2 by change-type-preview-test (opencti#3571)
 testDeletedCounter['threat-actor'] = 31; // 3 by upsert-limit-dates-test
-// +8 by change-type-test (opencti#3571)
+// +9 by change-type-test (opencti#3571)
 // +1 by change-type-inferences-test (opencti#3571)
 // +2 by change-type-preview-test (opencti#3571)
-testDeletedCounter.tool = 16;
+testDeletedCounter.tool = 17;
 // Counts for:
 // - 3 deleted by vocabulary-import-test
 // - 2 created and deleted by stixCoreObject-test (time series breakdown of a vocabulary value with an uppercase indexed form)

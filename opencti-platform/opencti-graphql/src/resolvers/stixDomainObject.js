@@ -31,7 +31,14 @@ import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import { stixDomainObjectOptions as StixDomainObjectsOptions } from '../schema/stixDomainObjectOptions';
 import { stixCoreObjectExportPush, stixCoreObjectImportPush, stixCoreObjectImportPushRef, stixCoreObjectsExportPush } from '../domain/stixCoreObject';
 import { loadAssignees, loadParticipants } from '../database/members';
-import { stixDomainObjectChangeType, stixDomainObjectChangeTypePreview, stixDomainObjectsMergePreview, typeChangePreviewGroupRelations } from '../domain/change-type';
+import {
+  stixDomainObjectChangeType,
+  stixDomainObjectChangeTypePreview,
+  stixDomainObjectChangeTypePreviewRelations,
+  stixDomainObjectChangeTypeTargets,
+  stixDomainObjectsMergePreview,
+  typeChangePreviewGroupRelations,
+} from '../domain/change-type';
 
 const stixDomainObjectResolvers = {
   Query: {
@@ -51,7 +58,11 @@ const stixDomainObjectResolvers = {
       return [];
     },
     stixDomainObjectsExportFiles: (_, { exportContext, first }, context) => stixDomainObjectsExportFiles(context, context.user, exportContext, { first }),
+    stixDomainObjectChangeTypeTargets: (_, { entityType }) => stixDomainObjectChangeTypeTargets(entityType),
     stixDomainObjectChangeTypePreview: (_, { id, newType }, context) => stixDomainObjectChangeTypePreview(context, context.user, id, newType),
+    stixDomainObjectChangeTypePreviewRelations: (_, { id, relationshipType, side, otherType, first, after }, context) => {
+      return stixDomainObjectChangeTypePreviewRelations(context, context.user, id, { relationshipType, side, otherType }, { first, after });
+    },
     stixDomainObjectsMergePreview: (_, { survivorId, sourceId }, context) => stixDomainObjectsMergePreview(context, context.user, survivorId, sourceId),
   },
   TypeChangePreviewRelationGroup: {

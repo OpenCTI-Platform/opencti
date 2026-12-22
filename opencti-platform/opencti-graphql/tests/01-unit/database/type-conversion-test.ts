@@ -19,7 +19,7 @@ const resolve = ([fromType, relationshipType, toType, convertedSide, targetType]
   return resolveRelationConversion({ fromType, relationshipType, toType, convertedSide, targetType });
 };
 
-describe('Type conversion groups', () => {
+describe('RFC-OCTI-0013/TST-001 Type conversion groups', () => {
   it('should group the MVP 1 types', () => {
     expect(getTypeConversionGroup('Intrusion-Set')?.name).toBe(TYPE_CONVERSION_GROUP_THREATS);
     expect(getTypeConversionGroup('Threat-Actor-Group')?.name).toBe(TYPE_CONVERSION_GROUP_THREATS);
@@ -62,7 +62,7 @@ describe('Type conversion groups', () => {
   });
 });
 
-describe('Relation conversion: Threats', () => {
+describe('RFC-OCTI-0013/TST-001 Relation conversion: Threats', () => {
   // Equivalent relations table: one row per cell.
   it.each<[...Row, string]>([
     // Intrusion Set originates from a location
@@ -170,7 +170,7 @@ describe('Relation conversion: Threats', () => {
   });
 });
 
-describe('Relation conversion: Malware and Tool', () => {
+describe('RFC-OCTI-0013/TST-001 Relation conversion: Malware and Tool', () => {
   it.each<[...Row, string]>([
     ['Attack-Pattern', 'delivers', 'Malware', 'to', 'Tool', 'uses'],
     ['Course-Of-Action', 'remediates', 'Malware', 'to', 'Tool', 'mitigates'],
@@ -236,7 +236,7 @@ describe('Relation conversion: Malware and Tool', () => {
   });
 });
 
-describe('Relation conversion: guards', () => {
+describe('RFC-OCTI-0013/TST-001 Relation conversion: guards', () => {
   it('should refuse a conversion outside a group', () => {
     expect(() => resolve(['Malware', 'uses', 'Attack-Pattern', 'from', 'Intrusion-Set'])).toThrow('Type conversion not allowed');
     expect(() => resolve(['Software', 'has', 'Vulnerability', 'from', 'Tool'])).toThrow('Type conversion not allowed');
@@ -268,7 +268,7 @@ describe('Relation conversion: guards', () => {
   });
 });
 
-describe('Dropped refs', () => {
+describe('RFC-OCTI-0013/TST-001 Dropped refs', () => {
   it('should list the refs the new type does not have', () => {
     expect(getDroppedRefs('Malware', 'Tool').map((ref) => ref.name).sort()).toEqual(['operatingSystems', 'samples']);
     expect(getDroppedRefs('Threat-Actor-Individual', 'Intrusion-Set').map((ref) => ref.name).sort()).toEqual(['bornIn', 'ethnicity']);
