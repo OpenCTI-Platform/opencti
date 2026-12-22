@@ -1,13 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
-import { createEntity, createRelation, deleteElementById, storeLoadByIdWithRefs } from '../../../src/database/middleware';
+import { createEntity, createInferredRelation, createRelation, deleteElementById, storeLoadByIdWithRefs } from '../../../src/database/middleware';
 import { fullEntitiesList, fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
 import { changeEntityType, mergeAcrossTypes } from '../../../src/database/change-type';
-import { redisGetChangeTypePendingMerge, redisSetChangeTypePendingMerge } from '../../../src/database/redis';
+import { redisGetChangeTypePendingMerge, redisPeekChangeTypePendingRules, redisSetChangeTypePendingMerge } from '../../../src/database/redis';
 import { fetchStreamEventsRangeFromEventId, fetchStreamInfo } from '../../../src/database/stream/stream-handler';
 import { stixDomainObjectChangeType } from '../../../src/domain/change-type';
 import { deleteTask, findById as findTaskById } from '../../../src/domain/backgroundTask';
 import { taskHandlerGenerator } from '../../../src/manager/taskManager';
+import { ACTION_TYPE_CHANGE_TYPE, createListTask } from '../../../src/domain/backgroundTask-common';
+import { getRule } from '../../../src/domain/rules';
+import { createRuleContent } from '../../../src/rules/rules-utils';
+import { BackgroundTaskScope } from '../../../src/generated/graphql';
+import type { RuleRuntime } from '../../../src/types/rules';
 import { previewMerge, PreviewRelationAction, PreviewFieldStatus, type TypeChangePreview } from '../../../src/database/change-type-preview';
 import { stixObjectMerge } from '../../../src/domain/stix';
 import { generateMergeMessage } from '../../../src/database/data-changes';
@@ -265,6 +270,80 @@ describe('RFC-OCTI-0013/TST-006 Merge of entities of different types', () => {
     expect(events.map((e) => e.context.sources.map((source: { id: string }) => source.id))).toEqual([[original.standard_id]]);
     // The note of the values a tool has no field for, deleted with the rest
     (await notesAbout(tool.internal_id)).forEach((note) => track(note));
+  });
+
+  it('starts over a merge recorded but stopped before the absorbed entity changed', async () => {
+    const tool = await create(ENTITY_TYPE_TOOL, { name: `CTM stale record tool ${suffix}` });
+    const malware = await create(ENTITY_TYPE_MALWARE, { name: `CTM stale record malware ${suffix}` });
+    // The record of a run that failed days ago, when the entity had another identity
+    const original = { ...await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, malware.internal_id), standard_id: 'malware--11111111-1111-4111-8111-111111111111' };
+    await redisSetChangeTypePendingMerge(malware.internal_id, { targetId: tool.internal_id, original });
+    const { lastEventId } = await fetchStreamInfo();
+
+    await mergeAcrossTypes(testContext, ADMIN_USER, tool.internal_id, [malware.internal_id]);
+
+    const events = (await mergeEventsSince(lastEventId)).filter((e) => e.data.id === tool.standard_id);
+    expect(events.map((e) => e.context.sources.map((source: { id: string }) => source.id))).toEqual([[malware.standard_id]]);
+  });
+
+  it('forgets a recorded merge once the entity changes type on its own', async () => {
+    const tool = await create(ENTITY_TYPE_TOOL, { name: `CTM own change tool ${suffix}` });
+    const malware = await create(ENTITY_TYPE_MALWARE, { name: `CTM own change malware ${suffix}` });
+    const original = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, malware.internal_id);
+    await redisSetChangeTypePendingMerge(malware.internal_id, { targetId: tool.internal_id, original });
+
+    await changeEntityType(testContext, ADMIN_USER, malware.internal_id, { fromType: ENTITY_TYPE_MALWARE, toType: ENTITY_TYPE_TOOL });
+
+    // Two tools: a merge of the same type, not the end of the recorded one
+    expect(await redisGetChangeTypePendingMerge(malware.internal_id)).toBeNull();
+    expect(await mergeAcrossTypes(testContext, ADMIN_USER, tool.internal_id, [malware.internal_id])).toBeUndefined();
+  });
+
+  it('removes the relations between the two entities, inferred ones included, without going over 100%', async () => {
+    const tool = await create(ENTITY_TYPE_TOOL, { name: `CTM inferred tool ${suffix}` });
+    const malware = await create(ENTITY_TYPE_MALWARE, { name: `CTM inferred malware ${suffix}` });
+    const ruleContent = createRuleContent('attribution_use', [malware.internal_id, tool.internal_id], [malware.internal_id], {});
+    await createInferredRelation(testContext, { fromId: malware.internal_id, toId: tool.internal_id, relationship_type: RELATION_USES }, ruleContent);
+    await createRelation(testContext, ADMIN_USER, { fromId: malware.internal_id, toId: tool.internal_id, relationship_type: RELATION_RELATED_TO });
+    expect(await relationsOf(malware.internal_id)).toHaveLength(2);
+    const progress: Array<{ processed: number; expected: number }> = [];
+
+    // No rule is active: nothing else cleans the inference
+    await mergeAcrossTypes(testContext, ADMIN_USER, tool.internal_id, [malware.internal_id], async (p) => {
+      progress.push(p);
+    }, { rules: [] });
+
+    expect(await relationsOf(tool.internal_id)).toEqual([]);
+    expect(progress.every((p) => p.processed <= p.expected)).toBe(true);
+  });
+
+  it('keeps the rules that failed after the merge in the queue of the survivor, for the task to resume', async () => {
+    const tool = await create(ENTITY_TYPE_TOOL, { name: `CTM rules tool ${suffix}` });
+    const malware = await create(ENTITY_TYPE_MALWARE, { name: `CTM rules malware ${suffix}` });
+    await createRelations(malware, [{ type: RELATION_EXPLOITS, side: 'from', end: 'vulnerability' }]);
+    const rule = await getRule(testContext, ADMIN_USER, 'attribution_use') as RuleRuntime;
+    // Matches every relation, and fails once the merge is done
+    const failing = { ...rule, scopes: [{ filters: {}, attributes: [] }], insert: async () => {
+      throw new Error('Rule insert failed');
+    } } as unknown as RuleRuntime;
+
+    await mergeAcrossTypes(testContext, ADMIN_USER, tool.internal_id, [malware.internal_id], undefined, { rules: [failing] });
+
+    expect(await internalLoadById(testContext, ADMIN_USER, malware.internal_id)).toBeUndefined();
+    expect(await redisPeekChangeTypePendingRules(malware.internal_id)).toBeNull();
+    expect(await redisPeekChangeTypePendingRules(tool.internal_id)).not.toBeNull();
+
+    // The task created to resume it targets the survivor
+    const task = await createListTask(testContext, ADMIN_USER, {
+      description: 'Resume the rules of a merge',
+      actions: [{ type: ACTION_TYPE_CHANGE_TYPE, context: { values: [ENTITY_TYPE_TOOL], options: { fromType: ENTITY_TYPE_MALWARE, merge_into: tool.internal_id, attempt: 2 } } }],
+      ids: [tool.internal_id],
+      scope: BackgroundTaskScope.Knowledge,
+    } as any);
+    await taskHandlerGenerator(testContext)(await findTaskById(testContext, ADMIN_USER, task.id) as any);
+    expect(await redisPeekChangeTypePendingRules(tool.internal_id)).toBeNull();
+    expect((await internalLoadById<BasicStoreEntity>(testContext, ADMIN_USER, tool.internal_id)).entity_type).toBe(ENTITY_TYPE_TOOL);
+    await deleteTask(testContext, ADMIN_USER, task.id);
   });
 
   it('merges through a change of type task that names the survivor', async () => {

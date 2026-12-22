@@ -76,7 +76,7 @@ import { getEntityFromCache } from '../database/cache';
 import { objects as getContainerObjects } from '../domain/container';
 import { doYield } from '../utils/eventloop-utils';
 import { setWorkflowStatus, triggerWorkflowEvent } from '../modules/workflow/domain/workflow-domain';
-import { changeEntityType, isChangeTypeTransientError, mergeAcrossTypes } from '../database/change-type';
+import { applyPendingRules, changeEntityType, isChangeTypeTransientError, mergeAcrossTypes } from '../database/change-type';
 
 // Task manager responsible to execute long manual tasks
 // Each API will start is task manager.
@@ -715,14 +715,20 @@ export const changeTypeOperationCallback = (context, user, task, operations) => 
       const onProgress = async ({ processed, expected }) => {
         await updateTask(context, task.id, { task_processed_number: processed, task_expected_number: expected });
       };
+      // A merge deletes the absorbed entity: once it is done, only the rules may be left, resumed on the survivor
+      let resumeId = element.internal_id;
       try {
-        if (mergeInto) {
+        if (mergeInto && element.internal_id === mergeInto) {
+          await applyPendingRules(context, mergeInto);
+        } else if (mergeInto) {
           const merged = await mergeAcrossTypes(context, user, mergeInto, [element.internal_id], onProgress, {
             expectedTypes: { fromType, toType },
           });
           if (!merged) {
             throw FunctionalError('These entities can no longer be merged', { id: element.internal_id, mergeInto });
           }
+          resumeId = mergeInto;
+          await applyPendingRules(context, mergeInto);
         } else {
           await changeEntityType(context, user, element.internal_id, { fromType, toType }, onProgress);
         }
@@ -736,7 +742,7 @@ export const changeTypeOperationCallback = (context, user, task, operations) => 
               type: ACTION_TYPE_CHANGE_TYPE,
               context: { values: [toType], options: { fromType, attempt: attempt + 1, ...(mergeInto ? { merge_into: mergeInto } : {}) } },
             }],
-            ids: [element.internal_id],
+            ids: [resumeId],
             scope: task.scope,
           });
           // The change type drawer follows the task that resumes the change
