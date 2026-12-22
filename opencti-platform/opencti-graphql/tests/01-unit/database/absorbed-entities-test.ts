@@ -9,6 +9,7 @@ import {
   recordAbsorbedEntity,
   redirectInputsForUpsert,
   selectRedirectTarget,
+  releaseInputs,
 } from '../../../src/database/absorbed-entities';
 import { generateAliasesId } from '../../../src/schema/identifier';
 import { dropRedirectsOfOwnedIds } from '../../../src/database/engine';
@@ -150,5 +151,29 @@ describe('RFC-OCTI-0013/TST-008 choice of the entity an import lands on', () => 
     expect(adaptRelationshipToSurvivors('exploits', tool, vulnerability, { fromId: 'malware--later' })).toEqual('targets');
     expect(adaptRelationshipToSurvivors('exploits', tool, vulnerability, { fromId: 'tool--x' })).toEqual('exploits');
     expect(adaptRelationshipToSurvivors('targets', tool, vulnerability, { fromId: 'malware--x' })).toEqual('targets');
+  });
+});
+
+describe('RFC-OCTI-0013/TST-009 releaseInputs', () => {
+  const entry = (id: string, stix_ids: string[], alias_ids: string[]) => ({ id, entity_type: 'Malware', name: id, stix_ids, alias_ids, user_id: 'user', date: '2026-12-22T00:00:00.000Z' });
+  const first = entry('malware--1', ['malware--shared', 'malware--own'], ['alias-shared', 'alias-own']);
+  const second = entry('malware--2', ['malware--shared'], ['alias-shared']);
+  const survivor = {
+    absorbed_entities: [first, second],
+    x_opencti_stix_ids: ['tool--other', 'malware--1', 'malware--shared', 'malware--own', 'malware--2'] as any,
+    i_redirect_ids: ['alias-shared', 'alias-own'],
+  };
+
+  it('releases the ids of the entry, except those another entry has too', () => {
+    expect(releaseInputs(survivor, 'malware--1')).toEqual([
+      { key: 'x_opencti_stix_ids', value: ['tool--other', 'malware--shared', 'malware--2'] },
+      { key: 'absorbed_entities', value: [second] },
+      { key: 'i_redirect_ids', value: ['alias-shared'] },
+    ]);
+  });
+
+  it('has nothing to release for an entity that is not redirected here', () => {
+    expect(releaseInputs(survivor, 'malware--3')).toBeUndefined();
+    expect(releaseInputs({}, 'malware--1')).toBeUndefined();
   });
 });

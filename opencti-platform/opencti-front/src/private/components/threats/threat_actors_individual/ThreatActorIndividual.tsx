@@ -15,6 +15,8 @@ import {
   ThreatActorIndividual_ThreatActorIndividual$data,
   ThreatActorIndividual_ThreatActorIndividual$key,
 } from './__generated__/ThreatActorIndividual_ThreatActorIndividual.graphql';
+import AbsorbedEntitiesCard from '../../common/stix_domain_objects/change_type/AbsorbedEntitiesCard';
+import { ABSORBED_ENTITIES_WIDGET, withAbsorbedEntities } from '../../common/stix_domain_objects/change_type/absorbedEntitiesLayout';
 import useOverviewLayoutCustomization from '../../../../utils/hooks/useOverviewLayoutCustomization';
 
 export const threatActorIndividualFragment = graphql`
@@ -158,7 +160,7 @@ const ThreatActorIndividual: React.FC<ThreatActorIndividualProps> = ({ threatAct
         style={{ marginBottom: 20 }}
       >
         {
-          overviewLayoutCustomization.map(({ key, width }) => {
+          withAbsorbedEntities(overviewLayoutCustomization).map(({ key, width }) => {
             switch (key) {
               case 'details':
                 return (
@@ -196,6 +198,8 @@ const ThreatActorIndividual: React.FC<ThreatActorIndividualProps> = ({ threatAct
                   );
                 }
                 return undefined;
+              case ABSORBED_ENTITIES_WIDGET:
+                return <AbsorbedEntitiesCard key={key} entity={threatActorIndividual} />;
               case 'latestCreatedRelationships':
                 return (
                   <Grid key={key} size={width}>

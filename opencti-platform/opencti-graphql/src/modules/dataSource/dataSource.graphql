@@ -148,6 +148,7 @@ type DataSource implements BasicObject & StixObject & StixCoreObject & StixDomai
     x_mitre_platforms: [String!]
     collection_layers: [String!]
     dataComponents: DataComponentConnection
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
 }
 
 # Ordering

@@ -191,6 +191,14 @@ const BlockAlert = ({ block, targetType, onOpen, onMerge, onRetry }: BlockAlertP
           description={t_i18n('A workflow transition of this entity is still running.')}
         />
       );
+    case 'locked':
+      return (
+        <Alert
+          severity="error"
+          title={t_i18n('The type of this entity can\'t be changed')}
+          description={t_i18n('Another operation is running on this entity. Try again in a moment.')}
+        />
+      );
     case 'unavailable':
       return (
         <Alert

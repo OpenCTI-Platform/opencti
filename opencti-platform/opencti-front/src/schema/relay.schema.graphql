@@ -87,6 +87,14 @@ input AIPromptAddInput {
   value: String
 }
 
+type AbsorbedEntity {
+  entity_type: String!
+  id: String!
+  merged_at: DateTime!
+  merged_by: Creator
+  name: String!
+}
+
 type AckDetails {
   rate: Float
 }
@@ -105,6 +113,7 @@ input AddManagedConnectorInput {
 }
 
 type AdministrativeArea implements BasicObject & Location & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
   confidence: Int
@@ -422,6 +431,7 @@ type AssigneeEdge {
 }
 
 type AttackPattern implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -1112,6 +1122,7 @@ type CSVFeedAddInputFromImport {
 }
 
 type Campaign implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -1339,6 +1350,7 @@ type CapabilityEdge {
 }
 
 interface Case implements BasicObject & Container & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   avatar: OpenCtiFile
@@ -1420,6 +1432,7 @@ type CaseEdge {
 }
 
 type CaseIncident implements BasicObject & Case & Container & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   avatar: OpenCtiFile
@@ -1568,6 +1581,7 @@ enum CaseIncidentsOrdering {
 }
 
 type CaseRfi implements BasicObject & Case & Container & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   avatar: OpenCtiFile
@@ -1717,6 +1731,7 @@ enum CaseRfisOrdering {
 }
 
 type CaseRft implements BasicObject & Case & Container & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   avatar: OpenCtiFile
@@ -1983,6 +1998,7 @@ input ChangePasswordInput {
 }
 
 type Channel implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -2132,6 +2148,7 @@ enum CitiesOrdering {
 }
 
 type City implements BasicObject & Location & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   administrativeArea: AdministrativeArea
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -2931,6 +2948,7 @@ enum CountriesOrdering {
 }
 
 type Country implements BasicObject & Location & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
   confidence: Int
@@ -3053,6 +3071,7 @@ type CountryEditMutations {
 }
 
 type CourseOfAction implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   attackPatterns: AttackPatternConnection
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -3788,6 +3807,7 @@ enum DashboardVariableType {
 }
 
 type DataComponent implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   attackPatterns: AttackPatternConnection
   avatar: OpenCtiFile
@@ -3949,6 +3969,7 @@ type DataSanityOperation {
 }
 
 type DataSource implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -5051,6 +5072,7 @@ enum EntitySettingsOrdering {
 }
 
 type Event implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -5443,6 +5465,7 @@ enum FeedOrdering {
 }
 
 type Feedback implements BasicObject & Case & Container & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   avatar: OpenCtiFile
@@ -5974,6 +5997,7 @@ type GroupEditMutations {
 }
 
 type Grouping implements BasicObject & Container & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   avatar: OpenCtiFile
@@ -6776,6 +6800,7 @@ input ImportWidgetInput {
 }
 
 type Incident implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -6963,6 +6988,7 @@ type IndexingMetrics {
 }
 
 type Indicator implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
   confidence: Int
@@ -7153,6 +7179,7 @@ enum IndicatorsOrdering {
 }
 
 type Individual implements BasicObject & Identity & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
   confidence: Int
@@ -7312,6 +7339,7 @@ type InferenceAttribute {
 }
 
 type Infrastructure implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -8013,6 +8041,7 @@ interface IntlSettings {
 }
 
 type IntrusionSet implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -8434,6 +8463,7 @@ enum LabelsOrdering {
 }
 
 type Language implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -8905,6 +8935,7 @@ input MacAddrAddInput {
 }
 
 type Malware implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   architecture_execution_envs: [String]
   avatar: OpenCtiFile
@@ -9049,6 +9080,7 @@ enum MalwareAnalysesOrdering {
 }
 
 type MalwareAnalysis implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   analysisSco: StixCyberObservableConnection
   analysis_definition_version: String
   analysis_ended: DateTime
@@ -10290,6 +10322,7 @@ type NLQResponse {
 }
 
 type Narrative implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -10557,6 +10590,7 @@ enum NewsFeedItemsOrdering {
 }
 
 type Note implements BasicObject & Container & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   attribute_abstract: String
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
@@ -10856,6 +10890,7 @@ type ObservablesValues {
 }
 
 type ObservedData implements BasicObject & Container & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   avatar: OpenCtiFile
@@ -11046,6 +11081,7 @@ type OpenCtiFile {
 }
 
 type Opinion implements BasicObject & Container & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   authors: [String]
@@ -11216,6 +11252,7 @@ enum OrderingMode {
 }
 
 type Organization implements BasicObject & Identity & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   authorized_authorities: [String]
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
@@ -11994,6 +12031,7 @@ enum PlaybooksOrdering {
 }
 
 type Position implements BasicObject & Location & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
   city: City
@@ -12740,6 +12778,7 @@ type Query {
   stixCoreObjectAskAiHistory(forceRefresh: Boolean, id: ID!, language: String): AiHistory
   stixCoreObjectOrStixCoreRelationship(id: String!): StixCoreObjectOrStixCoreRelationship
   stixCoreObjectRaw(id: String!): String
+  stixCoreObjectRedirectTarget(entityType: String!, input: String!): StixCoreObject
   stixCoreObjects(after: ID, filters: FilterGroup, first: Int, orderBy: StixCoreObjectsOrdering, orderMode: OrderingMode, search: String, types: [String]): StixCoreObjectConnection
   stixCoreObjectsDistribution(dateAttribute: String, elementWithTargetTypes: [String], endDate: DateTime, field: String!, filters: FilterGroup, limit: Int, objectId: [String], operation: StatsOperation!, order: String, relationship_type: [String], search: String, startDate: DateTime, toTypes: [String], types: [String]): [Distribution]
   stixCoreObjectsExportFiles(exportContext: ExportContext!, first: Int): FileConnection
@@ -13002,6 +13041,7 @@ type RedisStreamInfo {
 }
 
 type Region implements BasicObject & Location & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
   confidence: Int
@@ -13175,6 +13215,7 @@ type RemoteStreamCollection {
 }
 
 type Report implements BasicObject & Container & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   avatar: OpenCtiFile
@@ -13770,6 +13811,7 @@ enum SecretSource {
 }
 
 type Sector implements BasicObject & Identity & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
   confidence: Int
@@ -13913,6 +13955,7 @@ enum SectorsOrdering {
 }
 
 type SecurityCoverage implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   auto_enrichment_disable: Boolean
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -14076,6 +14119,7 @@ enum SecurityCoverageOrdering {
 }
 
 type SecurityCoverageResult implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
   confidence: Int
@@ -14231,6 +14275,7 @@ input SecurityCoverageSelectedEntitiesInput {
 }
 
 type SecurityPlatform implements BasicObject & Identity & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
   confidence: Int
@@ -15576,6 +15621,7 @@ enum StixCyberObservablesOrdering {
 }
 
 interface StixDomainObject {
+  absorbedEntities: [AbsorbedEntity!]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
   confidence: Int
@@ -15689,6 +15735,7 @@ type StixDomainObjectEditMutations {
   relationDelete(relationship_type: String, toId: StixRef!): StixDomainObject
   relationsAdd(input: StixRefRelationshipsAddInput!): StixDomainObject
   stixDomainObjectFileEdit(input: StixDomainObjectFileEditInput): StixDomainObject
+  stopRedirect(absorbedId: String!): StixDomainObject
 }
 
 input StixDomainObjectFileEditInput {
@@ -16678,6 +16725,7 @@ enum SynchronizersOrdering {
 }
 
 type System implements BasicObject & Identity & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
   confidence: Int
@@ -16846,6 +16894,7 @@ enum SystemsOrdering {
 }
 
 type Task implements BasicObject & Container & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   avatar: OpenCtiFile
@@ -17212,6 +17261,7 @@ interface ThemeSettings {
 }
 
 interface ThreatActor implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -17299,6 +17349,7 @@ type ThreatActorEdge {
 }
 
 type ThreatActorGroup implements BasicObject & StixCoreObject & StixDomainObject & StixObject & ThreatActor {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -17440,6 +17491,7 @@ type ThreatActorGroupEditMutations {
 }
 
 type ThreatActorIndividual implements BasicObject & StixCoreObject & StixDomainObject & StixObject & ThreatActor {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   avatar: OpenCtiFile
   bornIn: Country
@@ -17743,6 +17795,7 @@ enum Tone {
 }
 
 type Tool implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   aliases: [String]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
@@ -18871,6 +18924,7 @@ enum VulnerabilitiesOrdering {
 }
 
 type Vulnerability implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  absorbedEntities: [AbsorbedEntity!]
   avatar: OpenCtiFile
   cases(first: Int): CaseConnection
   confidence: Int

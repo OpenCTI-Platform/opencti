@@ -172,6 +172,7 @@ type Grouping implements BasicObject & StixObject & StixCoreObject & StixDomainO
     pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
     customFieldValues: [CustomFieldValue!]
     securityCoverage: SecurityCoverage
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
 }
 
 # Ordering

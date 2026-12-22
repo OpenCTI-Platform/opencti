@@ -145,6 +145,7 @@ type Channel implements BasicObject & StixObject & StixCoreObject & StixDomainOb
     x_opencti_closing_reason: String
     pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
     customFieldValues: [CustomFieldValue!]
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
 }
 
 # Ordering

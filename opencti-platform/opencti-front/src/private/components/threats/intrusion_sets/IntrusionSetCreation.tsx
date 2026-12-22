@@ -30,6 +30,7 @@ import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
 import BulkResult from '../../../../components/BulkResult';
 import useMarkdownCreationFilesInput from '../../../../utils/markdown/useMarkdownCreationFilesInput';
 import { splitMultilines } from '../../../../utils/String';
+import CreationRedirectWarning from '../../common/stix_domain_objects/change_type/CreationRedirectWarning';
 import BulkTextField from '../../../../components/fields/BulkTextField/BulkTextField';
 import BulkTextModal from '../../../../components/fields/BulkTextField/BulkTextModal';
 import ProgressBar from '../../../../components/ProgressBar';
@@ -238,6 +239,7 @@ export const IntrusionSetCreationForm: FunctionComponent<
                 'Malware',
               ]}
             />
+            <CreationRedirectWarning entityType="Intrusion-Set" name={values.name} />
             <ConfidenceField
               entityType="Intrusion-Set"
               containerStyle={fieldSpacingContainerStyle}
