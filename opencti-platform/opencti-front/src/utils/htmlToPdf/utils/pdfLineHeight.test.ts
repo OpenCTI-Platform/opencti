@@ -9,7 +9,7 @@ const lineHeightOf = (html: string) => {
 };
 
 const pdfmakeLineHeightOf = (html: string) => {
-  const [paragraph] = htmlToPdfmake(normalizeLineHeights(html)) as unknown as { lineHeight?: number }[];
+  const [paragraph] = htmlToPdfmake(normalizeLineHeights(html), { lineHeightMode: 'fontHeight' }) as unknown as { lineHeight?: number }[];
   return paragraph.lineHeight;
 };
 
@@ -31,8 +31,12 @@ describe('Utils: normalizeLineHeights', () => {
     expect(lineHeightOf('<p style="font-size:2em;line-height:36pt">Text</p>')).toBe('1.5');
   });
 
-  it.each(['1.4', '150%', 'normal'])('keeps line-height %s as it is', (value) => {
+  it.each(['1.4', '150%'])('keeps line-height %s as it is', (value) => {
     expect(lineHeightOf(`<p style="line-height:${value}">Text</p>`)).toBe(value);
+  });
+
+  it.each(['normal', 'inherit', 'calc(1em + 2px)'])('turns the keyword line-height %s into 0, as html-to-pdfmake 2 rendered it', (value) => {
+    expect(lineHeightOf(`<p style="line-height:${value}">Text</p>`)).toBe('0');
   });
 
   it('leaves content without line-height untouched', () => {
@@ -42,8 +46,6 @@ describe('Utils: normalizeLineHeights', () => {
 
   it('gives pdfmake a line height close to the HTML rendering instead of a point value (#19198)', () => {
     const html = '<p style="line-height:12px">A paragraph long enough to wrap on several lines of an A4 page.</p>';
-    const [raw] = htmlToPdfmake(html) as unknown as { lineHeight?: number }[];
-    expect(raw.lineHeight).toBe(9);
     expect(pdfmakeLineHeightOf(html)).toBe(0.75);
     expect(pdfmakeLineHeightOf('<p style="line-height:24px">Text</p>')).toBe(1.5);
   });

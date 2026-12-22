@@ -40,8 +40,13 @@ const normalizeStyle = (style: string) => {
   return declarations.flatMap((declaration, index) => {
     const entry = parsed[index];
     if (entry?.property !== 'line-height') return [declaration];
+    // Unitless numbers and percentages are read by pdfmake as they are.
+    if (/^-?\d*\.?\d+%?$/.test(entry.value)) return [declaration];
     const match = entry.value.match(LENGTH);
-    if (!match) return [declaration];
+    // Keywords and functions (normal, inherit, calc()...) cannot be read in fontHeight mode, html-to-pdfmake 3
+    // throws on them. html-to-pdfmake 2 turned them into lineHeight false, which pdfmake draws with no
+    // extra line spacing: 0 reproduces that rendering.
+    if (!match) return ['line-height: 0'];
     const unit = match[2].toLowerCase();
     const value = Number.parseFloat(match[1]);
     const ratio = unit === 'em' || unit === 'rem'
