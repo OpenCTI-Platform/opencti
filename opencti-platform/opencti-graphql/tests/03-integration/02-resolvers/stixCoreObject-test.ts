@@ -240,7 +240,8 @@ describe('StixCoreObject externalReferences field', () => {
     });
 
     it('should list no external reference when nothing matches the search', async () => {
-      const found = await search('no-external-reference-called-like-this');
+      // A single token: a hyphenated or multi-word term is split into words, any of which can match (OR)
+      const found = await search('zzqxnomatchxqzz');
       expect(found.edges.length).toEqual(0);
       expect(found.pageInfo.globalCount).toEqual(0);
     });
