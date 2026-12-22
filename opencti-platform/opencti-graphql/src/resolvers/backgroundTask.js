@@ -1,6 +1,6 @@
 import { checkApiFilterGroupString } from '../utils/filtering/filtering-utils';
 import { deleteTask, createQueryTask, findBackgroundTaskPaginated, findById } from '../domain/backgroundTask';
-import { createListTask, rejectChangeTypeAction } from '../domain/backgroundTask-common';
+import { createListTask, rejectChangeTypeAction, rejectLabelMergeAction } from '../domain/backgroundTask-common';
 import { ENTITY_TYPE_WORK } from '../schema/internalObject';
 import { loadCreator } from '../database/members';
 
@@ -12,10 +12,12 @@ const taskResolvers = {
   Mutation: {
     listTaskAdd: (_, { input }, context) => {
       rejectChangeTypeAction(input);
+      rejectLabelMergeAction(input);
       return createListTask(context, context.user, input);
     },
     queryTaskAdd: (_, { input }, context) => {
       rejectChangeTypeAction(input);
+      rejectLabelMergeAction(input);
       checkApiFilterGroupString(context.user, input.filters);
       return createQueryTask(context, context.user, input);
     },

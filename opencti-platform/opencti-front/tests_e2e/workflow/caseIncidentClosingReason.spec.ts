@@ -95,7 +95,9 @@ test.describe('Case-Incident workflow closing reason', { tag: ['@ee', '@workflow
       expect((await readEntityWorkflow(admin, id)).x_opencti_closing_reason).toBe('false-positive');
       await page.goto(`/dashboard/cases/incidents/${id}`);
       await expect(page.getByText(/^closing reason$/i)).toBeVisible();
-      await expect(page.getByText(/^false-positive$/i)).toBeVisible();
+      // The history entry of the close also shows the value, in a <code>, once it has loaded: excluding it
+      // keeps this on the closing reason field alone, so the locator never resolves to two elements.
+      await expect(page.getByText(/^false-positive$/i).and(page.locator(':not(code)'))).toBeVisible();
     });
   });
 });

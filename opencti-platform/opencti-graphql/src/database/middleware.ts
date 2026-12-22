@@ -188,6 +188,7 @@ import {
   STIX_ORGANIZATIONS_UNRESTRICTED,
 } from '../schema/stixDomainObject';
 import { ENTITY_TYPE_EXTERNAL_REFERENCE, ENTITY_TYPE_KILL_CHAIN_PHASE, ENTITY_TYPE_LABEL, ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
+import { checkLabelsNotMerging } from '../modules/label/label-merge-guard';
 import { isStixSightingRelationship } from '../schema/stixSightingRelationship';
 import { ENTITY_HASHED_OBSERVABLE_ARTIFACT, ENTITY_HASHED_OBSERVABLE_STIX_FILE, isStixCyberObservable, isStixCyberObservableHashedObservable } from '../schema/stixCyberObservable';
 import conf, { BUS_TOPICS, extendedErrors, logApp } from '../config/conf';
@@ -2638,6 +2639,7 @@ export const mergeEntities = async (
   if (mergedInstances.some((o) => o.entity_type === ENTITY_TYPE_VOCABULARY && Boolean((o as BasicStoreEntityVocabulary).builtIn))) {
     throw FunctionalError('Cannot merge builtin vocabularies');
   }
+  await checkLabelsNotMerging(context, mergedInstances.filter((o) => o.entity_type === ENTITY_TYPE_LABEL).map((o) => o.internal_id));
   // Merging kill chain phases deletes the sources: it changes the taxonomy, so it needs the right to manage it, like editing a phase
   const isKillChainPhaseMerge = mergedInstances.some((o) => o.entity_type === ENTITY_TYPE_KILL_CHAIN_PHASE);
   if (isKillChainPhaseMerge && !isUserHasCapability(user, SETTINGS_SETKILLCHAINPHASES, { forceCapabilityInDraft: !!getDraftContext(context, user) })) {
@@ -3195,6 +3197,9 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
   }
   if (updates.length === 0) {
     return { element: initial };
+  }
+  if (initial.entity_type === ENTITY_TYPE_LABEL) {
+    await checkLabelsNotMerging(context, [initial.internal_id]);
   }
   // Check user access update
   let accessOperation = AccessOperation.EDIT;
@@ -5015,6 +5020,9 @@ export const internalDeleteElementById = async <T extends StoreObject>(
 
   if (!element) {
     throw AlreadyDeletedError({ id });
+  }
+  if (element.entity_type === ENTITY_TYPE_LABEL) {
+    await checkLabelsNotMerging(context, [element.internal_id]);
   }
 
   const draftId = getDraftContext(context, user);
