@@ -4,7 +4,7 @@ import sys
 
 from pycti import OpenCTIApiClient
 
-# Variables
+# Set OPENCTI_CSV_FILE_PATH and OPENCTI_CSV_MAPPER_NAME to your CSV and mapper.
 api_url = os.getenv("OPENCTI_API_URL", "http://opencti:4000")
 api_token = os.getenv("OPENCTI_API_TOKEN")
 
