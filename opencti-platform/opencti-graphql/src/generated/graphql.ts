@@ -5437,6 +5437,7 @@ export type ContextData = {
   external_references?: Maybe<Array<ExternalReference>>;
   file_id?: Maybe<Scalars['String']['output']>;
   from_id?: Maybe<Scalars['String']['output']>;
+  merged_sources?: Maybe<Array<MergedSource>>;
   message: Scalars['String']['output'];
   pir_ids?: Maybe<Array<Scalars['String']['output']>>;
   pir_match_from?: Maybe<Scalars['Boolean']['output']>;
@@ -18020,6 +18021,13 @@ export enum MemberType {
   User = 'User'
 }
 
+export type MergedSource = {
+  __typename?: 'MergedSource';
+  entity_name: Scalars['String']['output'];
+  entity_type: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+};
+
 export type MessagesStats = {
   __typename?: 'MessagesStats';
   ack?: Maybe<Scalars['String']['output']>;
@@ -29054,8 +29062,10 @@ export type QueryStixDomainObjectChangeTypePreviewArgs = {
 
 export type QueryStixDomainObjectChangeTypePreviewRelationsArgs = {
   after?: InputMaybe<Scalars['ID']['input']>;
+  excludedId?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   id: Scalars['String']['input'];
+  otherId?: InputMaybe<Scalars['String']['input']>;
   otherType: Scalars['String']['input'];
   relationshipType: Scalars['String']['input'];
   side: TypeChangePreviewSide;
@@ -43201,6 +43211,7 @@ export type ResolversTypes = ResolversObject<{
   MemberEdge: ResolverTypeWrapper<Omit<MemberEdge, 'node'> & { node: ResolversTypes['Member'] }>;
   MemberGroupRestriction: ResolverTypeWrapper<MemberGroupRestriction>;
   MemberType: MemberType;
+  MergedSource: ResolverTypeWrapper<MergedSource>;
   MessagesStats: ResolverTypeWrapper<MessagesStats>;
   Metric: ResolverTypeWrapper<Metric>;
   MetricAttributes: ResolverTypeWrapper<MetricAttributes>;
@@ -44404,6 +44415,7 @@ export type ResolversParentTypes = ResolversObject<{
   MemberConnection: Omit<MemberConnection, 'edges'> & { edges: Array<ResolversParentTypes['MemberEdge']> };
   MemberEdge: Omit<MemberEdge, 'node'> & { node: ResolversParentTypes['Member'] };
   MemberGroupRestriction: MemberGroupRestriction;
+  MergedSource: MergedSource;
   MessagesStats: MessagesStats;
   Metric: Metric;
   MetricAttributes: MetricAttributes;
@@ -46851,6 +46863,7 @@ export type ContextDataResolvers<ContextType = any, ParentType extends Resolvers
   external_references?: Resolver<Maybe<Array<ResolversTypes['ExternalReference']>>, ParentType, ContextType>;
   file_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   from_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  merged_sources?: Resolver<Maybe<Array<ResolversTypes['MergedSource']>>, ParentType, ContextType>;
   message?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   pir_ids?: Resolver<Maybe<Array<ResolversTypes['String']>>, ParentType, ContextType>;
   pir_match_from?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
@@ -51283,6 +51296,12 @@ export type MemberEdgeResolvers<ContextType = any, ParentType extends ResolversP
 export type MemberGroupRestrictionResolvers<ContextType = any, ParentType extends ResolversParentTypes['MemberGroupRestriction'] = ResolversParentTypes['MemberGroupRestriction']> = ResolversObject<{
   id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type MergedSourceResolvers<ContextType = any, ParentType extends ResolversParentTypes['MergedSource'] = ResolversParentTypes['MergedSource']> = ResolversObject<{
+  entity_name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
 export type MessagesStatsResolvers<ContextType = any, ParentType extends ResolversParentTypes['MessagesStats'] = ResolversParentTypes['MessagesStats']> = ResolversObject<{
@@ -58295,6 +58314,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   MemberConnection?: MemberConnectionResolvers<ContextType>;
   MemberEdge?: MemberEdgeResolvers<ContextType>;
   MemberGroupRestriction?: MemberGroupRestrictionResolvers<ContextType>;
+  MergedSource?: MergedSourceResolvers<ContextType>;
   MessagesStats?: MessagesStatsResolvers<ContextType>;
   Metric?: MetricResolvers<ContextType>;
   MetricAttributes?: MetricAttributesResolvers<ContextType>;

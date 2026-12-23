@@ -49,6 +49,9 @@ export const StixCoreObjectHistoryLinesFragment = graphql`
             changes {
               field
             }
+            merged_sources {
+              id
+            }
           }
           ...StixCoreObjectHistoryLine_node @arguments(tz: $tz, locale: $locale, unit_system: $unit_system, date_format: $date_format, time_format: $time_format)
         }
@@ -113,19 +116,21 @@ const StixCoreObjectHistoryLines: FunctionComponent<StixCoreObjectHistoryLinesPr
           {logs.filter((l) => !!l).map((logEdge) => {
             const log = logEdge.node;
             const hasChanges = (log.context_data?.changes ?? []).length > 0;
+            // A merge across types links to the former history of the absorbed entity, whatever the state of the feature flag
+            const hasDetails = hasChanges || (log.context_data?.merged_sources ?? []).length > 0;
             return (
               <React.Fragment key={log.id}>
                 <ListItem dense={true} divider={true} disablePadding>
                   <ListItemButton
-                    style={{ margin: 0, height: 60, cursor: hasChanges ? 'pointer' : 'default' }}
-                    disableRipple={!hasChanges}
+                    style={{ margin: 0, height: 60, cursor: hasDetails ? 'pointer' : 'default' }}
+                    disableRipple={!hasDetails}
                     onClick={() => {
-                      if (hasChanges) {
+                      if (hasDetails) {
                         handleOpen(log.id);
                       }
                     }}
                   >
-                    <StixCoreObjectHistoryLine key={log.id} node={log} isRelation={isRelationLog} hasDetails={hasChanges} />
+                    <StixCoreObjectHistoryLine key={log.id} node={log} isRelation={isRelationLog} hasDetails={hasDetails} />
                   </ListItemButton>
                 </ListItem>
               </React.Fragment>

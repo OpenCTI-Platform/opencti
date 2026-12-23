@@ -5,11 +5,11 @@ import { createStreamProcessor } from '../database/stream/stream-handler';
 import { type StreamProcessor } from '../database/stream/stream-utils';
 import { lockResources } from '../lock/master-lock';
 import conf, { booleanConf, ENABLED_DEMO_MODE, logApp } from '../config/conf';
-import { EVENT_TYPE_UPDATE, INDEX_HISTORY, isEmptyField, isNotEmptyField } from '../database/utils';
+import { EVENT_TYPE_MERGE, EVENT_TYPE_UPDATE, INDEX_HISTORY, isEmptyField, isNotEmptyField } from '../database/utils';
 import { TYPE_LOCK_ERROR } from '../config/errors';
 import { executionContext, REDACTED_USER, SYSTEM_USER } from '../utils/access';
 import { STIX_EXT_OCTI } from '../types/stix-2-1-extensions';
-import type { Change, SseEvent, StreamDataEvent, UpdateEvent } from '../types/event';
+import type { Change, MergeEvent, SseEvent, StreamDataEvent, UpdateEvent } from '../types/event';
 import { utcDate } from '../utils/format';
 import { elIndexElements } from '../database/engine';
 import type { StixRelation, StixSighting } from '../types/stix-2-1-sro';
@@ -51,6 +51,7 @@ interface HistoryContext {
   pir_score?: number;
   pir_match_from?: boolean;
   history_changes?: Array<Change>;
+  merged_sources?: Array<{ id: string; entity_type: string; entity_name: string }>;
 }
 
 export interface HistoryData extends BasicStoreEntity {
@@ -140,6 +141,18 @@ export const generatePirContextData = (event: SseEvent<StreamDataEvent>): Partia
   };
 };
 
+// Entities of another type absorbed by a merge (opencti#3571): the entry links to their former history. Left out: a merge of
+// entities of the same type, whose entry stays as it is, and a change of type, published as a merge of the entity into itself.
+// Not behind the feature flag: only a merge across types has such sources, starting one is what the flag stops, and the
+// entry of a merge already done must be complete and readable once the flag is off.
+export const extractMergedSources = (mergeEvent: MergeEvent, target: { id: string; type: string }) => (mergeEvent.context?.sources ?? [])
+  .filter((source) => source.extensions[STIX_EXT_OCTI].id !== target.id && source.extensions[STIX_EXT_OCTI].type !== target.type)
+  .map((source) => ({
+    id: source.extensions[STIX_EXT_OCTI].id,
+    entity_type: source.extensions[STIX_EXT_OCTI].type,
+    entity_name: extractStixRepresentative(source),
+  }));
+
 export const buildHistoryElementsFromEvents = async (context: AuthContext, events: Array<SseEvent<StreamDataEvent>>) => {
   // load all markings to resolve object_marking_refs
   const markingsById = await getEntitiesMapFromCache<BasicRuleEntity>(context, SYSTEM_USER, ENTITY_TYPE_MARKING_DEFINITION);
@@ -186,6 +199,13 @@ export const buildHistoryElementsFromEvents = async (context: AuthContext, event
       }
       // See GitHub issue #14537, we need to discard invalid changes events that have been generated in buggy OpenCTI versions (6.8.16, 6.8.17 and 6.9.0)
       contextData.history_changes = Array.isArray(updateEvent.context.changes) ? updateEvent.context.changes : [];
+    }
+    if (event.event === EVENT_TYPE_MERGE) {
+      const mergeEvent = event.data as unknown as MergeEvent;
+      const mergedSources = extractMergedSources(mergeEvent, stix.extensions[STIX_EXT_OCTI]);
+      if (mergedSources.length > 0) {
+        contextData.merged_sources = mergedSources;
+      }
     }
     if (stix.type === STIX_TYPE_RELATION) {
       const rel: StixRelation = stix as StixRelation;

@@ -20,6 +20,8 @@ const relationsQuery = graphql`
     $relationshipType: String!
     $side: TypeChangePreviewSide!
     $otherType: String!
+    $otherId: String
+    $excludedId: String
     $first: Int!
     $after: ID
   ) {
@@ -28,6 +30,8 @@ const relationsQuery = graphql`
       relationshipType: $relationshipType
       side: $side
       otherType: $otherType
+      otherId: $otherId
+      excludedId: $excludedId
       first: $first
       after: $after
     ) {
@@ -73,14 +77,15 @@ interface GroupPage {
   error: boolean;
 }
 
-const groupKey = (group: TypeChangePreviewRelationGroupData) => `${group.action}-${group.relationshipType}-${group.side}-${group.otherType}`;
+const groupKey = (group: TypeChangePreviewRelationGroupData) => `${group.action}-${group.relationshipType}-${group.side}-${group.otherType}-${group.otherId ?? ''}`;
 
 interface TypeChangePreviewRelationsProps {
   entityId: string;
+  excludedId?: string | null;
   groups: ReadonlyArray<TypeChangePreviewRelationGroupData>;
 }
 
-const TypeChangePreviewRelations = ({ entityId, groups }: TypeChangePreviewRelationsProps) => {
+const TypeChangePreviewRelations = ({ entityId, excludedId, groups }: TypeChangePreviewRelationsProps) => {
   const { t_i18n } = useFormatter();
   const [opened, setOpened] = useState(false);
   const [pages, setPages] = useState<Record<string, GroupPage>>({});
@@ -94,7 +99,7 @@ const TypeChangePreviewRelations = ({ entityId, groups }: TypeChangePreviewRelat
     return () => {
       generation.current += 1;
     };
-  }, [entityId, groups]);
+  }, [entityId, excludedId, groups]);
 
   const loadPage = (group: TypeChangePreviewRelationGroupData, after: string | null) => {
     const key = groupKey(group);
@@ -112,7 +117,16 @@ const TypeChangePreviewRelations = ({ entityId, groups }: TypeChangePreviewRelat
       update(change);
     };
     const timeout = setTimeout(() => settle((page) => ({ ...page, loading: false, error: true })), RELATIONS_TIMEOUT);
-    const variables = { id: entityId, relationshipType: group.relationshipType, side: group.side, otherType: group.otherType, first: RELATIONS_PER_GROUP, after };
+    const variables = {
+      id: entityId,
+      relationshipType: group.relationshipType,
+      side: group.side,
+      otherType: group.otherType,
+      otherId: group.otherId ?? null,
+      excludedId: group.otherId ? null : (excludedId ?? null),
+      first: RELATIONS_PER_GROUP,
+      after,
+    };
     fetchQuery<TypeChangePreviewRelationsQuery>(relationsQuery, variables, { fetchPolicy: 'network-only' })
       .toPromise()
       .then((data) => {

@@ -60,8 +60,8 @@ const stixDomainObjectResolvers = {
     stixDomainObjectsExportFiles: (_, { exportContext, first }, context) => stixDomainObjectsExportFiles(context, context.user, exportContext, { first }),
     stixDomainObjectChangeTypeTargets: (_, { entityType }) => stixDomainObjectChangeTypeTargets(entityType),
     stixDomainObjectChangeTypePreview: (_, { id, newType }, context) => stixDomainObjectChangeTypePreview(context, context.user, id, newType),
-    stixDomainObjectChangeTypePreviewRelations: (_, { id, relationshipType, side, otherType, first, after }, context) => {
-      return stixDomainObjectChangeTypePreviewRelations(context, context.user, id, { relationshipType, side, otherType }, { first, after });
+    stixDomainObjectChangeTypePreviewRelations: (_, { id, relationshipType, side, otherType, otherId, excludedId, first, after }, context) => {
+      return stixDomainObjectChangeTypePreviewRelations(context, context.user, id, { relationshipType, side, otherType, otherId, excludedId }, { first, after });
     },
     stixDomainObjectsMergePreview: (_, { survivorId, sourceId }, context) => stixDomainObjectsMergePreview(context, context.user, survivorId, sourceId),
   },

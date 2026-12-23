@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   contentSummary,
   fieldsSummary,
+  raisedMarkings,
   readTypeChangeBlock,
   relationGroupAfter,
   relationGroupBefore,
@@ -68,5 +69,20 @@ describe('RFC-OCTI-0013/TST-005 typeChangePreviewUtils', () => {
       .toEqual({ kind: 'access_required', entityIds: ['tool-1'] });
     expect(readTypeChangeBlock(error({ data: { doc_code: 'RESTRICTED_ELEMENT' } }))).toEqual({ kind: 'restricted' });
     expect(readTypeChangeBlock(error({ data: {} }, 'Workflow transition running'))).toEqual({ kind: 'other', message: 'Workflow transition running' });
+  });
+
+  it('detects when the survivor gains a higher marking (AC-053)', () => {
+    expect(raisedMarkings([
+      { name: 'objectMarking', survivorValue: 'TLP:CLEAR', value: 'TLP:AMBER' },
+    ])).toEqual(['TLP:AMBER']);
+    expect(raisedMarkings([
+      { name: 'objectMarking', survivorValue: null, value: 'TLP:AMBER' },
+    ])).toEqual(['TLP:AMBER']);
+    expect(raisedMarkings([
+      { name: 'objectMarking', survivorValue: 'TLP:CLEAR', value: 'TLP:CLEAR, PAP:AMBER' },
+    ])).toEqual(['PAP:AMBER']);
+    expect(raisedMarkings([
+      { name: 'objectMarking', survivorValue: 'TLP:AMBER', value: 'TLP:AMBER' },
+    ])).toEqual([]);
   });
 });

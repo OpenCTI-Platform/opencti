@@ -112,6 +112,7 @@ vi.mock('../../../src/modules/customField/custom-field-cache', () => ({
 }));
 
 import { checkTypeConversion, createDroppedValuesNote, mergeAcrossTypes } from '../../../src/database/change-type';
+import { previewMerge } from '../../../src/database/change-type-preview';
 import { READ_INDEX_STIX_CORE_RELATIONSHIPS } from '../../../src/database/utils';
 import { buildRefRelationKey, INPUT_GRANTED_REFS, INPUT_MARKINGS } from '../../../src/schema/general';
 import { ENTITY_TYPE_INTRUSION_SET, ENTITY_TYPE_MALWARE, ENTITY_TYPE_THREAT_ACTOR_GROUP, ENTITY_TYPE_TOOL } from '../../../src/schema/stixDomainObject';
@@ -540,6 +541,32 @@ describe('RFC-OCTI-0013/TST-006 Cross-type merge unit guards', () => {
       expect(callOrder.indexOf('queueRules')).toBeLessThan(callOrder.indexOf('mergeEntities'));
       expect(callOrder.indexOf('mergeEntities')).toBeLessThan(callOrder.indexOf('unlock'));
       expect(callOrder.indexOf('unlock')).toBeLessThan(callOrder.indexOf('applyRulesOnRelations'));
+    });
+  });
+
+  describe('previewMerge (refused for the same reasons as the merge)', () => {
+    const preview = (previewUser: AuthUser, malware: StoreEntity) => {
+      const tool = makeTool({ confidence: 40 });
+      mocks.storeLoadByIdWithRefs.mockImplementation(async (_ctx, _u, id: string) => (id === tool.internal_id ? tool : malware));
+      mocks.internalFindByIds.mockResolvedValueOnce([malware]);
+      return previewMerge(context, previewUser, tool.internal_id, malware.internal_id);
+    };
+
+    it('refuses a source above the confidence the user has under the new type', async () => {
+      const overrideUser = {
+        ...user,
+        effective_confidence_level: { max_confidence: 100, overrides: [{ entity_type: ENTITY_TYPE_TOOL, max_confidence: 50 }] },
+      } as unknown as AuthUser;
+      await expect(preview(overrideUser, makeMalware({ confidence: 80 }))).rejects.toMatchObject({
+        extensions: { data: { doc_code: 'INSUFFICIENT_CONFIDENCE_LEVEL' } },
+      });
+    });
+
+    it('refuses a source with a workflow transition running', async () => {
+      mocks.hasPendingWorkflowTransition.mockResolvedValueOnce(true);
+      await expect(preview(user, makeMalware({ confidence: 80 }))).rejects.toMatchObject({
+        extensions: { data: { doc_code: 'CHANGE_TYPE_WORKFLOW_PENDING' } },
+      });
     });
   });
 });

@@ -159,6 +159,10 @@ const HistoryDefinition: AttributeDefinition[] = [
       { name: 'lock_source', label: 'Lock source', type: 'string', format: 'short', editDefault: false, mandatoryType: 'no', multiple: false, upsert: true, isFilterable: false },
       history_changes,
       ingestion_health_changes,
+      // Entities of another type absorbed by a merge, so the survivor's history links to their former history (opencti#3571).
+      // No featureFlag on purpose: an attribute under a disabled flag isn't registered, and the entries of the merges already
+      // done must stay as they are when the flag is turned off. Nothing writes it while no merge across types is made.
+      { name: 'merged_sources', label: 'Merged sources', type: 'object', format: 'flat', editDefault: false, mandatoryType: 'no', multiple: true, upsert: true, isFilterable: false },
     ],
   },
   { ...creators, isFilterable: false },

@@ -14,6 +14,7 @@ import useApiMutation from '../../../../../utils/hooks/useApiMutation';
 import { resolveLink } from '../../../../../utils/Entity';
 import TypeChangePreviewDetails from './TypeChangePreviewDetails';
 import TypeChangePreviewRelations from './TypeChangePreviewRelations';
+import StixDomainObjectsCrossTypeMergeDrawer, { type CrossTypeMergeEntity } from './StixDomainObjectsCrossTypeMergeDrawer';
 import { contentSummary, fieldsSummary, readTypeChangeBlock, relationsSummary, type TypeChangeBlock } from './typeChangePreviewUtils';
 import { StixDomainObjectChangeTypeDrawerTargetsQuery } from './__generated__/StixDomainObjectChangeTypeDrawerTargetsQuery.graphql';
 import {
@@ -129,10 +130,11 @@ interface BlockAlertProps {
   block: TypeChangeBlock;
   targetType: string;
   onOpen: (id: string) => void;
+  onMerge: (id: string, name: string) => void;
   onRetry: () => void;
 }
 
-const BlockAlert = ({ block, targetType, onOpen, onRetry }: BlockAlertProps) => {
+const BlockAlert = ({ block, targetType, onOpen, onMerge, onRetry }: BlockAlertProps) => {
   const { t_i18n } = useFormatter();
   const typeLabel = t_i18n(`entity_${targetType}`);
   switch (block.kind) {
@@ -143,9 +145,14 @@ const BlockAlert = ({ block, targetType, onOpen, onRetry }: BlockAlertProps) => 
           title={t_i18n('A {type} named {name} already exists', { values: { type: typeLabel, name: block.existingName } })}
           description={t_i18n('Changing the type would create the same entity twice. Merge this entity into it instead.')}
           action={(
-            <Button variant="secondary" size="small" onClick={() => onOpen(block.existingId)}>
-              {t_i18n('Open it')}
-            </Button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button size="small" onClick={() => onMerge(block.existingId, block.existingName)}>
+                {t_i18n('Merge into it instead')}
+              </Button>
+              <Button variant="secondary" size="small" onClick={() => onOpen(block.existingId)}>
+                {t_i18n('Open it')}
+              </Button>
+            </div>
           )}
         />
       );
@@ -211,10 +218,11 @@ const SummaryRow = ({ label, value }: { label: string; value: string }) => (
 interface ChangeTypeContentProps {
   entity: ChangeTypeEntity;
   onClose: () => void;
+  onMergeInto: (target: CrossTypeMergeEntity) => void;
   onDetailsChange: (shown: boolean) => void;
 }
 
-const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeContentProps) => {
+const ChangeTypeContent = ({ entity, onClose, onMergeInto, onDetailsChange }: ChangeTypeContentProps) => {
   const { t_i18n } = useFormatter();
   const navigate = useNavigate();
   // The types of its group, loaded in the drawer: a failure or a stalled request offers a retry, never leaves the page
@@ -450,6 +458,7 @@ const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeConte
             onClose();
             navigate(`${resolveLink(newType)}/${id}`);
           }}
+          onMerge={(id, name) => onMergeInto({ id, entity_type: newType, name })}
           onRetry={() => setPreviewAttempt((attempt) => attempt + 1)}
         />
       )}
@@ -501,11 +510,28 @@ const StixDomainObjectChangeTypeDrawer = ({ open, onClose, entity }: StixDomainO
   const { t_i18n } = useFormatter();
   // The detail needs room: the drawer widens while it is shown, as the merge review does
   const [detailsShown, setDetailsShown] = useState(false);
+  const [mergeTarget, setMergeTarget] = useState<CrossTypeMergeEntity | null>(null);
+  const handleClose = () => {
+    setMergeTarget(null);
+    onClose();
+  };
+  if (mergeTarget) {
+    return (
+      <StixDomainObjectsCrossTypeMergeDrawer
+        open={open}
+        onClose={handleClose}
+        entities={[mergeTarget, entity]}
+        initialSurvivorId={mergeTarget.id}
+        initialStep={2}
+        onBack={() => setMergeTarget(null)}
+      />
+    );
+  }
   return (
-    <Drawer title={t_i18n('Change type')} open={open} onClose={onClose} size={detailsShown ? 'large' : 'medium'} onExited={() => setDetailsShown(false)}>
+    <Drawer title={t_i18n('Change type')} open={open} onClose={handleClose} size={detailsShown ? 'large' : 'medium'} onExited={() => setDetailsShown(false)}>
       {open ? (
         <React.Suspense fallback={<Loader variant={LoaderVariant.inElement} />}>
-          <ChangeTypeContent entity={entity} onClose={onClose} onDetailsChange={setDetailsShown} />
+          <ChangeTypeContent entity={entity} onClose={handleClose} onMergeInto={setMergeTarget} onDetailsChange={setDetailsShown} />
         </React.Suspense>
       ) : <div />}
     </Drawer>
