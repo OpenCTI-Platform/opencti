@@ -1150,7 +1150,7 @@ describe('Workflow Domain', () => {
     const error = { type: 'unreachable_state', message: 'State is unreachable', path: [{ id: 's1', entity_type: 'Status' }] };
     (validateWorkflowDefinitionData as any).mockResolvedValueOnce([{ ...error, stateId: 's1' }]);
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id' });
-    (createEntity as any).mockResolvedValue({ id: 'workflow-id', name: 'Workflow for Incident', all_versions: [], draft_version: {} });
+    (createEntity as any).mockResolvedValue({ id: 'workflow-id', name: 'Workflow for Incident', all_versions: [{ id: 'x' }], draft_version: { id: 'x' } });
     (updateAttribute as any).mockResolvedValue({ element: { id: 'entity-setting-id', workflow_id: 'workflow-id' } });
 
     await setWorkflowDefinition(mockContext, mockUser, 'Incident', definition);
