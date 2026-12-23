@@ -1227,6 +1227,7 @@
   "Copy OpenCTI scores to confidence level for indicators": "OpenCTI 점수를 지표의 신뢰 수준에 복사합니다",
   "Copy public link": "공개 링크 복사",
   "Copy response": "응답 복사",
+  "Copy short ID": "짧은 ID 복사",
   "Copy to clipboard": "클립보드에 복사",
   "Copy uri to clipboard for your csv client": "CSV 클라이언트를 위한 URI를 클립보드에 복사",
   "Copy uri to clipboard for your Taxii client": "Taxii 클라이언트를 위한 URI를 클립보드에 복사",

@@ -1227,6 +1227,7 @@
   "Copy OpenCTI scores to confidence level for indicators": "Copier les scores OpenCTI vers le niveau de confiance pour les indicateurs",
   "Copy public link": "Copier le lien public",
   "Copy response": "Copier la réponse",
+  "Copy short ID": "Copier l'ID court",
   "Copy to clipboard": "Copier dans le presse-papiers",
   "Copy uri to clipboard for your csv client": "Copier l'uri dans le presse-papier pour votre client csv",
   "Copy uri to clipboard for your Taxii client": "Copier l'uri dans le presse-papier pour votre client Taxii",

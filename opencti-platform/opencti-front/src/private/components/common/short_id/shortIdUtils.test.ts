@@ -28,6 +28,11 @@ describe('RFC-OCTI-0025/TST-015 computeShortIdState', () => {
     expect(computeShortIdState(entity, true)).toEqual({ kind: 'assigned', shortId: 'RPT-8' });
   });
 
+  it('should show nothing for an existing entity without short ID updated in a draft', () => {
+    const entity = { entity_type: 'Report', x_opencti_short_id: null, draftVersion: { draft_operation: 'update' } };
+    expect(computeShortIdState(entity, true)).toEqual({ kind: 'hidden' });
+  });
+
   it('should show nothing for an existing entity that has no short ID yet', () => {
     expect(computeShortIdState({ entity_type: 'Grouping', x_opencti_short_id: null }, true)).toEqual({ kind: 'hidden' });
   });

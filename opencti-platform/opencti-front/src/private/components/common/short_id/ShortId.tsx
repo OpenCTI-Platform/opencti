@@ -21,7 +21,7 @@ export const ShortIdDetailsField = ({ entity }: ShortIdProps) => {
   return (
     <Grid size={12}>
       <Label>{t_i18n('Short ID')}</Label>
-      {state.kind === 'assigned' ? <ItemCopy content={state.shortId} /> : t_i18n('Assigned on validation')}
+      {state.kind === 'assigned' ? <ItemCopy content={state.shortId} ariaLabel={t_i18n('Copy short ID')} /> : t_i18n('Assigned on validation')}
     </Grid>
   );
 };
