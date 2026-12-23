@@ -1,4 +1,5 @@
 import {
+  absorbedEntities,
   aliases,
   authorizedMembers,
   baseType,
@@ -12,6 +13,7 @@ import {
   files,
   iAliasedIds,
   id,
+  iRedirectIds,
   identityClass,
   internalId,
   lang,
@@ -25,7 +27,7 @@ import {
   xOpenctiType,
 } from '../schema/attribute-definition';
 
-export const IDS_ATTRIBUTES = [internalId.name, standardId.name, xOpenctiStixIds.name, iAliasedIds.name];
+export const IDS_ATTRIBUTES = [internalId.name, standardId.name, xOpenctiStixIds.name, iAliasedIds.name, iRedirectIds.name];
 
 export const KEYWORD_TERMS_ATTRIBUTES = ['contact_information', 'event_source_id', 'investigation_id'];
 
@@ -38,7 +40,8 @@ export const INTERNAL_ATTRIBUTES = [
   draftChange.name,
   xOpenctiStixIds.name,
   iAliasedIds.name,
-  'i_redirect_ids', // Old alias ids kept after a change of type
+  iRedirectIds.name,
+  absorbedEntities.name,
   // Auditing
   createdAt.name,
   updatedAt.name,

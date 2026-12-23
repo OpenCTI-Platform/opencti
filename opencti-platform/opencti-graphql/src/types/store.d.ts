@@ -282,7 +282,20 @@ interface BasicConnection<T> {
   pageInfo: PageInfo;
 }
 
+// An entity of another type absorbed by a change of type or a merge (opencti#3571)
+interface AbsorbedEntity {
+  id: string; // its former standard id
+  entity_type: string;
+  name: string;
+  stix_ids: string[];
+  alias_ids: string[];
+  user_id: string;
+  date: string;
+}
+
 interface BasicStoreEntity extends BasicStoreCommon {
+  i_redirect_ids?: string[];
+  absorbed_entities?: AbsorbedEntity[];
   id: string;
   name: string;
   spec_version: string;

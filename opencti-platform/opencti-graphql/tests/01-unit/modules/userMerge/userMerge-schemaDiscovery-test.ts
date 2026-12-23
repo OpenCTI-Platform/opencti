@@ -45,6 +45,17 @@ describe('userMerge schema discovery', () => {
     }
   });
 
+  it('should rewrite who absorbed an entity, item by item', () => {
+    const target = userMergeScalarResolution().targets.find((candidate) => candidate.path === 'absorbed_entities.user_id');
+    expect(target).toEqual({
+      id: 'stix-domain-object-absorbed-entities-user-id',
+      registerRow: 'stix-domain-object.absorbed-entities-user-id',
+      path: 'absorbed_entities.user_id',
+      shape: 'object-array',
+      nestedRoot: 'absorbed_entities',
+    });
+  });
+
   it('should reach a user reference held inside a standard object attribute', () => {
     const creatorId = discoverUserIdAttributes().find((attribute) => attribute.name === 'metaData.creator_id');
     expect(creatorId).toEqual({ name: 'metaData.creator_id', multiple: false, entityTypes: ['InternalFile'] });

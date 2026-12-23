@@ -47,7 +47,7 @@ const RETAIN = UserMergeDisposition.Retain;
 const OUT_OF_SCOPE = UserMergeDisposition.OutOfScope;
 
 export const USER_MERGE_REGISTER: UserMergeRegisterRow[] = [
-  // --- transfer (44) ---------------------------------------------------------------------
+  // --- transfer (45) ---------------------------------------------------------------------
   row('activity.user-id', TRANSFER, 'Activity', 'user_id'),
   row('activity-history-pir-history.applicant-id', TRANSFER, 'Activity / History / PirHistory', 'applicant_id'),
   row('background-task-terminal.initiator-id', TRANSFER, 'BackgroundTask (done/failed/cancelled)', 'initiator_id'),
@@ -87,6 +87,8 @@ export const USER_MERGE_REGISTER: UserMergeRegisterRow[] = [
   row('public-dashboard.manifests', TRANSFER, 'PublicDashboard', 'private_manifest / public_manifest (Base64)'),
   row('settings.activity-listeners-ids', TRANSFER, 'Settings', 'activity_listeners_ids[]'),
   row('settings.xtm-hub-registration-user-id', TRANSFER, 'Settings', 'xtm_hub_registration_user_id'),
+  /** Who changed the type of an entity, or merged it into one of another type (opencti#20692). */
+  row('stix-domain-object.absorbed-entities-user-id', TRANSFER, 'StixDomainObject', 'absorbed_entities[].user_id'),
   row('stream-collection.filters', TRANSFER, 'StreamCollection', 'filters'),
   row('stream-collection.origin-filters', TRANSFER, 'StreamCollection', 'origin_filters'),
   row('sync.user-id', TRANSFER, 'Sync', 'user_id'),

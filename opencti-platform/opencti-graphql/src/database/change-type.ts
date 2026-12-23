@@ -16,6 +16,7 @@ import { deleteElementById } from './middleware';
 import { elBulk, elRawSearch, elRawUpdateByQuery, elRefreshIndices, elReplace, isImpactedTypeAndSide } from './engine';
 import { isInferredIndex, READ_DATA_INDICES, READ_INDEX_INFERRED_RELATIONSHIPS, READ_INDEX_STIX_CORE_RELATIONSHIPS, READ_RELATIONSHIPS_INDICES } from './utils';
 import { checkStixCoreRelationshipMapping } from './stix';
+import { mergeRedirects, recordAbsorbedEntity } from './absorbed-entities';
 import { getDroppedRefs, getTypeConversionTargets, isTypeConversionAllowed, RelationConversionAction, resolveRelationConversion } from './type-conversion';
 import { buildMergeEvent } from './stream/stream-utils';
 import { publishMergeEventToStream } from './stream/stream-handler';
@@ -1033,26 +1034,24 @@ export const resolveInitialStatus = async (context: AuthContext, targetType: str
 type DroppedValues = Awaited<ReturnType<typeof computeDroppedValues>>;
 // Merge mode: the entity keeps its ids until the merge, so that no two entities share a standard id meanwhile. The merge
 // moves its standard id to the survivor; its alias ids go to the redirect ids. Its status isn't copied to the survivor.
-const computeDocumentChange = async (context: AuthContext, entity: StoreEntity, targetType: string, dropped: DroppedValues, isMerge = false) => {
+const computeDocumentChange = async (context: AuthContext, user: AuthUser, entity: StoreEntity, targetType: string, dropped: DroppedValues, isMerge = false) => {
   const standardId = isMerge ? entity.standard_id : generateStandardId(targetType, { ...entity, entity_type: targetType });
   const aliasIds: string[] = isMerge ? (entity.i_aliases_ids ?? []) : generateAliasesIdsForInstance({ ...entity, entity_type: targetType });
   const stixIds = unique([...(entity.x_opencti_stix_ids ?? []), entity.standard_id]).filter((id) => id !== standardId);
-  // Alias ids are computed with the type: the old ones are kept for the redirect of later imports (opencti#20692 adds
-  // them to the id lookup; until then, no lookup reads them)
-  const redirectIds = unique([...((entity as any).i_redirect_ids ?? []), ...(entity.i_aliases_ids ?? [])])
-    .filter((id) => isMerge || !aliasIds.includes(id));
   const status = isMerge ? undefined : await resolveInitialStatus(context, targetType);
   // Files are stored under a path that holds the type: they move with it (see moveEntityFiles)
   const filePath = (type: string) => `/${type}/${entity.internal_id}/`;
   const files = (entity.x_opencti_files ?? []).map((file) => ({ ...file, id: file.id.replace(filePath(entity.entity_type), filePath(targetType)) }));
   const updatedAt = now();
+  // Later imports of what the entity was are redirected to it: alias ids are computed with the type, so the old ones are kept
+  const redirects = recordAbsorbedEntity(user, entity, updatedAt, isMerge ? {} : { standardId, aliasIds });
   const doc: Record<string, any> = {
     entity_type: targetType,
     parent_types: getParentTypes(targetType),
     standard_id: standardId,
     i_aliases_ids: aliasIds,
     x_opencti_stix_ids: stixIds,
-    i_redirect_ids: redirectIds,
+    ...redirects,
     x_opencti_workflow_id: status?.id ?? null,
     updated_at: updatedAt,
     modified: updatedAt,
@@ -1181,7 +1180,7 @@ export const changeEntityType = async (
       processed += deletion.removed;
       await moveEntityFiles(context, entity, toType);
       currentLock.signal.throwIfAborted();
-      const change = await computeDocumentChange(context, entity, toType, dropped, !!mergeInto);
+      const change = await computeDocumentChange(context, user, entity, toType, dropped, !!mergeInto);
       if (!mergeInto) {
         await redisSetChangeTypePendingEvent(entityId, await buildChangeTypeEvent(user, entity, change.changed));
         // A merge recorded earlier that never got to this point: the new type isn't its doing, it must not be resumed
@@ -1415,16 +1414,12 @@ export const mergeAcrossTypes = async (
       withNote: opts.withNote,
       rules,
     });
-    // Internal attributes aren't merged: the redirect ids join the survivor's before the merge, which deletes the absorbed entity
+    // The redirects join the survivor's before the merge, which deletes the absorbed entity: a run stopped in between keeps them
     const changed = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, source.internal_id);
-    const redirectIds: string[] = (changed as any)?.i_redirect_ids ?? [];
-    if (redirectIds.length > 0) {
-      const survivor = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, target.internal_id);
-      if (survivor) {
-        const survivorRedirectIds = unique([...((survivor as any).i_redirect_ids ?? []), ...redirectIds])
-          .filter((id) => !(survivor.i_aliases_ids ?? []).includes(id));
-        await elReplace(context, survivor._index, survivor.internal_id, { doc: { i_redirect_ids: survivorRedirectIds } });
-      }
+    const survivor = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, target.internal_id);
+    const redirects = changed && survivor ? mergeRedirects(survivor, [changed]) : undefined;
+    if (survivor && redirects) {
+      await elReplace(context, survivor._index, survivor.internal_id, { doc: redirects });
     }
     mergeLock.signal.throwIfAborted();
     merged = await mergeEntities(context, user, target.internal_id, [source.internal_id], {

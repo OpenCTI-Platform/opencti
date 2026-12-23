@@ -237,6 +237,17 @@ import {
   topRelationsList,
 } from './middleware-loader';
 import { checkRelationConsistency, isRelationConsistent } from '../utils/modelConsistency';
+import {
+  adaptInputToSurvivor,
+  adaptRelationshipToSurvivors,
+  getExistenceLookupTypes,
+  isRedirectedImport,
+  keepReceivedTypeFirst,
+  mergeRedirects,
+  type RedirectedImport,
+  redirectInputsForUpsert,
+  selectRedirectTarget,
+} from './absorbed-entities';
 import { getEntitiesListFromCache, getEntityFromCache } from './cache';
 import { ACTION_TYPE_SHARE, ACTION_TYPE_UNSHARE, createListTask } from '../domain/backgroundTask-common';
 import { type BasicStoreEntityVocabulary, ENTITY_TYPE_VOCABULARY, vocabularyDefinitions } from '../modules/vocabulary/vocabulary-types';
@@ -265,6 +276,8 @@ import {
   customFieldValues,
   type EnumAttribute,
   iAliasedIds,
+  iRedirectIds,
+  absorbedEntities,
   iAttributes,
   modified,
   type RefAttribute,
@@ -1721,9 +1734,12 @@ export const inputResolveRefs = async (
     }
     const resolutionsMap = new Map();
     const resolvedIds = new Set();
+    // An id resolves to the entity it is the standard id of, before one that only absorbed it
+    const standardIdOwners = new Map((resolvedElements as BasicStoreObject[]).map((e) => [e.standard_id as string, e.internal_id]));
     for (let i = 0; i < resolvedElements.length; i += 1) {
       const resolvedElement = resolvedElements[i] as BasicStoreObject;
-      const instanceIds = getInstanceIds(resolvedElement);
+      const instanceIds = getInstanceIds(resolvedElement)
+        .filter((instanceId: string) => (standardIdOwners.get(instanceId) ?? resolvedElement.internal_id) === resolvedElement.internal_id);
       const matchingConfigs: any[] = [];
       instanceIds.forEach((instanceId) => {
         resolvedIds.add(instanceId);
@@ -2491,7 +2507,8 @@ const mergeEntitiesRaw = async (
   // 1. Update all possible attributes
   const attributes = schemaAttributesDefinition.getAttributeNames(targetType);
   // The closing reason follows the target's own workflow state: never take it from a source
-  const targetFields = attributes.filter((s) => !s.startsWith(INTERNAL_PREFIX) && s !== X_CLOSING_REASON);
+  // The absorbed entities are merged below, with the ids that redirect to them
+  const targetFields = attributes.filter((s) => !s.startsWith(INTERNAL_PREFIX) && s !== X_CLOSING_REASON && s !== absorbedEntities.name);
   for (let fieldIndex = 0; fieldIndex < targetFields.length; fieldIndex += 1) {
     const targetFieldKey = targetFields[fieldIndex];
     const mergedEntityCurrentFieldValue = (targetEntity as Record<string, any>)[targetFieldKey];
@@ -2554,6 +2571,15 @@ const mergeEntitiesRaw = async (
         // Single value. Put the data in the merged field only if empty.
         updateAttributes.push({ key: targetFieldKey, value: [sourceFieldValue] });
       }
+    }
+  }
+
+  // What the sources had absorbed redirects to the target from now on (opencti#20692)
+  if (attributes.includes(absorbedEntities.name)) {
+    const redirects = mergeRedirects(targetEntity, sourceEntities as BasicStoreEntity[]);
+    if (redirects) {
+      updateAttributes.push({ key: absorbedEntities.name, value: redirects.absorbed_entities });
+      updateAttributes.push({ key: iRedirectIds.name, value: redirects.i_redirect_ids });
     }
   }
 
@@ -3121,7 +3147,8 @@ const updateAttributeRaw = async (
     if (ins) { // If update will really produce a data change
       impactedInputs.push(ins);
       // region Compute the update to push in the stream
-      if (!input.key.startsWith('i_') && input.key !== 'x_opencti_graph_data' && !input.key.startsWith('decay_') && input.key !== 'opinions_metrics') {
+      if (!input.key.startsWith('i_') && input.key !== 'x_opencti_graph_data' && !input.key.startsWith('decay_') && input.key !== 'opinions_metrics'
+        && input.key !== absorbedEntities.name) {
         const previous = getPreviousInstanceValue(input.key, instance);
         if (input.operation === UPDATE_OPERATION_ADD || input.operation === UPDATE_OPERATION_REMOVE) {
           // Check symmetric difference for add and remove
@@ -3528,7 +3555,7 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
       }
       return schemaRelationsRefDefinition.convertDatabaseNameToInputName(updatedInstance.entity_type, rel.relationship_type);
     }) as string[]);
-    const preventAttributeFollow = [updatedAt.name, modified.name, iAliasedIds.name];
+    const preventAttributeFollow = [updatedAt.name, modified.name, iAliasedIds.name, iRedirectIds.name, absorbedEntities.name];
     const uniqImpactKeys = R.uniq(impactedKeys.filter((key) => !preventAttributeFollow.includes(key)));
     if (uniqImpactKeys.length > 0) {
       // Impact the updated_at only if stix data is impacted
@@ -4036,7 +4063,8 @@ const upsertElement = async (
   element: BasicStoreBase,
   type: string,
   basePatch: Record<string, any>,
-  opts: { elementAlreadyResolved?: boolean } & UpdateAttributeMetaResolvedOpts = {},
+  // redirected: the import of an absorbed entity, when the element is its survivor (opencti#20692)
+  opts: { elementAlreadyResolved?: boolean; redirected?: RedirectedImport } & UpdateAttributeMetaResolvedOpts = {},
 ) => {
   // -- Independent update
   let resolvedElement = element as StoreObject;
@@ -4082,6 +4110,10 @@ const upsertElement = async (
   const validEnterpriseEdition = isEnterpriseEditionFromSettings(settings);
   // All inputs impacted by modifications (+inner)
   const inputs = await generateInputsForUpsert(context, user, resolvedElement, type, updatePatch, confidenceForUpsert, validEnterpriseEdition) as EditInput[];
+  pushAll(inputs, redirectInputsForUpsert(resolvedElement as BasicStoreEntity, inputs, {
+    synchronized: context.synchronizedUpsert === true,
+    redirected: opts.redirected,
+  }));
 
   // -- If modifications need to be done, add updated_at and modified
   if (inputs.length > 0) {
@@ -4228,7 +4260,7 @@ export const createRelationRaw = async (
   user: AuthUser,
   rawInput: Record<string, any>,
   opts: CreateRelationRawOpts = {},
-) => {
+): Promise<{ element: any; event?: any; isCreation?: boolean }> => {
   let lock;
   const { fromRule, locks = [] } = opts;
   const { fromId, toId, relationship_type: relationshipType } = rawInput;
@@ -4287,6 +4319,14 @@ export const createRelationRaw = async (
     throw ForbiddenAccess();
   }
 
+  // An end absorbed by an entity of another type may not allow the relation received: it is adapted as the merge would have done
+  if (!fromRule && from.internal_id !== to.internal_id) {
+    const adaptedType = adaptRelationshipToSurvivors(relationshipType, from, to, { fromId, toId });
+    if (adaptedType !== relationshipType) {
+      // The standard id is computed with the type
+      return createRelationRaw(context, user, { ...R.omit([ID_STANDARD], rawInput), relationship_type: adaptedType }, opts);
+    }
+  }
   // Check consistency
   await checkRelationConsistency(context, user, relationshipType, from, to);
   // In some case from and to can be resolved to the same element (because of automatic merging)
@@ -4360,7 +4400,7 @@ export const createRelationRaw = async (
     if (existingRelationship) {
       // If upsert come from a rule, do a specific upsert.
       if (fromRule) {
-        return await upsertRelationRule(context, user, existingRelationship, input, { ...opts, fromRule, locks: participantIds });
+        return await upsertRelationRule(context, user, existingRelationship, input, { ...opts, fromRule, locks: participantIds }) as { element: any };
       }
       // A form submission without Create / Update knowledge only creates: the existing relationship is used as it is
       if (isCreateOnlyFormImport(context, user)) {
@@ -4533,7 +4573,7 @@ export const getExistingEntities = async (
   type: string,
 ) => {
   const participantIds = getInputIds(type, input);
-  const existingByIdsPromise = internalFindByIds(context, SYSTEM_USER, participantIds, { type }) as Promise<BasicStoreBase[]>;
+  const existingByIdsPromise = internalFindByIds(context, SYSTEM_USER, participantIds, { type: getExistenceLookupTypes(type) }) as Promise<BasicStoreBase[]>;
   let existingByHashedPromise;
   if (isStixCyberObservableHashedObservable(type)) {
     existingByHashedPromise = listEntitiesByHashes(context, user, type, input.hashes);
@@ -4573,6 +4613,37 @@ const cleanEntityForIdsCollision = (
     (i) => isNotEmptyField(i) && !normedStixIds.has(i) && i !== target.standard_id,
   );
   return { ...input, [aliasField]: filteredAliases, x_opencti_stix_ids: filteredStixIds };
+};
+
+// Applies an import to the entity of another type that absorbed the one it describes (opencti#20692), with the rules of an upsert
+const upsertRedirectedEntity = async (
+  context: AuthContext,
+  user: AuthUser,
+  survivor: BasicStoreEntity,
+  receivedType: string,
+  resolvedInput: Record<string, any>,
+  opts: CreateEntityRawOpts & { locks: string[] },
+) => {
+  const survivorType = survivor.entity_type;
+  const element = await storeLoadByIdWithRefs<StoreEntity>(context, user, survivor.internal_id, { type: survivorType });
+  if (!element) {
+    throw FunctionalError('Cant find element to resolve', { id: survivor.internal_id });
+  }
+  let input = await adaptInputToSurvivor(context, resolvedInput, receivedType, element);
+  // The lookup only searched the ids of the received type: another entity of the survivor's type may hold the name or an alias
+  const identityIds = getInputIds(survivorType, { name: input.name, aliases: input.aliases, entity_type: survivorType }, false);
+  const sameIdentity = await internalFindByIds<BasicStoreEntity>(context, SYSTEM_USER, identityIds, { type: survivorType }) as BasicStoreEntity[];
+  const others = sameIdentity.filter((e) => e.internal_id !== element.internal_id);
+  if (others.length > 0) {
+    const isNameTaken = others.some((e) => [e.name, ...(e.aliases ?? [])].some((name) => normalizeName(name) === normalizeName(input.name)));
+    input = cleanEntityForIdsCollision(isNameTaken ? { ...input, name: element.name } : input, survivorType, element, others);
+  }
+  const redirected = {
+    type: receivedType,
+    ids: getInputIds(receivedType, resolvedInput, false),
+    names: [resolvedInput.name, ...(resolvedInput.aliases ?? [])],
+  };
+  return upsertElement(context, user, element, survivorType, input, { ...opts, elementAlreadyResolved: true, redirected });
 };
 
 const internalCreateEntityRaw = async (
@@ -4637,7 +4708,9 @@ const internalCreateEntityRaw = async (
     // Check if the entity exists, must be done with SYSTEM USER to really find it.
     const existingEntities: BasicStoreObject[] = [];
     const finderIds = [...participantIds, ...(context.previousStandard ? [context.previousStandard] : [])];
-    const existingByIdsPromise = internalFindByIds(context, SYSTEM_USER, finderIds, { type }) as Promise<BasicStoreObject[]>;
+    // The entity may have been absorbed by one of another type of its group: same query, over the types of the group
+    const lookupTypes = fromRule ? type : getExistenceLookupTypes(type);
+    const existingByIdsPromise = internalFindByIds(context, SYSTEM_USER, finderIds, { type: lookupTypes }) as Promise<BasicStoreObject[]>;
     // Hash are per definition keys.
     // When creating a hash, we can check all hashes to update or merge the result
     // Generating multiple standard ids could be a solution but to complex to implements
@@ -4659,7 +4732,7 @@ const internalCreateEntityRaw = async (
     }
     // Resolve the existing entity
     const [existingByIds, existingByHashed] = await BluePromise.all([existingByIdsPromise, existingByHashedPromise]);
-    pushAll(existingEntities, R.uniqBy((e) => e.internal_id, [...existingByIds, ...(existingByHashed ?? [])]));
+    pushAll(existingEntities, keepReceivedTypeFirst(type, R.uniqBy((e) => e.internal_id, [...existingByIds, ...(existingByHashed ?? [])])));
     // region - Pre-Check
     if (existingEntities.length === 0) { // We do not use default values on upsert.
       resolvedInput = fillDefaultValues(user, resolvedInput, entitySetting);
@@ -4696,6 +4769,16 @@ const internalCreateEntityRaw = async (
       if (isCreateOnlyFormImport(context, user)) {
         const existing = R.find((e) => e.standard_id === standardId, filteredEntities) ?? filteredEntities[0];
         return { element: existing, event: null, isCreation: false };
+      }
+      // Only entities of another type of the group match: the item goes to the one that absorbed it, never to a merge
+      if (isRedirectedImport(type, filteredEntities)) {
+        const survivor = selectRedirectTarget(standardId, resolvedInput.stix_id, filteredEntities);
+        const redirectedInput = { ...resolvedInput };
+        if (!isInputConfidenceMissing) {
+          // Capped above with the override of the received type
+          redirectedInput.confidence = controlCreateInputWithUserConfidence(user, rawInput as ObjectWithConfidence, survivor.entity_type).confidenceLevelToApply;
+        }
+        return await upsertRedirectedEntity(context, user, survivor, type, redirectedInput, { ...opts, locks: participantIds });
       }
       if (filteredEntities.length === 1) {
         const upsertEntityOpts = { ...opts, locks: participantIds, bypassIndividualUpdate: true, elementAlreadyResolved: true };
