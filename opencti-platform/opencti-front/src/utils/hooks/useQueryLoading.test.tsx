@@ -1,9 +1,11 @@
 import React, { Suspense } from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { RelayEnvironmentProvider, usePreloadedQuery } from 'react-relay';
+import { PreloadedQuery, RelayEnvironmentProvider, usePreloadedQuery } from 'react-relay';
 import { createMockEnvironment, MockPayloadGenerator } from 'relay-test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import useQueryLoading, { useQueryLoadingWithLoadQuery } from './useQueryLoading';
+import { alertEditionQuery } from '../../private/components/settings/activity/alerting/AlertEditionQuery';
+import type { AlertEditionQuery } from '../../private/components/settings/activity/alerting/__generated__/AlertEditionQuery.graphql';
 import { vocabularyEntriesQuery } from './useVocabularyEntries';
 import type { useVocabularyEntriesQuery } from './__generated__/useVocabularyEntriesQuery.graphql';
 
@@ -20,6 +22,21 @@ const Probe = ({ category }: { category: Category }) => {
   return (
     <Suspense fallback={<div data-testid="fallback">LOADING</div>}>
       <Body queryRef={queryRef} />
+    </Suspense>
+  );
+};
+
+const EntityBody = ({ queryRef }: { queryRef: PreloadedQuery<AlertEditionQuery> }) => {
+  usePreloadedQuery<AlertEditionQuery>(alertEditionQuery, queryRef);
+  return <div data-testid="entity">{queryRef.variables.id}</div>;
+};
+
+const EntityProbe = ({ id }: { id: string }) => {
+  const queryRef = useQueryLoading<AlertEditionQuery>(alertEditionQuery, { id });
+  if (!queryRef) return null;
+  return (
+    <Suspense fallback={<div data-testid="fallback">LOADING</div>}>
+      <EntityBody queryRef={queryRef} />
     </Suspense>
   );
 };
@@ -54,6 +71,33 @@ describe('useQueryLoading', () => {
 
     await resolve('second');
     expect(screen.getByTestId('rows').textContent).toBe('second');
+  });
+
+  it('shows the loader when the entity id changes instead of keeping the previous entity', async () => {
+    const env = createMockEnvironment();
+    const resolve = () => act(() => {
+      env.mock.resolveMostRecentOperation((operation) => MockPayloadGenerator.generate(operation));
+    });
+
+    const { rerender } = render(
+      <RelayEnvironmentProvider environment={env}>
+        <EntityProbe id="entity-1" />
+      </RelayEnvironmentProvider>,
+    );
+    await resolve();
+    expect(screen.getByTestId('entity').textContent).toBe('entity-1');
+
+    rerender(
+      <RelayEnvironmentProvider environment={env}>
+        <EntityProbe id="entity-2" />
+      </RelayEnvironmentProvider>,
+    );
+    // Suspense shows the fallback and hides the previous entity (React keeps it mounted but display:none).
+    expect(screen.getByTestId('fallback')).toBeTruthy();
+    expect(screen.getByTestId('entity').style.display).toBe('none');
+
+    await resolve();
+    expect(screen.getByTestId('entity').textContent).toBe('entity-2');
   });
 
   it('shows the loader on first load when the Suspense boundary sits above the hook', async () => {
