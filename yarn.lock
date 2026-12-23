@@ -18518,7 +18518,7 @@ __metadata:
     pmtiles: "npm:4.5.0"
     prop-types: "npm:15.8.1"
     qrcode: "npm:1.5.4"
-    ramda: "npm:0.32.0"
+    ramda: "npm:0.33.0"
     react: "npm:19.3.1"
     react-apexcharts: "npm:1.7.0"
     react-color: "npm:2.19.3"
@@ -18727,7 +18727,7 @@ __metadata:
     passport-local: "npm:1.0.0"
     proxy-addr: "npm:2.0.8"
     python-shell: "npm:5.0.0"
-    ramda: "npm:0.32.0"
+    ramda: "npm:0.33.0"
     rate-limiter-flexible: "npm:11.8.0"
     re2: "npm:1.27.2"
     sanitize-html: "npm:2.19.0"
@@ -20034,10 +20034,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ramda@npm:0.32.0":
-  version: 0.32.0
-  resolution: "ramda@npm:0.32.0"
-  checksum: 10c0/6ad24338813cbf91932f7f160e33af9159a540580a43386b974365a8c98b8aa63e2a9d98affa9b2ac4b6628ff34705ddf9ced8f2987c04e3562f58f202c41cf9
+"ramda@npm:0.33.0":
+  version: 0.33.0
+  resolution: "ramda@npm:0.33.0"
+  checksum: 10c0/9cdbe1885822ff17127bf148508660b5e06b4a31e3466bd99f392411b98fa8c883361ce99d8efa4521efc5c6e99c8fd940c774203e29139af453928f1cfc3aa3
   languageName: node
   linkType: hard
 
