@@ -11,6 +11,7 @@ import EETooltip from '../../common/entreprise_edition/EETooltip';
 import type { Theme } from '../../../../components/Theme';
 import {
   ConfigPresetForcedItems,
+  ConfigPresetRequiredBy,
   ConfigPresetSelection,
   countConfigPresetCheckedItems,
   countConfigPresetItems,
@@ -21,11 +22,12 @@ import {
 } from './configPresetSelection';
 import ConfigPresetProgressiveList from './ConfigPresetProgressiveList';
 import { isConfigPresetRowToggleClick } from './configPresetRowToggle';
+import { ConfigPresetTypeRequiredDescription } from './ConfigPresetDescription';
 import { ConfigPresetItemRow } from './ConfigPresetItemRow';
 
 interface ConfigPresetExpandableRowProps {
   label: string;
-  description?: string;
+  description?: ReactNode;
   checked: boolean | 'indeterminate';
   disabled?: boolean;
   // Next to the chevron: a choice that applies to the rows below
@@ -135,6 +137,7 @@ interface ConfigPresetSelectionAccordionProps<T extends ConfigPresetAccordionTyp
   types: ReadonlyArray<T>;
   selection: ConfigPresetSelection;
   forced: ConfigPresetForcedItems;
+  requiredBy: ConfigPresetRequiredBy;
   onSelectionChange: (selection: ConfigPresetSelection) => void;
   disabled?: boolean;
   // A type with more items than its first page is managed in a sub-view (the export)
@@ -159,6 +162,7 @@ const ConfigPresetSelectionAccordion = <T extends ConfigPresetAccordionType>({
   types,
   selection,
   forced,
+  requiredBy,
   onSelectionChange,
   disabled = false,
   onManageType,
@@ -180,6 +184,11 @@ const ConfigPresetSelectionAccordion = <T extends ConfigPresetAccordionType>({
   const isExpanded = (type: T) => expandedTypes[type.key] ?? (isExpandedByDefault?.(type) ?? false);
   const typeLabel = (type: T) => `${t_i18n(type.label)} (${countConfigPresetCheckedItems([type], selection, forced)}/${type.itemsPageInfo.globalCount})`;
   const typeState = (type: T) => getConfigPresetCheckboxState([type], selection, forced);
+  const typeDescription = (type: T) => {
+    const description = describeType(t_i18n, type);
+    const requiredCount = Object.keys(requiredBy[type.key] ?? {}).length;
+    return requiredCount > 0 ? <ConfigPresetTypeRequiredDescription description={description} count={requiredCount} /> : description;
+  };
   const isEmpty = (type: T) => type.itemsPageInfo.globalCount === 0;
   // An indeterminate checkbox checks its items on a click: when the ones left are the items that cannot be checked, it unchecks them instead
   const isEveryCheckableChecked = (toggled: ReadonlyArray<T>) => {
@@ -233,7 +242,7 @@ const ConfigPresetSelectionAccordion = <T extends ConfigPresetAccordionType>({
                   <div key={type.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <Checkbox
                       label={typeLabel(type)}
-                      description={describeType(t_i18n, type)}
+                      description={typeDescription(type)}
                       checked={typeState(type)}
                       onCheckedChange={(checked) => toggleType(type, checked === true)}
                     />
@@ -247,7 +256,7 @@ const ConfigPresetSelectionAccordion = <T extends ConfigPresetAccordionType>({
                 <ConfigPresetExpandableRow
                   key={type.key}
                   label={typeLabel(type)}
-                  description={describeType(t_i18n, type)}
+                  description={typeDescription(type)}
                   checked={typeState(type)}
                   disabled={disabled}
                   actions={renderTypeActions?.(type)}
@@ -260,7 +269,7 @@ const ConfigPresetSelectionAccordion = <T extends ConfigPresetAccordionType>({
                     getKey={(item) => item.key}
                     renderItem={(item) => (renderItem
                       ? renderItem(type, item)
-                      : <ConfigPresetItemRow typeKey={type.key} item={item} selection={selection} forced={forced} onSelectionChange={onSelectionChange} />)}
+                      : <ConfigPresetItemRow typeKey={type.key} item={item} selection={selection} forced={forced} requiredBy={requiredBy} onSelectionChange={onSelectionChange} />)}
                   />
                 </ConfigPresetExpandableRow>
               );

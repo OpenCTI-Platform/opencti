@@ -8,6 +8,7 @@ import {
   countConfigPresetItems,
   getConfigPresetCheckboxState,
   getConfigPresetForcedItems,
+  getConfigPresetRequiredBy,
   groupConfigPresetTypes,
   isConfigPresetItemSelected,
   isSingletonConfigPresetType,
@@ -200,5 +201,12 @@ describe('A selection of thousands of items', () => {
     }];
     const selection: ConfigPresetSelection = { groups: { mode: 'some', ids: ['a', 'c'] } };
     expect(getConfigPresetForcedItems(types, selection)).toEqual({ roles: ['role-1', 'role-a', 'role-1', 'role-c'] });
+  });
+
+  it('lists the selected items that require each forced item', () => {
+    const notifiers = ['a', 'b', 'c'].map((key) => ({ key, label: `Notifier ${key}`, translatable: false, dependsOn: [{ type: 'groups', key: 'group-1' }] }));
+    const selection: ConfigPresetSelection = { notifiers: { mode: 'some', ids: ['a', 'c'] } };
+    expect(getConfigPresetRequiredBy([{ key: 'notifiers', items: notifiers }], selection)).toEqual({ groups: { 'group-1': [notifiers[0], notifiers[2]] } });
+    expect(getConfigPresetRequiredBy([{ key: 'notifiers', items: notifiers }], {})).toEqual({});
   });
 });

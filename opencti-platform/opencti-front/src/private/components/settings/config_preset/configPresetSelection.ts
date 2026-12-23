@@ -10,11 +10,18 @@ export interface ConfigPresetTypeSelection {
 export type ConfigPresetSelection = Record<string, ConfigPresetTypeSelection>;
 // Item keys exported because a selected item depends on them, by type key
 export type ConfigPresetForcedItems = Record<string, readonly string[]>;
+// The selected items that require each forced item, by type key then item key
+export type ConfigPresetRequiredBy = Record<string, Record<string, ConfigPresetRequiringItem[]>>;
 export type ConfigPresetItemsFilter = 'all' | 'selected' | 'excluded';
 
 interface ExportableItem {
   readonly key: string;
   readonly dependsOn: ReadonlyArray<{ readonly type: string; readonly key: string }>;
+}
+
+export interface ConfigPresetRequiringItem {
+  readonly label: string;
+  readonly translatable: boolean;
 }
 
 interface CountedType {
@@ -98,6 +105,19 @@ export const getConfigPresetForcedItems = (types: ReadonlyArray<ExportableType>,
       (forced[dependency.type] ??= []).push(dependency.key);
     })));
   return forced;
+};
+
+export const getConfigPresetRequiredBy = (
+  types: ReadonlyArray<{ readonly key: string; readonly items: ReadonlyArray<ExportableItem & ConfigPresetRequiringItem> }>,
+  selection: ConfigPresetSelection,
+): ConfigPresetRequiredBy => {
+  const requiredBy: ConfigPresetRequiredBy = {};
+  types.forEach((type) => type.items
+    .filter((item) => isConfigPresetItemSelected(selection, type.key, item.key))
+    .forEach((item) => item.dependsOn.forEach((dependency) => {
+      ((requiredBy[dependency.type] ??= {})[dependency.key] ??= []).push(item);
+    })));
+  return requiredBy;
 };
 
 export const countConfigPresetItems = (types: ReadonlyArray<CountedType>): number => {
