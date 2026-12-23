@@ -116,7 +116,8 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // +3 by change-type-inferences-test (opencti#3571)
 // +6 by change-type-preview-test (opencti#3571)
 // +22 by label-merge-test (1 merged) and +8 by meta-ref-bulk-test, all deleted
-testCreatedCounter.malware = 137; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// +7 by middleware-add-inferred-ref-test
+testCreatedCounter.malware = 144; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -153,7 +154,8 @@ testCreatedCounter.relationship = 312;
 // Plus 1 created and deleted by workflow-reset-authorized-members-test
 // +10 by change-type-test (opencti#3571)
 // +7 by change-type-preview-test (opencti#3571)
-testCreatedCounter.report = 109;
+// +3 by middleware-add-inferred-ref-test
+testCreatedCounter.report = 112;
 // +7 by change-type-inferences-test (opencti#3571)
 testCreatedCounter.sighting = 17; // 3 created and deleted by relations-deduplication-test, 2 by the status distribution tests of stixCoreObject-test
 // 1 created and deleted by stixCyberObservable-test (software purl)
@@ -206,7 +208,8 @@ testUpdatedCounter.identity = 41;
 // 1 by ingestionDeduplication-domain-test (an edit in the platform), 1 by upsert-limit-dates-test (real dates upserted)
 // +1 by change-type-test (opencti#3571)
 // +1 by label-merge-test (a label added while a merge runs)
-testUpdatedCounter.malware = 30; // and 1 org sharing by the request access workflow tests, 3 by manipulate-knowledge-component-test (creator)
+// +5 by middleware-add-inferred-ref-test
+testUpdatedCounter.malware = 35; // and 1 org sharing by the request access workflow tests, 3 by manipulate-knowledge-component-test (creator)
 testUpdatedCounter.file = 27;
 testUpdatedCounter['intrusion-set'] = 23; // includes 5 by the investigation status tests of investigation-enrichment-test
 testUpdatedCounter['data-component'] = 7;
@@ -224,7 +227,8 @@ testUpdatedCounter.feedback = 1;
 // Includes 3 by workflow-reset-authorized-members-test (access restricted, status written, access reset by the transition)
 // Includes 2 by audit-test (audits breakdown), 1 status written by a transition in workflow-entity-write-test,
 // and 1 original creation date by log-test (not published: it is part of the report id)
-testUpdatedCounter.report = 39;
+// +4 by middleware-add-inferred-ref-test
+testUpdatedCounter.report = 43;
 testUpdatedCounter['course-of-action'] = 3;
 testUpdatedCounter['data-source'] = 1;
 testUpdatedCounter['external-reference'] = 1;
@@ -399,7 +403,8 @@ testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // +6 by change-type-inferences-test (opencti#3571)
 // +5 by change-type-preview-test (opencti#3571)
 // +21 by label-merge-test (the merged one has no delete event) and +8 by meta-ref-bulk-test
-testDeletedCounter.malware = 105; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// +7 by middleware-add-inferred-ref-test
+testDeletedCounter.malware = 112; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['malware-analysis'] = 2;
 testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;
@@ -424,7 +429,8 @@ testDeletedCounter.relationship = 25; // includes 5 created and deleted by stixR
 // Plus 1 created and deleted by workflow-reset-authorized-members-test
 // +10 by change-type-test (opencti#3571)
 // +7 by change-type-preview-test (opencti#3571)
-testDeletedCounter.report = 100;
+// +3 by middleware-add-inferred-ref-test
+testDeletedCounter.report = 103;
 testDeletedCounter.sighting = 7; // 3 created and deleted by relations-deduplication-test, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['ssh-key'] = 1;
 testDeletedCounter.task = 1;
