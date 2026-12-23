@@ -56,7 +56,7 @@ testCreatedCounter.iccid = 4;
 testCreatedCounter.identity = 67;
 testCreatedCounter.imei = 3;
 testCreatedCounter.imsi = 1;
-testCreatedCounter.incident = 18; // 2 created and deleted by upsert-limit-dates-test, 9 by short-id-protection-test (8 created, 1 restored)
+testCreatedCounter.incident = 22; // 2 created and deleted by upsert-limit-dates-test, 13 by short-id-protection-test (12 created, 1 restored)
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)
 // Includes 1 created and deleted by rule-component-test (indicator based on an IPv4)
@@ -200,7 +200,7 @@ testUpdatedCounter['course-of-action'] = 3;
 testUpdatedCounter['data-source'] = 1;
 testUpdatedCounter['external-reference'] = 1;
 testUpdatedCounter.grouping = 3;
-testUpdatedCounter.incident = 11; // 1 by upsert-limit-dates-test (severity upserted, dates kept), 6 by short-id-protection-test (short IDs given)
+testUpdatedCounter.incident = 14; // 1 by upsert-limit-dates-test (severity upserted, dates kept), 9 by short-id-protection-test (8 short IDs given, 1 validated draft)
 testUpdatedCounter.indicator = 35;
 // Counts for:
 // - 3 updated by killChainPhase-import-test
@@ -300,7 +300,7 @@ testDeletedCounter.grouping = 2;
 // Includes 1 by the status distribution tests of stixCoreObject-test
 // Includes 2 by the investigation status tests of investigation-enrichment-test
 testDeletedCounter.identity = 50;
-testDeletedCounter.incident = 15; // 2 by upsert-limit-dates-test, 7 by short-id-protection-test (one deleted twice: trash, restore, cleanup)
+testDeletedCounter.incident = 19; // 2 by upsert-limit-dates-test, 11 by short-id-protection-test (one deleted twice: trash, restore, cleanup)
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)
 // Includes 1 created and deleted by rule-component-test (indicator based on an IPv4)

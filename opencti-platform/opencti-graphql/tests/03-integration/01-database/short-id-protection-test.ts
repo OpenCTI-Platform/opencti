@@ -1,16 +1,21 @@
+import gql from 'graphql-tag';
 import { afterAll, describe, expect, it } from 'vitest';
-import { ADMIN_USER, testContext } from '../../utils/testQuery';
+import { ADMIN_USER, FIVE_MINUTES, testContext } from '../../utils/testQuery';
+import { validateDraftAndImport } from '../../utils/draftValidationHelper';
+import { queryAsAdmin, queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
 import { addIncident } from '../../../src/domain/incident';
 import { addReport } from '../../../src/domain/report';
 import { stixDomainObjectDelete } from '../../../src/domain/stixDomainObject';
-import { createEntity, mergeEntities, storeLoadByIdWithRefs, updateAttribute, updateAttributeFromLoadedWithRefs } from '../../../src/database/middleware';
+import { createEntity, deleteElementById, mergeEntities, storeLoadByIdWithRefs, updateAttribute, updateAttributeFromLoadedWithRefs } from '../../../src/database/middleware';
 import { fullEntitiesList, storeLoadById } from '../../../src/database/middleware-loader';
 import { ENTITY_TYPE_CONTAINER_REPORT, ENTITY_TYPE_INCIDENT } from '../../../src/schema/stixDomainObject';
 import { ENTITY_TYPE_DELETE_OPERATION } from '../../../src/modules/deleteOperation/deleteOperation-types';
-import { restoreDelete } from '../../../src/modules/deleteOperation/deleteOperation-domain';
+import { addDraftWorkspace } from '../../../src/modules/draftWorkspace/draftWorkspace-domain';
+import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../../../src/modules/draftWorkspace/draftWorkspace-types';
 import { FilterMode, FilterOperator } from '../../../src/generated/graphql';
 import { wait } from '../../../src/database/utils';
 import type { BasicStoreEntity } from '../../../src/types/store';
+import type { AuthContext } from '../../../src/types/user';
 
 // The short ID (IR-42) and its sequence (42) are given by the platform only:
 // no create, upsert, synchronized upsert, patch or merge may write them from an input.
@@ -30,8 +35,8 @@ const givePlatformShortId = async (id: string, type: string, shortId: string, se
   ]);
 };
 
-const loadShortId = async (id: string, type: string) => {
-  const element = await storeLoadById<BasicStoreEntity>(testContext, ADMIN_USER, id, type) as Record<string, any>;
+const loadShortId = async (id: string, type: string, context: AuthContext = testContext) => {
+  const element = await storeLoadById<BasicStoreEntity>(context, ADMIN_USER, id, type) as Record<string, any>;
   return { shortId: element[SHORT_ID], sequence: element[SHORT_ID_SEQUENCE] };
 };
 
@@ -129,7 +134,44 @@ describe('Short ID protection', () => {
     expect(await loadShortId(target.id, ENTITY_TYPE_INCIDENT)).toEqual({ shortId: 'IR-32', sequence: 32 });
   });
 
-  it('RFC-OCTI-0025/TST-009 should keep the short ID on a restore from the trash', async () => {
+  it('RFC-OCTI-0025/TST-034 should not match an incoming entity on the short ID of a stored one', async () => {
+    const stored = await createIncident(`Short ID match stored ${Date.now()}`);
+    await givePlatformShortId(stored.id, ENTITY_TYPE_INCIDENT, 'IR-51', 51);
+    const forged = { [SHORT_ID]: 'IR-51', [SHORT_ID_SEQUENCE]: 51 };
+    // Plain creation, then full synchronization
+    const incoming = await createIncident(`Short ID match incoming ${Date.now()}`, forged);
+    expect(incoming.id).not.toBe(stored.id);
+    const input = { name: `Short ID match synchronized ${Date.now()}`, created: PUBLISHED, ...forged };
+    const synchronized = await createEntity({ ...testContext, synchronizedUpsert: true }, ADMIN_USER, input, ENTITY_TYPE_INCIDENT);
+    createdIds.push({ id: synchronized.id, type: ENTITY_TYPE_INCIDENT });
+    expect(synchronized.id).not.toBe(stored.id);
+    // The stored entity is untouched, and it stays the only one with this short ID
+    const after = await storeLoadById<BasicStoreEntity>(testContext, ADMIN_USER, stored.id, ENTITY_TYPE_INCIDENT);
+    expect(after.name).toBe(stored.name);
+    expect(await loadShortId(stored.id, ENTITY_TYPE_INCIDENT)).toEqual({ shortId: 'IR-51', sequence: 51 });
+    expect((await loadShortId(incoming.id, ENTITY_TYPE_INCIDENT)).shortId).not.toBe('IR-51');
+    expect((await loadShortId(synchronized.id, ENTITY_TYPE_INCIDENT)).shortId).not.toBe('IR-51');
+  });
+
+  it('RFC-OCTI-0025/TST-030 should keep the short ID of an entity edited in a draft, in the draft and once it is validated', async () => {
+    const incident = await createIncident(`Short ID draft edit ${Date.now()}`);
+    await givePlatformShortId(incident.id, ENTITY_TYPE_INCIDENT, 'IR-61', 61);
+    const draft = await addDraftWorkspace(testContext, ADMIN_USER, { name: `Short ID draft edit ${Date.now()}` });
+    const draftContext = { ...testContext, draft_context: draft.id };
+    try {
+      const description = 'Edited in a draft';
+      await updateAttribute(draftContext, ADMIN_USER, incident.id, ENTITY_TYPE_INCIDENT, [{ key: 'description', value: [description] }]);
+      expect(await loadShortId(incident.id, ENTITY_TYPE_INCIDENT, draftContext)).toEqual({ shortId: 'IR-61', sequence: 61 });
+      await validateDraftAndImport(draft.id);
+      const validated = await storeLoadById<BasicStoreEntity>(testContext, ADMIN_USER, incident.id, ENTITY_TYPE_INCIDENT);
+      expect(validated.description).toBe(description);
+      expect(await loadShortId(incident.id, ENTITY_TYPE_INCIDENT)).toEqual({ shortId: 'IR-61', sequence: 61 });
+    } finally {
+      await deleteElementById(testContext, ADMIN_USER, draft.id, ENTITY_TYPE_DRAFT_WORKSPACE);
+    }
+  }, FIVE_MINUTES);
+
+  it('RFC-OCTI-0025/TST-009 RFC-OCTI-0025/TST-070 should keep the short ID on a restore from the trash, whatever the client sends', async () => {
     const incident = await createIncident(`Short ID restore ${Date.now()}`);
     await givePlatformShortId(incident.id, ENTITY_TYPE_INCIDENT, 'IR-41', 41);
     await stixDomainObjectDelete(testContext, ADMIN_USER, incident.id, ENTITY_TYPE_INCIDENT);
@@ -141,7 +183,17 @@ describe('Short ID protection', () => {
     const [deleteOperation] = await fullEntitiesList(testContext, ADMIN_USER, [ENTITY_TYPE_DELETE_OPERATION], { filters });
     // The lock refuses an element deleted less than 5 seconds ago (redisFetchLatestDeletions)
     await wait(5500);
-    await restoreDelete(testContext, ADMIN_USER, deleteOperation.id);
+    // The API takes the id of the delete operation only: a forged number is refused as an argument...
+    const forgedArguments = await queryAsAdmin({
+      query: gql`mutation ForgedRestore($id: ID!) { deleteOperationRestore(id: $id, x_opencti_short_id: "IR-7", x_opencti_short_id_sequence: 7) }`,
+      variables: { id: deleteOperation.id },
+    });
+    expect(forgedArguments.errors?.[0].message).toContain('Unknown argument "x_opencti_short_id"');
+    // ... and ignored as a variable
+    await queryAsAdminWithSuccess({
+      query: gql`mutation Restore($id: ID!) { deleteOperationRestore(id: $id) }`,
+      variables: { id: deleteOperation.id, [SHORT_ID]: 'IR-7', [SHORT_ID_SEQUENCE]: 7 },
+    });
     expect(await loadShortId(incident.id, ENTITY_TYPE_INCIDENT)).toEqual({ shortId: 'IR-41', sequence: 41 });
   });
 });
