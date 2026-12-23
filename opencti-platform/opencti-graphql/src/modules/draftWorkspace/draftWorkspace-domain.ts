@@ -13,7 +13,15 @@ import {
   timeSeriesEntities,
   updateAttribute,
 } from '../../database/middleware';
-import { type EntityOptions, fullEntitiesList, fullRelationsList, pageEntitiesConnection, pageRelationsConnection, storeLoadById } from '../../database/middleware-loader';
+import {
+  type EntityOptions,
+  fullEntitiesList,
+  fullRelationsList,
+  internalLoadById,
+  pageEntitiesConnection,
+  pageRelationsConnection,
+  storeLoadById,
+} from '../../database/middleware-loader';
 import { pushBundleToWorker } from '../../database/rabbitmq';
 import { notify, setEditContext } from '../../database/redis';
 import { buildStixBundle } from '../../database/stix-2-1-converter';
@@ -761,7 +769,7 @@ export const resolveIdRepresentatives = async (
   }
   await checkAndReturnDraft(context, user, draftId);
   const draftContext = { ...context, draft_context: draftId };
-  const entities = await elFindByIds<BasicStoreCommon>(draftContext, user, ids) as BasicStoreCommon[];
+  const entities = await elFindByIds<BasicStoreCommon>(draftContext, user, ids, { indices: [READ_INDEX_DRAFT_OBJECTS] }) as BasicStoreCommon[];
   return ids.map((id) => {
     const entity = entities.find((e) => e.standard_id === id || e.internal_id === id);
     return {
@@ -918,9 +926,8 @@ export const getEntityFields = async (
   const { draftId, entityId } = args;
   await checkAndReturnDraft(context, user, draftId);
   const draftContext = { ...context, draft_context: draftId };
-  const entities = await elFindByIds<BasicStoreCommon>(draftContext, user, [entityId], { includeDeletedInDraft: true }) as BasicStoreCommon[];
-  const entity = entities[0];
-  if (!entity) return [];
+  const entity = await internalLoadById<BasicStoreCommon>(draftContext, user, entityId, { includeDeletedInDraft: true, indices: [READ_INDEX_DRAFT_OBJECTS] });
+  if (!entity || !entity.draft_ids?.includes(draftId)) return [];
 
   return Object.entries(entity)
     .filter(([key, value]) => {
