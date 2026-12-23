@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { filterTargetByExisting } from '../../../src/database/middleware';
+import { INDEX_INFERRED_RELATIONSHIPS, INDEX_STIX_CORE_RELATIONSHIPS } from '../../../src/database/utils';
 import { RELATION_RELATED_TO } from '../../../src/schema/stixCoreRelationship';
 import { testContext } from '../../utils/testQuery';
 
@@ -9,6 +10,8 @@ import { testContext } from '../../utils/testQuery';
 vi.mock('../../../src/utils/markingDefinition-utils', () => ({
   cleanMarkings: vi.fn().mockResolvedValue([]),
 }));
+
+vi.mock('../../../src/python/pythonBridge', () => ({}));
 
 const ATTACK_PATTERN = 'Attack-Pattern';
 const targetEntity = { internal_id: 'target-entity', entity_type: ATTACK_PATTERN } as any;
@@ -137,5 +140,58 @@ describe('filterTargetByExisting correctness', () => {
     const targets = Array.from({ length: 500 }).map((_, i) => dep('a', RELATION_RELATED_TO, i !== 250)); // one undated entry among 500
     const { redirects } = await filter(sources, targets);
     expect(redirects).toEqual([]); // the single undated entry at index 250 should still be found
+  });
+
+  describe('preserveDateDistinctCoreRelations (cross-type merge)', () => {
+    const filterPreservingDates = (sources: any[], targets: any[]) => filterTargetByExisting(
+      testContext,
+      targetEntity,
+      'from',
+      { i_relations_from: sources, i_relations_to: [] } as any,
+      { i_relations_from: targets, i_relations_to: [] } as any,
+      { preserveDateDistinctCoreRelations: true },
+    );
+
+    const datedDep = (internalId: string, relId: string, startTime?: string, stopTime?: string, index = `${INDEX_STIX_CORE_RELATIONSHIPS}-000001`) => ({
+      _index: 'test_index',
+      internal_id: internalId,
+      entity_type: ATTACK_PATTERN,
+      name: `entity-${internalId}`,
+      i_relation: {
+        _index: index,
+        internal_id: relId,
+        entity_type: RELATION_RELATED_TO,
+        fromId: 'some-from-id',
+        fromType: ATTACK_PATTERN,
+        toId: internalId,
+        toType: ATTACK_PATTERN,
+        ...(startTime ? { start_time: startTime } : {}),
+        ...(stopTime ? { stop_time: stopTime } : {}),
+      },
+    });
+
+    it('keeps date-distinct source relations to the same object and when target has an undated relation', async () => {
+      const s1 = datedDep('a', 'rel-2023', '2023-01-01T00:00:00.000Z', '2023-12-31T00:00:00.000Z');
+      const s2 = datedDep('a', 'rel-2024', '2024-01-01T00:00:00.000Z', '2024-12-31T00:00:00.000Z');
+      const targetUndated = datedDep('a', 'rel-target-undated');
+      const { redirects } = await filterPreservingDates([s1, s2], [targetUndated]);
+      expect(redirects.map((r) => r.i_relation.internal_id)).toEqual(['rel-2023', 'rel-2024']);
+    });
+
+    it('still filters exact same-date matches on direct target relations and dedupes identical source relations', async () => {
+      const s1 = datedDep('a', 'rel-2023-a', '2023-01-01T00:00:00.000Z', '2023-12-31T00:00:00.000Z');
+      const s1Dup = datedDep('a', 'rel-2023-b', '2023-01-01T00:00:00.000Z', '2023-12-31T00:00:00.000Z');
+      const sMatchingTarget = datedDep('a', 'rel-2024-src', '2024-01-01T00:00:00.000Z', '2024-12-31T00:00:00.000Z');
+      const target2024 = datedDep('a', 'rel-2024-tgt', '2024-01-01T00:00:00.000Z', '2024-12-31T00:00:00.000Z');
+      const { redirects } = await filterPreservingDates([s1, s1Dup, sMatchingTarget], [target2024]);
+      expect(redirects.map((r) => r.i_relation.internal_id)).toEqual(['rel-2023-a']);
+    });
+
+    it('does not drop a direct source relation because of a matching inferred target relation', async () => {
+      const sourceDirect = datedDep('a', 'rel-direct');
+      const targetInferred = datedDep('a', 'rel-inferred', undefined, undefined, `${INDEX_INFERRED_RELATIONSHIPS}-000001`);
+      const { redirects } = await filterPreservingDates([sourceDirect], [targetInferred]);
+      expect(redirects.map((r) => r.i_relation.internal_id)).toEqual(['rel-direct']);
+    });
   });
 });

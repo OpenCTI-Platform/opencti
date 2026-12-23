@@ -8,19 +8,22 @@ import { isOrganizationUnrestrictedForEntityType, isUserHasCapability, KNOWLEDGE
 import { controlUserConfidenceAgainstElement } from '../utils/confidence-level';
 import { getDraftContext } from '../utils/draftContext';
 import { CROSS_TYPE_MERGE_FEATURE_FLAG, isFeatureEnabled, logApp } from '../config/conf';
-import { ForbiddenAccess, FunctionalError, LOCK_ERROR, LockTimeoutError, TYPE_LOCK_ERROR } from '../config/errors';
+import { ALREADY_DELETED_ERROR, ForbiddenAccess, FunctionalError, LOCK_ERROR, LockTimeoutError, TYPE_LOCK_ERROR } from '../config/errors';
 import { lockResources } from '../lock/master-lock';
-import { createEntity, mergeRelationsRaw, storeLoadByIdsWithRefs, storeLoadByIdWithRefs, throwRestrictedEntityExists } from './middleware';
-import { fullRelationsList, internalFindByIds, topRelationsList } from './middleware-loader';
+import { createEntity, mergeEntities, mergeRelationsRaw, storeLoadByIdsWithRefs, storeLoadByIdWithRefs, throwRestrictedEntityExists } from './middleware';
+import { fullEntitiesList, fullRelationsList, internalFindByIds, topRelationsList } from './middleware-loader';
 import { deleteElementById } from './middleware';
 import { elBulk, elRawSearch, elRawUpdateByQuery, elRefreshIndices, elReplace, isImpactedTypeAndSide } from './engine';
-import { READ_DATA_INDICES, READ_INDEX_INFERRED_RELATIONSHIPS, READ_INDEX_STIX_CORE_RELATIONSHIPS, READ_RELATIONSHIPS_INDICES } from './utils';
+import { isInferredIndex, READ_DATA_INDICES, READ_INDEX_INFERRED_RELATIONSHIPS, READ_INDEX_STIX_CORE_RELATIONSHIPS, READ_RELATIONSHIPS_INDICES } from './utils';
 import { checkStixCoreRelationshipMapping } from './stix';
 import { getDroppedRefs, getTypeConversionTargets, isTypeConversionAllowed, RelationConversionAction, resolveRelationConversion } from './type-conversion';
 import { buildMergeEvent } from './stream/stream-utils';
 import { publishMergeEventToStream } from './stream/stream-handler';
 import {
   redisDeleteChangeTypePendingEvent,
+  redisDeleteChangeTypePendingMerge,
+  redisGetChangeTypePendingMerge,
+  redisSetChangeTypePendingMerge,
   redisGetChangeTypePendingEvent,
   redisPeekChangeTypePendingRules,
   redisPushChangeTypePendingRules,
@@ -31,16 +34,17 @@ import type { MergeEvent } from '../types/event';
 import { getEntitiesListFromCache } from './cache';
 import { moveAllFilesFromEntityToAnother } from './file-storage';
 import { extractEntityRepresentativeName } from './entity-representative';
-import { buildRefRelationKey, INPUT_CREATED_BY, INPUT_GRANTED_REFS, INPUT_MARKINGS, isAbstract } from '../schema/general';
+import { ABSTRACT_STIX_CORE_RELATIONSHIP, buildRefRelationKey, INPUT_CREATED_BY, INPUT_GRANTED_REFS, INPUT_MARKINGS, isAbstract } from '../schema/general';
 import { getParentTypes } from '../schema/schemaUtils';
 import { schemaAttributesDefinition } from '../schema/schema-attributes';
 import { generateAliasesIdsForInstance, generateStandardId } from '../schema/identifier';
 import { isStixCoreRelationship, RELATION_RELATED_TO } from '../schema/stixCoreRelationship';
+import { RELATION_GRANTED_TO } from '../schema/stixRefRelationship';
 import { ENTITY_TYPE_STATUS } from '../schema/internalObject';
 import { getCustomFieldDefinitions, isCustomFieldDefinitionOfEntityType } from '../modules/customField/custom-field-cache';
 import type { BasicStoreEntityCustomFieldDefinition, CustomFieldValue } from '../modules/customField/custom-field-types';
 import { cleanupEntityWorkflow, hasPendingWorkflowTransition } from '../modules/workflow/domain/workflow-domain';
-import { StatusScope } from '../generated/graphql';
+import { FilterMode, StatusScope } from '../generated/graphql';
 import { FROM_START_STR, now, UNTIL_END_STR } from '../utils/format';
 import { dateForEndAttributes, dateForStartAttributes } from '../schema/fieldDataAdapter';
 import { ENTITY_TYPE_CONTAINER_NOTE } from '../schema/stixDomainObject';
@@ -203,15 +207,23 @@ const checkChangeTypeExecution = async (context: AuthContext, user: AuthUser, en
   controlUserConfidenceAgainstElement(user, entity);
 };
 
-// Refused with the reasons of PRD 6.2. When an entity of the new type already exists, the user is told to merge instead.
-export const checkChangeType = async (context: AuthContext, user: AuthUser, entity: BasicStoreEntity, targetType: string) => {
+// The checks a merge of two entities of different types shares with a change of type: the existing entity of the new type
+// is the one the entity is merged into, so it doesn't refuse it
+export const checkTypeConversion = async (context: AuthContext, user: AuthUser, entity: BasicStoreEntity, targetType: string) => {
   await checkChangeTypeExecution(context, user, entity);
   if (!isTypeConversionAllowed(entity.entity_type, targetType)) {
     throw FunctionalError('Cannot change the type of this entity into this type', { sourceType: entity.entity_type, targetType });
   }
+  // The entity keeps its confidence under the new type: check the destination type's override before any write
+  controlUserConfidenceAgainstElement(user, { ...entity, entity_type: targetType });
   if (await hasPendingWorkflowTransition(context, user, entity.internal_id)) {
     throw FunctionalError('Cannot change the type of an entity while a workflow transition is running', { id: entity.internal_id, doc_code: 'CHANGE_TYPE_WORKFLOW_PENDING' });
   }
+};
+
+// Refused with the reasons of PRD 6.2. When an entity of the new type already exists, the user is told to merge instead.
+export const checkChangeType = async (context: AuthContext, user: AuthUser, entity: BasicStoreEntity, targetType: string) => {
+  await checkTypeConversion(context, user, entity, targetType);
   const targetIds = targetIdentityIds(entity, targetType);
   const found = await internalFindByIds<BasicStoreEntity>(context, SYSTEM_USER, targetIds, { type: targetType }) as BasicStoreEntity[];
   const existing = found.filter((e) => e.internal_id !== entity.internal_id);
@@ -299,20 +311,52 @@ export const isEmptyFieldValue = (name: string, value: unknown) => isEmptyValue(
 // Created by the platform, not the user: the user may not have these markings or see the author, and the change must not
 // fail for it. Published as any creation: a platform that replays the change through a stream gets the note from it
 // (see mergeAsChangeOfType).
-const createDroppedValuesNote = async (context: AuthContext, entity: StoreEntity, targetType: string, dropped: DroppedValues) => {
+// In a merge, the notes are about the absorbed entity. If a run is retried after creating some of them and before
+// changing the document, existing notes for the same audience are reused so none are duplicated or skipped.
+const droppedValuesNoteAbstract = (entity: StoreEntity, survivor?: BasicStoreEntity) => {
   const name = extractEntityRepresentativeName(entity);
+  return survivor ? `Values from absorbed ${entity.entity_type} ${name}` : `Values from ${entity.entity_type} ${name}`;
+};
+
+const findDroppedValuesNotes = async (context: AuthContext, entity: StoreEntity, abstract: string) => {
+  const notes = await fullEntitiesList<BasicStoreEntity>(context, SYSTEM_USER, [ENTITY_TYPE_CONTAINER_NOTE], {
+    filters: {
+      mode: FilterMode.And,
+      filters: [{ key: ['objects'], values: [entity.internal_id] }],
+      filterGroups: [],
+    },
+  });
+  return notes.filter((note) => (note as any).attribute_abstract === abstract);
+};
+
+const grantedOrganizationsKey = (organizationIds: string[]) => unique(organizationIds).sort().join(',');
+
+export const createDroppedValuesNote = async (context: AuthContext, entity: StoreEntity, targetType: string, dropped: DroppedValues, survivor?: BasicStoreEntity) => {
+  const name = extractEntityRepresentativeName(entity);
+  const abstract = droppedValuesNoteAbstract(entity, survivor);
+  const existingNotes = survivor ? await findDroppedValuesNotes(context, entity, abstract) : [];
+  const grantedKey = buildRefRelationKey(RELATION_GRANTED_TO);
+  const intro = survivor
+    ? `${entity.entity_type} \`${name}\` merged into ${targetType} \`${extractEntityRepresentativeName(survivor)}\`. ${targetType} has no field for these values:`
+    : `\`${name}\` changed from ${entity.entity_type} to ${targetType}. ${targetType} has no field for these values:`;
   const entityMarkingIds = (entity[INPUT_MARKINGS] ?? []).map((m) => m.internal_id);
   const createNote = (values: DroppedValue[], organizationIds: string[]) => {
     const rows = values.map(({ label, display }) => `| ${label} | ${formatNoteCell(display)} |`);
     const content = [
-      `\`${name}\` changed from ${entity.entity_type} to ${targetType}. ${targetType} has no field for these values:`,
+      intro,
       '',
       '| Field | Value |',
       '|---|---|',
       ...rows,
     ].join('\n');
+    const targetOrgsKey = grantedOrganizationsKey(organizationIds);
+    const existing = existingNotes.find((note) => (note as any).content === content
+      && grantedOrganizationsKey((note as any)[grantedKey] ?? []) === targetOrgsKey);
+    if (existing) {
+      return Promise.resolve(existing);
+    }
     const input = {
-      attribute_abstract: `Values from ${entity.entity_type} ${name}`,
+      attribute_abstract: abstract,
       content,
       objects: [entity.internal_id],
       objectMarking: unique([...entityMarkingIds, ...values.flatMap((value) => value.markingIds ?? [])]),
@@ -598,6 +642,37 @@ const convertRelationsPage = async (
   return { converted: converted.map((r) => r.internal_id), duplicates: duplicates.map(({ relation }) => relation.internal_id) };
 };
 
+// Merge: a relation of the absorbed entity identical to one of the survivor once its end is replaced by the survivor (same
+// type, other end and dates, dated ones included) is combined into it, as identical relations are combined in a change of
+// type. The relations of each type are read page by page.
+const combineWithSurvivor = async (context: AuthContext, entityId: string, survivorId: string, relationshipTypes: string[]) => {
+  let combined = 0;
+  for (const relationshipType of relationshipTypes) {
+    const callback = async (relations: BasicStoreRelation[]) => {
+      const otherIds = unique(relations.map((r) => (r.fromId === entityId ? r.toId : r.fromId)));
+      const survivors = await findExistingRelations(context, survivorId, relationshipType, otherIds);
+      for (const relation of relations) {
+        const fromId = relation.fromId === entityId ? survivorId : relation.fromId;
+        const toId = relation.toId === entityId ? survivorId : relation.toId;
+        const survivorRelationId = survivors.get(relationKey(fromId, toId, relation.start_time, relation.stop_time));
+        if (survivorRelationId) {
+          await mergeRelationsRaw(context, SYSTEM_USER, survivorRelationId, [relation.internal_id]);
+          combined += 1;
+        }
+      }
+    };
+    await fullRelationsList<BasicStoreRelation>(context, SYSTEM_USER, relationshipType, {
+      fromOrToId: entityId,
+      indices: [READ_INDEX_STIX_CORE_RELATIONSHIPS],
+      callback,
+    });
+  }
+  if (combined > 0) {
+    await elRefreshIndices([READ_INDEX_STIX_CORE_RELATIONSHIPS]);
+  }
+  return combined;
+};
+
 const listGroupPage = (context: AuthContext, entityId: string, group: ChangeTypeRelationGroup) => {
   const ends = group.side === 'from'
     ? { fromId: entityId, toTypes: [group.otherType] }
@@ -700,8 +775,33 @@ const deleteDroppedContent = async (
   targetType: string,
   removedGroups: ChangeTypeRelationGroup[],
   rules: RuleRuntime[],
+  survivorId?: string,
 ) => {
   let removed = 0;
+  // Relations between the two entities of a merge: not part of the plan, so not of the progress either
+  let linked = 0;
+  // Merge: the relations between the two entities would link the survivor to itself
+  if (survivorId) {
+    const between = (fromId: string, toId: string) => fullRelationsList<BasicStoreRelation>(context, SYSTEM_USER, ABSTRACT_STIX_CORE_RELATIONSHIP, {
+      fromId, toId, baseData: true,
+    });
+    const linking = [...await between(entity.internal_id, survivorId), ...await between(survivorId, entity.internal_id)];
+    const direct = linking.filter((relation) => !isInferredIndex(relation._index));
+    await cleanupInferencesOfDependencies(direct.map((r) => r.internal_id), rules);
+    for (const relation of direct) {
+      await deleteElementById(context, SYSTEM_USER, relation.internal_id, relation.entity_type, CHANGE_TYPE_SILENT_WRITE);
+      linked += 1;
+    }
+    // An inference still there (its rule or the rule engine is off, for example): only the rule user can delete it, and its
+    // deletion is published, as for any inference. The cleanup above may have deleted it already.
+    for (const relation of linking.filter((r) => isInferredIndex(r._index))) {
+      try {
+        await deleteElementById(context, RULE_MANAGER_USER, relation.internal_id, relation.entity_type);
+      } catch (err: any) {
+        if (err.extensions?.code !== ALREADY_DELETED_ERROR) throw err;
+      }
+    }
+  }
   const droppedRefs = getDroppedRefs(entity.entity_type, targetType);
   for (const ref of droppedRefs) {
     const refRelations = await fullRelationsList<BasicStoreRelation>(context, SYSTEM_USER, ref.databaseName, { fromId: entity.internal_id, baseData: true });
@@ -721,7 +821,7 @@ const deleteDroppedContent = async (
   }
   // The workflow instance follows the old type's workflow: the next read creates one for the new type
   await cleanupEntityWorkflow(context, SYSTEM_USER, entity);
-  return { removed };
+  return { removed, linked };
 };
 
 // The rules a change of type follows: none when the rule engine runs nowhere in the cluster, as for a rule activation.
@@ -785,6 +885,11 @@ export const applyQueuedRules = async (entityId: string, rules: RuleRuntime[], o
   return failed;
 };
 
+// Applies what is left in the queue of an entity, with the activated rules: what a merge into it could not apply
+export const applyPendingRules = async (context: AuthContext, entityId: string) => {
+  return applyQueuedRules(entityId, await getChangeTypeRules(context));
+};
+
 // Inferences cleaned while the entity still has its old type: once it is retyped, an inference the new type doesn't allow
 // can't be converted to STIX any more, and its deletion would publish no delete event.
 // - inferences built on the relations to convert: the rules apply again to their new type once they are converted;
@@ -798,6 +903,8 @@ const cleanInferencesBeforeRetype = async (
   groups: ChangeTypeRelationGroup[],
   types: { fromType: string; toType: string },
   rules: RuleRuntime[],
+  // Entity whose queue gets the rules to apply: the survivor in a merge, which deletes the changed entity
+  queueId: string,
 ) => {
   if (rules.length === 0) return;
   const { fromType, toType } = types;
@@ -810,7 +917,7 @@ const cleanInferencesBeforeRetype = async (
     const callback = async (relations: BasicStoreRelation[]) => {
       const ids = relations.map((r) => r.internal_id);
       await cleanupInferencesOfDependencies(ids, toClean);
-      await queueRulesApplication(entityId, ids, toApply);
+      await queueRulesApplication(queueId, ids, toApply);
     };
     await fullRelationsList<BasicStoreRelation>(context, SYSTEM_USER, group.relationshipType, {
       ...endsOf(group), indices: [index], baseData: true, callback,
@@ -924,14 +1031,17 @@ export const resolveInitialStatus = async (context: AuthContext, targetType: str
 
 // Step 2: what the entity document becomes, computed before anything is written
 type DroppedValues = Awaited<ReturnType<typeof computeDroppedValues>>;
-const computeDocumentChange = async (context: AuthContext, entity: StoreEntity, targetType: string, dropped: DroppedValues) => {
-  const standardId = generateStandardId(targetType, { ...entity, entity_type: targetType });
-  const aliasIds: string[] = generateAliasesIdsForInstance({ ...entity, entity_type: targetType });
+// Merge mode: the entity keeps its ids until the merge, so that no two entities share a standard id meanwhile. The merge
+// moves its standard id to the survivor; its alias ids go to the redirect ids. Its status isn't copied to the survivor.
+const computeDocumentChange = async (context: AuthContext, entity: StoreEntity, targetType: string, dropped: DroppedValues, isMerge = false) => {
+  const standardId = isMerge ? entity.standard_id : generateStandardId(targetType, { ...entity, entity_type: targetType });
+  const aliasIds: string[] = isMerge ? (entity.i_aliases_ids ?? []) : generateAliasesIdsForInstance({ ...entity, entity_type: targetType });
   const stixIds = unique([...(entity.x_opencti_stix_ids ?? []), entity.standard_id]).filter((id) => id !== standardId);
   // Alias ids are computed with the type: the old ones are kept for the redirect of later imports (opencti#20692 adds
   // them to the id lookup; until then, no lookup reads them)
-  const redirectIds = unique([...((entity as any).i_redirect_ids ?? []), ...(entity.i_aliases_ids ?? [])]).filter((id) => !aliasIds.includes(id));
-  const status = await resolveInitialStatus(context, targetType);
+  const redirectIds = unique([...((entity as any).i_redirect_ids ?? []), ...(entity.i_aliases_ids ?? [])])
+    .filter((id) => isMerge || !aliasIds.includes(id));
+  const status = isMerge ? undefined : await resolveInitialStatus(context, targetType);
   // Files are stored under a path that holds the type: they move with it (see moveEntityFiles)
   const filePath = (type: string) => `/${type}/${entity.internal_id}/`;
   const files = (entity.x_opencti_files ?? []).map((file) => ({ ...file, id: file.id.replace(filePath(entity.entity_type), filePath(targetType)) }));
@@ -996,9 +1106,13 @@ export const changeEntityType = async (
   onProgress: (progress: ChangeTypeProgress) => Promise<void> = async () => {},
   // Rules whose inferences follow the change: the activated ones by default.
   // withNote is false for a replay of a change of type made on another platform: its note comes through the stream.
-  opts: { rules?: RuleRuntime[]; withNote?: boolean } = {},
+  // mergeInto: the first step of a merge into that entity, of the new type (see mergeAcrossTypes). Silent: the merge
+  // publishes the only event, and mergeAcrossTypes drains the queued rules once the final merge releases its locks.
+  // lock: held by the caller over the whole merge, which covers the entity and the ids of the new type.
+  opts: { rules?: RuleRuntime[]; withNote?: boolean; mergeInto?: BasicStoreEntity; lock?: { signal: AbortSignal } } = {},
 ): Promise<ChangeTypeResult> => {
-  const { withNote = true } = opts;
+  const { withNote = true, mergeInto } = opts;
+  const survivorId = mergeInto?.internal_id;
   const { fromType, toType } = types;
   // Duration of each step in ms, logged at the end: heavy entities can take a while
   const timings: Record<string, number> = {};
@@ -1010,6 +1124,9 @@ export const changeEntityType = async (
   let lock: { signal: AbortSignal; unlock: () => Promise<void> } | undefined;
   let result: ChangeTypeResult;
   let rules: RuleRuntime[] = [];
+  // The rules clean and queue inferences for deleted, converted, and impacted kept relations;
+  // in a merge, mergeAcrossTypes drains the queued rules once the final merge has released its locks
+  const applyRulesHere = !opts.mergeInto;
   // The progress counts the relations removed and converted, the document, then the inference steps when rules are active:
   // the cleanup before the retype, the rules applied on the converted relations and the end of the rules applied once unlocked.
   // It only reaches 100% once they are done.
@@ -1021,8 +1138,8 @@ export const changeEntityType = async (
       throw FunctionalError('Cannot find the entity to change', { id: entityId });
     }
     // The ids of the new type are locked too, as a creation locks them: an import of the new type waits for the change
-    const currentLock = await lockResources([entityId, ...targetIdentityIds(loaded, toType)]);
-    lock = currentLock;
+    const currentLock = opts.lock ?? await lockResources([entityId, ...targetIdentityIds(loaded, toType)]);
+    if (!opts.lock) lock = currentLock as { signal: AbortSignal; unlock: () => Promise<void> };
     const entity = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, entityId);
     if (!entity) {
       throw FunctionalError('Cannot find the entity to change', { id: entityId });
@@ -1033,16 +1150,18 @@ export const changeEntityType = async (
     }
     if (isResume) {
       await checkChangeTypeExecution(context, user, entity as unknown as BasicStoreEntity);
+    } else if (mergeInto) {
+      await checkTypeConversion(context, user, entity as unknown as BasicStoreEntity, toType);
     } else {
       await checkChangeType(context, user, entity as unknown as BasicStoreEntity, toType);
     }
     endStep('load');
     rules = opts.rules ?? await getChangeTypeRules(context);
-    const groups = await computeRelationGroups(context, entityId, fromType, toType);
+    const groups = await computeRelationGroups(context, entityId, fromType, toType, { excludedOtherIds: survivorId ? [survivorId] : [] });
     const toConvert = groups.filter((g) => g.action !== RelationConversionAction.Kept && g.action !== 'removed');
     const toRemove = groups.filter((g) => g.action === 'removed');
     const toConvertCount = toConvert.reduce((total, g) => total + g.count, 0);
-    const inferenceSteps = rules.length > 0 ? toConvertCount + 2 : 0;
+    const inferenceSteps = applyRulesHere && rules.length > 0 ? toConvertCount + 2 : 0;
     expected = toRemove.reduce((total, g) => total + g.count, 1) + toConvertCount + inferenceSteps;
     await onProgress({ processed, expected });
     endStep('plan');
@@ -1053,23 +1172,29 @@ export const changeEntityType = async (
       // The note is created before anything is deleted: a replay never loses its values, at worst creates it twice
       const dropped = await computeDroppedValues(context, entity, toType);
       if (withNote && dropped.values.length > 0) {
-        const notes = await createDroppedValuesNote(context, entity, toType, dropped);
+        const notes = await createDroppedValuesNote(context, entity, toType, dropped, mergeInto);
         noteIds = notes.map((note) => note.internal_id);
       }
-      await cleanInferencesBeforeRetype(context, entityId, groups, types, rules);
-      const deletion = await deleteDroppedContent(context, entity, toType, toRemove, rules);
-      relationsRemoved = deletion.removed;
-      processed += relationsRemoved;
+      await cleanInferencesBeforeRetype(context, entityId, groups, types, rules, survivorId ?? entityId);
+      const deletion = await deleteDroppedContent(context, entity, toType, toRemove, rules, survivorId);
+      relationsRemoved = deletion.removed + deletion.linked;
+      processed += deletion.removed;
       await moveEntityFiles(context, entity, toType);
       currentLock.signal.throwIfAborted();
-      const change = await computeDocumentChange(context, entity, toType, dropped);
-      await redisSetChangeTypePendingEvent(entityId, await buildChangeTypeEvent(user, entity, change.changed));
+      const change = await computeDocumentChange(context, entity, toType, dropped, !!mergeInto);
+      if (!mergeInto) {
+        await redisSetChangeTypePendingEvent(entityId, await buildChangeTypeEvent(user, entity, change.changed));
+        // A merge recorded earlier that never got to this point: the new type isn't its doing, it must not be resumed
+        await redisDeleteChangeTypePendingMerge(entityId);
+      }
       await elReplace(context, entity._index, entity.internal_id, { doc: change.doc });
       standardId = change.standardId;
     }
     // The cleanup of the inferences, done by now (by the run resumed, when resuming)
-    if (rules.length > 0) processed += 1;
-    await publishPendingChangeTypeEvent(context, user, entityId);
+    if (applyRulesHere && rules.length > 0) processed += 1;
+    if (!mergeInto) {
+      await publishPendingChangeTypeEvent(context, user, entityId);
+    }
     processed += 1;
     await onProgress({ processed, expected });
     endStep('document');
@@ -1085,13 +1210,18 @@ export const changeEntityType = async (
         // What was inferred from them under their old type is already cleaned. The rules apply to their new type once
         // unlocked: queued before the conversion, so that a run stopped right after it still applies them when resumed.
         // A relation combined into an identical one is gone by then and skipped.
-        await queueRulesApplication(entityId, relations.map((r) => r.internal_id), rules);
+        await queueRulesApplication(survivorId ?? entityId, relations.map((r) => r.internal_id), rules);
         const result = await convertRelationsPage(context, retyped, group, relations);
         relationsConverted += result.converted.length;
         relationsCombined += result.duplicates.length;
         processed += relations.length;
         await onProgress({ processed, expected });
       });
+    }
+    if (survivorId) {
+      const relationshipTypes = unique(groups.filter((g) => g.action !== 'removed')
+        .map((g) => (g.action === RelationConversionAction.Kept ? g.relationshipType : g.newRelationshipType as string)));
+      relationsCombined += await combineWithSurvivor(context, entityId, survivorId, relationshipTypes);
     }
     endStep('relations');
     await elRefreshIndices([...READ_DATA_INDICES, ...READ_RELATIONSHIPS_INDICES]);
@@ -1115,11 +1245,13 @@ export const changeEntityType = async (
   } finally {
     if (lock) await lock.unlock();
   }
-  const inferencesFailed = await applyQueuedRules(entityId, rules, async (count) => {
-    // The kept relations rechecked, or what a previous run queued, aren't counted ahead: never at 100% before the end
-    processed = Math.max(processed, Math.min(processed + count, expected - 1));
-    await onProgress({ processed, expected });
-  });
+  const inferencesFailed = applyRulesHere
+    ? await applyQueuedRules(entityId, rules, async (count) => {
+        // The kept relations rechecked, or what a previous run queued, aren't counted ahead: never at 100% before the end
+        processed = Math.max(processed, Math.min(processed + count, expected - 1));
+        await onProgress({ processed, expected });
+      })
+    : 0;
   if (processed < expected) {
     processed = expected;
     await onProgress({ processed, expected });
@@ -1166,5 +1298,159 @@ export const mergeAsChangeOfType = async (context: AuthContext, user: AuthUser, 
   await changeEntityType(context, user, source.internal_id, { fromType: source.entity_type, toType: targetType }, undefined, { withNote: false });
   const [changed] = await internalFindByIds<BasicStoreEntity>(context, user, [source.internal_id]) as BasicStoreEntity[];
   return changed;
+};
+// endregion
+
+// region merge
+// A recorded merge is resumed only once the absorbed entity took the survivor's type. Before that nothing was changed: the
+// record may be days old, so the merge starts over with its checks and the entity as it is now.
+const isMergeToResume = (
+  pending: { targetId: string; original: any } | null,
+  source: { entity_type: string },
+  target: { internal_id: string; entity_type: string },
+) => pending?.targetId === target.internal_id
+  && source.entity_type === target.entity_type
+  && pending.original?.entity_type !== source.entity_type;
+
+// A merge of two entities of different types of the same group (opencti#20690). The absorbed entity silently takes the
+// survivor's type: its relations are converted as in a change of type, those between the two entities are removed, and
+// those identical to one of the survivor are combined into it. Then today's merge runs and publishes the only event and
+// history entry, with the absorbed entity under its original type. Its alias ids join the survivor's redirect ids.
+// One lock covers both entities and the ids the absorbed one takes, for the whole run. The merge is recorded in Redis
+// before the first step, with the absorbed entity as it was: a run that stops between the two steps, then runs again
+// (a retried task, a replayed event), finishes the conversion and the merge, with the same event.
+// Returns undefined when the merge isn't one of entities of different types, or when the feature is off: the merge then
+// goes on as today, which refuses different types.
+export const mergeAcrossTypes = async (
+  context: AuthContext,
+  user: AuthUser,
+  targetId: string,
+  sourceIds: string[],
+  onProgress: (progress: ChangeTypeProgress) => Promise<void> = async () => {},
+  // withNote is false for a replay of the merge of another platform: its note comes through the stream
+  // expectedTypes: when run from a queued task, checks that neither entity's type changed in the meantime
+  opts: { withNote?: boolean; expectedTypes?: { fromType?: string; toType?: string }; rules?: RuleRuntime[] } = {},
+) => {
+  if (!isFeatureEnabled(CROSS_TYPE_MERGE_FEATURE_FLAG)) {
+    return undefined;
+  }
+  const elements = await internalFindByIds<BasicStoreEntity>(context, user, [targetId, ...sourceIds]) as BasicStoreEntity[];
+  const matches = (element: BasicStoreEntity, id: string) => [element.internal_id, element.standard_id, ...(element.x_opencti_stix_ids ?? [])].includes(id);
+  const target = elements.find((element) => matches(element, targetId));
+  const sources = sourceIds.map((id) => elements.find((element) => matches(element, id))).filter((element): element is BasicStoreEntity => !!element);
+  if (!target || sources.length !== sourceIds.length) {
+    return undefined;
+  }
+  // A merge stopped once the absorbed entity had the survivor's type: both have one type now, the record tells it apart
+  const pending = sources.length === 1 ? await redisGetChangeTypePendingMerge(sources[0].internal_id) : null;
+  const isResume = sources.length === 1 && isMergeToResume(pending, sources[0], target);
+  if (opts.expectedTypes?.toType && target.entity_type !== opts.expectedTypes.toType) {
+    throw FunctionalError('The type of the entity changed in the meantime', { id: target.internal_id, fromType: opts.expectedTypes.toType, entityType: target.entity_type });
+  }
+  if (!isResume && opts.expectedTypes?.fromType && sources.length === 1 && sources[0].entity_type !== opts.expectedTypes.fromType) {
+    throw FunctionalError('The type of the entity changed in the meantime', { id: sources[0].internal_id, fromType: opts.expectedTypes.fromType, entityType: sources[0].entity_type });
+  }
+  if (!isResume && sources.every((source) => source.entity_type === target.entity_type)) {
+    return undefined;
+  }
+  if (sources.length !== 1) {
+    throw FunctionalError('Only two entities can be merged when their types differ', { targetType: target.entity_type, sourceTypes: sources.map((s) => s.entity_type) });
+  }
+  const [source] = sources;
+  if (!isResume && !isTypeConversionAllowed(source.entity_type, target.entity_type)) {
+    throw FunctionalError('Types from different groups can\'t be merged', { targetType: target.entity_type, sourceType: source.entity_type });
+  }
+  controlUserConfidenceAgainstElement(user, target);
+  const toType = opts.expectedTypes?.toType ?? target.entity_type;
+  let lock: { signal: AbortSignal; unlock: () => Promise<void> } | undefined;
+  let merged: BasicStoreObject | undefined;
+  let rules: RuleRuntime[] | undefined;
+  try {
+    const mergeLock = await lockResources([source.internal_id, target.internal_id, ...targetIdentityIds(source, toType)]);
+    lock = mergeLock;
+    // Re-read under the lock: a concurrent run may have finished, changed a type, or written the pending record while we waited
+    const lockedPending = await redisGetChangeTypePendingMerge(source.internal_id);
+    const lockedSource = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, source.internal_id);
+    const lockedTarget = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, target.internal_id);
+    if (!lockedSource || !lockedTarget) {
+      throw FunctionalError('Cannot access all entities for merging', { targetId: target.internal_id, sourceId: source.internal_id });
+    }
+    const visibleTarget = await internalFindByIds<BasicStoreEntity>(context, user, [target.internal_id]) as BasicStoreEntity[];
+    if (visibleTarget.length === 0) {
+      throw FunctionalError('Cannot access all entities for merging', { targetId: target.internal_id, sourceId: source.internal_id });
+    }
+    controlUserConfidenceAgainstElement(user, lockedTarget);
+    if (lockedTarget.entity_type !== toType) {
+      throw FunctionalError('The type of the entity changed in the meantime', { id: target.internal_id, fromType: toType, entityType: lockedTarget.entity_type });
+    }
+    const lockedIsResume = isMergeToResume(lockedPending, lockedSource, lockedTarget);
+    // The absorbed entity as it was, for the merge event: a platform that replays the stream knows it under this type
+    let original = lockedIsResume ? lockedPending?.original as StoreEntity : undefined;
+    if (!lockedIsResume) {
+      if (opts.expectedTypes?.fromType && lockedSource.entity_type !== opts.expectedTypes.fromType) {
+        throw FunctionalError('The type of the entity changed in the meantime', { id: source.internal_id, fromType: opts.expectedTypes.fromType, entityType: lockedSource.entity_type });
+      }
+      if (lockedSource.entity_type === lockedTarget.entity_type) {
+        return undefined;
+      }
+      if (!isTypeConversionAllowed(lockedSource.entity_type, lockedTarget.entity_type)) {
+        throw FunctionalError('Types from different groups can\'t be merged', { targetType: lockedTarget.entity_type, sourceType: lockedSource.entity_type });
+      }
+      // Check destination-type confidence before recording pending state or retyping the source
+      controlUserConfidenceAgainstElement(user, { ...lockedSource, entity_type: toType });
+      original = lockedSource;
+      await redisSetChangeTypePendingMerge(source.internal_id, { targetId: target.internal_id, original });
+    }
+    if (!original) {
+      throw FunctionalError('Cannot find the entity to change', { id: source.internal_id });
+    }
+    if (opts.expectedTypes?.fromType && original.entity_type !== opts.expectedTypes.fromType) {
+      throw FunctionalError('The type of the entity changed in the meantime', { id: source.internal_id, fromType: opts.expectedTypes.fromType, entityType: original.entity_type });
+    }
+    const fromType = original.entity_type;
+    rules = opts.rules ?? await getChangeTypeRules(context);
+    await changeEntityType(context, user, source.internal_id, { fromType, toType }, onProgress, {
+      mergeInto: lockedTarget as unknown as BasicStoreEntity,
+      lock: mergeLock,
+      withNote: opts.withNote,
+      rules,
+    });
+    // Internal attributes aren't merged: the redirect ids join the survivor's before the merge, which deletes the absorbed entity
+    const changed = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, source.internal_id);
+    const redirectIds: string[] = (changed as any)?.i_redirect_ids ?? [];
+    if (redirectIds.length > 0) {
+      const survivor = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, target.internal_id);
+      if (survivor) {
+        const survivorRedirectIds = unique([...((survivor as any).i_redirect_ids ?? []), ...redirectIds])
+          .filter((id) => !(survivor.i_aliases_ids ?? []).includes(id));
+        await elReplace(context, survivor._index, survivor.internal_id, { doc: { i_redirect_ids: survivorRedirectIds } });
+      }
+    }
+    mergeLock.signal.throwIfAborted();
+    merged = await mergeEntities(context, user, target.internal_id, [source.internal_id], {
+      eventSources: original ? [original] : undefined,
+      locks: [source.internal_id, target.internal_id],
+      preserveDateDistinctCoreRelations: true,
+    });
+    await redisDeleteChangeTypePendingMerge(source.internal_id);
+  } catch (err: any) {
+    if (err.name === TYPE_LOCK_ERROR) {
+      throw LockTimeoutError({ participantIds: [source.internal_id, target.internal_id] });
+    }
+    throw err;
+  } finally {
+    if (lock) await lock.unlock();
+  }
+  // Apply rules on converted and impacted kept relations now that the merge is committed and locks are released.
+  // A failure doesn't fail the merge, which is done and can't run again: what is left stays in the survivor's queue, for
+  // the task (see applyPendingRules), or the next change of type of the survivor or merge into it.
+  if (merged && rules && rules.length > 0) {
+    try {
+      await applyQueuedRules(target.internal_id, rules);
+    } catch (err) {
+      logApp.error('[OPENCTI] Cross-type merge: failed to apply queued rules after merge', { cause: err, id: source.internal_id, targetId: target.internal_id });
+    }
+  }
+  return merged;
 };
 // endregion

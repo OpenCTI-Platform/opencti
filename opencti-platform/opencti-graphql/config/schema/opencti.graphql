@@ -15623,6 +15623,7 @@ type SynchronizerEditMutations {
 ######## STIX OBJECT
 type StixEditMutations {
   delete(forceDelete: Boolean): ID @auth(for: [KNOWLEDGE_KNUPDATE_KNDELETE])
+  # Same-type merge, and replay of cross-type merges from another platform (user/API cross-type merges use stixDomainObjectEdit.changeType with mergeInto)
   merge(stixObjectsIds: [String]!): StixObject @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE])
 }
 
@@ -15793,7 +15794,7 @@ type TypeChangePreview {
 }
 type StixDomainObjectEditMutations {
   delete: ID @auth(for: [KNOWLEDGE_KNUPDATE_KNDELETE])
-  changeType(newType: String!): ListTask @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
+  changeType(newType: String!, mergeInto: String): ListTask @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
   fieldPatch(input: [EditInput]!, commitMessage: String, references: [String]): StixDomainObject @auth(for: [KNOWLEDGE_KNUPDATE])
   contextPatch(input: EditContext): StixDomainObject @auth(for: [KNOWLEDGE_KNUPDATE])
   contextClean: StixDomainObject @auth(for: [KNOWLEDGE_KNUPDATE])
