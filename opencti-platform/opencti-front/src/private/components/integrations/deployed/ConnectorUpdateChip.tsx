@@ -1,5 +1,6 @@
 import React from 'react';
-import { Chip, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Chip, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../components/common/tooltip/TooltipTrigger';
 import { useFormatter } from '../../../../components/i18n';
 
 interface ConnectorUpdateChipProps {

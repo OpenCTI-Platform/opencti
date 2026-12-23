@@ -13,8 +13,8 @@ import {
   ComboboxTrigger,
   Tooltip as FdsTooltip,
   TooltipContent as FdsTooltipContent,
-  TooltipTrigger as FdsTooltipTrigger,
 } from '@filigran/design-system';
+import FdsTooltipTrigger from '../../../../components/common/tooltip/TooltipTrigger';
 import { type handleFilterHelpers } from 'src/utils/filters/filtersHelpers-types';
 import { type SavedFiltersSelectionData } from 'src/components/saved_filters/SavedFilterSelection';
 import { useFormatter } from '../../../../components/i18n';

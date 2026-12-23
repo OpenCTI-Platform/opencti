@@ -1,5 +1,6 @@
 import { Panel, useReactFlow } from 'reactflow';
-import { Icon, IconButton, Paper, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Icon, IconButton, Paper, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../../components/common/tooltip/TooltipTrigger';
 import { useFormatter } from '../../../../../components/i18n';
 import { fitViewOptions } from './hooks/useWorkflowFullscreen';
 

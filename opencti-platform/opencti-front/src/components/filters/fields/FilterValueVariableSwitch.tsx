@@ -1,4 +1,5 @@
-import { ButtonGroup, ButtonGroupItem, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { ButtonGroup, ButtonGroupItem, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../common/tooltip/TooltipTrigger';
 import { FormTextbox, Variable } from 'mdi-material-ui';
 import { FunctionComponent, ReactNode, useState } from 'react';
 import { Filter } from '../../../utils/filters/filtersHelpers-types';

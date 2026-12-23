@@ -1,5 +1,6 @@
 import React, { FunctionComponent, useEffect, useState } from 'react';
-import { Icon, IconButton, Radio, RadioGroup, Tooltip as FdsTooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Icon, IconButton, Radio, RadioGroup, Tooltip as FdsTooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../components/common/tooltip/TooltipTrigger';
 import { Field, FieldArray, Form, Formik } from 'formik';
 import * as Yup from 'yup';
 import { Typography } from '@mui/material';

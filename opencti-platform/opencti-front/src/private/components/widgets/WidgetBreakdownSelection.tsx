@@ -1,19 +1,6 @@
 import React from 'react';
-import {
-  Alert,
-  Icon,
-  IconButton,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-  Switch,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@filigran/design-system';
+import { Alert, Icon, IconButton, Select, SelectContent, SelectItem, SelectLabel, SelectTrigger, SelectValue, Switch, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../components/common/tooltip/TooltipTrigger';
 import { useFormatter } from '../../../components/i18n';
 import { clearBreakdown, getBreakdownLimitOptions, getWidgetBreakdownLimit, getWidgetBreakdownOrder, getWidgetBreakdownOther } from '../../../utils/widget/widgetBreakdown';
 import { useWidgetBreakdownState, useWidgetConfigContext } from './WidgetConfigContext';

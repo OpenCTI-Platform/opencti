@@ -1,4 +1,5 @@
-import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../components/common/tooltip/TooltipTrigger';
 import { InfoOutlined } from '@mui/icons-material';
 import { Stack } from '@mui/material';
 import React, { FunctionComponent } from 'react';

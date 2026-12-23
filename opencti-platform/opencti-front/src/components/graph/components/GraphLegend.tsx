@@ -1,5 +1,6 @@
 import React, { CSSProperties, useId, useMemo } from 'react';
-import { Button, IconButton, Paper, Text, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Button, IconButton, Paper, Text, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../common/tooltip/TooltipTrigger';
 import { LegendToggleOutlined, MinimizeOutlined, UnfoldLessOutlined, UnfoldMoreOutlined, VisibilityOutlined } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
 import ItemIcon from '../../ItemIcon';

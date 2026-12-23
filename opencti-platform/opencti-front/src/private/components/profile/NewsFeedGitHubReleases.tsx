@@ -4,7 +4,8 @@ import {
   NewsFeedGitHubReleasesLinesPaginationQuery,
   NewsFeedGitHubReleasesLinesPaginationQuery$variables,
 } from './__generated__/NewsFeedGitHubReleasesLinesPaginationQuery.graphql';
-import { Text, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Text, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../components/common/tooltip/TooltipTrigger';
 import { OpenInNewOutlined } from '@mui/icons-material';
 import Button from '@common/button/Button';
 import IconButton from '@common/button/IconButton';

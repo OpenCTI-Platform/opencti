@@ -1,4 +1,5 @@
-import { Button, IconButton, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Button, IconButton, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from './common/tooltip/TooltipTrigger';
 import ImportFilesDialog from '@components/common/files/import_files/ImportFilesDialog';
 import { FileUploadOutlined } from '@mui/icons-material';
 import React, { useState } from 'react';
@@ -45,13 +46,7 @@ const UploadImport = ({
       )}
       {variant === 'icon' ? (
         <Tooltip>
-          <TooltipTrigger
-            asChild
-            // FDS-WORKAROUND #106: dropped once TooltipTrigger opens on focus only when :focus-visible (fds-migration/LIBRARY-FEEDBACK.md #106).
-            onFocus={(event) => {
-              if (!event.currentTarget.matches(':focus-visible')) event.preventDefault();
-            }}
-          >
+          <TooltipTrigger asChild>
             <IconButton
               size={librarySize}
               priority="tertiary"
