@@ -10,6 +10,11 @@ import { ENTITY_TYPE_DATA_SANITY_EXECUTION } from '../../../../src/modules/dataS
 import { STIX_EXT_OCTI } from '../../../../src/types/stix-2-1-extensions';
 import { updateAttribute } from '../../../../src/database/middleware';
 import { utcDate } from '../../../../src/utils/format';
+import { getAllEnabledManagers, registerManager } from '../../../../src/manager/managerModule';
+import { wait } from '../../../../src/database/utils';
+import * as conf from '../../../../src/config/conf';
+import * as backfill from '../../../../src/database/short-id-backfill';
+import { shortIdBackfill, shortIdBackfillDryRun } from '../../../../src/modules/dataSanity/operations/shortIdBackfill';
 
 describe('Data sanity manager handler test coverage', () => {
   afterEach(() => {
@@ -255,5 +260,125 @@ describe('Data sanity manager handler test coverage', () => {
     expect(result.extensions).toBeDefined();
     expect(result.extensions[STIX_EXT_OCTI]).toBeDefined();
     expect(result.extensions[STIX_EXT_OCTI].extension_type).toBe('new-sdo');
+  });
+});
+
+describe('RFC-OCTI-0025 Periodic data sanity operations', () => {
+  const OPERATION = 'mockPeriodicOperation';
+  const operationRun = vi.fn();
+  const loadExecution = () => findDataSanityByOperationName(testContext, ADMIN_USER, OPERATION);
+
+  beforeEach(() => {
+    operationRun.mockReset();
+    operationRun.mockResolvedValue({ impact: { total: 1, detail: { Malware: 1 } } });
+    vi.spyOn(sanityManagerConfigMock, 'sanityOperationList').mockReturnValue([{
+      identifier: OPERATION,
+      dryRun: async () => ({ impact: { total: 0, detail: {} } }),
+      operationRun,
+      execution_type: 'periodic',
+      description: '',
+      display_name: '',
+      eligibleEntityTypes: [ENTITY_TYPE_MALWARE],
+    }]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('TST-074 should run at every pass and record its state', async () => {
+    await dataSanityHandler();
+    const first = await loadExecution();
+    expect(first?.last_run_success).toBe(true);
+    expect(first?.last_run_message).toBe('');
+    expect(first?.is_running).toBe(false);
+
+    operationRun.mockRejectedValueOnce(new Error('pass failed'));
+    await dataSanityHandler();
+    const second = await loadExecution();
+    expect(second?.last_run_success).toBe(false);
+    expect(second?.last_run_message).toBe('pass failed');
+    expect(new Date(second!.last_run_date).getTime()).toBeGreaterThan(new Date(first!.last_run_date).getTime());
+
+    await dataSanityHandler();
+    expect((await loadExecution())?.last_run_success).toBe(true);
+    expect(operationRun).toHaveBeenCalledTimes(3);
+  });
+
+  it('TST-074 should serve a requested run once', async () => {
+    await setForceRun(testContext, ADMIN_USER, OPERATION);
+    expect((await loadExecution())?.force_run).toBe(true);
+    await dataSanityHandler();
+    expect(operationRun).toHaveBeenCalledTimes(1);
+    expect((await loadExecution())?.force_run).toBe(false);
+  });
+
+  it('TST-074 should cancel an unserved request on stop, and still run the next passes', async () => {
+    await setForceRun(testContext, ADMIN_USER, OPERATION);
+    await stopOperation(testContext, ADMIN_USER, OPERATION);
+    const stopped = await loadExecution();
+    expect(stopped?.force_run).toBe(false);
+    expect(stopped?.last_run_success).toBe(false);
+    await dataSanityHandler();
+    expect(operationRun).toHaveBeenCalledTimes(1);
+    expect((await loadExecution())?.last_run_success).toBe(true);
+  });
+
+  it('TST-074 should not interrupt a pass in progress on stop', async () => {
+    let ended = false;
+    operationRun.mockImplementationOnce(async (_context, signal?: AbortSignal) => {
+      await stopOperation(testContext, ADMIN_USER, OPERATION);
+      expect((await loadExecution())?.last_run_success).toBe(false);
+      signal?.throwIfAborted();
+      ended = true;
+      return { impact: { total: 1, detail: { Malware: 1 } } };
+    });
+    await dataSanityHandler({ signal: new AbortController().signal });
+    expect(ended).toBe(true);
+    expect((await loadExecution())?.last_run_success).toBe(true);
+  });
+
+  it('TST-063 should run on one node at a time, with the signal of the manager lock', async () => {
+    const definition = getAllEnabledManagers().find(({ manager }) => manager.id === 'DATA_SANITY_MANAGER')!.manager;
+    let running = 0;
+    let maxRunning = 0;
+    operationRun.mockImplementation(async (_context, signal?: AbortSignal) => {
+      expect(signal).toBeInstanceOf(AbortSignal);
+      running += 1;
+      maxRunning = Math.max(maxRunning, running);
+      await wait(500);
+      running -= 1;
+      return { impact: { total: 0, detail: {} } };
+    });
+    // Two nodes: two instances of the manager on the same lock
+    const nodeIds = ['DATA_SANITY_MANAGER_NODE_1', 'DATA_SANITY_MANAGER_NODE_2'];
+    nodeIds.forEach((id) => registerManager({ ...definition, id, cronSchedulerHandler: { ...definition.cronSchedulerHandler!, interval: 100 } }));
+    const nodes = getAllEnabledManagers().filter(({ manager }) => nodeIds.includes(manager.id));
+    expect(nodes).toHaveLength(2);
+    await Promise.all(nodes.map((node) => node.start()));
+    await wait(2000);
+    await Promise.all(nodes.map((node) => node.shutdown()));
+    expect(operationRun).toHaveBeenCalled();
+    expect(maxRunning).toBe(1);
+    expect((await loadExecution())?.last_run_success).toBe(true);
+  });
+
+  it('TST-064 should do nothing while the feature flag is off, a requested run included', async () => {
+    const backfillSpy = vi.spyOn(backfill, 'backfillShortIds').mockResolvedValue({ RFT: { numbered: 2, batches: 1, stopped: false } });
+    const countSpy = vi.spyOn(backfill, 'countUnnumbered').mockResolvedValue(0);
+    const flagSpy = vi.spyOn(conf, 'isFeatureEnabled').mockReturnValue(false);
+    operationRun.mockImplementation(shortIdBackfill);
+    await setForceRun(testContext, ADMIN_USER, OPERATION);
+    await dataSanityHandler();
+    expect(await shortIdBackfillDryRun(testContext)).toEqual({ impact: { total: 0, detail: {} } });
+    expect(backfillSpy).not.toHaveBeenCalled();
+    expect(countSpy).not.toHaveBeenCalled();
+    expect((await loadExecution())?.force_run).toBe(false);
+
+    // Flag on: the next pass numbers the entities
+    flagSpy.mockReturnValue(true);
+    await dataSanityHandler();
+    expect(backfillSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.parse((await loadExecution())!.last_run_output!)).toEqual({ impact: { total: 2, detail: { 'Case-Rft': 2 } } });
   });
 });

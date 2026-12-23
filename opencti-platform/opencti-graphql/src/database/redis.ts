@@ -1741,8 +1741,10 @@ export const redisGetShortIdBackfill = async (prefix: string, client = getClient
   } catch {
     // Unreadable: handled as no state below
   }
-  // No usable state: its values are not given (gaps), the remaining entities get new ones
-  logApp.warn('[REDIS] Short ID backfill state is unreadable, it is ignored', { prefix });
+  // No usable state: its values are not given (gaps), the remaining entities get new ones.
+  // It is removed, else it would prevent the reservation at the start of the platform (SET NX).
+  logApp.warn('[REDIS] Short ID backfill state is unreadable, it is dropped', { prefix });
+  await client.del(shortIdBackfillKey(prefix));
   return null;
 };
 // onlyIfAbsent: never replace a state written by another node (SET NX). Returns false when not written.

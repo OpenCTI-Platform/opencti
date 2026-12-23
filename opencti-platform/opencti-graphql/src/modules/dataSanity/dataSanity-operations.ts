@@ -1,9 +1,13 @@
 import { caseSensitiveDuplicatedId, caseSensitiveDuplicatedIdDryRun } from './operations/caseSensitiveDuplicatedId';
 import { INFERRED_STANDARD_ID_TYPES, inferredRelationshipStandardId, inferredRelationshipStandardIdDryRun } from './operations/inferredRelationshipStandardId';
+import { SHORT_ID_BACKFILL_TYPES, shortIdBackfill, shortIdBackfillDryRun } from './operations/shortIdBackfill';
 import type { AuthContext } from '../../types/user';
 import { ENTITY_TYPE_ATTACK_PATTERN, ENTITY_TYPE_COURSE_OF_ACTION } from '../../schema/stixDomainObject';
 
-export type ExecutionType = 'run_once'; // For now, we only need one, but later we will have 'on_demand', 'periodic' or 'live' scripts.
+// - run_once: runs until it has been executed once, then only on request (force_run).
+// - periodic: runs at every pass of the manager, under the lock of the manager.
+// Later we will have 'on_demand' or 'live' scripts.
+export type ExecutionType = 'run_once' | 'periodic';
 // Map of entity_type or relation_type to the number of impacted elements
 export type ImpactedElementsMap = Record<string, number>;
 
@@ -22,8 +26,9 @@ export interface SanityOperation {
   // dry run: returns estimated impact without modifying data, this function should be fast to run.
   dryRun: (context: AuthContext) => Promise<SanityOperationRunOutput>;
 
-  // actual run: applies the operation and returns impact
-  operationRun: (context: AuthContext) => Promise<SanityOperationRunOutput>;
+  // actual run: applies the operation and returns impact.
+  // A periodic operation can have none: its passes then call dryRun. It must check the signal (lock of the manager lost) between its batches.
+  operationRun?: (context: AuthContext, signal?: AbortSignal) => Promise<SanityOperationRunOutput>;
 
   // Description of the operations that will be displayed on UI
   description: string;
@@ -54,6 +59,15 @@ const SANITY_OPERATIONS: SanityOperation[] = [
     description: 'Rewrite the standard_id of inferred relationships and sightings from their internal_id, so that they never share the STIX ID of a direct relationship.',
     display_name: 'Inferred relationship standard ID',
     eligibleEntityTypes: INFERRED_STANDARD_ID_TYPES,
+  },
+  {
+    identifier: 'shortIdBackfill',
+    dryRun: shortIdBackfillDryRun,
+    operationRun: shortIdBackfill,
+    execution_type: 'periodic',
+    description: 'Give a short ID to the cases, tasks, reports, groupings and incidents that have none, oldest created first.',
+    display_name: 'Short ID backfill',
+    eligibleEntityTypes: SHORT_ID_BACKFILL_TYPES,
   },
 ];
 
