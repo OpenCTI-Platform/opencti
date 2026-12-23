@@ -14,6 +14,8 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import type { FieldOption } from '../../../../utils/field';
+import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
+import { serializeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
 import { PirAddInput } from './__generated__/PirCreationMutation.graphql';
 
 export interface PirEditionFormData {
@@ -23,7 +25,24 @@ export interface PirEditionFormData {
 
 // A criterion of a custom PIR as the form holds it: its entity types to flag come from the
 // "Flagged types" field of the form, the same for every criterion.
-export type PirCustomCriterionFormData = Omit<PirAddInput['pir_criteria'][number], 'entity_types_to_flag'>;
+export interface PirCustomCriterionFormData {
+  // Only identifies the criterion in the form, it is not sent to the API.
+  id: string;
+  name: string;
+  // Whether all the rules must match, or any of them.
+  mode: 'and' | 'or';
+  rules: PirCustomRuleFormData[];
+}
+
+export interface PirCustomRuleFormData {
+  // Only identifies the rule in the form, it is not sent to the API.
+  id: string;
+  // What the filters are applied to: the flagged entity, its relationships or its containers.
+  kind: 'entity' | 'relationship' | 'container';
+  // Side of the relationship where the flagged entity is, only read for a relationship rule.
+  relationship_side: 'from' | 'to';
+  filters: FilterGroup;
+}
 
 export type PirType = NonNullable<PirCreationFormData['pir_type']>;
 
@@ -86,8 +105,15 @@ export const pirFormDataToMutationInput = (data: PirCreationFormData): PirAddInp
         ...formOptionsToPirCriteria(data.sectors, 'targets'),
       ]
     : data.criteria.map((criterion) => ({
-        ...criterion,
+        name: criterion.name,
+        weight: 1,
+        mode: criterion.mode,
         entity_types_to_flag: data.entity_types_to_flag,
+        rules: criterion.rules.map((rule) => ({
+          kind: rule.kind,
+          ...(rule.kind === 'relationship' ? { relationship_side: rule.relationship_side } : {}),
+          filters: JSON.parse(serializeFilterGroupForBackend(rule.filters)),
+        })),
       }));
 
   return {

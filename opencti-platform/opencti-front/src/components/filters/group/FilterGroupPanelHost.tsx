@@ -49,6 +49,7 @@ const FilterGroupPanelHost: FunctionComponent<FilterGroupPanelHostProps> = ({
   availableRelationFilterTypes,
   searchContext,
   host,
+  disableNestedFilterGroup,
 }) => {
   const theme = useTheme();
 
@@ -69,6 +70,7 @@ const FilterGroupPanelHost: FunctionComponent<FilterGroupPanelHostProps> = ({
       availableRelationFilterTypes={availableRelationFilterTypes}
       searchContext={searchContext}
       host={host}
+      disableNestedFilterGroup={disableNestedFilterGroup}
     >
       {children}
     </FilterEditorProvider>

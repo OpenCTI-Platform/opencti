@@ -26,6 +26,8 @@ export interface FilterEditorContextValue {
   availableRelationFilterTypes?: Record<string, string[]>;
   searchContext?: FilterSearchContext;
   host?: WidgetHost;
+  /** Forbids adding a group inside a group, for the callers whose backend accepts one level of groups. */
+  disableNestedFilterGroup?: boolean;
 }
 
 const FilterEditorContext = createContext<FilterEditorContextValue | undefined>(undefined);
@@ -48,6 +50,7 @@ export const FilterEditorProvider: FunctionComponent<FilterEditorProviderProps> 
   availableRelationFilterTypes,
   searchContext,
   host,
+  disableNestedFilterGroup,
 }) => {
   // The roots re-render on every keystroke of the editor: without memoizing, a new object
   // identity would invalidate every consumer of the tree each time.
@@ -61,6 +64,7 @@ export const FilterEditorProvider: FunctionComponent<FilterEditorProviderProps> 
     availableRelationFilterTypes,
     searchContext,
     host,
+    disableNestedFilterGroup,
   }), [
     helpers,
     availableFilterKeys,
@@ -71,6 +75,7 @@ export const FilterEditorProvider: FunctionComponent<FilterEditorProviderProps> 
     availableRelationFilterTypes,
     searchContext,
     host,
+    disableNestedFilterGroup,
   ]);
 
   return (

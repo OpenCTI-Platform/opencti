@@ -23,6 +23,8 @@ interface FiltersWithIconButtonProps {
   disabled?: boolean;
   disabledTooltip?: string;
   disableAddFilterGroup?: boolean;
+  /** Allows groups from the menu, but no group inside a group. */
+  disableNestedFilterGroup?: boolean;
   expandAddFilter?: boolean;
   /** Merged over the default style of the row holding the "Add filter" menu. */
   sx?: SxProps<Theme>;
@@ -45,6 +47,7 @@ const FiltersWithIconButton: FunctionComponent<FiltersWithIconButtonProps> = ({
   disabled,
   disabledTooltip,
   disableAddFilterGroup,
+  disableNestedFilterGroup,
   expandAddFilter,
   sx,
 }) => {
@@ -80,6 +83,7 @@ const FiltersWithIconButton: FunctionComponent<FiltersWithIconButtonProps> = ({
         entityTypes={entityTypes}
         redirection={redirection}
         host={host}
+        disableNestedFilterGroup={disableNestedFilterGroup}
       />
     </>
   );

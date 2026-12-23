@@ -158,3 +158,28 @@ describe('Component: FilterGroupPanel', () => {
     expect(helpers.handleRemoveFilterGroup).toHaveBeenCalledWith('group-1-1');
   });
 });
+
+describe('Component: FilterGroupPanel where groups cannot be nested', () => {
+  it('disables adding a group and says why in a tooltip', async () => {
+    const { user } = testRender(
+      <FilterEditorProvider
+        helpers={buildHelpers()}
+        availableFilterKeys={availableFilterKeys}
+        filtersRepresentativesMap={new Map()}
+        disableNestedFilterGroup
+      >
+        <FilterGroupPanel group={{ id: 'group-1', mode: 'and', filters: [], filterGroups: [] }} />
+      </FilterEditorProvider>,
+      { userContext },
+    );
+
+    const addGroup = screen.getByTestId('filter-group-add-group-group-1');
+    expect(addGroup).toBeDisabled();
+    expect(screen.queryByText('Only one level of filter groups is allowed')).not.toBeInTheDocument();
+
+    // A disabled button gets no pointer event, its wrapper is hovered.
+    await user.hover(addGroup.parentElement as HTMLElement);
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Only one level of filter groups is allowed');
+  });
+});
