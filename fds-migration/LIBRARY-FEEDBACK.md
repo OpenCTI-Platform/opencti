@@ -3763,7 +3763,9 @@ on a focus whose target is focused without matching `:focus-visible`, which skip
 open-on-focus.
 
 **Ask.** Open on focus only when the focused element matches `:focus-visible`, or a prop to ask for it.
+The report, with a tested change, is the `Tooltip` entry of `FDS-GAPS.md`.
 
-**Removal test.** At a pin with that behaviour: re-export the library's `TooltipTrigger` from
-the project file, click the import button, cancel the dialog, and check that the tooltip stays
-closed while Tab still opens it.
+**Removal test.** At a pin with that behaviour, from the library or from Radix
+(radix-ui/primitives#4208): re-export the library's `TooltipTrigger` from the project file, click
+the import button, cancel the dialog, and check that the tooltip stays closed while Tab still
+opens it.
