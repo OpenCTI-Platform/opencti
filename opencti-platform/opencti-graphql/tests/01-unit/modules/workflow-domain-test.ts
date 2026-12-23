@@ -1116,6 +1116,35 @@ describe('Workflow Domain', () => {
     expect(createEntity).not.toHaveBeenCalled();
   });
 
+  it('should not keep validation errors in the version history (Elasticsearch nested documents limit)', async () => {
+    const definition = JSON.stringify({ name: 'Updated Workflow', initialState: 'draft', transitions: [] });
+    const error = { type: 'unreachable_state', message: 'State is unreachable', path: [{ id: 's1', entity_type: 'Status' }] };
+    const previousVersion = {
+      id: 'version-1',
+      timestamp: '2024-01-01T00:00:00Z',
+      createdBy: 'user-1',
+      content: '{"name":"Updated Workflow","initialState":"draft","transitions":[]}',
+      validation_errors: [error, error],
+    };
+    (validateWorkflowDefinitionData as any).mockResolvedValueOnce([{ ...error, stateId: 's1' }]);
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    (storeLoadById as any)
+      .mockResolvedValueOnce({ id: 'workflow-id', name: 'Updated Workflow', all_versions: [previousVersion], draft_version: previousVersion })
+      .mockResolvedValueOnce({ id: 'workflow-id', name: 'Updated Workflow', all_versions: [{ id: 'x' }], draft_version: { id: 'x' } });
+
+    await setWorkflowDefinition(mockContext, mockUser, 'Incident', definition);
+
+    const inputs = (updateAttribute as any).mock.calls.at(-1)[4];
+    const history = inputs.find((i: any) => i.key === 'all_versions').value;
+    const draft = inputs.find((i: any) => i.key === 'draft_version').value[0];
+    expect(history).toHaveLength(2);
+    // draft_version keeps its errors (it is what the editor reads), history entries carry none
+    expect(draft.validation_errors).toHaveLength(1);
+    expect(history[0].id).toBe(draft.id);
+    expect(history[1].id).toBe('version-1');
+    expect(history.every((v: any) => v.validation_errors.length === 0)).toBe(true);
+  });
+
   it('should create and link workflow when no linked workflow exists', async () => {
     const definition = JSON.stringify({
       initialState: 'draft',

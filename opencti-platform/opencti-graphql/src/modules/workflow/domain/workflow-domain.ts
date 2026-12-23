@@ -1173,7 +1173,12 @@ const saveWorkflowDraftUnderLock = async (
       // Cap at 100 entries to prevent unbounded growth (e.g. from a save loop triggered by UI hooks).
       const MAX_VERSIONS = 100;
       const allVersions = existingWorkflow.all_versions || [];
-      const updatedVersions = [versionData, ...allVersions].slice(0, MAX_VERSIONS);
+      // Elasticsearch counts every nested object of the document (versions, their errors, the errors' paths)
+      // against index.mapping.nested_objects.limit (10000). Only draft_version needs its validation errors
+      // (it is what the editor reads); history entries drop them so the history stays within the limit.
+      const updatedVersions = [versionData, ...allVersions]
+        .map((version) => ({ ...version, validation_errors: [] }))
+        .slice(0, MAX_VERSIONS);
 
       // draft_version is always in all_versions
       await updateAttribute(executionContext, executionUser, existingWorkflow.id, ENTITY_TYPE_WORKFLOW_DEFINITION, [
