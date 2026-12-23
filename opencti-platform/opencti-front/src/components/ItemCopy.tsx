@@ -15,6 +15,8 @@ interface ItemCopyProps {
   variant?: 'default' | 'inLine' | 'wrap';
   limit?: number;
   focusOnMount?: boolean;
+  // Accessible name of the copy button, already translated ("Copy" by default)
+  ariaLabel?: string;
 }
 
 const ItemCopy: FunctionComponent<ItemCopyProps> = ({
@@ -23,6 +25,7 @@ const ItemCopy: FunctionComponent<ItemCopyProps> = ({
   variant = 'default',
   limit = null,
   focusOnMount = false,
+  ariaLabel,
 }) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
@@ -116,7 +119,7 @@ const ItemCopy: FunctionComponent<ItemCopyProps> = ({
             ref={buttonRef}
             onClick={handleCopy}
             size="small"
-            aria-label={t_i18n('Copy')}
+            aria-label={ariaLabel ?? t_i18n('Copy')}
             color={copied ? 'success' : 'primary'}
             keepMui
           >
