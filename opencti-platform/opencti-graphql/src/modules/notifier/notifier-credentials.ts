@@ -1,6 +1,7 @@
 import type { ConfigPresetImportCredential } from '../configPreset/import/configPreset-import-types';
 import { isSameUriDestination, isSensitiveHeaderName, isSensitiveParameterName } from '../ingestion/ingestion-uri-credentials';
 import { NOTIFIER_CONNECTOR_WEBHOOK } from './notifier-statics';
+import { normalizeWebhookHeaderName, normalizeWebhookVerb } from './notifier-webhook';
 
 type WebhookPair = { attribute: string; value: string };
 type NotifierConfiguration = Record<string, unknown>;
@@ -15,13 +16,38 @@ const pairsOf = (value: unknown): WebhookPair[] => (Array.isArray(value)
   ? value.filter((pair): pair is WebhookPair => !!pair && typeof pair.attribute === 'string' && typeof pair.value === 'string')
   : []);
 
-const isSensitivePair = (pair: unknown, isSensitive: (name: string) => boolean) => {
-  const attribute = (pair as { attribute?: unknown } | null)?.attribute;
-  return typeof attribute === 'string' && isSensitive(attribute);
+// Header names are compared as the sender sends them: normalized, and case-insensitive as HTTP reads them
+interface PairKind {
+  key: 'headers' | 'params';
+  nameOf: (attribute: string) => string;
+  sameName: (left: string, right: string) => boolean;
+  isSensitive: (attribute: string) => boolean;
+  credentialKey: (name: string) => string;
+}
+
+const HEADERS: PairKind = {
+  key: 'headers',
+  nameOf: normalizeWebhookHeaderName,
+  sameName: (left, right) => normalizeWebhookHeaderName(left).toLowerCase() === normalizeWebhookHeaderName(right).toLowerCase(),
+  isSensitive: (attribute) => isSensitiveHeaderName(normalizeWebhookHeaderName(attribute)),
+  credentialKey: notifierHeaderCredentialKey,
 };
 
-const blankSensitive = (pairs: unknown, isSensitive: (name: string) => boolean) => {
-  return Array.isArray(pairs) ? pairs.map((pair) => (isSensitivePair(pair, isSensitive) ? { ...pair, value: '' } : pair)) : pairs;
+const PARAMS: PairKind = {
+  key: 'params',
+  nameOf: (attribute) => attribute,
+  sameName: (left, right) => left === right,
+  isSensitive: isSensitiveParameterName,
+  credentialKey: notifierParamCredentialKey,
+};
+
+const isSensitivePair = (pair: unknown, kind: PairKind) => {
+  const attribute = (pair as { attribute?: unknown } | null)?.attribute;
+  return typeof attribute === 'string' && kind.isSensitive(attribute);
+};
+
+const blankSensitive = (pairs: unknown, kind: PairKind) => {
+  return Array.isArray(pairs) ? pairs.map((pair) => (isSensitivePair(pair, kind) ? { ...pair, value: '' } : pair)) : pairs;
 };
 
 export const isWebhookNotifier = (connectorId: string) => connectorId === NOTIFIER_CONNECTOR_WEBHOOK;
@@ -43,8 +69,9 @@ export const sanitizeExportedNotifierConfiguration = (connectorId: string, confi
   const { url: _url, ...rest } = configuration;
   return {
     ...rest,
-    ...('headers' in rest ? { headers: blankSensitive(rest.headers, isSensitiveHeaderName) } : {}),
-    ...('params' in rest ? { params: blankSensitive(rest.params, isSensitiveParameterName) } : {}),
+    ...(typeof rest.verb === 'string' ? { verb: normalizeWebhookVerb(rest.verb) } : {}),
+    ...('headers' in rest ? { headers: blankSensitive(rest.headers, HEADERS) } : {}),
+    ...('params' in rest ? { params: blankSensitive(rest.params, PARAMS) } : {}),
   };
 };
 
@@ -57,13 +84,13 @@ const storedWebhookOf = (target?: NotifierTarget) => {
   return target && isWebhookNotifier(target.notifier_connector_id) ? parseNotifierConfiguration(target.notifier_configuration) : undefined;
 };
 
-const blankNames = (pairs: unknown, isSensitive: (name: string) => boolean) => {
-  return [...new Set(pairsOf(pairs).filter(({ attribute, value }) => value === '' && isSensitive(attribute)).map(({ attribute }) => attribute))];
+const blankNames = (pairs: unknown, kind: PairKind) => {
+  return [...new Set(pairsOf(pairs).filter(({ attribute, value }) => value === '' && kind.isSensitive(attribute)).map(({ attribute }) => kind.nameOf(attribute)))];
 };
 
-const storedValue = (stored: NotifierConfiguration | undefined, key: 'headers' | 'params', name: string) => {
+const storedValue = (stored: NotifierConfiguration | undefined, kind: PairKind, name: string) => {
   // The sender keeps the last of the pairs of a name: it is the value the notifier sends
-  const matching = pairsOf(stored?.[key]).filter((pair) => pair.attribute === name);
+  const matching = pairsOf(stored?.[kind.key]).filter((pair) => kind.sameName(pair.attribute, name));
   return matching.length > 0 ? matching[matching.length - 1].value : '';
 };
 
@@ -87,19 +114,19 @@ export const notifierCredentials = (
     secret: true,
     type: 'string',
   }];
-  const headers = blankNames(configuration.headers, isSensitiveHeaderName).map((name) => ({
+  const headers = blankNames(configuration.headers, HEADERS).map((name) => ({
     key: notifierHeaderCredentialKey(name),
     description: `Value of the header ${name}`,
     required: true,
-    stored: storedValue(stored, 'headers', name) !== '',
+    stored: storedValue(stored, HEADERS, name) !== '',
     secret: true,
     type: 'string',
   }));
-  const params = blankNames(configuration.params, isSensitiveParameterName).map((name) => ({
+  const params = blankNames(configuration.params, PARAMS).map((name) => ({
     key: notifierParamCredentialKey(name),
     description: `Value of the parameter ${name}`,
     required: false,
-    stored: storedValue(stored, 'params', name) !== '',
+    stored: storedValue(stored, PARAMS, name) !== '',
     secret: true,
     type: 'string',
   }));
@@ -125,24 +152,24 @@ export const notifierConfigurationWithCredentials = (
   const url = (typeof configuration.url === 'string' && configuration.url !== '' ? configuration.url : given[NOTIFIER_URL_CREDENTIAL_KEY]) || storedUrl;
   const destinationChanged = !!stored && storedUrl !== '' && url !== '' && !isSameUriDestination(storedUrl, url);
   const kept = destinationChanged ? undefined : stored;
-  const fill = (pairs: unknown, key: 'headers' | 'params', isSensitive: (name: string) => boolean, credentialKey: (name: string) => string) => {
+  const fill = (pairs: unknown, kind: PairKind) => {
     return Array.isArray(pairs)
-      ? pairs.map((pair) => (pair?.value === '' && isSensitivePair(pair, isSensitive)
-          ? { ...pair, value: given[credentialKey(pair.attribute)] || storedValue(kept, key, pair.attribute) }
+      ? pairs.map((pair) => (pair?.value === '' && isSensitivePair(pair, kind)
+          ? { ...pair, value: given[kind.credentialKey(kind.nameOf(pair.attribute))] || storedValue(kept, kind, pair.attribute) }
           : pair))
       : pairs;
   };
   const filled: NotifierConfiguration = {
     ...configuration,
     ...(url ? { url } : {}),
-    ...('headers' in configuration ? { headers: fill(configuration.headers, 'headers', isSensitiveHeaderName, notifierHeaderCredentialKey) } : {}),
-    ...('params' in configuration ? { params: fill(configuration.params, 'params', isSensitiveParameterName, notifierParamCredentialKey) } : {}),
+    ...('headers' in configuration ? { headers: fill(configuration.headers, HEADERS) } : {}),
+    ...('params' in configuration ? { params: fill(configuration.params, PARAMS) } : {}),
   };
   const valueOf = (key: string) => {
     if (key === NOTIFIER_URL_CREDENTIAL_KEY) return url;
-    const pairs = pairsOf(key.startsWith('header:') ? filled.headers : filled.params);
+    const kind = key.startsWith('header:') ? HEADERS : PARAMS;
     const name = key.slice(key.indexOf(':') + 1);
-    return pairs.find((pair) => pair.attribute === name)?.value ?? '';
+    return storedValue(filled, kind, name);
   };
   const missing = credentials.filter(({ key, required }) => required && !valueOf(key)).map(({ key }) => key);
   return { configuration: filled, missing, destinationChanged };

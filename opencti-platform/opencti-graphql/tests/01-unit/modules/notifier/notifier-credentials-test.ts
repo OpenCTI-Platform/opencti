@@ -41,6 +41,14 @@ describe('sanitizeExportedNotifierConfiguration', () => {
     });
   });
 
+  it('blanks a sensitive header written as in a curl command and trims a legacy verb, as the sender does', () => {
+    const legacy = { ...webhook, verb: ' DELETE', headers: [{ attribute: 'X-Auth: ', value: 'secret' }] };
+    expect(sanitizeExportedNotifierConfiguration(NOTIFIER_CONNECTOR_WEBHOOK, legacy)).toMatchObject({
+      verb: 'DELETE',
+      headers: [{ attribute: 'X-Auth: ', value: '' }],
+    });
+  });
+
   it('does not add headers or parameters a webhook does not have', () => {
     expect(sanitizeExportedNotifierConfiguration(NOTIFIER_CONNECTOR_WEBHOOK, { verb: 'GET', url: 'https://a.example.com', template: '' }))
       .toEqual({ verb: 'GET', template: '' });
@@ -68,6 +76,13 @@ describe('notifierCredentials', () => {
   it('flags as stored what the targeted webhook holds', () => {
     const credentials = notifierCredentials(NOTIFIER_CONNECTOR_WEBHOOK, bundleWebhook, target(webhook));
     expect(credentials.map(({ key, stored }) => [key, stored])).toEqual([['url', true], ['header:Authorization', true], ['param:token', true]]);
+  });
+
+  it('compares header names as the sender sends them, case-insensitive, and parameter names exactly', () => {
+    const bundle = { ...bundleWebhook, headers: [{ attribute: 'X-Auth:', value: '' }, { attribute: 'Authorization', value: '' }] };
+    const stored = target({ ...webhook, headers: [{ attribute: 'x-auth', value: 'a' }, { attribute: 'authorization', value: 'b' }], params: [{ attribute: 'Token', value: 'c' }] });
+    expect(notifierCredentials(NOTIFIER_CONNECTOR_WEBHOOK, bundle, stored).map(({ key, stored: isStored }) => [key, isStored]))
+      .toEqual([['url', true], ['header:X-Auth', true], ['header:Authorization', true], ['param:token', false]]);
   });
 
   it('flags nothing as stored for a target that is not a webhook or holds blank values', () => {
@@ -126,6 +141,15 @@ describe('notifierConfigurationWithCredentials', () => {
     const credentials = notifierCredentials(NOTIFIER_CONNECTOR_WEBHOOK, bundleWebhook, stored);
     const result = notifierConfigurationWithCredentials(NOTIFIER_CONNECTOR_WEBHOOK, bundleWebhook, credentials, {}, stored);
     expect(result.configuration.headers).toEqual([{ attribute: 'Authorization', value: 'Bearer current' }, { attribute: 'Content-Type', value: 'application/json' }]);
+  });
+
+  it('keeps a stored header written in another case, and fills a curl-style header from its normalized name', () => {
+    const bundle = { ...bundleWebhook, headers: [{ attribute: 'Authorization', value: '' }, { attribute: 'X-Auth:', value: '' }] };
+    const stored = target({ ...webhook, headers: [{ attribute: 'authorization', value: 'Bearer stored' }] });
+    const credentials = notifierCredentials(NOTIFIER_CONNECTOR_WEBHOOK, bundle, stored);
+    const result = notifierConfigurationWithCredentials(NOTIFIER_CONNECTOR_WEBHOOK, bundle, credentials, { 'header:X-Auth': 'given' }, stored);
+    expect(result.missing).toEqual([]);
+    expect(result.configuration.headers).toEqual([{ attribute: 'Authorization', value: 'Bearer stored' }, { attribute: 'X-Auth:', value: 'given' }]);
   });
 
   it('leaves a pair whose attribute is not a string to the validation of the connector', () => {
