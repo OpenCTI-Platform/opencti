@@ -2569,6 +2569,15 @@ type StixDomainObjectEdge {
   cursor: String!
   node: StixDomainObject!
 }
+# An entity of another type absorbed by this one, by a change of type or a merge
+type AbsorbedEntity {
+  id: String! # its former standard id, the key stopRedirect takes
+  entity_type: String!
+  name: String!
+  merged_by: Creator
+  merged_at: DateTime!
+}
+
 interface StixDomainObject {
   id: ID! # internal_id
   standard_id: String!
@@ -2705,6 +2714,7 @@ interface StixDomainObject {
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -2929,6 +2939,7 @@ type AttackPattern implements BasicObject & StixObject & StixCoreObject & StixDo
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -3161,6 +3172,7 @@ type Campaign implements BasicObject & StixObject & StixCoreObject & StixDomainO
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -3553,6 +3565,7 @@ type Note implements BasicObject & StixObject & StixCoreObject & StixDomainObjec
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -3805,6 +3818,7 @@ type ObservedData implements BasicObject & StixObject & StixCoreObject & StixDom
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -4030,6 +4044,7 @@ type Opinion implements BasicObject & StixObject & StixCoreObject & StixDomainOb
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -4278,6 +4293,7 @@ type Report implements BasicObject & StixObject & StixCoreObject & StixDomainObj
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   deleteWithElementsCount: Int @auth(for: [KNOWLEDGE_KNUPDATE_KNDELETE])
@@ -4489,6 +4505,7 @@ type CourseOfAction implements BasicObject & StixObject & StixCoreObject & StixD
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -4897,6 +4914,7 @@ type Individual implements BasicObject & StixObject & StixCoreObject & StixDomai
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   isUser: Boolean @auth(for: [KNOWLEDGE, EXPLORE])
@@ -5109,6 +5127,7 @@ type Sector implements BasicObject & StixObject & StixCoreObject & StixDomainObj
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -5321,6 +5340,7 @@ type System implements BasicObject & StixObject & StixCoreObject & StixDomainObj
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -5539,6 +5559,7 @@ type Infrastructure implements BasicObject & StixObject & StixCoreObject & StixD
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -5751,6 +5772,7 @@ type IntrusionSet implements BasicObject & StixObject & StixCoreObject & StixDom
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -6164,6 +6186,7 @@ type Position implements BasicObject & StixObject & StixCoreObject & StixDomainO
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -6372,6 +6395,7 @@ type City implements BasicObject & StixObject & StixCoreObject & StixDomainObjec
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -6574,6 +6598,7 @@ type Country implements BasicObject & StixObject & StixCoreObject & StixDomainOb
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -6778,6 +6803,7 @@ type Region implements BasicObject & StixObject & StixCoreObject & StixDomainObj
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -6997,6 +7023,7 @@ type Malware implements BasicObject & StixObject & StixCoreObject & StixDomainOb
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -7223,6 +7250,7 @@ interface ThreatActor implements BasicObject & StixObject & StixCoreObject & Sti
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -7394,6 +7422,7 @@ type ThreatActorGroup implements BasicObject & StixObject & StixCoreObject & Sti
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -7606,6 +7635,7 @@ type Tool implements BasicObject & StixObject & StixCoreObject & StixDomainObjec
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -7821,6 +7851,7 @@ type Incident implements BasicObject & StixObject & StixCoreObject & StixDomainO
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
@@ -14687,6 +14718,8 @@ type Query {
     search: String
   ): StixDomainObjectConnection @auth(for: [KNOWLEDGE])
   stixDomainObjectsExportFiles(first: Int, exportContext: ExportContext!): FileConnection @auth(for: [KNOWLEDGE_KNGETEXPORT])
+  # The entity a creation would update instead: the one that absorbed the entity these values describe. input: the values of the creation form, as JSON
+  stixCoreObjectRedirectTarget(entityType: String!, input: String!): StixCoreObject @auth(for: [KNOWLEDGE_KNUPDATE]) @ff(flags: ["CROSS_TYPE_MERGE"])
   stixDomainObjectChangeTypeTargets(entityType: String!): [String!]! @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
   stixDomainObjectChangeTypePreview(id: String!, newType: String!): TypeChangePreview @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
   stixDomainObjectChangeTypePreviewRelations(
@@ -15804,6 +15837,7 @@ type TypeChangePreview {
 type StixDomainObjectEditMutations {
   delete: ID @auth(for: [KNOWLEDGE_KNUPDATE_KNDELETE])
   changeType(newType: String!, mergeInto: String): ListTask @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
+  stopRedirect(absorbedId: String!): StixDomainObject @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
   fieldPatch(input: [EditInput]!, commitMessage: String, references: [String]): StixDomainObject @auth(for: [KNOWLEDGE_KNUPDATE])
   contextPatch(input: EditContext): StixDomainObject @auth(for: [KNOWLEDGE_KNUPDATE])
   contextClean: StixDomainObject @auth(for: [KNOWLEDGE_KNUPDATE])

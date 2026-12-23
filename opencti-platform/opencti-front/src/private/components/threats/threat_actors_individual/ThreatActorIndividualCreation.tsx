@@ -43,6 +43,7 @@ import { splitMultilines } from '../../../../utils/String';
 import ProgressBar from '../../../../components/ProgressBar';
 import BulkTextModal from '../../../../components/fields/BulkTextField/BulkTextModal';
 import BulkTextModalButton from '../../../../components/fields/BulkTextField/BulkTextModalButton';
+import CreationRedirectWarning from '../../common/stix_domain_objects/change_type/CreationRedirectWarning';
 import BulkTextField from '../../../../components/fields/BulkTextField/BulkTextField';
 import CreateEntityControlledDial from '../../../../components/CreateEntityControlledDial';
 import FormButtonContainer from '../../../../components/common/form/FormButtonContainer';
@@ -389,6 +390,7 @@ export const ThreatActorIndividualCreationForm: FunctionComponent<
                     'Malware',
                   ]}
                 />
+                <CreationRedirectWarning entityType="Threat-Actor-Individual" name={values.name} />
                 <OpenVocabField
                   type="threat-actor-individual-type-ov"
                   name="threat_actor_types"

@@ -65,12 +65,14 @@ import { getSpecVersionOrDefault, validateRelationshipTypes } from '../domain/st
 import { isStixRelationship } from '../schema/stixRelationship';
 import { loadThroughDenormalized } from './stix';
 import { getUserAccessRight } from '../utils/access';
+import { stixCoreObjectRedirectTarget } from '../domain/change-type';
 
 const stixCoreObjectResolvers = {
   Query: {
     globalSearch: (_, args, context) => globalSearchPaginated(context, context.user, args),
     unknownStixCoreObjects: (_, args, context) => findUnknownStixCoreObjects(context, context.user, args),
     stixCoreObject: (_, { id }, context) => findById(context, context.user, id),
+    stixCoreObjectRedirectTarget: (_, { entityType, input }, context) => stixCoreObjectRedirectTarget(context, context.user, entityType, input),
     stixCoreObjectRaw: (_, { id }, context) => stixLoadByIdStringify(context, context.user, id),
     stixCoreObjects: (_, args, context) => findStixCoreObjectPaginated(context, context.user, args),
     stixCoreBackgroundActiveOperations: (_, { id }, context) => stixCoreBackgroundActiveOperations(context, context.user, id),

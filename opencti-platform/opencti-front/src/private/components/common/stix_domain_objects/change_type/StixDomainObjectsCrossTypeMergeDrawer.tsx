@@ -154,6 +154,14 @@ const MergeBlockAlert = ({ block, onRetry }: { block: TypeChangeBlock; onRetry: 
           description={t_i18n('A workflow transition of this entity is still running.')}
         />
       );
+    case 'locked':
+      return (
+        <Alert
+          severity="error"
+          title={t_i18n('The entities can\'t be merged')}
+          description={t_i18n('Another operation is running on this entity. Try again in a moment.')}
+        />
+      );
     case 'unavailable':
       return (
         <Alert

@@ -199,7 +199,7 @@ export const checkChangeTypeAllowed = (context: AuthContext, user: AuthUser) => 
   }
 };
 
-const checkChangeTypeExecution = async (context: AuthContext, user: AuthUser, entity: BasicStoreEntity) => {
+export const checkChangeTypeExecution = async (context: AuthContext, user: AuthUser, entity: BasicStoreEntity) => {
   checkChangeTypeAllowed(context, user);
   const visible = await internalFindByIds<BasicStoreEntity>(context, user, [entity.internal_id]) as BasicStoreEntity[];
   if (visible.length === 0) {

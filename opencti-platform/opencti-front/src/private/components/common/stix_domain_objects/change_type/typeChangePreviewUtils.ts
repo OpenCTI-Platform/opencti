@@ -109,6 +109,8 @@ export type TypeChangeBlock =
   | { kind: 'restricted' }
   | { kind: 'confidence' }
   | { kind: 'workflow_pending' }
+  // Another merge, change of type or import is writing the entity
+  | { kind: 'locked' }
   // No answer from the platform (network, or the preview took too long): the user can try again
   | { kind: 'unavailable' }
   | { kind: 'other'; message: string };
@@ -132,6 +134,9 @@ export const readTypeChangeBlock = (error: unknown): TypeChangeBlock => {
   }
   if (first?.extensions?.code === 'ACCESS_REQUIRED') {
     return { kind: 'access_required', entityIds: (data.entityIds as string[] | undefined) ?? [] };
+  }
+  if (first?.extensions?.code === 'LOCK_ERROR') {
+    return { kind: 'locked' };
   }
   if (docCode === 'RESTRICTED_ELEMENT') {
     return { kind: 'restricted' };

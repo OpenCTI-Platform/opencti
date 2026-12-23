@@ -30,13 +30,15 @@ import { ABSTRACT_STIX_DOMAIN_OBJECT, INPUT_ASSIGNEE, INPUT_PARTICIPANT } from '
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import { stixDomainObjectOptions as StixDomainObjectsOptions } from '../schema/stixDomainObjectOptions';
 import { stixCoreObjectExportPush, stixCoreObjectImportPush, stixCoreObjectImportPushRef, stixCoreObjectsExportPush } from '../domain/stixCoreObject';
-import { loadAssignees, loadParticipants } from '../database/members';
+import { loadAssignees, loadCreator, loadParticipants } from '../database/members';
 import {
   stixDomainObjectChangeType,
   stixDomainObjectChangeTypePreview,
   stixDomainObjectChangeTypePreviewRelations,
   stixDomainObjectChangeTypeTargets,
   stixDomainObjectsMergePreview,
+  stixDomainObjectStopRedirect,
+  listAbsorbedEntities,
   typeChangePreviewGroupRelations,
 } from '../domain/change-type';
 
@@ -96,11 +98,16 @@ const stixDomainObjectResolvers = {
     filesFromTemplate: (stixDomainObject, { first, prefixMimeType }, context) => getFilesFromTemplate(context, context.user, stixDomainObject, { first, prefixMimeType }),
     fintelTemplates: (stixDomainObject, _, context) => getFintelTemplates(context, context.user, stixDomainObject),
     customFieldValues: (stixDomainObject) => stixDomainObject.custom_field_values ?? [],
+    absorbedEntities: (stixDomainObject) => listAbsorbedEntities(stixDomainObject),
+  },
+  AbsorbedEntity: {
+    merged_by: (absorbed, _, context) => loadCreator(context, context.user, absorbed.user_id),
   },
   Mutation: {
     stixDomainObjectEdit: (_, { id }, context) => ({
       delete: () => stixDomainObjectDelete(context, context.user, id, ABSTRACT_STIX_DOMAIN_OBJECT),
       changeType: ({ newType, mergeInto }) => stixDomainObjectChangeType(context, context.user, id, newType, mergeInto),
+      stopRedirect: ({ absorbedId }) => stixDomainObjectStopRedirect(context, context.user, id, absorbedId),
       fieldPatch: ({ input, commitMessage, references }) => stixDomainObjectEditField(context, context.user, id, input, { commitMessage, references }),
       contextPatch: ({ input }) => stixDomainObjectEditContext(context, context.user, id, input),
       contextClean: () => stixDomainObjectCleanContext(context, context.user, id),

@@ -148,6 +148,7 @@ type Narrative implements BasicObject & StixCoreObject & StixDomainObject & Stix
     x_opencti_closing_reason: String
     pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
     customFieldValues: [CustomFieldValue!]
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
 }
 
 # Ordering

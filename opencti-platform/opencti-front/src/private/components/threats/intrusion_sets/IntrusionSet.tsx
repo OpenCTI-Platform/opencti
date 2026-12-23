@@ -10,6 +10,8 @@ import StixCoreObjectLatestHistory from '../../common/stix_core_objects/StixCore
 import SimpleStixObjectOrStixRelationshipStixCoreRelationships from '../../common/stix_core_relationships/SimpleStixObjectOrStixRelationshipStixCoreRelationships';
 import { IntrusionSet_intrusionSet$key } from './__generated__/IntrusionSet_intrusionSet.graphql';
 import StixCoreObjectOrStixRelationshipLastContainers from '../../common/containers/StixCoreObjectOrStixRelationshipLastContainers';
+import AbsorbedEntitiesCard from '../../common/stix_domain_objects/change_type/AbsorbedEntitiesCard';
+import { ABSORBED_ENTITIES_WIDGET, withAbsorbedEntities } from '../../common/stix_domain_objects/change_type/absorbedEntitiesLayout';
 import useOverviewLayoutCustomization from '../../../../utils/hooks/useOverviewLayoutCustomization';
 
 const intrusionSetFragment = graphql`
@@ -81,7 +83,7 @@ const IntrusionSet: React.FC<IntrusionSetProps> = ({ intrusionSetData }) => {
         style={{ marginBottom: 20 }}
       >
         {
-          overviewLayoutCustomization.map(({ key, width }) => {
+          withAbsorbedEntities(overviewLayoutCustomization).map(({ key, width }) => {
             switch (key) {
               case 'details':
                 return (
@@ -95,6 +97,8 @@ const IntrusionSet: React.FC<IntrusionSetProps> = ({ intrusionSetData }) => {
                     <StixDomainObjectOverview stixDomainObject={intrusionSet} />
                   </Grid>
                 );
+              case ABSORBED_ENTITIES_WIDGET:
+                return <AbsorbedEntitiesCard key={key} entity={intrusionSet} />;
               case 'latestCreatedRelationships':
                 return (
                   <Grid key={key} size={width}>

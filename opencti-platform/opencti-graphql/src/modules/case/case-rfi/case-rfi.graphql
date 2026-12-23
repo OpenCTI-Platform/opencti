@@ -168,6 +168,7 @@ type CaseRfi implements BasicObject & StixObject & StixCoreObject & StixDomainOb
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
   workflowInstance: WorkflowInstance
   x_opencti_closing_reason: String
   # Cases

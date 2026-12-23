@@ -10,6 +10,8 @@ import StixCoreObjectExternalReferences from '../../analyses/external_references
 import StixCoreObjectLatestHistory from '../../common/stix_core_objects/StixCoreObjectLatestHistory';
 import SimpleStixObjectOrStixRelationshipStixCoreRelationships from '../../common/stix_core_relationships/SimpleStixObjectOrStixRelationshipStixCoreRelationships';
 import StixCoreObjectOrStixRelationshipLastContainers from '../../common/containers/StixCoreObjectOrStixRelationshipLastContainers';
+import AbsorbedEntitiesCard from '../../common/stix_domain_objects/change_type/AbsorbedEntitiesCard';
+import { ABSORBED_ENTITIES_WIDGET, withAbsorbedEntities } from '../../common/stix_domain_objects/change_type/absorbedEntitiesLayout';
 import useOverviewLayoutCustomization from '../../../../utils/hooks/useOverviewLayoutCustomization';
 
 const threatActorGroupFragment = graphql`
@@ -87,7 +89,7 @@ const ThreatActorGroup: React.FC<ThreatActorGroupProps> = ({ threatActorGroupDat
         style={{ marginBottom: 20 }}
       >
         {
-          overviewLayoutCustomization.map(({ key, width }) => {
+          withAbsorbedEntities(overviewLayoutCustomization).map(({ key, width }) => {
             switch (key) {
               case 'details':
                 return (
@@ -101,6 +103,8 @@ const ThreatActorGroup: React.FC<ThreatActorGroupProps> = ({ threatActorGroupDat
                     <StixDomainObjectOverview stixDomainObject={threatActorGroup} />
                   </Grid>
                 );
+              case ABSORBED_ENTITIES_WIDGET:
+                return <AbsorbedEntitiesCard key={key} entity={threatActorGroup} />;
               case 'latestCreatedRelationships':
                 return (
                   <Grid key={key} size={width}>

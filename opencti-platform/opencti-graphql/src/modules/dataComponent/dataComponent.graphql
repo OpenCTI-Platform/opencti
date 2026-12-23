@@ -147,6 +147,7 @@ type DataComponent implements BasicObject & StixObject & StixCoreObject & StixDo
     aliases: [String]
     dataSource: DataSource
     attackPatterns: AttackPatternConnection
+  absorbedEntities: [AbsorbedEntity!] @ff(flags: ["CROSS_TYPE_MERGE"])
 }
 
 # Ordering

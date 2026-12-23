@@ -10,6 +10,8 @@ import StixCoreObjectLatestHistory from '../../common/stix_core_objects/StixCore
 import SimpleStixObjectOrStixRelationshipStixCoreRelationships from '../../common/stix_core_relationships/SimpleStixObjectOrStixRelationshipStixCoreRelationships';
 import { Tool_tool$key } from './__generated__/Tool_tool.graphql';
 import StixCoreObjectOrStixRelationshipLastContainers from '../../common/containers/StixCoreObjectOrStixRelationshipLastContainers';
+import AbsorbedEntitiesCard from '../../common/stix_domain_objects/change_type/AbsorbedEntitiesCard';
+import { ABSORBED_ENTITIES_WIDGET, withAbsorbedEntities } from '../../common/stix_domain_objects/change_type/absorbedEntitiesLayout';
 import useOverviewLayoutCustomization from '../../../../utils/hooks/useOverviewLayoutCustomization';
 
 const toolFragment = graphql`
@@ -85,7 +87,7 @@ const Tool: React.FC<ToolProps> = ({
         style={{ marginBottom: 20 }}
       >
         {
-          overviewLayoutCustomization.map(({ key, width }) => {
+          withAbsorbedEntities(overviewLayoutCustomization).map(({ key, width }) => {
             switch (key) {
               case 'details':
                 return (
@@ -99,6 +101,8 @@ const Tool: React.FC<ToolProps> = ({
                     <StixDomainObjectOverview stixDomainObject={tool} />
                   </Grid>
                 );
+              case ABSORBED_ENTITIES_WIDGET:
+                return <AbsorbedEntitiesCard key={key} entity={tool} />;
               case 'latestCreatedRelationships':
                 return (
                   <Grid key={key} size={width}>

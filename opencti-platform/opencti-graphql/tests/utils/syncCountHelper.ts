@@ -123,8 +123,9 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // +6 by change-type-preview-test (opencti#3571)
 // +16 by cross-type-merge-test (opencti#3571)
 // +10 by absorbed-entities-test (opencti#3571)
+// +3 by stop-redirect-test (opencti#3571)
 // +22 by label-merge-test (1 merged) and +8 by meta-ref-bulk-test, all deleted
-testCreatedCounter.malware = 163; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+testCreatedCounter.malware = 166;
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -275,7 +276,8 @@ testUpdatedCounter['ipv4-addr'] = 5;
 // 3 updated by stixCyberObservable-test (2 upserts and 1 contributing field update in network traffic deduplication)
 testUpdatedCounter['network-traffic'] = 3;
 // +11 by absorbed-entities-test (opencti#3571)
-testUpdatedCounter.tool = 21;
+// +2 by stop-redirect-test (opencti#3571)
+testUpdatedCounter.tool = 23;
 // 1 updated by stixCyberObservable-test (software purl upsert with another purl)
 testUpdatedCounter.software = 1;
 testUpdatedCounter.sighting = 8; // 2 upserts in relations-deduplication-test, 1 request access status scope by the status distribution tests of stixCoreObject-test
@@ -299,7 +301,8 @@ export const testMergedCounter: Record<string, number> = {};
 // +1 by change-type-preview-test (opencti#3571)
 // +10 by cross-type-merge-test (opencti#3571)
 // +9 by absorbed-entities-test (opencti#3571)
-testMergedCounter.tool = 30;
+// +3 by stop-redirect-test (opencti#3571)
+testMergedCounter.tool = 33;
 // +2 by change-type-test (opencti#3571)
 // +4 by change-type-inferences-test (opencti#3571)
 // +1 by cross-type-merge-test (opencti#3571)
@@ -478,7 +481,8 @@ testDeletedCounter['threat-actor'] = 36; // 3 by upsert-limit-dates-test
 // +2 by change-type-preview-test (opencti#3571)
 // +12 by cross-type-merge-test (opencti#3571)
 // +9 by absorbed-entities-test (opencti#3571)
-testDeletedCounter.tool = 38;
+// +2 by stop-redirect-test (opencti#3571)
+testDeletedCounter.tool = 40;
 // Counts for:
 // - 3 deleted by vocabulary-import-test
 // - 2 created and deleted by stixCoreObject-test (time series breakdown of a vocabulary value with an uppercase indexed form)

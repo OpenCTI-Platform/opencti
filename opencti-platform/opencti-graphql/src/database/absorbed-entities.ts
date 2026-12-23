@@ -88,6 +88,25 @@ export const mergeRedirects = (survivor: AbsorbingEntity, sources: RedirectField
   };
 };
 
+// Stops the redirect of an absorbed entity: its entry goes, with the ids recorded in it, except those another entry has too.
+// Nothing moves back. Undefined when the element has no such entry.
+export const releaseInputs = (element: RedirectFields, absorbedId: string): EditInput[] | undefined => {
+  const entries = element.absorbed_entities ?? [];
+  const released = entries.filter((entry) => entry.id === absorbedId);
+  if (released.length === 0) {
+    return undefined;
+  }
+  const kept = entries.filter((entry) => entry.id !== absorbedId);
+  const keptStixIds = new Set(kept.flatMap((entry) => [entry.id, ...entry.stix_ids]));
+  const releasedStixIds = new Set(released.flatMap((entry) => [entry.id, ...entry.stix_ids]).filter((id) => !keptStixIds.has(id)));
+  const stixIds: string[] = element.x_opencti_stix_ids ?? [];
+  return [
+    { key: xOpenctiStixIds.name, value: stixIds.filter((id) => !releasedStixIds.has(id)) },
+    { key: absorbedEntities.name, value: kept },
+    { key: iRedirectIds.name, value: withoutReleasedIds(element.i_redirect_ids ?? [], released, kept) },
+  ];
+};
+
 // The import of an absorbed entity, applied to its survivor
 export interface RedirectedImport {
   type: string; // the type received
