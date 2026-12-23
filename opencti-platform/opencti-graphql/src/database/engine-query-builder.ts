@@ -514,7 +514,7 @@ type SearchConnectionsRestrictions = {
 // Hard cap user-provided search input to limit normalization + query parsing cost
 const MAX_SEARCH_LENGTH = 512;
 
-// The bounded, refanged and decoded search, then its quoted parts apart from the rest
+// The bounded, refanged and decoded search
 const decodeSearch = (search: string) => {
   const boundedSearch = search.length > MAX_SEARCH_LENGTH ? search.slice(0, MAX_SEARCH_LENGTH) : search;
   try {
@@ -522,16 +522,6 @@ const decodeSearch = (search: string) => {
   } catch (_e) {
     return refang(boundedSearch).trim();
   }
-};
-const splitExactSearch = (decodedSearch: string) => {
-  let remainingSearch = decodedSearch;
-  const exactSearch = (decodedSearch.match(/"[^"]+"/g) || []) //
-    .filter((e) => isNotEmptyField(e.replace(/"/g, '')
-      .trim()));
-  for (let index = 0; index < exactSearch.length; index += 1) {
-    remainingSearch = remainingSearch.replace(exactSearch[index], '');
-  }
-  return { exactSearch, remainingSearch };
 };
 
 // A searched word shaped as a short ID (IR-42): letters, a dash, a number
@@ -542,9 +532,13 @@ const SHORT_ID_PREFIX_BOOST = 100;
 // The short IDs of a text, as pasted from a document: surrounding punctuation dropped, typographic dashes made plain
 const extractSearchWords = (text: string) => text.replace(/"/g, ' ').trim().split(/\s+/)
   .map((word) => word.replace(/[‐-―−]/g, '-').replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, ''));
-const extractShortIds = (text: string) => extractSearchWords(text)
-  .filter((word) => SHORT_ID_SEARCH_REGEX.test(word))
-  .map((word) => word.toLowerCase());
+// Each short ID adds clauses to the query: only the first ones of a search are matched, quoted or not
+const SHORT_ID_MAX_SEARCHED_WORDS = 10;
+const extractShortIds = (decodedSearch: string) => decodedSearch.split(/("[^"]+")/)
+  .flatMap((part) => extractSearchWords(part).map((word) => ({ word, isQuoted: /^"[^"]+"$/.test(part) })))
+  .filter(({ word }) => SHORT_ID_SEARCH_REGEX.test(word))
+  .slice(0, SHORT_ID_MAX_SEARCHED_WORDS)
+  .map(({ word, isQuoted }) => ({ shortId: word.toLowerCase(), isQuoted }));
 // The sequence is indexed as an integer: the engine refuses a search on a higher number (a phone number, an IMEI)
 const SHORT_ID_MAX_SEARCHED_SEQUENCE = 2147483647;
 // A number is a short ID only when it is the whole search (42), not one word of it (Windows 11)
@@ -568,12 +562,12 @@ const buildShortIdSearchShould = (search: string) => {
   if (sequence !== undefined) {
     return [{ constant_score: { filter: { term: { [xOpenctiShortIdSequence.name]: sequence } }, boost: SHORT_ID_EXACT_BOOST } }];
   }
-  const { exactSearch, remainingSearch } = splitExactSearch(decodedSearch);
-  const exactShortIds = R.uniq(exactSearch.flatMap((exact) => extractShortIds(exact)));
-  const prefixShortIds = R.uniq(extractShortIds(remainingSearch));
+  const shortIds = extractShortIds(decodedSearch);
+  const exactShortIds = R.uniq(shortIds.map(({ shortId }) => shortId));
+  const prefixShortIds = R.uniq(shortIds.filter(({ isQuoted }) => !isQuoted).map(({ shortId }) => shortId));
   const field = `${xOpenctiShortId.name}.keyword`;
   return [
-    ...R.uniq([...exactShortIds, ...prefixShortIds]).map((shortId) => ({
+    ...exactShortIds.map((shortId) => ({
       constant_score: { filter: { term: { [field]: shortId } }, boost: SHORT_ID_EXACT_BOOST },
     })),
     ...prefixShortIds.map((shortId) => ({
@@ -587,7 +581,14 @@ function processSearch(
   args: ProcessSearchArgs,
 ): { exactSearch: string[]; querySearch: string[] } {
   const { useWildcardPrefix } = args;
-  const { exactSearch, remainingSearch } = splitExactSearch(decodeSearch(search));
+  const decodedSearch = decodeSearch(search);
+  let remainingSearch = decodedSearch;
+  const exactSearch = (decodedSearch.match(/"[^"]+"/g) || []) //
+    .filter((e) => isNotEmptyField(e.replace(/"/g, '')
+      .trim()));
+  for (let index = 0; index < exactSearch.length; index += 1) {
+    remainingSearch = remainingSearch.replace(exactSearch[index], '');
+  }
   const querySearch = [];
 
   const partialSearch = remainingSearch.replace(/"/g, '')

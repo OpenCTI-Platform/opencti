@@ -230,29 +230,53 @@ it('should not search the custom field values in historyFiltering mode', () => {
   expect(shouldSearch.some((clause) => clause?.nested?.path === 'custom_field_values')).toBe(false);
 });
 
-it('RFC-OCTI-0025/TST-016 should search a short ID on its keyword only, the exact short ID first', () => {
-  const field = 'x_opencti_short_id.keyword';
-  const shortIdSearches = (search, args) => elGenerateFullTextSearchShould(search, args)
-    .filter((clause) => clause?.constant_score?.filter?.term?.[field] || clause?.constant_score?.filter?.prefix?.[field])
-    .map((clause) => clause.constant_score);
-  const terms = (search) => shortIdSearches(search).map(({ filter }) => filter.term?.[field]).filter(Boolean);
-  const prefixes = (search) => shortIdSearches(search).map(({ filter }) => filter.prefix?.[field]).filter(Boolean);
+const shortIdField = 'x_opencti_short_id.keyword';
+const shortIdSearches = (search, args) => elGenerateFullTextSearchShould(search, args)
+  .filter((clause) => clause?.constant_score?.filter?.term?.[shortIdField] || clause?.constant_score?.filter?.prefix?.[shortIdField])
+  .map((clause) => clause.constant_score);
+const shortIdTerms = (search) => shortIdSearches(search).map(({ filter }) => filter.term?.[shortIdField]).filter(Boolean);
+const shortIdPrefixes = (search) => shortIdSearches(search).map(({ filter }) => filter.prefix?.[shortIdField]).filter(Boolean);
 
+it('RFC-OCTI-0025/TST-016 should search a short ID on its keyword only, the exact short ID first', () => {
   expect(shortIdSearches('IR-12')).toEqual([
-    { filter: { term: { [field]: 'ir-12' } }, boost: 1000 },
-    { filter: { prefix: { [field]: 'ir-12' } }, boost: 100 },
+    { filter: { term: { [shortIdField]: 'ir-12' } }, boost: 1000 },
+    { filter: { prefix: { [shortIdField]: 'ir-12' } }, boost: 100 },
   ]);
   // A quoted short ID only matches itself, an unquoted one also the short IDs it starts, once per short ID
-  expect(terms('"rpt-7" phishing RPT-7 IR-3 ir-3')).toEqual(['rpt-7', 'ir-3']);
-  expect(prefixes('"rpt-7" phishing RPT-7 IR-3 ir-3')).toEqual(['rpt-7', 'ir-3']);
-  expect(terms('"IR-12"')).toEqual(['ir-12']);
-  expect(prefixes('"IR-12"')).toEqual([]);
-  // Pasted from a document or an url
-  expect(terms('(IR-12), #RPT-7. TASK–3 IR%2D5')).toEqual(['ir-12', 'rpt-7', 'task-3', 'ir-5']);
+  expect(shortIdTerms('"rpt-7" phishing RPT-7 IR-3 ir-3')).toEqual(['rpt-7', 'ir-3']);
+  expect(shortIdPrefixes('"rpt-7" phishing RPT-7 IR-3 ir-3')).toEqual(['rpt-7', 'ir-3']);
+  expect(shortIdTerms('"IR-12"')).toEqual(['ir-12']);
+  expect(shortIdPrefixes('"IR-12"')).toEqual([]);
   // A word without a number matches no short ID
   expect(shortIdSearches('IR-')).toEqual([]);
   expect(shortIdSearches('IR-12a')).toEqual([]);
   expect(shortIdSearches('IR-12', { historyFiltering: true })).toEqual([]);
+});
+
+it('RFC-OCTI-0025/TST-057 should search a short ID pasted with punctuation or a typographic dash as if typed plainly', () => {
+  ['(IR-12),', '#IR-12.', '[IR-12]', '«IR-12»', 'IR%2D12'].forEach((search) => {
+    expect(shortIdSearches(search)).toEqual(shortIdSearches('IR-12'));
+  });
+  // Every typographic dash of the RFC: U+2010 to U+2015 and U+2212
+  ['\u2010', '\u2011', '\u2012', '\u2013', '\u2014', '\u2015', '\u2212'].forEach((dash) => {
+    expect(shortIdSearches(`IR${dash}12`)).toEqual(shortIdSearches('IR-12'));
+  });
+  expect(shortIdTerms('(IR-12), #RPT-7. TASK\u20133')).toEqual(['ir-12', 'rpt-7', 'task-3']);
+});
+
+it('RFC-OCTI-0025/TST-067 should search the first 10 words shaped as a short ID only', () => {
+  const words = Array.from({ length: 11 }, (_, index) => `IR-${index + 1}`);
+  const firstTen = words.slice(0, 10).map((word) => word.toLowerCase());
+  expect(shortIdTerms(words.join(' '))).toEqual(firstTen);
+  expect(shortIdPrefixes(words.join(' '))).toEqual(firstTen);
+  // The other words do not count
+  expect(shortIdTerms(`phishing ${words.join(' campaign ')}`)).toEqual(firstTen);
+  // The quoted short IDs count, in the order of the search
+  const lastQuoted = `${words.slice(0, 10).join(' ')} "${words[10]}"`;
+  expect(shortIdTerms(lastQuoted)).toEqual(firstTen);
+  const firstQuoted = `"${words[0]}" ${words.slice(1).join(' ')}`;
+  expect(shortIdTerms(firstQuoted)).toEqual(firstTen);
+  expect(shortIdPrefixes(firstQuoted)).toEqual(firstTen.slice(1));
 });
 
 it('RFC-OCTI-0025/TST-016 should search a number alone on the exact sequence of the short IDs', () => {
