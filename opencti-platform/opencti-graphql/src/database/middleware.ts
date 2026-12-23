@@ -3373,6 +3373,8 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
     // region handle metas
     const relationsToCreate: any[] = [];
     const relationsToDelete: any[] = [];
+    // Ref additions the element already carries (through inference): not an update of the element, but still tracked in drafts
+    const unchangedRefInputs: typeof updatedInputs = [];
     const buildInstanceRelTo = (
       to: BasicStoreBase | BasicStoreBase[],
       relType: string | undefined,
@@ -3464,7 +3466,18 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
           if (refsToCreate.length > 0) {
             const newRelations = buildInstanceRelTo(refsToCreate, relType);
             pushAll(relationsToCreate, newRelations);
-            updatedInputs.push({ key, value: refsToCreate, operation: operation as unknown as any, previous: updatedInstance[key] });
+            // A ref already carried as inferred only needs its manual relationship: the element does not change,
+            // so it must not be part of the stream event, which would be empty (#21352)
+            const carriedIds = new Set((updatedInstance[key] || []).map((r: any) => r.internal_id));
+            const addInput = { key, operation: operation as unknown as any, previous: updatedInstance[key] };
+            const addedRefs = refsToCreate.filter((r) => !carriedIds.has(r.internal_id));
+            const carriedRefs = refsToCreate.filter((r) => carriedIds.has(r.internal_id));
+            if (addedRefs.length > 0) {
+              updatedInputs.push({ ...addInput, value: addedRefs });
+            }
+            if (carriedRefs.length > 0) {
+              unchangedRefInputs.push({ ...addInput, value: carriedRefs });
+            }
             updatedInstance[key] = R.uniqBy((r: any) => r.internal_id, [...(updatedInstance[key] || []), ...refsToCreate]);
             updatedInstance[relType] = updatedInstance[key].map((u: any) => u.internal_id);
           }
@@ -3523,14 +3536,15 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
     // Impacting information
     if ((getDraftContext(context, user) && isDraftSupportedEntity(initial))) {
       const lastElementVersion = await internalLoadById(context, user, initial.internal_id);
-      if (updatedInputs.length > 0) {
+      const draftInputs = [...updatedInputs, ...unchangedRefInputs];
+      if (draftInputs.length > 0) {
         const updateAsInstance = partialInstanceWithInputs(updatedInstance, impactedInputs) as BasicStoreBase;
         updateAsInstance._index = lastElementVersion._index;
         updateAsInstance._id = lastElementVersion._id;
-        updateAsInstance.draft_change = getDraftChanges(lastElementVersion, updatedInputs);
+        updateAsInstance.draft_change = getDraftChanges(lastElementVersion, draftInputs);
         await elUpdateElement(context, user, updateAsInstance);
         // If entity was outside of draft before update, we need to check draft index of the updated entity
-        updatedInstance.draft_change = getDraftChanges(lastElementVersion, updatedInputs);
+        updatedInstance.draft_change = getDraftChanges(lastElementVersion, draftInputs);
         if (!isDraftIndex(lastElementVersion._index)) {
           const draftElementVersion = await internalLoadById(context, user, initial.internal_id);
           updatedInstance._index = draftElementVersion._index;
