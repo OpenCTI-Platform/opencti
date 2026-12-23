@@ -229,3 +229,70 @@ it('should not search the custom field values in historyFiltering mode', () => {
   const shouldSearch = elGenerateFullTextSearchShould('"closing note" bravo', { historyFiltering: true });
   expect(shouldSearch.some((clause) => clause?.nested?.path === 'custom_field_values')).toBe(false);
 });
+
+const shortIdField = 'x_opencti_short_id.keyword';
+const shortIdSearches = (search, args) => elGenerateFullTextSearchShould(search, args)
+  .filter((clause) => clause?.constant_score?.filter?.term?.[shortIdField] || clause?.constant_score?.filter?.prefix?.[shortIdField])
+  .map((clause) => clause.constant_score);
+const shortIdTerms = (search) => shortIdSearches(search).map(({ filter }) => filter.term?.[shortIdField]).filter(Boolean);
+const shortIdPrefixes = (search) => shortIdSearches(search).map(({ filter }) => filter.prefix?.[shortIdField]).filter(Boolean);
+
+it('RFC-OCTI-0025/TST-016 should search a short ID on its keyword only, the exact short ID first', () => {
+  expect(shortIdSearches('IR-12')).toEqual([
+    { filter: { term: { [shortIdField]: 'ir-12' } }, boost: 1000 },
+    { filter: { prefix: { [shortIdField]: 'ir-12' } }, boost: 100 },
+  ]);
+  // A quoted short ID only matches itself, an unquoted one also the short IDs it starts, once per short ID
+  expect(shortIdTerms('"rpt-7" phishing RPT-7 IR-3 ir-3')).toEqual(['rpt-7', 'ir-3']);
+  expect(shortIdPrefixes('"rpt-7" phishing RPT-7 IR-3 ir-3')).toEqual(['rpt-7', 'ir-3']);
+  expect(shortIdTerms('"IR-12"')).toEqual(['ir-12']);
+  expect(shortIdPrefixes('"IR-12"')).toEqual([]);
+  // A word without a number matches no short ID
+  expect(shortIdSearches('IR-')).toEqual([]);
+  expect(shortIdSearches('IR-12a')).toEqual([]);
+  expect(shortIdSearches('IR-12', { historyFiltering: true })).toEqual([]);
+});
+
+it('RFC-OCTI-0025/TST-057 should search a short ID pasted with punctuation or a typographic dash as if typed plainly', () => {
+  ['(IR-12),', '#IR-12.', '[IR-12]', '«IR-12»', 'IR%2D12'].forEach((search) => {
+    expect(shortIdSearches(search)).toEqual(shortIdSearches('IR-12'));
+  });
+  // Every typographic dash of the RFC: U+2010 to U+2015 and U+2212
+  ['\u2010', '\u2011', '\u2012', '\u2013', '\u2014', '\u2015', '\u2212'].forEach((dash) => {
+    expect(shortIdSearches(`IR${dash}12`)).toEqual(shortIdSearches('IR-12'));
+  });
+  expect(shortIdTerms('(IR-12), #RPT-7. TASK\u20133')).toEqual(['ir-12', 'rpt-7', 'task-3']);
+});
+
+it('RFC-OCTI-0025/TST-067 should search the first 10 words shaped as a short ID only', () => {
+  const words = Array.from({ length: 11 }, (_, index) => `IR-${index + 1}`);
+  const firstTen = words.slice(0, 10).map((word) => word.toLowerCase());
+  expect(shortIdTerms(words.join(' '))).toEqual(firstTen);
+  expect(shortIdPrefixes(words.join(' '))).toEqual(firstTen);
+  // The other words do not count
+  expect(shortIdTerms(`phishing ${words.join(' campaign ')}`)).toEqual(firstTen);
+  // The quoted short IDs count, in the order of the search
+  const lastQuoted = `${words.slice(0, 10).join(' ')} "${words[10]}"`;
+  expect(shortIdTerms(lastQuoted)).toEqual(firstTen);
+  const firstQuoted = `"${words[0]}" ${words.slice(1).join(' ')}`;
+  expect(shortIdTerms(firstQuoted)).toEqual(firstTen);
+  expect(shortIdPrefixes(firstQuoted)).toEqual(firstTen.slice(1));
+});
+
+it('RFC-OCTI-0025/TST-016 should search a number alone on the exact sequence of the short IDs', () => {
+  const field = 'x_opencti_short_id_sequence';
+  const sequences = (search, args) => elGenerateFullTextSearchShould(search, args)
+    .map((clause) => clause?.constant_score)
+    .filter((clause) => clause?.filter?.term?.[field] !== undefined);
+
+  const expected = [{ filter: { term: { [field]: 42 } }, boost: 1000 }];
+  expect(sequences('42')).toEqual(expected);
+  expect(sequences(' #42 ')).toEqual(expected);
+  expect(sequences('"42"')).toEqual(expected);
+  expect(sequences('2147483647')).toHaveLength(1);
+  // One word of a longer search, a short ID, an IP, or a number that is not a sequence
+  ['Windows 42', '42 43', 'IR-42', '10.0.0.42', '4.2', '0', '042', '2147483648'].forEach((search) => {
+    expect(sequences(search)).toEqual([]);
+  });
+  expect(sequences('42', { historyFiltering: true })).toEqual([]);
+});

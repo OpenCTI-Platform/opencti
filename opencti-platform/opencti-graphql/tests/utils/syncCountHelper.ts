@@ -28,7 +28,7 @@ testCreatedCounter['attack-pattern'] = 63;
 testCreatedCounter.campaign = 13; // 3 by the status distribution tests of stixCoreObject-test
 // 3 created by workflow-closing-reason-test merge and external status write cases
 // Plus 200 created and deleted by short-id-creation-test (parallel creations)
-testCreatedCounter['case-incident'] = 223;
+testCreatedCounter['case-incident'] = 227; // +4 by short-id-search-test
 // 38 case-rfi and 1 case-rft created by the request access workflow tests (requestAccess-test, requestAccess-domain-test, workflow-test)
 testCreatedCounter['case-rfi'] = 47;
 testCreatedCounter['case-rft'] = 3; // includes 1 by workflow-migration-test (case on a legacy status)
@@ -191,7 +191,7 @@ testUpdatedCounter.location = 21;
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test (created-by added)
 testUpdatedCounter['attack-pattern'] = 11;
 // 5 by workflow-closing-reason-test merge (1) and external status write (4) cases
-testUpdatedCounter['case-incident'] = 28;
+testUpdatedCounter['case-incident'] = 29; // +1 by short-id-search-test
 testUpdatedCounter.feedback = 1;
 // Includes 3 by the has-covered cleanup tests of securityCoverage-utils-test (objects removed)
 // Includes 3 by workflow-reset-authorized-members-test (access restricted, status written, access reset by the transition)
@@ -279,7 +279,7 @@ testDeletedCounter['attack-pattern'] = 58;
 testDeletedCounter.campaign = 9; // 2 by upsert-limit-dates-test, 3 by the status distribution tests of stixCoreObject-test
 // 2 by workflow-closing-reason-test merge and external status write cases, the merged source has no delete event
 // Plus 200 by short-id-creation-test (parallel creations)
-testDeletedCounter['case-incident'] = 220;
+testDeletedCounter['case-incident'] = 224; // +4 by short-id-search-test
 // 37 case-rfi and 1 case-rft deleted by the request access workflow tests (1 more case-rfi is merged)
 testDeletedCounter['case-rfi'] = 46;
 testDeletedCounter['case-rft'] = 3; // includes 1 by workflow-migration-test

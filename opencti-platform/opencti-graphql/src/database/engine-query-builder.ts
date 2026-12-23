@@ -1,6 +1,8 @@
 import * as R from 'ramda';
 import { cursorToOffset, getIndicesToQuery, isEmptyField, isNotEmptyField, READ_DATA_INDICES, READ_INDEX_STIX_DOMAIN_OBJECTS, READ_RELATIONSHIPS_INDICES } from './utils';
 import { FunctionalError, UnsupportedError } from '../config/errors';
+import { CASE_NUMBERING_FEATURE_FLAG, isFeatureEnabled } from '../config/conf';
+import { xOpenctiShortId, xOpenctiShortIdSequence } from '../schema/attribute-definition';
 import {
   RELATION_BORN_IN,
   RELATION_CREATED_BY,
@@ -512,20 +514,74 @@ type SearchConnectionsRestrictions = {
 // Hard cap user-provided search input to limit normalization + query parsing cost
 const MAX_SEARCH_LENGTH = 512;
 
+// The bounded, refanged and decoded search
+const decodeSearch = (search: string) => {
+  const boundedSearch = search.length > MAX_SEARCH_LENGTH ? search.slice(0, MAX_SEARCH_LENGTH) : search;
+  try {
+    return decodeURIComponent(refang(boundedSearch)).trim();
+  } catch (_e) {
+    return refang(boundedSearch).trim();
+  }
+};
+
+// A searched word shaped as a short ID (IR-42): letters, a dash, a number
+const SHORT_ID_SEARCH_REGEX = /^[a-z]+-\d+$/i;
+// The exact short ID ranks first (IR-12 before IR-120), then the short IDs it starts (IR-120, IR-121)
+const SHORT_ID_EXACT_BOOST = 1000;
+const SHORT_ID_PREFIX_BOOST = 100;
+// The short IDs of a text, as pasted from a document: surrounding punctuation dropped, typographic dashes made plain
+const extractSearchWords = (text: string) => text.replace(/"/g, ' ').trim().split(/\s+/)
+  .map((word) => word.replace(/[‐-―−]/g, '-').replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, ''));
+// Each short ID adds clauses to the query: only the first ones of a search are matched, quoted or not
+const SHORT_ID_MAX_SEARCHED_WORDS = 10;
+const extractShortIds = (decodedSearch: string) => decodedSearch.split(/("[^"]+")/)
+  .flatMap((part) => extractSearchWords(part).map((word) => ({ word, isQuoted: /^"[^"]+"$/.test(part) })))
+  .filter(({ word }) => SHORT_ID_SEARCH_REGEX.test(word))
+  .slice(0, SHORT_ID_MAX_SEARCHED_WORDS)
+  .map(({ word, isQuoted }) => ({ shortId: word.toLowerCase(), isQuoted }));
+// The sequence is indexed as an integer: the engine refuses a search on a higher number (a phone number, an IMEI)
+const SHORT_ID_MAX_SEARCHED_SEQUENCE = 2147483647;
+// A number is a short ID only when it is the whole search (42), not one word of it (Windows 11)
+const extractShortIdSequence = (text: string) => {
+  const words = extractSearchWords(text);
+  if (words.length !== 1 || !/^[1-9]\d*$/.test(words[0])) {
+    return undefined;
+  }
+  const sequence = Number(words[0]);
+  return sequence <= SHORT_ID_MAX_SEARCHED_SEQUENCE ? sequence : undefined;
+};
+// Short IDs are only matched on their keyword, never on their analyzed text.
+// A number alone (42) matches the short IDs of every type with this exact number (IR-42, RFI-42), not IR-420.
+// A quoted short ID ("IR-12") only matches itself, as any quoted search.
+const buildShortIdSearchShould = (search: string) => {
+  if (!isFeatureEnabled(CASE_NUMBERING_FEATURE_FLAG)) {
+    return [];
+  }
+  const decodedSearch = decodeSearch(search);
+  const sequence = extractShortIdSequence(decodedSearch);
+  if (sequence !== undefined) {
+    return [{ constant_score: { filter: { term: { [xOpenctiShortIdSequence.name]: sequence } }, boost: SHORT_ID_EXACT_BOOST } }];
+  }
+  const shortIds = extractShortIds(decodedSearch);
+  const exactShortIds = R.uniq(shortIds.map(({ shortId }) => shortId));
+  const prefixShortIds = R.uniq(shortIds.filter(({ isQuoted }) => !isQuoted).map(({ shortId }) => shortId));
+  const field = `${xOpenctiShortId.name}.keyword`;
+  return [
+    ...exactShortIds.map((shortId) => ({
+      constant_score: { filter: { term: { [field]: shortId } }, boost: SHORT_ID_EXACT_BOOST },
+    })),
+    ...prefixShortIds.map((shortId) => ({
+      constant_score: { filter: { prefix: { [field]: shortId } }, boost: SHORT_ID_PREFIX_BOOST },
+    })),
+  ];
+};
+
 function processSearch(
   search: string,
   args: ProcessSearchArgs,
 ): { exactSearch: string[]; querySearch: string[] } {
   const { useWildcardPrefix } = args;
-  const boundedSearch = search.length > MAX_SEARCH_LENGTH ? search.slice(0, MAX_SEARCH_LENGTH) : search;
-
-  let decodedSearch;
-  try {
-    decodedSearch = decodeURIComponent(refang(boundedSearch))
-      .trim();
-  } catch (_e) {
-    decodedSearch = refang(boundedSearch).trim();
-  }
+  const decodedSearch = decodeSearch(search);
   let remainingSearch = decodedSearch;
   const exactSearch = (decodedSearch.match(/"[^"]+"/g) || []) //
     .filter((e) => isNotEmptyField(e.replace(/"/g, '')
@@ -712,6 +768,7 @@ export const elGenerateFullTextSearchShould = (search: string, args: ProcessSear
       ]);
     }
     pushAll(shouldSearch, buildCustomFieldValuesSearchShould(cleanExactSearch, searchPhrase));
+    pushAll(shouldSearch, buildShortIdSearchShould(search));
     pushAll(shouldSearch, buildConnectionsSearchShould(elGenerateConnectionsSearchQueries(search, args), args));
   }
   return shouldSearch;
