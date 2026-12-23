@@ -95,6 +95,9 @@ import {
 } from '../migration/status-to-definition-converter';
 import { assertCanEnterRequestAccessOutcome, findStateOutcome, mirrorRequestAccessStatus, recordRequestAccessDecision, type RequestAccessOutcome } from './workflow-request-access';
 
+// Max affected entities kept per validation error in a stored draft (see saveWorkflowDraftUnderLock).
+const MAX_STORED_ERROR_PATHS = 100;
+
 // EE-only action types – conditions on transitions and onEnter/onExit state actions.
 // 'validateDraft' is a CE feature and must NOT be listed here.
 const EE_ONLY_ACTION_TYPES = new Set<WorkflowActionConfig['type']>([
@@ -1154,7 +1157,12 @@ const saveWorkflowDraftUnderLock = async (
     timestamp: new Date().toISOString(),
     createdBy: executionUser.id,
     content: definition,
-    validation_errors: errors.map(({ stateId: _stateId, ...error }) => error),
+    // Each affected entity of an error is a nested object in Elasticsearch (limit 10000 per document):
+    // a status used by thousands of entities must not make the draft unsavable. The editor lists these
+    // references in a toast, and publish re-validates, so a bounded sample is stored.
+    validation_errors: errors.map(({ stateId: _stateId, ...error }) => (
+      error.path ? { ...error, path: error.path.slice(0, MAX_STORED_ERROR_PATHS) } : error
+    )),
   };
 
   // 1. Check if we have an existing workflow linked

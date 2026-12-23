@@ -1145,6 +1145,25 @@ describe('Workflow Domain', () => {
     expect(history.every((v: any) => v.validation_errors.length === 0)).toBe(true);
   });
 
+  it('should cap the affected entities stored per validation error (Elasticsearch nested documents limit)', async () => {
+    const definition = JSON.stringify({ initialState: 'draft', transitions: [] });
+    const path = Array.from({ length: 5000 }, (_, i) => ({ id: `entity-${i}`, entity_type: 'Report' }));
+    (validateWorkflowDefinitionData as any).mockResolvedValueOnce([
+      { type: 'STATUS_IN_USE', message: 'Cannot remove statuses', path, stateId: 's1' },
+      { type: 'OTHER', message: 'No path' },
+    ]);
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id' });
+    (createEntity as any).mockResolvedValue({ id: 'workflow-id', name: 'Workflow for Incident', all_versions: [{ id: 'x' }], draft_version: { id: 'x' } });
+    (updateAttribute as any).mockResolvedValue({ element: { id: 'entity-setting-id', workflow_id: 'workflow-id' } });
+
+    await setWorkflowDefinition(mockContext, mockUser, 'Incident', definition);
+
+    const stored = (createEntity as any).mock.calls.at(-1)[2].draft_version.validation_errors;
+    expect(stored[0].path).toHaveLength(100);
+    expect(stored[0].path[0].id).toBe('entity-0');
+    expect(stored[1].path).toBeUndefined();
+  });
+
   it('should store validation errors once, in draft_version only, when creating a workflow', async () => {
     const definition = JSON.stringify({ initialState: 'draft', transitions: [] });
     const error = { type: 'unreachable_state', message: 'State is unreachable', path: [{ id: 's1', entity_type: 'Status' }] };
