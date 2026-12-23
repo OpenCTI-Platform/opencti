@@ -3374,7 +3374,7 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
     const relationsToCreate: any[] = [];
     const relationsToDelete: any[] = [];
     // Ref additions the element already carries (through inference): not an update of the element, but still tracked in drafts
-    const unchangedRefInputs: typeof updatedInputs = [];
+    const addInputOverrides = new Map<(typeof updatedInputs)[number], { eventValue: any[]; manualPrevious: any[] }>();
     const buildInstanceRelTo = (
       to: BasicStoreBase | BasicStoreBase[],
       relType: string | undefined,
@@ -3466,20 +3466,23 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
           if (refsToCreate.length > 0) {
             const newRelations = buildInstanceRelTo(refsToCreate, relType);
             pushAll(relationsToCreate, newRelations);
-            // A ref already carried as inferred only needs its manual relationship: the element does not change,
-            // so it must not be part of the stream event, which would be empty (#21352)
-            const carriedIds = new Set((updatedInstance[key] || []).map((r: any) => r.internal_id));
-            const addInput = { key, operation: operation as unknown as any, previous: updatedInstance[key] };
-            const addedRefs = refsToCreate.filter((r) => !carriedIds.has(r.internal_id));
-            const carriedRefs = refsToCreate.filter((r) => carriedIds.has(r.internal_id));
-            if (addedRefs.length > 0) {
-              updatedInputs.push({ ...addInput, value: addedRefs });
-            }
-            if (carriedRefs.length > 0) {
-              unchangedRefInputs.push({ ...addInput, value: carriedRefs });
-            }
-            updatedInstance[key] = R.uniqBy((r: any) => r.internal_id, [...(updatedInstance[key] || []), ...refsToCreate]);
-            updatedInstance[relType] = updatedInstance[key].map((u: any) => u.internal_id);
+            const previous = updatedInstance[key] || [];
+            const addInput = { key, value: refsToCreate, operation: operation as unknown as any, previous: updatedInstance[key] };
+            updatedInputs.push(addInput);
+            // A marking already carried as inferred only needs its manual relationship: the STIX does not change,
+            // so it must not be part of the stream event, which would be empty (#21352).
+            // A container object is different: the manual relationship adds it to object_refs.
+            const carriedIds = new Set(relType === RELATION_OBJECT_MARKING ? previous.map((r: any) => r.internal_id) : []);
+            addInputOverrides.set(addInput, {
+              eventValue: refsToCreate.filter((r) => !carriedIds.has(r.internal_id)),
+              // Changes are listed against the manual refs, and a draft rolls back to them:
+              // else the revert would turn inferred refs into manual ones
+              manualPrevious: previous.filter((r: any) => !r.i_relation || !isInferredIndex(r.i_relation._index)),
+            });
+            // The loader lists a container object once per relationship, manual and inferred: keep both
+            const nextRefs = [...previous, ...refsToCreate];
+            updatedInstance[key] = relType === RELATION_OBJECT ? nextRefs : R.uniqBy((r: any) => r.internal_id, nextRefs);
+            updatedInstance[relType] = R.uniq(updatedInstance[key].map((u: any) => u.internal_id));
           }
         }
         if (operation === UPDATE_OPERATION_REMOVE) {
@@ -3533,10 +3536,14 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
       impactedInputs.push(attributesAtInput);
     }
     // endregion
+    const toManualBaseline = (input: (typeof updatedInputs)[number]) => {
+      const override = addInputOverrides.get(input);
+      return override ? { ...input, previous: override.manualPrevious } : input;
+    };
     // Impacting information
     if ((getDraftContext(context, user) && isDraftSupportedEntity(initial))) {
       const lastElementVersion = await internalLoadById(context, user, initial.internal_id);
-      const draftInputs = [...updatedInputs, ...unchangedRefInputs];
+      const draftInputs = updatedInputs.map(toManualBaseline);
       if (draftInputs.length > 0) {
         const updateAsInstance = partialInstanceWithInputs(updatedInstance, impactedInputs) as BasicStoreBase;
         updateAsInstance._index = lastElementVersion._index;
@@ -3612,15 +3619,23 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
       }
     }
     // Only push event in stream if modifications really happens
-    if (updatedInputs.length > 0) {
-      const changes = await buildChanges(context, user, updatedInstance.entity_type, updatedInputs);
+    const eventInputs = updatedInputs.flatMap((input) => {
+      const override = addInputOverrides.get(input);
+      if (!override) return [input];
+      if (override.eventValue.length === 0) return [];
+      const eventInput = { ...input, value: override.eventValue };
+      addInputOverrides.set(eventInput, override);
+      return [eventInput];
+    });
+    if (eventInputs.length > 0) {
+      const changes = await buildChanges(context, user, updatedInstance.entity_type, eventInputs.map(toManualBaseline));
       const isContainCommitReferences = opts.references && opts.references.length > 0;
       const commit = isContainCommitReferences ? {
         message: opts.commitMessage ?? '',
         external_references: references.map((ref) => convertExternalReferenceToStix(ref as StoreEntity)),
       } : undefined;
-      const relatedRestrictions = extractObjectsRestrictionsFromInputs(updatedInputs, initial.entity_type);
-      const { pir_ids } = extractObjectsPirsFromInputs(updatedInputs, initial.entity_type);
+      const relatedRestrictions = extractObjectsRestrictionsFromInputs(eventInputs, initial.entity_type);
+      const { pir_ids } = extractObjectsPirsFromInputs(eventInputs, initial.entity_type);
       const event = await storeUpdateEvent(
         context,
         user,

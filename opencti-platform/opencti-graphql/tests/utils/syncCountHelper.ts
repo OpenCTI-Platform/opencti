@@ -227,8 +227,8 @@ testUpdatedCounter.feedback = 1;
 // Includes 3 by workflow-reset-authorized-members-test (access restricted, status written, access reset by the transition)
 // Includes 2 by audit-test (audits breakdown), 1 status written by a transition in workflow-entity-write-test,
 // and 1 original creation date by log-test (not published: it is part of the report id)
-// +4 by middleware-add-inferred-ref-test
-testUpdatedCounter.report = 43;
+// +5 by middleware-add-inferred-ref-test
+testUpdatedCounter.report = 44;
 testUpdatedCounter['course-of-action'] = 3;
 testUpdatedCounter['data-source'] = 1;
 testUpdatedCounter['external-reference'] = 1;

@@ -10,8 +10,8 @@ import { ENTITY_TYPE_CONTAINER_REPORT, ENTITY_TYPE_MALWARE } from '../../../src/
 import { RELATION_OBJECT, RELATION_OBJECT_MARKING } from '../../../src/schema/stixRefRelationship';
 import { ABSTRACT_STIX_CORE_OBJECT } from '../../../src/schema/general';
 import { MARKING_TLP_GREEN, MARKING_TLP_RED } from '../../../src/schema/identifier';
-import { addDraftWorkspace } from '../../../src/modules/draftWorkspace/draftWorkspace-domain';
-import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../../../src/modules/draftWorkspace/draftWorkspace-types';
+import { addDraftWorkspace, deleteDraftWorkspace } from '../../../src/modules/draftWorkspace/draftWorkspace-domain';
+import { STIX_EXT_OCTI } from '../../../src/types/stix-2-1-extensions';
 import { executionContext } from '../../../src/utils/access';
 import type { BasicStoreBase, BasicStoreEntity, BasicStoreRelation } from '../../../src/types/store';
 
@@ -20,6 +20,7 @@ const suffix = Date.now();
 // #21352: adding a ref that the element already carries through inference only
 describe('Add a ref that only exists as inferred', () => {
   const createdIds: Array<{ id: string; type: string }> = [];
+  const draftIds: string[] = [];
   let greenId: string;
   let redId: string;
 
@@ -64,6 +65,9 @@ describe('Add a ref that only exists as inferred', () => {
   });
 
   afterAll(async () => {
+    for (const draftId of draftIds) {
+      await deleteDraftWorkspace(testContext, ADMIN_USER, draftId);
+    }
     for (const { id, type } of createdIds.reverse()) {
       await deleteElementById(testContext, ADMIN_USER, id, type, { forceDelete: true }).catch(() => {});
     }
@@ -83,7 +87,7 @@ describe('Add a ref that only exists as inferred', () => {
     expect(await updatesSince(start, malware.internal_id)).toHaveLength(0);
   });
 
-  it('RFC-OCTI-0043/TST-002 records an added container object without any update event', async () => {
+  it('RFC-OCTI-0043/TST-002 publishes a container object that becomes a manual ref', async () => {
     const malware = await createMalware('inferred object');
     const report = await createReport('inferred object report');
     await infer(report.internal_id, malware.internal_id, RELATION_OBJECT);
@@ -93,10 +97,14 @@ describe('Add a ref that only exists as inferred', () => {
 
     expect(await manual(report.internal_id, malware.internal_id, RELATION_OBJECT)).toHaveLength(1);
     expect(await loadedRefIds(report.internal_id, 'objects')).toEqual([malware.internal_id]);
-    expect(await updatesSince(start, report.internal_id)).toHaveLength(0);
+    const updates = await updatesSince(start, report.internal_id);
+    expect(updates).toHaveLength(1);
+    expect(updates[0].data.object_refs).toEqual([malware.standard_id]);
+    expect(updates[0].context.changes.flatMap((c: any) => c.changes_added ?? []).map((c: any) => c.raw)).toEqual([malware.internal_id]);
+    expect(updates[0].data.extensions[STIX_EXT_OCTI].object_refs_inferred).toEqual([malware.standard_id]);
   });
 
-  it('RFC-OCTI-0043/TST-003 only reports the new objects when added together with an inferred one', async () => {
+  it('RFC-OCTI-0043/TST-003 reports every new manual object, inferred or not, in one event', async () => {
     const inferredMalware = await createMalware('mixed inferred');
     const newMalware = await createMalware('mixed new');
     const report = await createReport('mixed report');
@@ -111,7 +119,7 @@ describe('Add a ref that only exists as inferred', () => {
     const updates = await updatesSince(start, report.internal_id);
     expect(updates).toHaveLength(1);
     const added = updates[0].context.changes.flatMap((c: any) => c.changes_added ?? []);
-    expect(added.map((a: any) => a.raw)).toEqual([newMalware.internal_id]);
+    expect(added.map((a: any) => a.raw).sort()).toEqual([inferredMalware.internal_id, newMalware.internal_id].sort());
   });
 
   it('RFC-OCTI-0043/TST-004 keeps the manual ref when the inference is retracted', async () => {
@@ -135,7 +143,7 @@ describe('Add a ref that only exists as inferred', () => {
     const report = await createReport('draft inferred report');
     await infer(report.internal_id, malware.internal_id, RELATION_OBJECT);
     const draft = await addDraftWorkspace(testContext, ADMIN_USER, { name: `inferred ref draft ${suffix}` });
-    createdIds.push({ id: draft.id, type: ENTITY_TYPE_DRAFT_WORKSPACE });
+    draftIds.push(draft.id);
     const draftContext = { ...executionContext('testing', ADMIN_USER), draft_context: draft.id };
 
     await addRef(report.internal_id, malware.internal_id, RELATION_OBJECT, draftContext);
@@ -143,6 +151,8 @@ describe('Add a ref that only exists as inferred', () => {
     const inDraft = await internalLoadById<BasicStoreBase>(draftContext, ADMIN_USER, report.internal_id) as any;
     const patch = JSON.parse(inDraft.draft_change.draft_updates_patch);
     expect(patch.objects.added_value).toEqual([malware.standard_id]);
+    // Reverting the draft must not leave the inferred object as a manual one
+    expect(patch.objects.initial_value).toEqual([]);
   });
 
   // handleMarkingOperations turns the add of a higher ranked marking into a replace
