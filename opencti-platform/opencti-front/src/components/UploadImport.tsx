@@ -45,7 +45,12 @@ const UploadImport = ({
       )}
       {variant === 'icon' ? (
         <Tooltip>
-          <TooltipTrigger asChild>
+          <TooltipTrigger
+            asChild
+            onFocus={(event) => {
+              if (!event.currentTarget.matches(':focus-visible')) event.preventDefault();
+            }}
+          >
             <IconButton
               size={librarySize}
               priority="tertiary"

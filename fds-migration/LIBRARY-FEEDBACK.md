@@ -3743,3 +3743,24 @@ for "the panel closed".
 **Removal test.** At a pin with that prop: commit the colour from it, delete
 `COLOR_COMMIT_DELAY_MS` and its timer, and check that dragging in the panel sends
 one update when the panel closes.
+
+## 106. A `Tooltip` opens when focus comes back to its trigger after a mouse click
+
+**Where.** `components/UploadImport.tsx`, the import button of the top bar (#18929).
+
+**Needed.** A tooltip that opens on hover and on keyboard focus, and stays closed when
+a dialog opened from its trigger closes and hands focus back to it.
+
+**Today.** `TooltipTrigger` opens on every focus that no pointerdown preceded. The
+`Dialog` the button opens returns focus to the button when it closes, so after a mouse
+click and Cancel the tooltip opens and stays until the button loses focus. MUI's own
+`Tooltip` opens on focus only when the element matches `:focus-visible`.
+
+**Consequence.** The trigger takes an `onFocus` that calls `preventDefault()` when it does
+not match `:focus-visible`, which skips the library's open-on-focus.
+
+**Ask.** Open on focus only when the trigger matches `:focus-visible`, or a prop to ask for it.
+
+**Removal test.** At a pin with that behaviour: remove the `onFocus` from the trigger, click
+the import button, cancel the dialog, and check that the tooltip stays closed while Tab
+still opens it.
