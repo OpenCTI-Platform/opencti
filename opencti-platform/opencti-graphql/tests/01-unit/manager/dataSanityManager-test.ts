@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { logApp } from '../../../src/config/conf';
-import { dataSanityListHandler } from '../../../src/manager/dataSanityManager';
-import { getOperationSkipReason, markOperationAsExecuted, markOperationAsRunning } from '../../../src/modules/dataSanity/dataSanity-domain';
+import { dataSanityForceRunHandler, dataSanityListHandler } from '../../../src/manager/dataSanityManager';
+import { findForceRunOperations, getOperationSkipReason, markOperationAsExecuted, markOperationAsRunning } from '../../../src/modules/dataSanity/dataSanity-domain';
 import { sanityOperationList } from '../../../src/modules/dataSanity/dataSanity-operations';
 
 vi.mock('../../../src/modules/dataSanity/dataSanity-domain', () => ({
@@ -89,5 +89,65 @@ describe('Data sanity manager failure severity', () => {
     expect((markOperationAsExecuted as any).mock.calls[0][4], 'success flag').toBe(true);
     expect(logAppErrorSpy).not.toHaveBeenCalled();
     expect(logAppWarnSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('Data sanity manager periodic operations', () => {
+  const output = { impact: { total: 1, detail: { Report: 1 } } };
+  const dryRun = vi.fn();
+  const periodic = { identifier: 'mockPeriodic', execution_type: 'periodic', operationRun, dryRun };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    (sanityOperationList as any).mockReturnValue([periodic]);
+    // What a run_once operation already executed would answer
+    (getOperationSkipReason as any).mockResolvedValue('operation has already been executed');
+    operationRun.mockResolvedValue(output);
+    dryRun.mockResolvedValue(output);
+  });
+
+  it('should run at every pass with the signal of the lock, without running flag', async () => {
+    const { signal } = new AbortController();
+    await dataSanityListHandler({} as any, {} as any, signal);
+    await dataSanityListHandler({} as any, {} as any, signal);
+
+    expect(operationRun).toHaveBeenCalledTimes(2);
+    expect(operationRun).toHaveBeenCalledWith({}, signal);
+    expect(dryRun).not.toHaveBeenCalled();
+    expect(markOperationAsRunning).not.toHaveBeenCalled();
+    expect(markOperationAsExecuted).toHaveBeenCalledTimes(2);
+    expect((markOperationAsExecuted as any).mock.calls[0].slice(4)).toEqual([true, '', output]);
+  });
+
+  it('should call the dry run when the operation has no run', async () => {
+    (sanityOperationList as any).mockReturnValue([{ ...periodic, operationRun: undefined }]);
+    await dataSanityListHandler({} as any, {} as any);
+
+    expect(dryRun).toHaveBeenCalledTimes(1);
+    expect((markOperationAsExecuted as any).mock.calls[0].slice(4)).toEqual([true, '', output]);
+  });
+
+  it('should record a failed pass and run again at the next one', async () => {
+    operationRun.mockRejectedValueOnce(new Error('lock lost'));
+    await dataSanityListHandler({} as any, {} as any);
+    await dataSanityListHandler({} as any, {} as any);
+
+    expect((markOperationAsExecuted as any).mock.calls.map((call: any[]) => call.slice(4, 6))).toEqual([[false, 'lock lost'], [true, '']]);
+  });
+
+  it('should not start when the lock is already lost', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await dataSanityListHandler({} as any, {} as any, controller.signal);
+
+    expect(operationRun).not.toHaveBeenCalled();
+    expect(markOperationAsExecuted).not.toHaveBeenCalled();
+  });
+
+  it('should leave a requested run to the pass', async () => {
+    (findForceRunOperations as any).mockResolvedValue([{ operation_name: periodic.identifier, force_run: true }]);
+    await dataSanityForceRunHandler({} as any);
+
+    expect(operationRun).not.toHaveBeenCalled();
   });
 });
