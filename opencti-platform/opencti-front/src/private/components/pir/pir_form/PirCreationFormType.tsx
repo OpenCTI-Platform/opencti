@@ -22,7 +22,6 @@ type PirType = NonNullable<PirCreationFormData['pir_type']>;
 
 interface PirTypeOption {
   value: PirType;
-  title: string;
   description: string;
 }
 
@@ -55,12 +54,10 @@ const PirCreationFormType = () => {
   const options: PirTypeOption[] = [
     {
       value: 'THREAT_LANDSCAPE',
-      title: t_i18n('Threat landscape'),
       description: t_i18n('Threats that target the locations and sectors you monitor. The same creation and data as today.'),
     },
     {
       value: 'THREAT_CUSTOM',
-      title: t_i18n('Custom PIR'),
       description: t_i18n('Choose the entity types to flag, then set criteria with advanced search filters.'),
     },
   ];
@@ -82,7 +79,7 @@ const PirCreationFormType = () => {
         >
           <Radio
             value={option.value}
-            label={option.title}
+            label={t_i18n(option.value)}
             description={option.description}
           />
         </Card>

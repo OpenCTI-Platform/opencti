@@ -17,14 +17,14 @@ import React from 'react';
 import LocationField from '@components/common/form/LocationField';
 import SectorField from '@components/common/form/SectorField';
 import ConfidenceField from '@components/common/form/ConfidenceField';
-import { useFormatter } from '../../../../components/i18n';
-import { fieldSpacingContainerStyle } from '../../../../utils/field';
+import { useFormatter } from '../../../../../components/i18n';
+import { fieldSpacingContainerStyle } from '../../../../../utils/field';
 
-const PirCreationFormCriteria = () => {
+const PirCreationFormTargetsCriteria = () => {
   const { t_i18n } = useFormatter();
 
   return (
-    <>
+    <div className="mt-5">
       <LocationField
         name="locations"
         label={t_i18n('Targeted locations')}
@@ -44,8 +44,8 @@ const PirCreationFormCriteria = () => {
           helperText={t_i18n('Pir confidence...')}
         />
       </div>
-    </>
+    </div>
   );
 };
 
-export default PirCreationFormCriteria;
+export default PirCreationFormTargetsCriteria;
