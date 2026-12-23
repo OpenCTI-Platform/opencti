@@ -914,7 +914,7 @@ const EXCLUDED_ENTITY_FIELDS = new Set([
   '_index', '_score', 'internal_id', 'standard_id', 'id',
   'parent_types', 'base_type', 'entity_type', 'i_aliases_ids',
   'i_attributes_computed', 'sort', 'draft_ids', 'draft_change', 'draft_context',
-  'hashes', 'created_at', 'updated_at', 'spec_version',
+  'hashes', 'created_at', 'updated_at', 'spec_version', 'object',
   'x_opencti_stix_ids', 'creator_id', 'x_opencti_id', 'x_opencti_workflow_id', 'x_opencti_organization_id', 'x_opencti_tags_ids',
 ]);
 
