@@ -16396,10 +16396,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lru-cache@npm:11.6.3, lru-cache@npm:^11.0.0, lru-cache@npm:^11.1.0, lru-cache@npm:^11.2.1, lru-cache@npm:^11.6.0":
-  version: 11.6.3
-  resolution: "lru-cache@npm:11.6.3"
-  checksum: 10c0/2efb25d0adb57f184754503a682acf705890c7d9d0a63de91ee42dcb050eed58bf76fc144a773e8dd7022fdc8e9b812ff052ff960ef3b1f4055246fa4be81ab0
+"lru-cache@npm:11.6.4, lru-cache@npm:^11.0.0, lru-cache@npm:^11.1.0, lru-cache@npm:^11.2.1, lru-cache@npm:^11.6.0":
+  version: 11.6.4
+  resolution: "lru-cache@npm:11.6.4"
+  checksum: 10c0/4be226ca6b84e70ad354371e6ffc2f0ac75f987e65771ecf8792ef29d1c374ee2e691e24a79c6f7d4dd2862b5061c80070fb050288197efe94a9aeb2f2ac4b38
   languageName: node
   linkType: hard
 
@@ -18702,7 +18702,7 @@ __metadata:
     jwt-decode: "npm:4.0.0"
     knip: "npm:6.56.2"
     license-checker-rseidelsohn: "npm:5.0.1"
-    lru-cache: "npm:11.6.3"
+    lru-cache: "npm:11.6.4"
     luxon: "npm:3.7.2"
     marked: "npm:18.4.2"
     migrate: "npm:2.1.0"
