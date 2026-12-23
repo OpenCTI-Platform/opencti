@@ -769,7 +769,7 @@ export const resolveIdRepresentatives = async (
   }
   await checkAndReturnDraft(context, user, draftId);
   const draftContext = { ...context, draft_context: draftId };
-  const entities = await elFindByIds<BasicStoreCommon>(draftContext, user, ids, { indices: [READ_INDEX_DRAFT_OBJECTS] }) as BasicStoreCommon[];
+  const entities = await elFindByIds<BasicStoreCommon>(draftContext, user, ids) as BasicStoreCommon[];
   return ids.map((id) => {
     const entity = entities.find((e) => e.standard_id === id || e.internal_id === id);
     return {
