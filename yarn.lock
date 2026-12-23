@@ -18728,7 +18728,7 @@ __metadata:
     proxy-addr: "npm:2.0.8"
     python-shell: "npm:5.0.0"
     ramda: "npm:0.33.0"
-    rate-limiter-flexible: "npm:11.8.0"
+    rate-limiter-flexible: "npm:11.9.0"
     re2: "npm:1.27.2"
     sanitize-html: "npm:2.19.0"
     semver: "npm:7.8.6"
@@ -20055,10 +20055,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"rate-limiter-flexible@npm:11.8.0":
-  version: 11.8.0
-  resolution: "rate-limiter-flexible@npm:11.8.0"
-  checksum: 10c0/7bfecec5912de08925617e371cce45af5a72be43819581043ff983f93c542be9178db723fd2a69d42383855c980288f23ed5abf1f0af4a873759edf379382d23
+"rate-limiter-flexible@npm:11.9.0":
+  version: 11.9.0
+  resolution: "rate-limiter-flexible@npm:11.9.0"
+  checksum: 10c0/936248286a8b556aa49d99fe2f373521b006732f4e4473562879073924e9133d6b6c0e81a8f37c489a9bc4fcd894bc311b8c984e832ef441dd37df67b6587a1f
   languageName: node
   linkType: hard
 

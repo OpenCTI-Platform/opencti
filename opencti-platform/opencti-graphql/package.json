@@ -163,7 +163,7 @@
     "proxy-addr": "2.0.8",
     "python-shell": "5.0.0",
     "ramda": "0.33.0",
-    "rate-limiter-flexible": "11.8.0",
+    "rate-limiter-flexible": "11.9.0",
     "re2": "1.27.2",
     "sanitize-html": "2.19.0",
     "semver": "7.8.6",
