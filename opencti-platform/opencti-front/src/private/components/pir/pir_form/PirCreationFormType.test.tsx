@@ -61,7 +61,7 @@ describe('Component: PirCreationFormType', () => {
       locations: [{ label: 'Europe', value: 'europe' }],
       sectors: [{ label: 'Energy', value: 'energy' }],
       entity_types_to_flag: ['Malware'],
-      criteria: [{ name: 'Ransomware', weight: 1, mode: 'and', rules: [] }],
+      criteria: [{ id: 'criterion-1', name: 'Ransomware', mode: 'and', rules: [] }],
     };
     const { user } = testRender(
       <Formik<PirCreationFormData>

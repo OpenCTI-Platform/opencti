@@ -16,6 +16,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import React from 'react';
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { createTheme } from '@mui/material/styles';
 import testRender from '../../../../utils/tests/test-render';
 import PirCreation from './PirCreation';
 
@@ -31,6 +32,11 @@ describe('Component: PirCreation', () => {
     await user.click(createButton);
     const drawer = await screen.findByRole('dialog', { name: DRAWER_TITLE });
     expect(drawer).toBeInTheDocument();
+    // The popups of the filter editor live outside of the drawer, they must stay clickable.
+    expect(document.body.style.pointerEvents).not.toBe('none');
+    // And they are MUI ones, the drawer must be layered under them.
+    expect(Number(drawer.style.getPropertyValue('--fds-z-overlay'))).toBeLessThan(createTheme().zIndex.modal);
+    expect(drawer.style.getPropertyValue('--fds-z-overlay')).not.toBe('');
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => {

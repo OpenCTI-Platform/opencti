@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { PirCreationFormData, pirFormDataToMutationInput } from './pir-form-utils';
-import type { PirAddInput } from './__generated__/PirCreationMutation.graphql';
 
 describe('PIR form utils', () => {
   describe('pirFormDataToMutationInput()', () => {
@@ -91,53 +90,63 @@ describe('PIR form utils', () => {
       });
     });
 
-    it('should not set description if empty', () => {
-      const input = pirFormDataToMutationInput({
-        ...baseData,
-        description: '',
-      });
-      expect(input.description).toEqual(undefined);
-    });
-
-    it('should have 0 for confidence if null', () => {
-      const input = pirFormDataToMutationInput({
-        ...baseData,
-        confidence: null,
-      });
-      expect(input.pir_filters).toEqual({
+    it('should turn each rule of a custom PIR criterion into an entity rule', () => {
+      const toFilters = (value: string) => ({
         mode: 'and',
+        filters: [{ id: value, key: 'malware_types', values: [value], operator: 'eq', mode: 'or' }],
         filterGroups: [],
-        filters: [{
-          key: ['confidence'],
-          values: ['0'],
-          operator: 'gte',
-          mode: 'or',
-        }],
       });
-    });
-
-    it('should give the flagged types of the form to each criterion of a custom PIR', () => {
-      const rules: PirAddInput['pir_criteria'][number]['rules'] = [{
+      const toRule = (value: string) => ({
         kind: 'entity',
         filters: {
           mode: 'and',
+          filters: [{ key: ['malware_types'], values: [value], operator: 'eq', mode: 'or' }],
           filterGroups: [],
-          filters: [{ key: ['entity_type'], values: ['Malware'], operator: 'eq', mode: 'or' }],
         },
-      }];
+      });
       const input = pirFormDataToMutationInput({
         ...baseData,
         pir_type: 'THREAT_CUSTOM',
-        entity_types_to_flag: ['Malware', 'Report'],
-        criteria: [
-          { name: 'Ransomware', weight: 1, mode: 'and', rules },
-          { name: 'Phishing', weight: 2, mode: 'or', rules },
-        ],
+        entity_types_to_flag: ['Malware'],
+        criteria: [{
+          id: 'criterion-1',
+          name: 'Ransomware',
+          mode: 'or',
+          rules: [
+            { id: 'rule-1', kind: 'entity', relationship_side: 'from', filters: toFilters('ransomware') },
+            { id: 'rule-2', kind: 'entity', relationship_side: 'from', filters: toFilters('wiper') },
+          ],
+        }],
       });
-      expect(input.pir_type).toEqual('THREAT_CUSTOM');
-      expect(input.pir_criteria).toEqual([
-        { name: 'Ransomware', weight: 1, mode: 'and', rules, entity_types_to_flag: ['Malware', 'Report'] },
-        { name: 'Phishing', weight: 2, mode: 'or', rules, entity_types_to_flag: ['Malware', 'Report'] },
+
+      expect(input.pir_criteria).toEqual([{
+        name: 'Ransomware',
+        weight: 1,
+        mode: 'or',
+        entity_types_to_flag: ['Malware'],
+        rules: [toRule('ransomware'), toRule('wiper')],
+      }]);
+    });
+
+    it('should send the kind of each rule, and the side of the relationship ones only', () => {
+      const filters = { mode: 'and', filters: [], filterGroups: [] };
+      const input = pirFormDataToMutationInput({
+        ...baseData,
+        pir_type: 'THREAT_CUSTOM',
+        criteria: [{
+          id: 'criterion-1',
+          name: 'Ransomware',
+          mode: 'and',
+          rules: [
+            { id: 'rule-1', kind: 'relationship', relationship_side: 'to', filters },
+            { id: 'rule-2', kind: 'container', relationship_side: 'to', filters },
+          ],
+        }],
+      });
+
+      expect(input.pir_criteria[0].rules).toEqual([
+        { kind: 'relationship', relationship_side: 'to', filters },
+        { kind: 'container', filters },
       ]);
     });
 

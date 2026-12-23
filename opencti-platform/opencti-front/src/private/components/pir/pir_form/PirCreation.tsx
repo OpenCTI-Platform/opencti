@@ -15,7 +15,9 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import Button from '@common/button/Button';
 import { Drawer, DrawerContent, DrawerHeader, DrawerTrigger } from '@filigran/design-system';
-import { useState } from 'react';
+import { ComponentProps, ComponentType, CSSProperties, useState } from 'react';
+import { useTheme } from '@mui/material/styles';
+import Backdrop from '@mui/material/Backdrop';
 import { graphql } from 'react-relay';
 import { RecordSourceSelectorProxy } from 'relay-runtime';
 import { useFormatter } from '../../../../components/i18n';
@@ -34,6 +36,9 @@ const pirCreateMutation = graphql`
   }
 `;
 
+// FDS-WORKAROUND #71: the library types leave `modal` out, the component forwards it to Radix.
+const NonModalDrawer = Drawer as ComponentType<ComponentProps<typeof Drawer> & { modal: false }>;
+
 interface PirCreationProps {
   paginationOptions: PirsListQuery$variables;
 }
@@ -43,6 +48,9 @@ interface PirCreationProps {
  */
 const PirCreation = ({ paginationOptions }: PirCreationProps) => {
   const { t_i18n } = useFormatter();
+  // The app layers the library overlays above the MUI ones, which would open the popups of the
+  // filter editor behind the drawer: this drawer goes just under them.
+  const drawerZIndex = useTheme().zIndex.modal - 1;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [createMutation, creating] = useApiMutation<PirCreationMutation>(
     pirCreateMutation,
@@ -72,8 +80,10 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
     });
   };
 
+  // FDS-WORKAROUND #71: a modal drawer blocks the MUI popups of the filter editor.
   return (
-    <Drawer
+    <NonModalDrawer
+      modal={false}
       open={drawerOpen}
       onOpenChange={setDrawerOpen}
     >
@@ -83,7 +93,25 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
         </Button>
       </DrawerTrigger>
 
-      <DrawerContent busy={creating}>
+      {/* A non-modal drawer has no scrim of its own. */}
+      <Backdrop
+        open={drawerOpen}
+        onClick={() => !creating && setDrawerOpen(false)}
+        sx={{ zIndex: drawerZIndex - 1 }}
+      />
+
+      <DrawerContent
+        busy={creating}
+        style={{ '--fds-z-overlay': drawerZIndex } as CSSProperties}
+        // The popups of the filter editor are outside of the drawer: using them must not close it.
+        onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => {
+          const target = event.target as HTMLElement;
+          if (target.closest('.MuiPopover-root') || target.getAttribute('aria-expanded') === 'true') {
+            event.preventDefault();
+          }
+        }}
+      >
         <DrawerHeader
           title={t_i18n('Create priority intelligence requirement')}
           closeLabel={t_i18n('Close')}
@@ -93,7 +121,7 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
           onSubmit={submit}
         />
       </DrawerContent>
-    </Drawer>
+    </NonModalDrawer>
   );
 };
 

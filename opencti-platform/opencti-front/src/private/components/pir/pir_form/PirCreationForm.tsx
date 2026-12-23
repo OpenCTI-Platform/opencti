@@ -17,9 +17,10 @@ import Button from '@common/button/Button';
 import { DrawerBody, DrawerClose } from '@filigran/design-system';
 import { Form, Formik } from 'formik';
 import React, { useState } from 'react';
-import * as Yup from 'yup';
 import { useFormatter } from '../../../../components/i18n';
 import { PirCreationFormData } from './pir-form-utils';
+import pirCreationValidation from './pir-form-validation';
+import PirCreationFormCustomCriteria from './pir_form_criteria/PirCreationFormCustomCriteria';
 import PirCreationFormTargetsCriteria from './pir_form_criteria/PirCreationFormTargetsCriteria';
 import PirCreationFormGeneralSettings from './PirCreationFormGeneralSettings';
 import PirCreationFormStepper from './PirCreationFormStepper';
@@ -42,28 +43,7 @@ const PirCreationForm = ({
   const { t_i18n } = useFormatter();
   const [step, setStep] = useState(0);
 
-  const validation = Yup.object().shape({
-    pir_type: Yup.string().trim().required(t_i18n('This field is required')),
-    name: Yup.string().trim().required(t_i18n('This field is required')),
-    description: Yup.string().nullable(),
-    pir_rescan_days: Yup.number().nullable().required(t_i18n('This field is required')),
-    confidence: Yup.number().integer().required(t_i18n('This field is required')),
-    entity_types_to_flag: Yup.array().when('pir_type', {
-      is: 'THREAT_CUSTOM',
-      then: (schema) => schema.min(1, t_i18n('This field is required')),
-      otherwise: (schema) => schema.min(0),
-    }),
-    locations: Yup.array().when('sectors', {
-      is: (sectors: unknown[]) => sectors?.length === 0,
-      then: (schema) => schema.min(1, t_i18n('At least 1 location or 1 sector is required')),
-      otherwise: (schema) => schema.min(0),
-    }),
-    sectors: Yup.array().when('locations', {
-      is: (locations: unknown[]) => locations?.length === 0,
-      then: (schema) => schema.min(1, t_i18n('At least 1 location or 1 sector is required')),
-      otherwise: (schema) => schema.min(0),
-    }),
-  }, [['sectors', 'locations']]);
+  const validation = pirCreationValidation(t_i18n);
 
   const initialValues: PirCreationFormData = {
     pir_type: undefined,
@@ -108,7 +88,10 @@ const PirCreationForm = ({
 
               {step === 0 && <PirCreationFormType />}
               {step === 1 && <PirCreationFormGeneralSettings />}
-              {step === 2 && <PirCreationFormTargetsCriteria />}
+              {step === 2 && (values.pir_type === 'THREAT_CUSTOM'
+                ? <PirCreationFormCustomCriteria />
+                : <PirCreationFormTargetsCriteria />
+              )}
 
               <Stack direction="row" spacing={2} sx={{justifyContent: 'end', mt: 2}}>
                 <DrawerClose asChild>
