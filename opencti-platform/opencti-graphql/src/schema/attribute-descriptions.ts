@@ -78,6 +78,8 @@ export const ATTRIBUTE_DESCRIPTIONS: Record<string, string> = {
   x_opencti_score: 'Score assessing how malicious or important the entity is, from 0 to 100.',
   x_opencti_reliability: 'Reliability of the source, from the reliability_ov vocabulary (A - Completely reliable to F - Reliability cannot be judged).',
   authorized_members_activation_date: 'Date when access to the entity was restricted to its authorized members. Set by the platform.',
+  x_opencti_short_id: 'Short ID of the container or incident within its type (e.g. IR-42), searchable as is. Set by the platform, never from an input.',
+  x_opencti_short_id_sequence: 'Number of the short ID within its type (42 for IR-42). Set by the platform, never from an input.',
   // -- Activity --
   first_seen: 'Date when the entity was first seen active, in ISO 8601.',
   last_seen: 'Date when the entity was last seen active, in ISO 8601.',
