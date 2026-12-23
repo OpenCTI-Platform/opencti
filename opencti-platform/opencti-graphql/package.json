@@ -1,6 +1,6 @@
 {
   "name": "opencti-graphql",
-  "version": "7.261215.0",
+  "version": "7.261223.0",
   "type": "module",
   "private": true,
   "scripts": {
