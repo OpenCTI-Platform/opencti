@@ -471,6 +471,33 @@ def test_exception_is_logged_and_counted():
     ]
 
 
+def test_exception_below_the_blocking_criticity_is_logged_as_a_warning():
+    helper = _run_raising(_raise(_DataConversionError("bad IOC")))
+    helper.connector_logger.warning.assert_called_once_with(
+        "Connector run raised an exception",
+        {"reason": "_DataConversionError: bad IOC"},
+    )
+    helper.connector_logger.error.assert_not_called()
+    helper.metric.inc.assert_not_called()
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="ExceptionGroup is 3.11+")
+@pytest.mark.parametrize(
+    "exceptions, counted",
+    [
+        ([_DataConversionError("bad IOC"), _DataConversionError("other IOC")], False),
+        ([_DataConversionError("bad IOC"), ValueError("bad value")], True),
+    ],
+    ids=["warnings-only", "mixed"],
+)
+def test_exception_group_is_counted_only_with_a_blocking_exception(exceptions, counted):
+    group = ExceptionGroup("run failed", exceptions)  # noqa: F821
+    helper = _run_raising(_raise(group))
+    assert helper.connector_logger.error.called is counted
+    assert helper.connector_logger.warning.called is not counted
+    assert helper.metric.inc.called is counted
+
+
 def test_exception_is_sent_on_ping():
     helper = _run_raising(_raise(ValueError("bad value")))
     assert helper.connector_info.all_details["errors"] == [
