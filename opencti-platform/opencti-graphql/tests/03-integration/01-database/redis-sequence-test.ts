@@ -8,6 +8,7 @@ import {
   redisSequenceNextOrSeed,
   redisSequenceRaiseTo,
   redisSequenceReserve,
+  SEQUENCE_MAX,
   SEQUENCE_RESERVE_MAX,
 } from '../../../src/database/redis';
 import { REDIS_PREFIX } from '../../../src/config/conf';
@@ -119,12 +120,6 @@ describe('RFC-OCTI-0025/TST-003 Redis sequence', () => {
       await redisSequenceRaiseTo(name, 5);
       await expect(redisSequenceReserve(name, count)).rejects.toThrow('Sequence reserve count must be an integer between 1 and the maximum');
       expect(await redisSequenceRaiseTo(name, 0)).toBe(5);
-    }));
-
-    it('should refuse to go past the safe integer range', () => withSequence(async (name) => {
-      await redisSequenceRaiseTo(name, Number.MAX_SAFE_INTEGER - 1);
-      await expect(redisSequenceReserve(name, 2)).rejects.toThrow(/sequence overflow/);
-      expect(await redisSequenceReserve(name, 1)).toEqual({ first: Number.MAX_SAFE_INTEGER, last: Number.MAX_SAFE_INTEGER });
     }));
   });
 
@@ -307,4 +302,34 @@ describe('RFC-OCTI-0025/TST-003 Redis sequence', () => {
       expect(final).toBeGreaterThanOrEqual(Math.max(...floors));
     }));
   });
+});
+
+describe('RFC-OCTI-0025/TST-051 Redis sequence at the integer limit', () => {
+  const storedValue = (name: string) => getClientBase().get(sequenceKey(name));
+
+  it('should use the limit of the Elasticsearch integer type', () => {
+    expect(SEQUENCE_MAX).toBe(2147483647);
+  });
+
+  it('should give the limit, then refuse next, nextOrSeed and reserve without changing the counter', () => withSequence(async (name) => {
+    await redisSequenceRaiseTo(name, SEQUENCE_MAX - 1);
+    expect(await redisSequenceNext(name)).toBe(SEQUENCE_MAX);
+    await expect(redisSequenceNext(name)).rejects.toThrow(/sequence overflow/);
+    await expect(redisSequenceNextOrSeed(name, 0)).rejects.toThrow(/sequence overflow/);
+    await expect(redisSequenceReserve(name, 1)).rejects.toThrow(/sequence overflow/);
+    expect(await storedValue(name)).toBe(String(SEQUENCE_MAX));
+  }));
+
+  it('should refuse a block that ends past the limit and accept one that ends at it', () => withSequence(async (name) => {
+    await redisSequenceRaiseTo(name, SEQUENCE_MAX - 2);
+    await expect(redisSequenceReserve(name, 3)).rejects.toThrow(/sequence overflow/);
+    expect(await storedValue(name)).toBe(String(SEQUENCE_MAX - 2));
+    expect(await redisSequenceReserve(name, 2)).toEqual({ first: SEQUENCE_MAX - 1, last: SEQUENCE_MAX });
+  }));
+
+  it('should seed a missing counter up to the limit, and not create it past the limit', () => withSequence(async (name) => {
+    await expect(redisSequenceNextOrSeed(name, SEQUENCE_MAX)).rejects.toThrow(/sequence overflow/);
+    expect(await sequenceExists(name)).toBe(false);
+    expect(await redisSequenceNextOrSeed(name, SEQUENCE_MAX - 1)).toBe(SEQUENCE_MAX);
+  }));
 });

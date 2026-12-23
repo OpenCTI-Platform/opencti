@@ -1583,12 +1583,14 @@ export const redisDeleteIngestionRecord = async (standardId: string, userId: str
 // Uniqueness only holds while Redis keeps its writes: an older snapshot or a lagging replica can give
 // values again. Callers must raise the counter to their highest stored value at startup and deal with
 // duplicates. Redis must not evict these keys (noeviction).
-// Arguments are validated in TypeScript: the scripts only check the stored value and the overflow.
+// Arguments are validated in TypeScript: the scripts only check the stored value and the limit.
 export const SEQUENCE_RESERVE_MAX = 100000;
+// Highest value given: the limit of the Elasticsearch integer type, where callers store the values.
+export const SEQUENCE_MAX = 2147483647;
 const sequenceKey = (name: string) => `sequence:${name}`;
 
 // safe(v): v is a non negative safe integer. current(): the counter, nil when the key is missing,
-// WRONGTYPE when the key is not a string. room(value, n): refuses to go past the safe integer range.
+// WRONGTYPE when the key is not a string. room(value, n): refuses to go past SEQUENCE_MAX.
 const SEQUENCE_LUA_HELPERS = `
   local MAX_SAFE = 9007199254740991
   local function safe(v)
@@ -1601,7 +1603,7 @@ const SEQUENCE_LUA_HELPERS = `
     return tonumber(v)
   end
   local function room(value, n)
-    if value + n > MAX_SAFE then error({ err = 'ERR sequence overflow' }) end
+    if value + n > ${SEQUENCE_MAX} then error({ err = 'ERR sequence overflow' }) end
   end`;
 
 // KEYS[1] counter. Returns the incremented value, false when the key is missing.
@@ -1683,9 +1685,9 @@ export const redisSequenceNext = async (name: string, client = getClientBase()):
  * Increment the counter, first seeding it at floor when it does not exist (no margin). Values are unique, gaps are possible.
  * Call redisSequenceNext first and compute the floor only when it returns null, to avoid an aggregation on every call.
  * @param floor the highest value already used, so a new counter returns floor + 1. It must come from trusted server
- * data (the highest stored value, read from Elasticsearch), never from user input: a huge floor would block the counter
- * near the top of the safe integer range. There is no upper bound in code.
- * @returns the new value
+ * data (the highest stored value, read from Elasticsearch), never from user input: a floor at or above SEQUENCE_MAX is
+ * refused when the counter does not exist, and the counter is not created.
+ * @returns the new value, at most SEQUENCE_MAX
  */
 export const redisSequenceNextOrSeed = async (name: string, floor: number, client = getClientBase()): Promise<number> => {
   assertSequenceName(name);
