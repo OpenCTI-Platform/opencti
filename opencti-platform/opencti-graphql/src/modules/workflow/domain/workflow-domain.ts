@@ -1214,7 +1214,8 @@ const saveWorkflowDraftUnderLock = async (
   const workflowDefinitionInput = {
     name: workflowName,
     draft_version: versionData,
-    all_versions: [versionData],
+    // history entries carry no validation errors (see the update branch): only draft_version does
+    all_versions: [{ ...versionData, validation_errors: [] }],
   };
   const workflowDefinition = await createEntity(
     executionContext,

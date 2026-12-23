@@ -1145,6 +1145,23 @@ describe('Workflow Domain', () => {
     expect(history.every((v: any) => v.validation_errors.length === 0)).toBe(true);
   });
 
+  it('should store validation errors once, in draft_version only, when creating a workflow', async () => {
+    const definition = JSON.stringify({ initialState: 'draft', transitions: [] });
+    const error = { type: 'unreachable_state', message: 'State is unreachable', path: [{ id: 's1', entity_type: 'Status' }] };
+    (validateWorkflowDefinitionData as any).mockResolvedValueOnce([{ ...error, stateId: 's1' }]);
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id' });
+    (createEntity as any).mockResolvedValue({ id: 'workflow-id', name: 'Workflow for Incident', all_versions: [], draft_version: {} });
+    (updateAttribute as any).mockResolvedValue({ element: { id: 'entity-setting-id', workflow_id: 'workflow-id' } });
+
+    await setWorkflowDefinition(mockContext, mockUser, 'Incident', definition);
+
+    const input = (createEntity as any).mock.calls.at(-1)[2];
+    expect(input.draft_version.validation_errors).toHaveLength(1);
+    expect(input.all_versions).toHaveLength(1);
+    expect(input.all_versions[0].id).toBe(input.draft_version.id);
+    expect(input.all_versions[0].validation_errors).toEqual([]);
+  });
+
   it('should create and link workflow when no linked workflow exists', async () => {
     const definition = JSON.stringify({
       initialState: 'draft',
