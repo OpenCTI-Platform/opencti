@@ -1,3 +1,4 @@
+import * as R from 'ramda';
 import type { BasicStoreCommon, StoreCyberObservable, StoreCommon, StoreEntity, StoreFileWithRefs, StoreObject, StoreRelation } from '../types/store';
 import type * as S from '../types/stix-2-0-common';
 import type * as SDO from '../types/stix-2-0-sdo';
@@ -227,7 +228,7 @@ export const buildStixDomain = (instance: StoreEntity | StoreRelation): S.StixDo
     confidence: instance.confidence,
     // lang: instance.lang,
     labels: (instance[INPUT_LABELS] ?? []).map((m) => m.value),
-    object_marking_refs: (instance[INPUT_MARKINGS] ?? []).map((m) => m.standard_id),
+    object_marking_refs: R.uniq((instance[INPUT_MARKINGS] ?? []).map((m) => m.standard_id)),
     created_by_ref: instance[INPUT_CREATED_BY]?.standard_id,
     external_references: buildExternalReferences(instance),
     ...flattenCustomFieldValuesForStix(customFieldValues),
@@ -496,7 +497,7 @@ const buildStixMarkings = (instance: StoreEntity) => {
     created: convertToStixDate(instance.created),
     created_by_ref: instance[INPUT_CREATED_BY]?.standard_id,
     external_references: buildExternalReferences(instance),
-    object_marking_refs: (instance[INPUT_MARKINGS] ?? []).map((m) => m.standard_id),
+    object_marking_refs: R.uniq((instance[INPUT_MARKINGS] ?? []).map((m) => m.standard_id)),
   };
 };
 
@@ -778,7 +779,7 @@ const buildStixCyberObservable = (instance: StoreCyberObservable): S.StixCyberOb
   return {
     ...stixObject,
     defanged: instance.defanged,
-    object_marking_refs: (instance[INPUT_MARKINGS] ?? []).map((m) => m.standard_id),
+    object_marking_refs: R.uniq((instance[INPUT_MARKINGS] ?? []).map((m) => m.standard_id)),
     x_opencti_score: instance.x_opencti_score,
     x_opencti_description: instance.x_opencti_description,
     x_opencti_labels: (instance[INPUT_LABELS] ?? []).map((m) => m.value),

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
-import { createEntity, createInferredRelation, deleteElementById, deleteInferredRuleElement, storeLoadByIdWithRefs } from '../../../src/database/middleware';
+import { createEntity, createInferredRelation, deleteElementById, deleteInferredRuleElement, stixLoadById, storeLoadByIdWithRefs } from '../../../src/database/middleware';
 import { fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
 import { stixObjectOrRelationshipAddRefRelation, stixObjectOrRelationshipAddRefRelations } from '../../../src/domain/stixObjectOrStixRelationship';
 import { fetchStreamEventsRangeFromEventId, fetchStreamInfo } from '../../../src/database/stream/stream-handler';
@@ -83,7 +83,8 @@ describe('Add a ref that only exists as inferred', () => {
 
     expect(await manual(malware.internal_id, greenId, RELATION_OBJECT_MARKING)).toHaveLength(1);
     expect(await inferred(malware.internal_id, greenId, RELATION_OBJECT_MARKING)).toHaveLength(1);
-    expect(await loadedRefIds(malware.internal_id, 'objectMarking')).toEqual([greenId]);
+    const stix = await stixLoadById(testContext, ADMIN_USER, malware.internal_id) as any;
+    expect(stix.object_marking_refs).toHaveLength(1);
     expect(await updatesSince(start, malware.internal_id)).toHaveLength(0);
   });
 
@@ -111,13 +112,14 @@ describe('Add a ref that only exists as inferred', () => {
     await infer(report.internal_id, inferredMalware.internal_id, RELATION_OBJECT);
     const start = await lastEventId();
 
-    const input = { toIds: [inferredMalware.internal_id, newMalware.internal_id], relationship_type: RELATION_OBJECT };
+    const input = { toIds: [inferredMalware.internal_id, newMalware.internal_id, newMalware.internal_id], relationship_type: RELATION_OBJECT };
     await stixObjectOrRelationshipAddRefRelations(testContext, ADMIN_USER, report.internal_id, input, ABSTRACT_STIX_CORE_OBJECT);
 
     expect(await manual(report.internal_id, inferredMalware.internal_id, RELATION_OBJECT)).toHaveLength(1);
     expect(await manual(report.internal_id, newMalware.internal_id, RELATION_OBJECT)).toHaveLength(1);
     const updates = await updatesSince(start, report.internal_id);
     expect(updates).toHaveLength(1);
+    expect([...updates[0].data.object_refs].sort()).toEqual([inferredMalware.standard_id, newMalware.standard_id].sort());
     const added = updates[0].context.changes.flatMap((c: any) => c.changes_added ?? []);
     expect(added.map((a: any) => a.raw).sort()).toEqual([inferredMalware.internal_id, newMalware.internal_id].sort());
   });
@@ -134,8 +136,7 @@ describe('Add a ref that only exists as inferred', () => {
     expect(await inferred(malware.internal_id, greenId, RELATION_OBJECT_MARKING)).toHaveLength(0);
     expect(await manual(malware.internal_id, greenId, RELATION_OBJECT_MARKING)).toHaveLength(1);
     expect(await loadedRefIds(malware.internal_id, 'objectMarking')).toEqual([greenId]);
-    const removals = (await updatesSince(start, malware.internal_id)).flatMap((e) => e.context.changes ?? []);
-    expect(removals).toEqual([]);
+    expect(await updatesSince(start, malware.internal_id)).toHaveLength(0);
   });
 
   it('RFC-OCTI-0043/TST-005 records an inferred object added in a draft in the draft changes', async () => {

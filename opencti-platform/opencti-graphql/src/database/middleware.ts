@@ -3462,7 +3462,7 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
             baseData: true,
           });
           const currentIds = new Set(currentRels.map((n: BasicStoreRelation) => n.toId));
-          const refsToCreate = refs.filter((r) => !currentIds.has(r.internal_id));
+          const refsToCreate = R.uniqBy((r: any) => r.internal_id, refs.filter((r) => !currentIds.has(r.internal_id)));
           if (refsToCreate.length > 0) {
             const newRelations = buildInstanceRelTo(refsToCreate, relType);
             pushAll(relationsToCreate, newRelations);
@@ -5112,17 +5112,30 @@ export const internalDeleteElementById = async <T extends StoreObject>(
       const instance = structuredClone(previous);
       const key = schemaRelationsRefDefinition.convertDatabaseNameToInputName(instance.entity_type, relationElement.entity_type);
       let inputs: EditInput[] = [];
+      let isStixUnchanged = false;
       if (key) {
         if (isSingleRelationsRef(instance.entity_type, element.entity_type)) {
           inputs = [{ key, value: [] }];
           instance[key] = undefined; // Generate the new version of the from
         } else {
-          inputs = [{ key, value: [targetElement], operation: EditOperation.Remove }];
           // To prevent to many patch operations, removed key must be put at the end
-          const withoutElementDeleted = (previous[key] ?? []).filter((e: any) => e.internal_id !== targetElement.internal_id);
+          const refsOfKey: any[] = previous[key] ?? [];
+          const withoutElementDeleted = refsOfKey.filter((e: any) => e.internal_id !== targetElement.internal_id);
           previous[key] = [...withoutElementDeleted, targetElement];
           // Generate the new version of the from
           instance[key] = withoutElementDeleted;
+          // Retracting an inference leaves the ref when a manual relationship also holds it (#21352)
+          const manualRefs = isInferredIndex(element._index)
+            ? refsOfKey.filter((e: any) => e.internal_id === targetElement.internal_id && e.i_relation && !isInferredIndex(e.i_relation._index))
+            : [];
+          if (manualRefs.length > 0) {
+            previous[key] = [...withoutElementDeleted, targetElement, ...manualRefs];
+            instance[key] = [...withoutElementDeleted, ...manualRefs];
+            // A container object leaves object_refs_inferred, a marking stays as it is
+            isStixUnchanged = relationElement.entity_type === RELATION_OBJECT_MARKING;
+          } else {
+            inputs = [{ key, value: [targetElement], operation: EditOperation.Remove }];
+          }
         }
       }
       const changes = await buildChanges(context, user, instance.entity_type, inputs);
@@ -5133,7 +5146,9 @@ export const internalDeleteElementById = async <T extends StoreObject>(
       } : undefined;
       await elDeleteElements(context, user, [element]);
       // Publish event in the stream
-      const eventPromise = storeUpdateEvent(context, user, previous as StoreObject, instance as StoreObject, changes, { ...opts, commit: commit as unknown as any });
+      const eventPromise = isStixUnchanged
+        ? Promise.resolve(undefined)
+        : storeUpdateEvent(context, user, previous as StoreObject, instance as StoreObject, changes, { ...opts, commit: commit as unknown as any });
       const taskPromise = createContainerSharingTask(context, ACTION_TYPE_UNSHARE, element);
       const [, updateEvent] = await BluePromise.all([taskPromise, eventPromise]);
       event = updateEvent;
