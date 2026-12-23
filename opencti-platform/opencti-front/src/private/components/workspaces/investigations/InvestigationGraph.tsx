@@ -466,7 +466,7 @@ const InvestigationGraphComponent = ({
     rebuildGraphData,
   } = useGraphInteractions();
 
-  // The graph as it is now, for an expansion that ends several renders after it started.
+  // Values of the last render: addInGraph awaits its requests, so it ends several renders after the one it started in.
   const latestGraph = useRef({ rawObjects, rebuildGraphData });
   useEffect(() => {
     latestGraph.current = { rawObjects, rebuildGraphData };
