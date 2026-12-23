@@ -15,7 +15,7 @@ import { elFindByIds, elRawDelete, elRawIndex, elRawUpdateByQuery } from '../../
 import { INDEX_INFERRED_ENTITIES, READ_INDEX_DELETED_OBJECTS, READ_INDEX_INFERRED_ENTITIES, READ_INDEX_STIX_DOMAIN_OBJECTS } from '../../../src/database/utils';
 import * as redis from '../../../src/database/redis';
 import { fetchStreamInfo } from '../../../src/database/stream/stream-handler';
-import { getClientBase, redisDeleteShortIdBackfill, redisGetShortIdBackfill, redisSetShortIdBackfill } from '../../../src/database/redis';
+import { getClientBase, redisDeleteShortIdBackfill, redisGetShortIdBackfill, redisSetShortIdBackfill, SEQUENCE_MAX } from '../../../src/database/redis';
 import { backfillShortIds, initShortIdBackfill } from '../../../src/database/short-id-backfill';
 import type { AuthContext } from '../../../src/types/user';
 import type { BasicStoreEntity } from '../../../src/types/store';
@@ -284,5 +284,33 @@ describe('RFC-OCTI-0025/TST-012 Short ID backfill', () => {
     expect(reserve).toHaveBeenCalledTimes(2);
     expect((await loadShortId(first.id)).sequence).toBe(held.first);
     expect((await loadShortId(second.id)).sequence).toBe(held.last + 1);
+  });
+
+  it('RFC-OCTI-0025/TST-051 should refuse a reservation above the integer limit of the counter', async () => {
+    const elements = [await createRft('Backfill limit 1'), await createRft('Backfill limit 2')];
+    const sequences = async () => (await Promise.all(elements.map((element) => loadShortId(element.id)))).map(({ sequence }) => sequence);
+    await forgetShortIds(elements.map((element) => element.id));
+    const key = `sequence:${PREFIX}`;
+    const counter = await getClientBase().get(key);
+    const warn = vi.spyOn(logApp, 'warn');
+    // Room for one value, two are needed
+    await getClientBase().set(key, SEQUENCE_MAX - 1);
+    try {
+      // The platform starts, without any value reserved for this type
+      await initShortIdBackfill(testContext);
+      const warnings = warn.mock.calls.filter(([message]) => message.startsWith('[INIT] Short ID')).map(([, meta]) => meta as { prefix: string; cause: Error });
+      expect(warnings.map(({ prefix }) => prefix)).toEqual([PREFIX]);
+      expect(warnings[0].cause.message).toContain('sequence overflow');
+      expect(await redisGetShortIdBackfill(PREFIX)).toBeNull();
+      // The backfill fails: no entity numbered, and a counter neither raised nor wrapped
+      await expect(runBackfill()).rejects.toThrow('sequence overflow');
+      expect(await sequences()).toEqual([undefined, undefined]);
+      expect(await redisGetShortIdBackfill(PREFIX)).toBeNull();
+      expect(Number(await getClientBase().get(key))).toBe(SEQUENCE_MAX - 1);
+    } finally {
+      await getClientBase().set(key, counter!);
+    }
+    expect((await runBackfill())[PREFIX]).toEqual({ numbered: 2, batches: 1, stopped: false });
+    expect(await sequences()).toEqual([Number(counter) + 1, Number(counter) + 2]);
   });
 });
