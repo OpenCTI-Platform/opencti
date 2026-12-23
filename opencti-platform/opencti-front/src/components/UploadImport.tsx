@@ -47,6 +47,7 @@ const UploadImport = ({
         <Tooltip>
           <TooltipTrigger
             asChild
+            // FDS-WORKAROUND #106: dropped once TooltipTrigger opens on focus only when :focus-visible (fds-migration/LIBRARY-FEEDBACK.md #106).
             onFocus={(event) => {
               if (!event.currentTarget.matches(':focus-visible')) event.preventDefault();
             }}
