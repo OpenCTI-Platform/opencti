@@ -25,6 +25,8 @@ export interface PirEditionFormData {
 // "Flagged types" field of the form, the same for every criterion.
 export type PirCustomCriterionFormData = Omit<PirAddInput['pir_criteria'][number], 'entity_types_to_flag'>;
 
+export type PirType = NonNullable<PirCreationFormData['pir_type']>;
+
 export interface PirCreationFormData {
   pir_type?: 'THREAT_LANDSCAPE' | 'THREAT_CUSTOM';
   name: string;

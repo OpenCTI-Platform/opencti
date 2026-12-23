@@ -14,16 +14,17 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import Button from '@common/button/Button';
-import { DrawerBody, DrawerClose, DrawerFooter } from '@filigran/design-system';
+import { DrawerBody, DrawerClose } from '@filigran/design-system';
 import { Form, Formik } from 'formik';
 import React, { useState } from 'react';
 import * as Yup from 'yup';
 import { useFormatter } from '../../../../components/i18n';
 import { PirCreationFormData } from './pir-form-utils';
-import PirCreationFormCriteria from './PirCreationFormCriteria';
+import PirCreationFormTargetsCriteria from './pir_form_criteria/PirCreationFormTargetsCriteria';
 import PirCreationFormGeneralSettings from './PirCreationFormGeneralSettings';
 import PirCreationFormStepper from './PirCreationFormStepper';
 import PirCreationFormType from './PirCreationFormType';
+import { Stack } from '@mui/material';
 
 interface PirCreationFormProps {
   submitting: boolean;
@@ -68,7 +69,7 @@ const PirCreationForm = ({
     pir_type: undefined,
     name: '',
     description: '',
-    pir_rescan_days: 30,
+    pir_rescan_days: 0,
     confidence: 60,
     locations: [],
     sectors: [],
@@ -102,13 +103,14 @@ const PirCreationForm = ({
                 step={step}
                 accessibleSteps={accessibleSteps}
                 onClickStep={setStep}
+                type={values.pir_type}
               />
 
               {step === 0 && <PirCreationFormType />}
               {step === 1 && <PirCreationFormGeneralSettings />}
-              {step === 2 && <PirCreationFormCriteria />}
+              {step === 2 && <PirCreationFormTargetsCriteria />}
 
-              <DrawerFooter>
+              <Stack direction="row" spacing={2} sx={{justifyContent: 'end', mt: 2}}>
                 <DrawerClose asChild>
                   <Button variant="secondary">
                     {t_i18n('Cancel')}
@@ -131,7 +133,7 @@ const PirCreationForm = ({
                     {t_i18n('Create')}
                   </Button>
                 )}
-              </DrawerFooter>
+              </Stack>
             </Form>
           </DrawerBody>
         );
