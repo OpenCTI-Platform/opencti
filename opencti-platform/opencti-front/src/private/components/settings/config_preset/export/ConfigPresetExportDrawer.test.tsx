@@ -391,6 +391,54 @@ describe('ConfigPresetExportDrawer', () => {
     });
   });
 
+  describe('authentications', () => {
+    const securityAccess = { key: 'securityAccess', label: 'Security & access' };
+    const settingsType = singleton('authenticationSettings', 'Authentication settings', { group: securityAccess });
+    const providersType = type('authenticationProviders', 'Authentications', [item('oidc', 'Corporate SSO', { translatable: false })], { group: securityAccess });
+    const authCatalog = [...catalog, settingsType, providersType];
+    const warning = () => screen.queryByText('Authentications are imported disabled');
+    const openSecurityAccess = async (types: unknown[]) => {
+      const rendered = await renderOpenDrawer(vi.fn(), types);
+      await rendered.user.click(screen.getByRole('button', { name: /^Expand Security & access/ }));
+      return rendered;
+    };
+    const exportedTypes = async ({ user, relayEnv }: Awaited<ReturnType<typeof renderOpenDrawer>>) => {
+      await user.click(screen.getByRole('button', { name: 'Export Platform Bundle' }));
+      return (relayEnv.mock.getMostRecentOperation().request.variables.selections as { type: string }[]).map(({ type: key }) => key);
+    };
+
+    it('leaves them unchecked by default, and out of the export', async () => {
+      const rendered = await openSecurityAccess(authCatalog);
+      expect(screen.getByRole('checkbox', { name: 'Authentication settings' })).toHaveAttribute('data-state', 'unchecked');
+      expect(screen.getByRole('checkbox', { name: 'Authentications (0/1)' })).toHaveAttribute('data-state', 'unchecked');
+      expect(screen.getByRole('checkbox', { name: 'Platform settings (2/2)' })).toHaveAttribute('data-state', 'checked');
+      expect(await exportedTypes(rendered)).toEqual(['platform', 'messages', 'hiddenEntityTypes']);
+    });
+
+    it('warns that they are imported disabled once the providers are checked, and exports them', async () => {
+      const rendered = await openSecurityAccess(authCatalog);
+      expect(warning()).not.toBeInTheDocument();
+      await rendered.user.click(screen.getByRole('checkbox', { name: 'Authentications (0/1)' }));
+      expect(warning()).toBeInTheDocument();
+      expect(await exportedTypes(rendered)).toEqual(['platform', 'messages', 'hiddenEntityTypes', 'authenticationProviders']);
+    });
+
+    it('keeps the providers unchecked when a license is activated while the drawer is open', async () => {
+      const lockedProviders = type('authenticationProviders', 'Authentications', [], { group: securityAccess, lockedByEnterpriseEdition: true });
+      const rendered = await openSecurityAccess([...catalog, settingsType, lockedProviders]);
+      await act(async () => {
+        enterpriseEdition.activate();
+      });
+      await act(async () => {
+        rendered.relayEnv.mock.resolveMostRecentOperation((operation) => MockPayloadGenerator.generate(operation, {
+          Query: () => ({ configPresetExportableTypes: authCatalog }),
+        }));
+      });
+      expect(await screen.findByRole('checkbox', { name: 'Authentications (0/1)' })).toHaveAttribute('data-state', 'unchecked');
+      expect(await exportedTypes(rendered)).toEqual(['platform', 'messages', 'hiddenEntityTypes']);
+    });
+  });
+
   it('shows the description of each category under its name', async () => {
     await renderOpenDrawer(vi.fn(), tableCatalog());
     expect(screen.getByText('Title, favicon, default theme, language')).toBeInTheDocument();

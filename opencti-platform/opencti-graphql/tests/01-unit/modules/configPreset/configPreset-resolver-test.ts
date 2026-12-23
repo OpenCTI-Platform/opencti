@@ -246,6 +246,26 @@ describe('Config preset exportable types query', () => {
         itemsPageInfo: onePage(1),
       },
       {
+        key: 'authenticationSettings',
+        label: 'Authentication settings',
+        description: 'Local, client certificate and headers authentications',
+        group: { key: 'securityAccess', label: 'Security & Access' },
+        items: [staticItem('authenticationSettings', 'Authentication settings')],
+        itemsPageInfo: onePage(1),
+      },
+      {
+        key: 'authenticationProviders',
+        label: 'Authentications',
+        description: 'Single sign-on providers without their credentials, imported disabled',
+        group: { key: 'securityAccess', label: 'Security & Access' },
+        // The providers by name, each depending on the groups its mapping names
+        items: [
+          { key: 'acme-sso', label: 'Acme SSO', translatable: false, dependsOn: [{ type: 'groups', key: administratorsGroup.standard_id }], isDefault: false },
+          { key: 'legacy', label: 'Legacy SAML', translatable: false, dependsOn: [], isDefault: false },
+        ],
+        itemsPageInfo: onePage(2),
+      },
+      {
         key: 'emailTemplates',
         label: 'Email templates',
         description: 'Email templates and their content',
@@ -532,7 +552,7 @@ describe('Config preset exportable types query', () => {
     const types = result.data?.configPresetExportableTypes as { key: string; lockedByEnterpriseEdition: boolean; items: unknown[]; itemsPageInfo: unknown }[];
     expect(types.map((type) => [type.key, type.lockedByEnterpriseEdition])).toEqual([
       ['platform', false], ['branding', false], ['messages', false], ['whitemark', true], ['hiddenEntityTypes', false],
-      ['markings', false], ['roles', false], ['groups', false], ['policies', false], ['emailTemplates', true], ['disseminationLists', true], ['labels', false], ['exclusionLists', false], ['killChainPhases', false],
+      ['markings', false], ['roles', false], ['groups', false], ['policies', false], ['authenticationSettings', false], ['authenticationProviders', true], ['emailTemplates', true], ['disseminationLists', true], ['labels', false], ['exclusionLists', false], ['killChainPhases', false],
       ['vocabularies', false], ['statusTemplates', false], ['caseTemplates', false], ['dashboards', false], ['overviewLayouts', false], ['attributes', false], ['customViews', false], ['workflows', false], ['savedFilters', false], ['decayRules', false], ['decayExclusionRules', false], ['connectors', true],
       ['rssFeeds', false], ['csvFeeds', false], ['jsonFeeds', false], ['taxiiFeeds', false], ['formIntakes', false], ['playbooks', true], ['ruleEngine', false], ['fintelDesigns', true], ['fintelTemplates', true],
     ]);
@@ -540,6 +560,7 @@ describe('Config preset exportable types query', () => {
     expect(types.find((type) => type.key === 'disseminationLists')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
     expect(types.find((type) => type.key === 'fintelDesigns')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
     expect(types.find((type) => type.key === 'fintelTemplates')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
+    expect(types.find((type) => type.key === 'authenticationProviders')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
     expect(types.find((type) => type.key === 'whitemark')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
     enterpriseEdition.enabled = true;
     const licensed = await graphql({ schema: buildSchema(), source, contextValue: { user: bypassUser } });
@@ -580,6 +601,8 @@ describe('Config preset exportable types query', () => {
       ['roles', 'securityAccess'],
       ['groups', 'securityAccess'],
       ['policies', 'securityAccess'],
+      ['authenticationSettings', 'securityAccess'],
+      ['authenticationProviders', 'securityAccess'],
       ['emailTemplates', 'securityAccess'],
       ['disseminationLists', 'securityAccess'],
       ['labels', 'taxonomy'],

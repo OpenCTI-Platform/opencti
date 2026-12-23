@@ -139,11 +139,41 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
     case 'Feed already exists': return t_i18n('Feed already exists');
     case 'Feed name already exists': return t_i18n('Feed name already exists');
     case 'Several feeds have this name: import it as a copy': return t_i18n('Several feeds have this name: import it as a copy');
+    case 'Authentication is managed by the environment variables of the platform': return t_i18n('Authentication is managed by the environment variables of the platform');
+    case 'Refused: no login method would be left on the platform': return t_i18n('Refused: no login method would be left on the platform');
+    case 'The provider points to another server: the stored credentials are not kept': return t_i18n('The provider points to another server: the stored credentials are not kept');
+    case 'Imported disabled: enable it after a login test': return t_i18n('Imported disabled: enable it after a login test');
+    case 'Overwritten and disabled: enable it after a login test': return t_i18n('Overwritten and disabled: enable it after a login test');
+    case 'The authentication provider has no identifier': return t_i18n('The authentication provider has no identifier');
+    case 'Authentication provider identifier already exists': return t_i18n('Authentication provider identifier already exists');
+    case 'Another authentication provider of the bundle has this identifier': return t_i18n('Another authentication provider of the bundle has this identifier');
+    case 'Authentication provider already exists': return t_i18n('Authentication provider already exists');
+    case 'An authentication provider of another type has this identifier': return t_i18n('An authentication provider of another type has this identifier');
+    case 'The id of the authentication provider does not match its identifier': return t_i18n('The id of the authentication provider does not match its identifier');
+    case 'The local authentication stays enabled': return t_i18n('The local authentication stays enabled');
+    case 'The client certificate authentication is imported disabled: enable it after a login test':
+      return t_i18n('The client certificate authentication is imported disabled: enable it after a login test');
+    case 'The headers authentication is imported disabled: enable it after a login test':
+      return t_i18n('The headers authentication is imported disabled: enable it after a login test');
+    case 'The client certificate and headers authentications require the Enterprise Edition':
+      return t_i18n('The client certificate and headers authentications require the Enterprise Edition');
     default: break;
   }
   const missingUsers = reason.match(/^Users not found: (.+)$/)?.[1];
   if (missingUsers) {
     return t_i18n('Users not found: {users}', { values: { users: missingUsers } });
+  }
+  const missingGroups = reason.match(/^Groups not found: (.+)$/)?.[1];
+  if (missingGroups) {
+    return t_i18n('Groups not found: {groups}', { values: { groups: missingGroups } });
+  }
+  const missingOrganizations = reason.match(/^Organizations not found: (.+)$/)?.[1];
+  if (missingOrganizations) {
+    return t_i18n('Organizations not found: {organizations}', { values: { organizations: missingOrganizations } });
+  }
+  const callbackUrl = reason.match(/^Callback URL to check: (.+)$/)?.[1];
+  if (callbackUrl) {
+    return t_i18n('Callback URL to check: {url}', { values: { url: callbackUrl } });
   }
   const missingReferences = reason.match(/^References not found: (.+)$/)?.[1];
   if (missingReferences) {

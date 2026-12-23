@@ -5,6 +5,11 @@ vi.mock('../../../../src/config/conf', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/config/conf')>()),
   isFeatureEnabled: (feature: string) => flags.enabled.includes(feature),
 }));
+// The contract is about the flag: a family of the Enterprise Edition has its license here
+vi.mock('../../../../src/enterprise-edition/ee', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/enterprise-edition/ee')>()),
+  isEnterpriseEditionUpToDate: vi.fn(async () => true),
+}));
 
 import { CONFIG_PRESET_V2_FEATURE_FLAG } from '../../../../src/config/conf';
 import { CONFIG_PRESET_FAMILIES, getConfigPresetFamilies, isConfigPresetFamilyAvailable } from '../../../../src/modules/configPreset/configPreset-registry';
@@ -40,6 +45,22 @@ const V2_FAMILIES = [
     itemPath: 'customization/saved_filters/Report.json',
     itemType: 'customization.savedFilters',
     configuration: { name: 'Report', scope: 'reports', filters: { mode: 'and', filters: [], filterGroups: [] }, authorized_members: [] },
+  },
+  {
+    familyId: 'authenticationSettings',
+    itemPath: 'security_access/Report.json',
+    itemType: 'securityAccess.authenticationSettings',
+    configuration: { local_auth: { enabled: true }, cert_auth: null, headers_auth: null },
+  },
+  {
+    familyId: 'authenticationProviders',
+    itemPath: 'security_access/authentications/Report.json',
+    itemType: 'securityAccess.authenticationProviders',
+    configuration: {
+      name: 'Report',
+      type: 'OIDC',
+      configuration: { issuer: 'https://sso.example.com', client_id: 'opencti', user_info_mapping: { email_expr: 'email', name_expr: 'name' }, groups_mapping: {}, organizations_mapping: {} },
+    },
   },
 ];
 
