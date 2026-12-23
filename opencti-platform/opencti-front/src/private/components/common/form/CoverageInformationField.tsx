@@ -1,4 +1,4 @@
-import { Field, FieldArray, FieldProps } from 'formik';
+import { Field, FieldArray, FieldProps, getIn, setIn } from 'formik';
 import Button from '@common/button/Button';
 import { IconButton } from '@filigran/design-system';
 import { DeleteOutlined } from '@mui/icons-material';
@@ -15,8 +15,6 @@ import { useTheme } from '@mui/material/styles';
 import { Theme } from '../../../../components/Theme';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import { CoverageInformationFieldRelationMutation } from './__generated__/CoverageInformationFieldRelationMutation.graphql';
-import { useEffect } from 'react';
-import useDebounceCallback from '../../../../utils/hooks/useDebounceCallback';
 
 export const coverageRelationInformationMutation = graphql`
   mutation CoverageInformationFieldRelationMutation($id: ID!, $input: [EditInput]!) {
@@ -38,7 +36,7 @@ interface CoverageInformationFieldProps extends FieldProps<CoverageInformation[]
 }
 
 const CoverageInformationField = ({
-  form: { getFieldMeta, submitCount, setFieldTouched, setFieldValue },
+  form: { getFieldMeta, submitCount, setFieldTouched, setFieldValue, validateForm, values },
   field: { value, name },
   editContext,
   id,
@@ -56,25 +54,25 @@ const CoverageInformationField = ({
     ?.map((v) => v.coverage_name)
     .filter((coverageName) => coverageName !== '');
 
-  // Debounce is used to be sure that validation by Formik has been executed after the value changes.
-  // Otherwise we could end up sending an update of an invalid config because of how react states work.
-  const submitUpdate = useDebounceCallback((val: typeof value, err: typeof error) => {
-    if (inEdition && !err && touched) {
-      coverageInformationMutation({
-        variables: {
-          id,
-          input: [{
-            key: 'coverage_information',
-            value: val,
-            operation: 'replace',
-          }],
-        },
-      });
-    }
-  }, 200);
-  useEffect(() => {
-    if (inEdition) submitUpdate(value, error);
-  }, [value, error]);
+  // In edition, the scores are saved once a change is complete: a coverage name picked, a row removed,
+  // or a score submitted (blur or Enter). Saving on each keystroke would store and stream the partial
+  // scores (5 then 58), and so trigger playbooks, triggers and live streams with a wrong value.
+  // The new list is given explicitly and validated before sending, as the form state is not updated yet.
+  const submitUpdate = async (newValue: CoverageInformation[]) => {
+    if (!inEdition) return;
+    const errors = await validateForm(setIn(values, name, newValue));
+    if (getIn(errors, name)) return;
+    coverageInformationMutation({
+      variables: {
+        id,
+        input: [{
+          key: 'coverage_information',
+          value: newValue,
+          operation: 'replace',
+        }],
+      },
+    });
+  };
 
   return (
     <div style={{ ...fieldSpacingContainerStyle }}>
@@ -128,7 +126,9 @@ const CoverageInformationField = ({
                       variant={inEdition ? 'edit' : undefined}
                       onFocus={() => setFieldTouched(name, true)}
                       onChange={async (__, vocab) => {
-                        arrayHelpers.replace(index, { ...value[index], coverage_name: vocab?.toString() });
+                        const coverage = { ...value[index], coverage_name: vocab?.toString() };
+                        arrayHelpers.replace(index, coverage);
+                        await submitUpdate(value.map((c, i) => (i === index ? coverage : c)));
                       }}
                       disabledOptions={disabledOptions}
                     />
@@ -142,6 +142,9 @@ const CoverageInformationField = ({
                       min={0}
                       max={100}
                       onChange={(_: string, v: string) => setFieldValue(`${name}.${index}.coverage_score`, parseInt(v, 10))}
+                      onSubmit={(_: string, v: string) => submitUpdate(
+                        value.map((c, i) => (i === index ? { ...c, coverage_score: parseInt(v, 10) } : c)),
+                      )}
                       onFocus={() => setFieldTouched(name, true)}
                       helperText={editContext ? (
                         <SubscriptionFocus
@@ -157,9 +160,10 @@ const CoverageInformationField = ({
                     style={{ marginTop: 28 }}
                     id={`deleteCoverageInfo_${index}`}
                     aria-label="Delete"
-                    onClick={() => {
+                    onClick={async () => {
                       setFieldTouched(name, true);
                       arrayHelpers.remove(index);
+                      await submitUpdate(value.filter((_c, i) => i !== index));
                     }}
                     icon={<DeleteOutlined fontSize="small" />}
                   />
