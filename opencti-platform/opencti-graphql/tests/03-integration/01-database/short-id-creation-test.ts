@@ -19,7 +19,7 @@ import { ENTITY_TYPE_DELETE_OPERATION } from '../../../src/modules/deleteOperati
 import { confirmDelete, restoreDelete } from '../../../src/modules/deleteOperation/deleteOperation-domain';
 import { createInferredEntity, deleteElementById, deleteInferredRuleElement } from '../../../src/database/middleware';
 import { fullEntitiesList, internalLoadById, storeLoadById } from '../../../src/database/middleware-loader';
-import { getClientBase } from '../../../src/database/redis';
+import { getClientBase, SEQUENCE_MAX } from '../../../src/database/redis';
 import { initShortIdSequences } from '../../../src/database/short-id';
 import { wait } from '../../../src/database/utils';
 import { FilterMode } from '../../../src/generated/graphql';
@@ -93,7 +93,7 @@ describe('Short ID at creation', () => {
         await stixDomainObjectDelete(testContext, ADMIN_USER, createdIds[i].id, createdIds[i].type);
       }
     }
-  });
+  }, FIVE_MINUTES);
 
   it('RFC-OCTI-0025/TST-001 RFC-OCTI-0025/TST-003 should give distinct short IDs to 200 parallel creations on two nodes', async () => {
     const now = Date.now();
@@ -170,6 +170,21 @@ describe('Short ID at creation', () => {
       evalSpy.mockRestore();
     }
     expect(await findReportsByName(name)).toEqual([]);
+  });
+
+  it('RFC-OCTI-0025/TST-051 should refuse the creation when the counter is at the integer limit', async () => {
+    await createReport(`Short ID before the limit ${Date.now()}`);
+    const counter = await readCounter('RPT');
+    const name = `Short ID above the limit ${Date.now()}`;
+    await getClientBase().set('sequence:RPT', SEQUENCE_MAX);
+    try {
+      await expect(createReport(name)).rejects.toThrow('sequence overflow');
+      // No report without a number, and a counter neither raised nor wrapped
+      expect(await findReportsByName(name)).toEqual([]);
+      expect(await readCounter('RPT')).toBe(SEQUENCE_MAX);
+    } finally {
+      await getClientBase().set('sequence:RPT', counter);
+    }
   });
 
   it('RFC-OCTI-0025/TST-006 should not consume a number on an upsert of an existing entity', async () => {

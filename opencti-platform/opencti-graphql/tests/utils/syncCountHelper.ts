@@ -132,8 +132,8 @@ testCreatedCounter.relationship = 255;
 // Plus 1 created and deleted by workflow-reset-authorized-members-test
 // +10 by change-type-test (opencti#3571)
 // Plus 1 created and deleted by short-id-protection-test
-// Plus 12 created and deleted by short-id-creation-test (one restored from the trash)
-testCreatedCounter.report = 112;
+// Plus 13 created and deleted by short-id-creation-test (one restored from the trash)
+testCreatedCounter.report = 113;
 testCreatedCounter.sighting = 10; // 3 created and deleted by relations-deduplication-test, 2 by the status distribution tests of stixCoreObject-test
 // 1 created and deleted by stixCyberObservable-test (software purl)
 testCreatedCounter.software = 3;
@@ -365,8 +365,8 @@ testDeletedCounter.relationship = 23; // includes 5 created and deleted by stixR
 // Plus 1 created and deleted by workflow-reset-authorized-members-test
 // +10 by change-type-test (opencti#3571)
 // Plus 1 created and deleted by short-id-protection-test
-// Plus 12 by short-id-creation-test (one restored from the trash)
-testDeletedCounter.report = 103;
+// Plus 13 by short-id-creation-test (one restored from the trash)
+testDeletedCounter.report = 104;
 testDeletedCounter.sighting = 7; // 3 created and deleted by relations-deduplication-test, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['ssh-key'] = 1;
 testDeletedCounter.task = 1;
