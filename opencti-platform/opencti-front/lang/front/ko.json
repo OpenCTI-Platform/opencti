@@ -2307,6 +2307,7 @@
   "Entities number": "엔터티 수",
   "Entities removed from the {containerType}": "{containerType}에서 제거된 엔티티",
   "Entities selection": "엔티티 선택",
+  "Entities sharing this short ID": "이 짧은 ID를 공유하는 엔터티",
   "Entities to test coverage": "커버리지를 테스트할 엔티티",
   "Entities view": "엔터티 보기",
   "entities will be created": "엔티티가 만들어집니다",

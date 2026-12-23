@@ -2307,6 +2307,7 @@
   "Entities number": "Количество организаций",
   "Entities removed from the {containerType}": "Сущности, удалённые из {containerType}",
   "Entities selection": "Выбор субъектов",
+  "Entities sharing this short ID": "Сущности с этим коротким ID",
   "Entities to test coverage": "Сущности для проверки покрытия",
   "Entities view": "Представление сущностей",
   "entities will be created": "будут созданы сущности",

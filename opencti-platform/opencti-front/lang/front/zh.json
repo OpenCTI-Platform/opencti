@@ -2307,6 +2307,7 @@
   "Entities number": "实体数量",
   "Entities removed from the {containerType}": "从{containerType}中移除的实体",
   "Entities selection": "实体选择",
+  "Entities sharing this short ID": "共用此短 ID 的实体",
   "Entities to test coverage": "要测试覆盖率的实体",
   "Entities view": "实体视图",
   "entities will be created": "将创建实体",

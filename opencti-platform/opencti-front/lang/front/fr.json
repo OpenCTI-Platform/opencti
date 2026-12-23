@@ -2307,6 +2307,7 @@
   "Entities number": "Nombre d'entités",
   "Entities removed from the {containerType}": "Entités retirées de {containerType}",
   "Entities selection": "Sélection des entités",
+  "Entities sharing this short ID": "Entités partageant ce short ID",
   "Entities to test coverage": "Entités à tester pour la couverture",
   "Entities view": "Vue entités",
   "entities will be created": "entités seront créées",

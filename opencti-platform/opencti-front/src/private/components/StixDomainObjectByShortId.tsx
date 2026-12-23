@@ -64,7 +64,7 @@ const StixDomainObjectByShortId = ({ shortId, notFound }: StixDomainObjectByShor
         {t_i18n('{shortId} is used by {count} entities', { values: { shortId: canonicalShortId(shortId), count: entities.length } })}
       </Text>
       <Text variant="content-compact" style={{ margin: 0 }}>{t_i18n('Choose the entity to open.')}</Text>
-      <List>
+      <List aria-label={t_i18n('Entities sharing this short ID')}>
         {entities.map((entity) => {
           const link = computeLink(entity);
           const label = `${entity.representative.main} · ${t_i18n(`entity_${entity.entity_type}`)} · ${fldt(entity.created_at)}`;

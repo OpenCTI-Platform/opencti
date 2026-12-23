@@ -1,7 +1,7 @@
 import React, { Suspense } from 'react';
 import { describe, expect, it } from 'vitest';
 import { Route, Routes } from 'react-router';
-import { act, screen } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import testRender, { createMockUserContext } from '../../utils/tests/test-render';
 import AppIntlProvider, { availableLanguage } from '../../components/AppIntlProvider';
 import { UserContext, UserContextType } from '../../utils/hooks/useAuth';
@@ -70,6 +70,12 @@ describe('RFC-OCTI-0025/TST-018 StixDomainObjectByShortId', () => {
     expect(title).toHaveTextContent('IR-42');
     expect(title).toHaveTextContent('2');
     expect(title).not.toHaveTextContent(/[{}]/);
+  });
+
+  it('RFC-OCTI-0025/TST-015 names the list of entities', async () => {
+    await renderWith('IR-42', [incidentResponse('id-1', 'Phishing'), incidentResponse('id-2', 'Ransomware')]);
+    const list = await screen.findByRole('list', { name: 'Entities sharing this short ID' });
+    expect(within(list).getAllByRole('link')).toHaveLength(2);
   });
 });
 
