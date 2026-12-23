@@ -16,6 +16,8 @@ import { RELATION_TARGETS } from '../../../../../src/schema/stixCoreRelationship
 import { STIX_SIGHTING_RELATIONSHIP } from '../../../../../src/schema/stixSightingRelationship';
 import { RELATION_OBJECT } from '../../../../../src/schema/stixRefRelationship';
 import { markOperationAsExecuted } from '../../../../../src/modules/dataSanity/dataSanity-domain';
+import { lockResources } from '../../../../../src/lock/master-lock';
+import conf from '../../../../../src/config/conf';
 
 describe('Operation inferredRelationshipStandardId coverage', () => {
   // Documents are indexed directly to reproduce data created before the fix: an inferred relationship
@@ -59,12 +61,20 @@ describe('Operation inferredRelationshipStandardId coverage', () => {
   const allDocuments = [directRelationship, inferredRelationship, directSighting, inferredSighting, inferredRef, inferredWithoutStandardId];
 
   beforeAll(async () => {
-    // The data sanity manager runs in the background of the test platform: keep it from rewriting these documents during the test
-    await markOperationAsExecuted(testContext, SYSTEM_USER, 'inferredRelationshipStandardId', 0, true, '');
+    // The data sanity manager runs in the background of the test platform: keep it from rewriting these documents during the test.
+    // Marking the operation as executed only stops the passes that read it afterwards. Each pass runs under the manager lock:
+    // taking it waits for a pass in progress to end, and the next pass starts after the mark and skips the operation.
+    // A pass runs every operation in turn: allow up to 2 minutes for it (480 retries of app:concurrency:retry_delay, 250 ms).
+    const managerLock = await lockResources([conf.get('data_sanity_manager:lock_key') || 'data_sanity_manager_lock'], { retryCount: 480 });
+    try {
+      await markOperationAsExecuted(testContext, SYSTEM_USER, 'inferredRelationshipStandardId', 0, true, '');
+    } finally {
+      await managerLock.unlock();
+    }
     for (let i = 0; i < allDocuments.length; i += 1) {
       await elIndex(allDocuments[i].index, allDocuments[i].doc);
     }
-  });
+  }, 180000); // Vitest stops a hook after 10 s by default, less than a manager pass can last
 
   afterAll(async () => {
     for (let i = 0; i < allDocuments.length; i += 1) {

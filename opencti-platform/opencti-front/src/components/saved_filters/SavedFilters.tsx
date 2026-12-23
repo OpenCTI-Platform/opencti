@@ -6,6 +6,7 @@ import { useDataTableContext } from 'src/components/dataGrid/components/DataTabl
 import getSavedFilterScopeFilter from './getSavedFilterScopeFilter';
 import SavedFilterSelection, { type SavedFiltersSelectionData } from './SavedFilterSelection';
 import SavedFiltersAutocomplete from './SavedFiltersAutocomplete';
+import { SavedFilterImportButton, useSavedFilterConfigPresetAccess } from './SavedFilterConfigPresetActions';
 
 const savedFiltersQuery = graphql`
   query SavedFiltersQuery($filters: FilterGroup) {
@@ -13,6 +14,7 @@ const savedFiltersQuery = graphql`
       edges {
         node {
           id
+          standard_id
           name
           filters
           scope
@@ -72,6 +74,7 @@ const SavedFilters = ({ currentSavedFilter, setCurrentSavedFilter }: SavedFilter
   const queryOptions = { filters } as unknown as SavedFiltersQuery$variables;
 
   const [queryRef, loadQuery] = useQueryLoadingWithLoadQuery<SavedFiltersQuery>(savedFiltersQuery, queryOptions);
+  const { canImport } = useSavedFilterConfigPresetAccess();
 
   const handleRefetch = useCallback(() => {
     loadQuery(queryOptions, { fetchPolicy: 'network-only' });
@@ -95,6 +98,7 @@ const SavedFilters = ({ currentSavedFilter, setCurrentSavedFilter }: SavedFilter
           )
         : <SavedFiltersAutocomplete isDisabled />
       }
+      {canImport && <SavedFilterImportButton scope={localStorageKey} onImported={handleRefetch} />}
     </>
   );
 };

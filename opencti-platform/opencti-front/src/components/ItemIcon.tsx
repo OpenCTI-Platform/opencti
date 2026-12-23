@@ -68,6 +68,7 @@ import {
   TravelExploreOutlined,
   TroubleshootOutlined,
   UpcomingOutlined,
+  ViewColumnOutlined,
   ViewStreamTwoTone,
   VisibilityOutlined,
   WebAssetOutlined,
@@ -637,6 +638,8 @@ const iconSelector = (
       return <LockMinusOutline style={style} fontSize={fontSize} role="img" aria-label={type} />;
     case 'customview':
       return <Insights style={style} fontSize={fontSize} role="img" aria-label={type} />;
+    case 'datatableview':
+      return <ViewColumnOutlined style={style} fontSize={fontSize} role="img" aria-label={type} />;
     case 'savedfilter':
       return <FilterOutline style={style} fontSize={fontSize} role="img" aria-label={type} />;
     case 'default':

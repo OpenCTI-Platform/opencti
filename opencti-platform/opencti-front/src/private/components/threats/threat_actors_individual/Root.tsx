@@ -169,6 +169,7 @@ const RootThreatActorIndividualComponent = ({
             />
             <StixDomainObjectHeader
               entityType="Threat-Actor-Individual"
+              enableChangeType
               stixDomainObject={threatActorIndividual}
               xtmCounterpartId={threatActorIndividual.id}
               EditComponent={(

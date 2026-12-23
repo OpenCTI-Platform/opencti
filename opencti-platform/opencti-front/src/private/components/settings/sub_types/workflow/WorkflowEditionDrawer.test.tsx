@@ -1,9 +1,11 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen } from '@testing-library/react';
 import type { Node, Edge } from 'reactflow';
 import WorkflowEditionDrawer from './WorkflowEditionDrawer';
 import testRender from '../../../../../utils/tests/test-render';
 import { WorkflowNodeType } from './utils';
+import { OVERLAY_POPUP_Z_INDEX } from '../../../../../components/graph/utils/useGraphFullscreen';
 
 const mocks = vi.hoisted(() => ({
   nodes: [] as unknown[],
@@ -66,5 +68,24 @@ describe('WorkflowEditionDrawer – statuses already in the workflow', () => {
     mocks.isStatus = false;
     renderDrawer({ id: 'e1', source: 'a', target: 'b', data: {} } as Edge);
     expect(mocks.statusFormProps.usedStatusTemplateIds).toBeUndefined();
+  });
+});
+
+describe('WorkflowEditionDrawer – layering', () => {
+  const drawerRoot = () => screen.getByRole('dialog', { name: 'Drawer', hidden: true }).closest('.MuiDrawer-root') as HTMLElement;
+
+  beforeEach(() => {
+    mocks.isStatus = true;
+    mocks.nodes = [];
+  });
+
+  it('opens over the full-screen overlay when given the popup layer', () => {
+    testRender(<WorkflowEditionDrawer open selectedElement={placeholder} onClose={vi.fn()} entityType="Report" popupZIndex={OVERLAY_POPUP_Z_INDEX} />);
+    expect(getComputedStyle(drawerRoot()).zIndex).toBe(String(OVERLAY_POPUP_Z_INDEX));
+  });
+
+  it('keeps the default drawer layer without it', () => {
+    renderDrawer(placeholder);
+    expect(getComputedStyle(drawerRoot()).zIndex).toBe('1202');
   });
 });

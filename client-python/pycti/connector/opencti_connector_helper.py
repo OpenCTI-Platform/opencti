@@ -213,12 +213,15 @@ def get_config_variable(
 
     if os.getenv(env_var) is not None:
         result = os.getenv(env_var)
-    elif yaml_path is not None:
-        if yaml_path[0] in config and yaml_path[1] in config[yaml_path[0]]:
-            result = config[yaml_path[0]][yaml_path[1]]
-        else:
-            return default
+    elif (
+        yaml_path is not None
+        and yaml_path[0] in config
+        and yaml_path[1] in config[yaml_path[0]]
+    ):
+        result = config[yaml_path[0]][yaml_path[1]]
     else:
+        if required and default is None:
+            raise ValueError("The configuration " + env_var + " is required")
         return default
 
     if isBoolean is None:
@@ -3475,6 +3478,7 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
                 ConnectorInfoErrorCollector(self.connector_info),
                 self.connector_logger,
                 self.metric,
+                advisory_exceptions_as_warnings=True,
             )
             .execute(message_callback)
             .succeeded

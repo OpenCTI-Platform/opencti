@@ -441,6 +441,49 @@ def test_re_raise_above_criticity_raises_a_group_when_one_exception_must_be(
         assert executor.execute(_raise(exc)).raised is True
 
 
+def _advisory_executor():
+    collector = InMemoryErrorCollector()
+    logger = MagicMock()
+    metric = MagicMock()
+    executor = CallbackExecutor(
+        collector, logger, metric, advisory_exceptions_as_warnings=True
+    )
+    return executor, collector, logger, metric
+
+
+def test_advisory_exceptions_as_warnings_logs_an_advisory_exception_as_a_warning():
+    executor, collector, logger, metric = _advisory_executor()
+    result = executor.execute(_raise(_exception(30)))
+    assert result.succeeded is True
+    assert collector.errors[-1]["criticity"] == 30
+    logger.warning.assert_called_once_with(
+        "Connector run raised an exception", {"reason": "ValueError: bad value"}
+    )
+    logger.error.assert_not_called()
+    metric.inc.assert_not_called()
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="ExceptionGroup is Python 3.11+")
+@pytest.mark.parametrize(
+    "criticities, counted",
+    [([30, 20], False), ([30, 50], True)],
+    ids=["warnings-only", "mixed"],
+)
+def test_advisory_exceptions_as_warnings_counts_a_group_with_a_blocking_exception(
+    criticities, counted
+):
+    group = ExceptionGroup(  # noqa: F821 pylint: disable=undefined-variable
+        "run failed", [_exception(criticity) for criticity in criticities]
+    )
+    executor, collector, logger, metric = _advisory_executor()
+    result = executor.execute(_raise(group))
+    assert [error["criticity"] for error in collector.errors] == criticities
+    assert result.succeeded is not counted
+    assert logger.error.called is counted
+    assert logger.warning.called is not counted
+    assert metric.inc.called is counted
+
+
 def _message_executor():
     collector = InMemoryErrorCollector()
     logger = MagicMock()

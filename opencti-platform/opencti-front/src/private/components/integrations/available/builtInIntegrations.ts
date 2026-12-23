@@ -77,6 +77,8 @@ export const isBuiltInIntegrationKind = (value: string): value is BuiltInIntegra
 };
 
 // Page of a deployed built-in feed (route /feeds/:feedKind/:feedId in integrations/Root.tsx).
+// A form intake page is outside Integrations (data/forms/FormRoute), gated by the form capabilities.
 export const builtInIntegrationDetailUrl = (kind: BuiltInIntegrationKind, id: string) => {
+  if (kind === 'form') return `/dashboard/data/forms/${id}`;
   return `/dashboard/integrations/feeds/${kind}/${id}`;
 };

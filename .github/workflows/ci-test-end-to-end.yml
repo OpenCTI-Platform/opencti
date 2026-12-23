@@ -131,6 +131,7 @@ jobs:
             -p 4500:4100 \
             -v ${{ github.workspace }}/frontend-e2e-test/opencti-platform/opencti-graphql/tests:/opt/opencti/tests \
             -v ${{ github.workspace }}/frontend-e2e-test/opencti-platform/opencti-graphql/src/python/testing:/opt/opencti/src/python/testing \
+            -v ${{ github.workspace }}/frontend-e2e-test/client-python:/opt/opencti/client-python \
             -e APP__PORT=4100 \
             -e APP__ENABLED_DEV_FEATURES='${{ matrix.dev_features }}' \
             -e APP__BOOTSTRAP_WIZARD__ENABLED=false \
@@ -148,7 +149,7 @@ jobs:
             -e REDIS__NAMESPACE=e2e-start \
             -e ELASTICSEARCH__URL=http://elasticsearch:9200 \
             -e ELASTICSEARCH__INDEX_PREFIX=e2e-start \
-            -e MINIO__ENDPOINT=minio \
+            -e MINIO__ENDPOINT=rustfs \
             -e MINIO__BUCKET_NAME=e2e-start-bucket \
             -e RABBITMQ__HOSTNAME=rabbitmq \
             -e RABBITMQ__QUEUE_PREFIX=e2e-start \
@@ -170,6 +171,10 @@ jobs:
 
       - name: Wait for OpenCTI e2e backend instances to start
         run: ./frontend-e2e-test/scripts/ci/wait-for-url-200.sh http://localhost:4500/health?health_access_key=cihealthkey 300 10
+
+      # The dataset importer runs pycti, which the platform image no longer ships
+      - name: Install pycti for the dataset insertion
+        run: docker exec opencti-e2e-start pip3 install --no-cache-dir /opt/opencti/client-python
 
       - name: Insert test datasets
         run: |
@@ -217,10 +222,10 @@ jobs:
         run: docker logs opencti-e2e-worker
 
       # Output all logs used during the job
-      - name: Log backends (Minio, Elastic, RabbitMQ, Redis)
+      - name: Log backends (RustFS, Elastic, RabbitMQ, Redis)
         continue-on-error: true
         run: |
-          echo -e "\n\n ========== Logs Minio \n\n"; docker logs minio
+          echo -e "\n\n ========== Logs RustFS \n\n"; docker logs rustfs
           echo -e "\n\n ========== Logs Elastic search \n\n"; sleep 1; docker logs elasticsearch
           echo -e "\n\n ========== Logs RabbitMQ \n\n"; sleep 1; docker logs rabbitmq
           echo -e "\n\n ========== Logs Redis \n\n"; sleep 1; docker logs redis

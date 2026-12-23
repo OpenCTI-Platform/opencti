@@ -36,6 +36,8 @@ import WorkflowConfigPresetActions, { WorkflowConfigPresetImportDialog } from '.
 import { useSubTypeOutletContext } from '../SubTypeOutletContext';
 import useEnterpriseEdition from '../../../../../utils/hooks/useEnterpriseEdition';
 import { MESSAGING$ } from '../../../../../relay/environment';
+import WorkflowCanvasControls from './WorkflowCanvasControls';
+import useWorkflowFullscreen, { fitViewOptions } from './hooks/useWorkflowFullscreen';
 
 export interface WorkflowValidationError {
   type: string;
@@ -140,8 +142,6 @@ const workflowDefinitionRestorePublishedMutation = graphql`
 
 const defaultViewport = { x: 0, y: 0, zoom: 1.5 };
 const proOptions = { account: 'paid-pro', hideAttribution: true };
-// fitView knows nothing of the top-left panel: room is left on every side so the initial node never ends up under it
-const fitViewOptions = { padding: 0.12 };
 
 const emptyElement = {
   id: NEW_STATUS_NAME,
@@ -173,7 +173,7 @@ const Workflow = ({
     && subType.settings.availableSettings.includes('request_access_workflow');
   const theme = useTheme<Theme>();
   const { fitView, getNode } = useReactFlow();
-
+  const rootRef = useRef<HTMLDivElement>(null);
   const { workflowDefinition, statusTemplates } = usePreloadedQuery<SubTypeWorkflowQuery>(
     workflowQuery,
     queryRef,
@@ -509,9 +509,10 @@ const Workflow = ({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const onNodeMouseEnter: NodeMouseHandler = useCallback((_, node) => setHoveredId(node.id), []);
   const onNodeMouseLeave: NodeMouseHandler = useCallback(() => setHoveredId(null), []);
+  const { isFullscreen, toggle: toggleFullscreen, popupZIndex } = useWorkflowFullscreen(rootRef, nodes.length > 0);
   const highlight = useMemo(() => getHoverHighlight(hoveredId, nodes, edges), [hoveredId, nodes, edges]);
   return (
-    <div style={{ width: '100%', height: '100%', margin: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+    <div ref={rootRef} style={{ width: '100%', height: '100%', margin: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <WorkflowEdgeActionsContext.Provider value={edgeActions}>
         <HoverHighlightContext.Provider value={highlight}>
           <ReactFlow
@@ -543,7 +544,8 @@ const Workflow = ({
               style={{ display: 'grid', gridTemplateColumns: 'max-content max-content', alignItems: 'center', columnGap: 16, rowGap: 12 }}
               data-testid="workflow-top-left-panel"
             >
-              {isRequestAccessScopeAvailable && (
+              {/* Switching scope remounts the editor, which would drop it out of full screen */}
+              {isRequestAccessScopeAvailable && !isFullscreen && (
                 <WorkflowScopeSwitch scope={scope} onScopeChange={(nextScope) => onScopeChange?.(nextScope)} />
               )}
               {/* Opaque paper background so the graph edges passing behind never show through the label */}
@@ -555,6 +557,7 @@ const Workflow = ({
                 </div>
               )}
             </Panel>
+            {nodes.length > 0 && <WorkflowCanvasControls isFullscreen={isFullscreen} onToggleFullscreen={toggleFullscreen} />}
             {nodes.length ? (
               <Panel position="top-right" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <PublishButton
@@ -638,6 +641,7 @@ const Workflow = ({
         entityType={entityType}
         scope={scope}
         workflowStatusIds={workflowStatusIds}
+        popupZIndex={popupZIndex}
         onClose={() => {
           setSelectedElement(emptyElement);
           setOpen(false);

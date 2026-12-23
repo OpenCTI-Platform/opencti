@@ -142,6 +142,68 @@ describe('stixCoreObjectsDistributionByEntity', () => {
   });
 });
 
+describe('StixCoreObject externalReferences field', () => {
+  // Malware Paradise Ransomware has 3 external references in test data
+  const MALWARE_STIX_ID = 'malware--faa5b705-cf44-4e50-8472-29e5fec43c3c';
+  const EXTERNAL_REFERENCES_QUERY = gql`
+    query StixCoreObjectExternalReferences($id: String!, $first: Int, $after: ID) {
+      stixCoreObject(id: $id) {
+        externalReferences(first: $first, after: $after) {
+          edges {
+            cursor
+            node {
+              id
+              created_at
+            }
+          }
+          pageInfo {
+            endCursor
+            hasNextPage
+            globalCount
+          }
+        }
+      }
+    }
+  `;
+  type ExternalReferencesPage = {
+    edges: { cursor: string; node: { id: string; created_at: string | Date } }[];
+    pageInfo: { endCursor: string; hasNextPage: boolean; globalCount: number };
+  };
+  const queryPage = async (variables: { first: number; after?: string }) => {
+    const result = await queryAsAdminWithSuccess({ query: EXTERNAL_REFERENCES_QUERY, variables: { id: MALWARE_STIX_ID, ...variables } });
+    return result.data?.stixCoreObject.externalReferences as ExternalReferencesPage;
+  };
+
+  it('should page through the external references with the cursor of the last one loaded', async () => {
+    const firstPage = await queryPage({ first: 2 });
+    const { globalCount } = firstPage.pageInfo;
+    expect(globalCount).toBeGreaterThanOrEqual(3);
+    expect(firstPage.edges.length).toEqual(2);
+    expect(firstPage.pageInfo.hasNextPage).toEqual(true);
+
+    const nextPage = await queryPage({ first: 100, after: firstPage.pageInfo.endCursor });
+    expect(nextPage.edges.length).toEqual(globalCount - 2);
+    expect(nextPage.pageInfo.hasNextPage).toEqual(false);
+    // The total does not depend on the page
+    expect(nextPage.pageInfo.globalCount).toEqual(globalCount);
+
+    // Every reference is loaded once: no overlap between the pages
+    const firstIds = firstPage.edges.map(({ node }) => node.id);
+    const nextIds = nextPage.edges.map(({ node }) => node.id);
+    expect(nextIds.some((id) => firstIds.includes(id))).toEqual(false);
+    const allPagesIds = [...firstIds, ...nextIds];
+    const allAtOnce = await queryPage({ first: 100 });
+    expect(allPagesIds).toEqual(allAtOnce.edges.map(({ node }) => node.id));
+  });
+
+  it('should list the newest external references first', async () => {
+    const page = await queryPage({ first: 100 });
+    const creationDates = page.edges.map(({ node }) => new Date(node.created_at).getTime());
+    const newestFirst = [...creationDates].sort((a, b) => b - a);
+    expect(creationDates).toEqual(newestFirst);
+  });
+});
+
 describe('Distributions on the status', () => {
   // Each entity type has its own Status for a shared template: a distribution on the status must count a template once
   const DISTRIBUTION_QUERY = gql`

@@ -332,8 +332,15 @@ export const observedDataPaginated = async (context, user, stixCoreObjectId, opt
   return pageRegardingEntitiesConnection(context, user, stixCoreObjectId, RELATION_OBJECT, ENTITY_TYPE_CONTAINER_OBSERVED_DATA, true, opts);
 };
 
-export const externalReferencesPaginated = async (context, user, stixCoreObjectId, opts) => {
-  return pageRegardingEntitiesConnection(context, user, stixCoreObjectId, RELATION_EXTERNAL_REFERENCE, ENTITY_TYPE_EXTERNAL_REFERENCE, false, opts);
+export const externalReferencesPaginated = async (context, user, stixCoreObjectId, opts = {}) => {
+  // Newest references first by default, so that a reference just created shows at the top of the entity's list.
+  // An ordering given by the caller is kept as is, with its own mode.
+  const args = opts.orderBy ? opts : {
+    ...opts,
+    orderBy: 'created_at',
+    orderMode: 'desc',
+  };
+  return pageRegardingEntitiesConnection(context, user, stixCoreObjectId, RELATION_EXTERNAL_REFERENCE, ENTITY_TYPE_EXTERNAL_REFERENCE, false, args);
 };
 
 export const stixCoreRelationshipsPaginated = (context, user, stixCoreObjectId, args) => {
