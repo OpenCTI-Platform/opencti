@@ -33,8 +33,12 @@ export interface AuthenticationProviderImportOptions extends ConfigImportOptions
   disabledProviderIds?: Set<string>;
   // The same dry run turns the local authentication on
   isLocalAuthPlanned?: boolean;
+  // The same dry run disables the client certificate or the headers authentication
+  withoutCert?: boolean;
+  withoutHeaders?: boolean;
   // The standard id each group of the bundle is written under by the same import
   groupTargets?: Map<string, string | null>;
+  groupNames?: Map<string, string>;
   credentials?: Record<string, string>;
 }
 
@@ -65,7 +69,8 @@ export const importAuthenticationProvider = async (
   bundleConfiguration: unknown,
   options: AuthenticationProviderImportOptions,
 ): Promise<AuthenticationProviderImportResult> => {
-  const { mode, dryRun = false, reservedIdentifiers, disabledProviderIds, isLocalAuthPlanned, groupTargets, credentials: givenValues = {} } = options;
+  const { mode, dryRun = false, reservedIdentifiers, disabledProviderIds, isLocalAuthPlanned, withoutCert, withoutHeaders, groupTargets, groupNames } = options;
+  const givenValues = options.credentials ?? {};
   const liveContext = { ...context, draft_context: '' };
   const parsed = authenticationProviderImportSchema.safeParse(bundleConfiguration);
   if (!parsed.success) {
@@ -91,7 +96,7 @@ export const importAuthenticationProvider = async (
     { status, code, reason, exists: !!existing, configuration: data, credentials }
   );
 
-  const { configuration: mapped, reasons: mappingReasons } = await resolveAuthenticationMapping(liveContext, user, data.configuration, { groupTargets, dryRun });
+  const { configuration: mapped, reasons: mappingReasons } = await resolveAuthenticationMapping(liveContext, user, data.configuration, { groupTargets, groupNames, dryRun });
   const callbackReason = (writtenIdentifier: string) => {
     const { callback_url: callbackUrl } = data.configuration as { callback_url?: string | null };
     const isExpected = !callbackUrl || callbackUrl === `${getBaseUrl()}/auth/${writtenIdentifier}/callback`;
@@ -176,7 +181,7 @@ export const importAuthenticationProvider = async (
     const settings = await getSettingsFromDatabase(liveContext) as unknown as BasicStoreSettings;
     const disabled = new Set([...(disabledProviderIds ?? []), target.internal_id]);
     // The family of the providers is only available with the Enterprise Edition
-    if (!hasRemainingLoginMethod(settings, providers, { isEnterpriseEdition: true, disabledProviderIds: disabled, isLocalAuthPlanned })) {
+    if (!hasRemainingLoginMethod(settings, providers, { isEnterpriseEdition: true, disabledProviderIds: disabled, isLocalAuthPlanned, withoutCert, withoutHeaders })) {
       return refused('failed', 'lockout', AUTHENTICATION_LOCKOUT_REASON);
     }
     if (dryRun) {

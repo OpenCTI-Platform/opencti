@@ -18,7 +18,9 @@ export const AUTHENTICATION_PROVIDERS_FAMILY_ID = 'authenticationProviders';
 
 const SETTINGS_LABEL = 'Authentication settings';
 const LOCAL_AUTH_PLANNED = 'local';
-const plannedLocalAuthOf = (plan: Parameters<typeof plannedNamesOf>[0]) => plannedNamesOf(plan, AUTHENTICATION_SETTINGS_FAMILY_ID);
+const CERT_AUTH_DISABLED = 'cert_disabled';
+const HEADERS_AUTH_DISABLED = 'headers_disabled';
+const plannedSettingsOf = (plan: Parameters<typeof plannedNamesOf>[0]) => plannedNamesOf(plan, AUTHENTICATION_SETTINGS_FAMILY_ID);
 const plannedDisabledOf = (plan: Parameters<typeof plannedNamesOf>[0]) => plannedNamesOf(plan, `${AUTHENTICATION_PROVIDERS_FAMILY_ID}/disabled`);
 
 const toGroupReferences = (ids: string[]) => ids.map((id) => ({ type: GROUPS_FAMILY_ID, id }));
@@ -42,9 +44,14 @@ const settingsImporter: ConfigPresetImporter = {
       return { ...label, exists: true, conflict: false, status: 'failed', reason: 'Unexpected item id' };
     }
     const groupTargets = configPresetTargets(plan, GROUPS_FAMILY_ID);
-    const result = await importAuthenticationSettings(context, user, item.configuration, { mode, dryRun: true, groupTargets });
-    if (result.status === 'overwritten' && result.enablesLocalAuth) {
-      plannedLocalAuthOf(plan).add(LOCAL_AUTH_PLANNED);
+    const result = await importAuthenticationSettings(context, user, item.configuration, { mode, dryRun: true, groupTargets, groupNames: plan.groupNames });
+    if (result.status === 'overwritten') {
+      const planned = plannedSettingsOf(plan);
+      [
+        result.enablesLocalAuth && LOCAL_AUTH_PLANNED,
+        result.disablesCert && CERT_AUTH_DISABLED,
+        result.disablesHeaders && HEADERS_AUTH_DISABLED,
+      ].forEach((key) => key && planned.add(key));
     }
     return toComputedItem(label, result);
   },
@@ -100,8 +107,11 @@ const providersImporter: ConfigPresetImporter = {
       dryRun: true,
       reservedIdentifiers: plannedNamesOf(plan, AUTHENTICATION_PROVIDERS_FAMILY_ID),
       disabledProviderIds: plannedDisabledOf(plan),
-      isLocalAuthPlanned: plannedLocalAuthOf(plan).has(LOCAL_AUTH_PLANNED),
+      isLocalAuthPlanned: plannedSettingsOf(plan).has(LOCAL_AUTH_PLANNED),
+      withoutCert: plannedSettingsOf(plan).has(CERT_AUTH_DISABLED),
+      withoutHeaders: plannedSettingsOf(plan).has(HEADERS_AUTH_DISABLED),
       groupTargets: configPresetTargets(plan, GROUPS_FAMILY_ID),
+      groupNames: plan.groupNames,
       credentials: plan.credentials?.get(configPresetPlanKey(AUTHENTICATION_PROVIDERS_FAMILY_ID, item.id)),
     });
     return { ...toComputedItem(label, result), credentials: result.credentials };

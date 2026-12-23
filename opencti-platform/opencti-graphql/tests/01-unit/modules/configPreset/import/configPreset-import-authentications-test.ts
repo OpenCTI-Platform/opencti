@@ -46,6 +46,7 @@ beforeEach(() => {
     created: new Set(),
     targets: new Map([['groups/group--aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'group--bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb']]),
     credentials: new Map([['authenticationProviders/acme-sso', { client_secret: 'given-value' }]]),
+    groupNames: new Map(),
   };
 });
 
@@ -64,7 +65,10 @@ describe('Authentication providers import (registry)', () => {
       reservedIdentifiers: plannedNamesOf(plan, 'authenticationProviders'),
       disabledProviderIds: plannedNamesOf(plan, 'authenticationProviders/disabled'),
       isLocalAuthPlanned: false,
+      withoutCert: false,
+      withoutHeaders: false,
       groupTargets,
+      groupNames: plan.groupNames,
       credentials: { client_secret: 'given-value' },
     });
     expect(result).toMatchObject({ label: 'Acme SSO', translatable: false, status: 'failed', exists: true, conflict: true, credentials: [secretCredential] });
@@ -113,7 +117,8 @@ describe('Authentication settings import (registry)', () => {
   it('computes with a dry run of the module, with the group targets of the plan', async () => {
     vi.mocked(importAuthenticationSettings).mockResolvedValue({ status: 'overwritten', exists: true });
     const result = await settingsFamily.importer!.compute(context, user, settingsItem(), plan, ConfigImportMode.Overwrite);
-    expect(importAuthenticationSettings).toHaveBeenCalledWith(context, user, settingsItem().configuration, { mode: ConfigImportMode.Overwrite, dryRun: true, groupTargets });
+    const options = { mode: ConfigImportMode.Overwrite, dryRun: true, groupTargets, groupNames: plan.groupNames };
+    expect(importAuthenticationSettings).toHaveBeenCalledWith(context, user, settingsItem().configuration, options);
     expect(result).toMatchObject({ label: 'Authentication settings', translatable: true, status: 'overwritten', exists: true, conflict: true });
   });
 
@@ -125,6 +130,14 @@ describe('Authentication settings import (registry)', () => {
     vi.mocked(importAuthenticationSettings).mockResolvedValueOnce({ status: 'overwritten', exists: true, enablesLocalAuth: true });
     await settingsFamily.importer!.compute(context, user, settingsItem(), plan, ConfigImportMode.Overwrite);
     expect(await isLocalAuthPlanned()).toBe(true);
+  });
+
+  it('tells the providers which methods the settings compute disables', async () => {
+    vi.mocked(importAuthenticationSettings).mockResolvedValueOnce({ status: 'overwritten', exists: true, disablesHeaders: true });
+    await settingsFamily.importer!.compute(context, user, settingsItem(), plan, ConfigImportMode.Overwrite);
+    vi.mocked(importAuthenticationProvider).mockResolvedValue({ status: 'created', exists: false });
+    await providersFamily.importer!.compute(context, user, providerItem(), plan, ConfigImportMode.Overwrite);
+    expect(vi.mocked(importAuthenticationProvider).mock.lastCall![3]).toMatchObject({ withoutCert: false, withoutHeaders: true });
   });
 
   it('fails an item with an unexpected id', async () => {

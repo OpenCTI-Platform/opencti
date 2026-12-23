@@ -86,14 +86,18 @@ export const sanitizeExportedCredentials = (provider: StoredProvider) => {
 // An additional parameter replaces the field of the same name when the LDAP strategy starts
 const ldapUrlOf = ({ url, extra_conf }: { url: string; extra_conf?: ExtraConfEntryInput[] | null }) => (extra_conf ?? []).findLast(({ key }) => key === 'url')?.value ?? url;
 
+const withoutTrailingSlash = (uri?: string | null) => (uri ?? '').replace(/\/+$/, '');
+
 const isSameDestination = (data: AuthenticationProviderImportConfiguration, target: StoredProvider) => {
   // The keys and certificates of a SAML provider are never sent to the identity provider
   if (data.type === AuthenticationProviderType.Saml) {
     return true;
   }
-  const [next, current] = data.type === AuthenticationProviderType.Oidc
-    ? [data.configuration.issuer, target.configuration.issuer]
-    : [ldapUrlOf(data.configuration), ldapUrlOf(target.configuration)];
+  // The issuer of another realm on the same server has its own token endpoint: the whole issuer is compared
+  if (data.type === AuthenticationProviderType.Oidc) {
+    return withoutTrailingSlash(data.configuration.issuer) === withoutTrailingSlash(target.configuration.issuer);
+  }
+  const [next, current] = [ldapUrlOf(data.configuration), ldapUrlOf(target.configuration)];
   return next === current || isSameUriDestination(next, current);
 };
 

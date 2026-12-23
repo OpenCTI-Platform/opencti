@@ -56,10 +56,14 @@ export type AuthenticationSettingsImportCode = 'invalid' | 'env_managed' | 'not_
 export type AuthenticationSettingsImportResult = ConfigImportResult<AuthenticationSettingsImportConfiguration, AuthenticationSettingsImportCode> & {
   // The import turns the local authentication on: the providers of the same import can then be disabled
   enablesLocalAuth?: boolean;
+  // The import writes the client certificate or the headers authentication, always disabled: the providers of the same import cannot count on it
+  disablesCert?: boolean;
+  disablesHeaders?: boolean;
 };
 
 export interface AuthenticationSettingsImportOptions extends ConfigImportOptions {
   groupTargets?: Map<string, string | null>;
+  groupNames?: Map<string, string>;
 }
 
 export const LOCAL_AUTH_KEPT_REASON = 'The local authentication stays enabled';
@@ -75,7 +79,7 @@ export const importAuthenticationSettings = async (
   context: AuthContext,
   user: AuthUser,
   bundleConfiguration: unknown,
-  { mode, dryRun = false, groupTargets }: AuthenticationSettingsImportOptions,
+  { mode, dryRun = false, groupTargets, groupNames }: AuthenticationSettingsImportOptions,
 ): Promise<AuthenticationSettingsImportResult> => {
   const parsed = authenticationSettingsSchema.safeParse(bundleConfiguration);
   if (!parsed.success) {
@@ -109,7 +113,7 @@ export const importAuthenticationSettings = async (
     if (!bundleMethod) {
       return undefined;
     }
-    const { configuration, reasons } = await resolveAuthenticationMapping(liveContext, user, bundleMethod, { groupTargets, dryRun });
+    const { configuration, reasons } = await resolveAuthenticationMapping(liveContext, user, bundleMethod, { groupTargets, groupNames, dryRun });
     const { enabled: _enabled, ...next } = configuration;
     const stored = Object.fromEntries(Object.keys(next).map((key) => [key, (current as Record<string, unknown> | undefined)?.[key]]));
     if (isSameAuthenticationValue(next, stored)) {
@@ -157,5 +161,5 @@ export const importAuthenticationSettings = async (
     headers?.isShown ? HEADERS_AUTH_DISABLED_REASON : undefined,
     ...mappingReasons,
   ]);
-  return { status: 'overwritten', exists: true, configuration: data, reason, enablesLocalAuth };
+  return { status: 'overwritten', exists: true, configuration: data, reason, enablesLocalAuth, disablesCert: !!cert, disablesHeaders: !!headers };
 };

@@ -71,7 +71,7 @@ export const resolveAuthenticationMapping = async <T extends AuthenticationMappi
   context: AuthContext,
   user: AuthUser,
   configuration: T,
-  { groupTargets, dryRun }: { groupTargets?: Map<string, string | null>; dryRun: boolean },
+  { groupTargets, groupNames: plannedGroupNames, dryRun }: { groupTargets?: Map<string, string | null>; groupNames?: Map<string, string>; dryRun: boolean },
 ): Promise<{ configuration: T; reasons: (string | undefined)[] }> => {
   const { groups_mapping: groupsMapping, organizations_mapping: organizationsMapping } = configuration;
   const groupNames = mappedGroupNames(groupsMapping);
@@ -81,7 +81,8 @@ export const resolveAuthenticationMapping = async <T extends AuthenticationMappi
   };
   const groups = await findByStandardIds(context, user, ENTITY_TYPE_GROUP, groupNames.map(targetOf).filter((id): id is string => id !== null));
   const isPlanned = (name: string) => dryRun && typeof groupTargets?.get(groupStandardIdOf(name)) === 'string';
-  const writtenName = (name: string) => groups.get(targetOf(name) ?? '')?.name ?? name;
+  // A copy a dry run plans is not written yet: it gets the name the group import plans for it
+  const writtenName = (name: string) => groups.get(targetOf(name) ?? '')?.name ?? (dryRun ? plannedGroupNames?.get(targetOf(name) ?? '') : undefined) ?? name;
   const missingGroups = groupsMapping.auto_create_groups ? [] : groupNames.filter((name) => !groups.has(targetOf(name) ?? '') && !isPlanned(name));
   const organizationNames = organizationsMapping.auto_create_organizations ? [] : mappedOrganizationNames(organizationsMapping);
   const organizations = await findByStandardIds(context, user, ENTITY_TYPE_IDENTITY_ORGANIZATION, organizationNames.map(organizationStandardIdOf));

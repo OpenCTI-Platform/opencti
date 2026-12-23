@@ -217,6 +217,12 @@ describe('importAuthenticationProvider', () => {
       expect(await run({ ...bundle, required_at_import: [] })).toMatchObject({ code: 'credentials_required' });
     });
 
+    it('never sends the stored secret to another realm of the same server', async () => {
+      onPlatform(oidc());
+      expect(await run(changed({ issuer: 'https://idp.acme.com/other-realm' }))).toMatchObject({ status: 'failed', code: 'credentials_required' });
+      expect(await run(changed({ issuer: 'https://idp.acme.com/realm/' }))).toMatchObject({ status: 'overwritten' });
+    });
+
     it.each([
       ['its url', { url: 'ldaps://evil.example.com:636' }],
       ['an additional parameter', { extra_conf: [{ type: 'String', key: 'url', value: 'ldaps://evil.example.com:636' }] }],
@@ -258,6 +264,13 @@ describe('importAuthenticationProvider', () => {
         expect(await run(changed(), { dryRun: true, disabledProviderIds })).toMatchObject({ status: 'overwritten' });
         const second = bundleOf(ldap({ bind_dn: 'cn=other' }, { name: 'Other' }));
         expect(await run(second, { dryRun: true, disabledProviderIds })).toMatchObject({ code: 'lockout' });
+      });
+
+      it('does not count the headers authentication the same dry run disables', async () => {
+        vi.mocked(getSettingsFromDatabase).mockResolvedValue({ local_auth: { enabled: false }, headers_auth: { enabled: true } } as never);
+        onPlatform(oidc());
+        expect(await run(changed(), { dryRun: true })).toMatchObject({ status: 'overwritten' });
+        expect(await run(changed(), { dryRun: true, withoutHeaders: true })).toMatchObject({ status: 'failed', code: 'lockout' });
       });
 
       it('overwrites a provider that is already disabled', async () => {
@@ -316,6 +329,16 @@ describe('importAuthenticationProvider', () => {
     it('names a group the same import copies under its new name', async () => {
       await run(bundleOf(oidc()), { credentials, groupTargets: new Map([[groupStandardId('SOC'), groupStandardId('SOC (1)')]]) });
       expect(created().configuration.groups_mapping.groups_mapping).toEqual([{ provider: 'idp-soc', platform: 'SOC (1)' }]);
+    });
+
+    it('names a group a dry run plans to copy under the name planned for it', async () => {
+      onPlatform(oidc({}, { enabled: false }));
+      const groupTargets = new Map([[groupStandardId('SOC'), groupStandardId('SOC (2)')]]);
+      const groupNames = new Map([[groupStandardId('SOC (2)'), 'SOC (2)']]);
+      expect(await run(bundleOf(oidc()), { dryRun: true })).toMatchObject({ status: 'skipped', code: 'unchanged' });
+      const result = await run(bundleOf(oidc()), { dryRun: true, groupTargets, groupNames });
+      expect(result).toMatchObject({ status: 'overwritten' });
+      expect(result.reason ?? '').not.toContain('Groups not found');
     });
 
     it('reports a callback url that is not the one of this platform', async () => {

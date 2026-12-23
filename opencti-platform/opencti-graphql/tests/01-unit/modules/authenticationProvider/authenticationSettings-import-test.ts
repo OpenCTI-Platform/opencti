@@ -100,6 +100,7 @@ describe('importAuthenticationSettings', () => {
 
   it('writes the client certificate and headers authentications disabled', async () => {
     const result = await run(await bundleOf({ cert_auth: method({ enabled: true, description: 'New' }), headers_auth: method({ enabled: true, headers_audit: ['x-other'] }) }));
+    expect(result).toMatchObject({ disablesCert: true, disablesHeaders: true });
     expect(result.reason?.split('\n')).toEqual([
       'The client certificate authentication is imported disabled: enable it after a login test',
       'The headers authentication is imported disabled: enable it after a login test',

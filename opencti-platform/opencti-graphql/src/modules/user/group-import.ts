@@ -49,6 +49,8 @@ export type GroupImportResult = ConfigImportResult<GroupImportConfiguration, Gro
   group?: BasicStoreEntityGroup;
   // The standard id the group is written under: its own, or the one of its copy
   targetId?: string;
+  // The name it is written under
+  targetName?: string;
 };
 
 const refused = (code: GroupImportCode, reason: string, exists: boolean, configuration?: GroupImportConfiguration): GroupImportResult => {
@@ -366,9 +368,9 @@ export const importGroup = async (
     && sameIds(currentIds, resolved.roleIds) && sameIds(idsOf(current.markings), resolved.markingIds);
   if (unchanged) {
     const upToDate = joinConfigImportReasons([CONFIG_IMPORT_UNCHANGED_REASON, administratorRoleKept ? ADMINISTRATOR_ROLE_KEPT_REASON : undefined, ...missingReasons(resolved)]);
-    return { status: 'skipped', code: 'unchanged', exists: true, configuration: parsed.data, reason: upToDate, targetId };
+    return { status: 'skipped', code: 'unchanged', exists: true, configuration: parsed.data, reason: upToDate, targetId, targetName: name };
   }
-  const result: GroupImportResult = { status: target ? 'overwritten' : 'created', exists: !!existing, configuration: parsed.data, reason, targetId };
+  const result: GroupImportResult = { status: target ? 'overwritten' : 'created', exists: !!existing, configuration: parsed.data, reason, targetId, targetName: name };
   if (dryRun) {
     reservedIds?.add(targetId);
     return result;
