@@ -9,7 +9,7 @@ addopts = "--import-mode=importlib"
 profile = "black"
 
 [tool.black]
-target-version = ["py37"]
+target-version = ["py311"]
 
 [tool.mypy]
 check_untyped_defs = true
