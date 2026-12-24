@@ -518,6 +518,7 @@ const PLAYBOOK_RULE_COMPONENT: PlaybookComponent<RuleConfiguration> = {
         const targetIds = (report.object_refs ?? [])
           .filter((o) => ENTITIES_DATE_SEEN_PREFIX.some((prefix) => o.startsWith(prefix)));
         if (targetIds.length > 0) {
+          await warnOnLargeLoad(targetIds.length);
           const elements = await stixLoadByIds(context, AUTOMATION_MANAGER_USER, targetIds) as StixWithSeenDates[];
           const elementsToPatch = elements
             .map((e: StixWithSeenDates) => {

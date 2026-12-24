@@ -106,12 +106,16 @@ export const playbookExecutor = async ({
     const baseBundle = structuredClone(isExternalCallback ? previousStepBundle : bundle);
     // A step that never ends leaves no execution trace, say which one is running
     const runningSince = Date.now();
+    let stepEnded = false;
     const warnStillRunning = async () => {
       const elapsed = Date.now() - runningSince;
+      const playbookName = await findPlaybookName(playbookId);
+      // The step may have ended during the lookup
+      if (stepEnded) return;
       logApp.warn('[OPENCTI-MODULE] Playbook manager step still running', {
         manager: 'PLAYBOOK_MANAGER',
         playbookId,
-        playbook_name: await findPlaybookName(playbookId),
+        playbook_name: playbookName,
         executionId,
         eventId,
         stepId: nextStep.instance.id,
@@ -131,7 +135,10 @@ export const playbookExecutor = async ({
         previousStepBundle,
         playbookNode: instanceWithConfig,
         bundle,
-      }).finally(() => clearInterval(stillRunningWarning));
+      }).finally(() => {
+        stepEnded = true;
+        clearInterval(stillRunningWarning);
+      });
       // Execution was done correctly, log the step
       // For internal component, register directly the observability
       const end = utcDate();

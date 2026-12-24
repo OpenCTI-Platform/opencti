@@ -92,4 +92,20 @@ describe('Playbook rule component volume', () => {
     expect(stixLoadByIds).toHaveBeenCalledWith(expect.anything(), expect.anything(), ['relation-0', 'neighbor-0']);
     expect(warn).not.toHaveBeenCalled();
   });
+
+  it('warns before loading the many elements of a report for the seen dates rule', async () => {
+    const warn = vi.spyOn(logApp, 'warn');
+    const objectRefs = Array.from({ length: 10001 }, (_, i) => `malware--${i}`);
+
+    await PLAYBOOK_COMPONENTS.PLAYBOOK_RULE_COMPONENT.executor({
+      playbookId: 'playbook-id',
+      executionId: 'execution-id',
+      dataInstanceId: 'data-id',
+      playbookNode: { id: 'step-id', name: 'My step', configuration: { rule: 'seen_dates', inferences: false } },
+      bundle: { id: 'bundle--1', type: 'bundle', objects: [{ id: 'data-id', published: '2026-01-01T00:00:00.000Z', object_refs: objectRefs, extensions: { [STIX_EXT_OCTI]: { id: 'element-id', type: 'Report' } } }] },
+    } as never);
+
+    expect(warn).toHaveBeenCalledExactlyOnceWith(LARGE_LOAD, expectedLog(10001));
+    expect(warn.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(stixLoadByIds).mock.invocationCallOrder[0]);
+  });
 });

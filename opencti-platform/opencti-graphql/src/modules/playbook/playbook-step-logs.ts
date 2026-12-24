@@ -5,15 +5,24 @@ import { executionContext, SYSTEM_USER } from '../../utils/access';
 import { type BasicStoreEntityPlaybook, ENTITY_TYPE_PLAYBOOK } from './playbook-types';
 
 const LARGE_LOAD_WARNING_THRESHOLD = 10000;
+const PLAYBOOK_NAME_LOOKUP_TIMEOUT = 1000;
 
-// Only used to make a warning readable, so it must never fail the step
-export const findPlaybookName = async (playbookId: string): Promise<string | undefined> => {
+const readPlaybookName = async (playbookId: string): Promise<string | undefined> => {
   try {
     const playbooks = await getEntitiesListFromCache<BasicStoreEntityPlaybook>(executionContext('playbook_manager'), SYSTEM_USER, ENTITY_TYPE_PLAYBOOK);
     return playbooks.find((playbook) => playbook.id === playbookId)?.name;
   } catch (_) {
     return undefined;
   }
+};
+
+// Only used to make a warning readable, so it must neither fail nor hold the step while the cache reloads
+export const findPlaybookName = async (playbookId: string): Promise<string | undefined> => {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const giveUp = new Promise<undefined>((resolve) => {
+    timeout = setTimeout(() => resolve(undefined), PLAYBOOK_NAME_LOOKUP_TIMEOUT);
+  });
+  return Promise.race([readPlaybookName(playbookId), giveUp]).finally(() => clearTimeout(timeout));
 };
 
 /**

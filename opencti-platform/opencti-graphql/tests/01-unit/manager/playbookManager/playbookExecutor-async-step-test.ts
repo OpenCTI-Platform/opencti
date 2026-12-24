@@ -28,6 +28,7 @@ vi.mock('../../../../src/config/conf', () => ({
 
 // ── Imports (after mocks) ───────────────────────────────────────────────
 
+import { findPlaybookName } from '../../../../src/modules/playbook/playbook-step-logs';
 import { playbookExecutor } from '../../../../src/manager/playbookManager/playbookExecutor';
 import { redisPlaybookUpdate } from '../../../../src/database/redis';
 import { logApp } from '../../../../src/config/conf';
@@ -194,5 +195,17 @@ describe('playbookExecutor and long running steps', () => {
       step_name: 'step',
       elapsed_ms: minutes * MINUTE,
     }]));
+  });
+
+  it('does not warn when the step ends while the playbook name is being looked up', async () => {
+    vi.mocked(findPlaybookName).mockImplementationOnce(() => new Promise((resolve) => {
+      setTimeout(() => resolve('My playbook'), 2 * MINUTE);
+    }));
+
+    const execution = run(slowStep(6 * MINUTE));
+    await vi.advanceTimersByTimeAsync(30 * MINUTE);
+    await execution;
+
+    expect(logApp.warn).not.toHaveBeenCalled();
   });
 });
