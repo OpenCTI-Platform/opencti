@@ -1,13 +1,14 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { graphql } from 'react-relay';
-import { fetchQuery } from '../../../../../relay/environment';
+import { fetchQuery, MESSAGING$ } from '../../../../../relay/environment';
+import { useFormatter } from '../../../../../components/i18n';
 import { useGraphContext } from '../../../../../components/graph/GraphContext';
 import useGraphInteractions from '../../../../../components/graph/utils/useGraphInteractions';
 import { ObjectToParse } from '../../../../../components/graph/utils/useGraphParser';
 import { InvestigationEnrichmentWork } from './investigation-enrichment.types';
 import { isRelationship, selectExpandIds } from './investigation-enrichment.utils';
 import { FilterGroup, useInvestigationEnrichmentExpandTouchedElementsQuery$data } from './__generated__/useInvestigationEnrichmentExpandTouchedElementsQuery.graphql';
-import { fetchRelationshipPages } from '../../../../../components/graph/utils/graphExpansion';
+import { EXPANSION_MAX_ELEMENTS, fetchRelationshipPages } from '../../../../../components/graph/utils/graphExpansion';
 
 // The touched elements of works, with what the graph needs to draw them (see graphNodeFragment).
 // Fetched only on expand: the list of works is polled and only needs ids and types.
@@ -148,15 +149,24 @@ const fetchLinkingRelationships = async (
   sourceIds: string[],
   entityIds: string[],
   relationshipTypes: string[],
-): Promise<ObjectToParse[]> => {
+  signal: AbortSignal,
+): Promise<{ relationships: ObjectToParse[]; truncated: boolean }> => {
   const relationships: ObjectToParse[] = [];
+  let truncated = false;
   if (sourceIds.length > 0 && entityIds.length > 0) {
     await fetchRelationshipPages(linkingFilterGroup(sourceIds, entityIds, relationshipTypes), (page) => {
-      relationships.push(...(page as unknown as ObjectToParse[]));
+      const fresh = page as unknown as ObjectToParse[];
+      // The limit of the expand of the graph: stops at the first relationship left out.
+      if (relationships.length + fresh.length > EXPANSION_MAX_ELEMENTS) {
+        relationships.push(...fresh.slice(0, EXPANSION_MAX_ELEMENTS - relationships.length));
+        truncated = true;
+        return false;
+      }
+      relationships.push(...fresh);
       return true;
-    });
+    }, signal);
   }
-  return relationships;
+  return { relationships, truncated };
 };
 
 export interface ExpandTypes {
@@ -166,11 +176,19 @@ export interface ExpandTypes {
 
 const useInvestigationEnrichmentExpand = (
   investigationId: string,
-  onExpand?: (newObjects: ObjectToParse[]) => Promise<void>,
+  onExpand?: (newObjects: ObjectToParse[], signal?: AbortSignal) => Promise<void>,
 ) => {
+  const { t_i18n } = useFormatter();
   const { rawObjects } = useGraphContext();
   const { setLinearProgress } = useGraphInteractions();
   const graphIds = useMemo(() => new Set(rawObjects.map((o) => o.id)), [rawObjects]);
+  const running = useRef(new Set<AbortController>());
+
+  // Leaving the graph stops its expansions: nothing gets added to a graph the user left.
+  useEffect(() => {
+    const controllers = running.current;
+    return () => controllers.forEach((controller) => controller.abort());
+  }, []);
 
   /**
    * Adds to the graph the touched entities of the given types with their relationships
@@ -189,6 +207,9 @@ const useInvestigationEnrichmentExpand = (
       return;
     }
 
+    const controller = new AbortController();
+    running.current.add(controller);
+    const { signal } = controller;
     setLinearProgress(true);
     try {
       const { workspace } = (await fetchQuery(
@@ -204,6 +225,7 @@ const useInvestigationEnrichmentExpand = (
           },
         },
       ).toPromise()) as useInvestigationEnrichmentExpandTouchedElementsQuery$data;
+      signal.throwIfAborted();
 
       const touchedElements = (workspace?.enrichmentWorks?.edges ?? [])
         .flatMap((edge) => edge?.node.touchedElements ?? [])
@@ -242,10 +264,11 @@ const useInvestigationEnrichmentExpand = (
         .filter((element) => !isRelationship(element) && idsToAdd.has(element.id))
         .map((element) => element.id);
       // Adding all keeps every relationship, whatever its type.
-      const linkingRelationships = await fetchLinkingRelationships(
+      const { relationships: linkingRelationships, truncated } = await fetchLinkingRelationships(
         sourceIds.filter((id) => graphIds.has(id)),
         entityIds,
         relationshipTypes ?? [],
+        signal,
       );
       linkingRelationships.forEach((relationship) => {
         if (!graphIds.has(relationship.id) && !idsToAdd.has(relationship.id)) {
@@ -257,9 +280,18 @@ const useInvestigationEnrichmentExpand = (
       await onExpand?.([...idsToAdd].flatMap((id) => {
         const object = objects.get(id);
         return object ? [object] : [];
-      }));
+      }), signal);
+      if (truncated) {
+        MESSAGING$.notifyWarning(t_i18n(
+          'Neighbors added up to the limit of {limit, number} elements: select fewer entities or types to see the others',
+          { values: { limit: EXPANSION_MAX_ELEMENTS } },
+        ));
+      }
     } finally {
-      setLinearProgress(false);
+      running.current.delete(controller);
+      if (!signal.aborted) {
+        setLinearProgress(false);
+      }
     }
   };
 

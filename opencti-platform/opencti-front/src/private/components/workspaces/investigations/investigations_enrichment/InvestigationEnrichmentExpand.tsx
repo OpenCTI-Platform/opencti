@@ -16,7 +16,7 @@ interface InvestigationEnrichmentExpandProps {
   works: InvestigationEnrichmentWork[];
   onClose: () => void;
   onDismiss: (workIds: string[]) => void;
-  onExpand?: (newObjects: ObjectToParse[]) => Promise<void>;
+  onExpand?: (newObjects: ObjectToParse[], signal?: AbortSignal) => Promise<void>;
   onBackToGraph?: () => void;
 }
 

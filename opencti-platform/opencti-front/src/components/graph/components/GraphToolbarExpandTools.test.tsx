@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   notifyError: vi.fn(),
   notifySuccess: vi.fn(),
   showLinearProgress: false,
+  expandProgress: undefined as number | undefined,
 }));
 
 vi.mock('@filigran/design-system', async (importOriginal) => ({
@@ -47,6 +48,7 @@ vi.mock('../GraphContext', () => ({
   useGraphContext: () => ({
     graphData: { nodes: [], links: [] },
     rawObjects: [],
+    expandProgress: mocks.expandProgress,
     setExpandProgress: mocks.setExpandProgress,
     graphState: {
       selectedNodes: [graphNode({ id: 'malware' })],
@@ -91,6 +93,7 @@ describe('GraphToolbarExpandTools', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.showLinearProgress = false;
+    mocks.expandProgress = undefined;
     mocks.fetchQuery.mockReturnValue({ toPromise: () => Promise.resolve(relationships) });
   });
 
@@ -175,6 +178,14 @@ describe('GraphToolbarExpandTools', () => {
     renderExpand();
 
     expect(screen.getByRole('button', { name: 'Expand the selected entities' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('keeps Expand disabled while an expansion runs, even once something else cleared the linear progress', () => {
+    mocks.expandProgress = 40;
+    renderExpand();
+
+    expect(screen.getByRole('button', { name: 'Expand the selected entities' })).toHaveAttribute('aria-disabled', 'true');
+    expect(mocks.dialogContent).not.toHaveBeenCalled();
   });
 
   it('keeps the dialog closed while an expansion runs', () => {

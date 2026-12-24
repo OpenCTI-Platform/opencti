@@ -31,6 +31,7 @@ const GraphToolbarExpandTools = ({
   const {
     graphData,
     readOnly,
+    expandProgress,
     graphState: {
       selectedNodes,
       selectedLinks,
@@ -46,6 +47,8 @@ const GraphToolbarExpandTools = ({
   const { expand } = useGraphExpansion(onInvestigationExpand);
 
   const [rollBackOpen, setRollBackOpen] = useState(false);
+  // The enrichment also clears the linear progress: a toolbar expansion still running keeps Expand disabled.
+  const isExpanding = showLinearProgress || expandProgress !== undefined;
 
   const onRollbackExpand = () => {
     onInvestigationRollback?.();
@@ -95,12 +98,12 @@ const GraphToolbarExpandTools = ({
         color="primary"
         onClick={() => setIsExpandOpen(true)}
         title={t_i18n('Expand the selected entities')}
-        disabled={showLinearProgress}
+        disabled={isExpanding}
         disabledReason={selectedNodes.length === 0 ? t_i18n('Select entities first') : undefined}
       />
 
       <Dialog
-        open={isExpandOpen && !showLinearProgress}
+        open={isExpandOpen && !isExpanding}
         onOpenChange={(isOpen) => setIsExpandOpen(isOpen)}
       >
         <DialogContent size="md">
