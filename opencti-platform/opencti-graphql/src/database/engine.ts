@@ -3184,13 +3184,22 @@ export const loadDraftRelationSide = async (
   relation: Pick<StoreRelation, 'entity_type' | 'fromType' | 'toType'>,
   side: typeof ROLE_FROM | typeof ROLE_TO,
   element: BasicStoreBase,
+  draftSides?: Map<string, BasicStoreBase>,
 ) => {
   const fromType = relation.fromType ?? (side === ROLE_FROM ? element.entity_type : '');
   const toType = relation.toType ?? (side === ROLE_TO ? element.entity_type : '');
   if (!isDraftCopiedRelationTarget(element) && !isImpactedTypeAndSide(relation.entity_type, fromType, toType, side)) {
     return element;
   }
-  return loadDraftElement(context, user, element);
+  // Relations written together often share a side (an entity and its thousands of labels):
+  // its draft version is resolved once, not with a lock and a load per relation (#17833)
+  const knownDraftSide = draftSides?.get(element.internal_id);
+  if (knownDraftSide) {
+    return knownDraftSide;
+  }
+  const draftSide = await loadDraftElement(context, user, element);
+  draftSides?.set(element.internal_id, draftSide);
+  return draftSide;
 };
 const elCopyRelationsTargetsToDraft = async (
   context: AuthContext,
@@ -3201,17 +3210,18 @@ const elCopyRelationsTargetsToDraft = async (
   if (!draftContext) {
     return;
   }
+  const draftSides = new Map<string, BasicStoreBase>();
   for (let i = 0; i < elements.length; i += 1) {
     const e = elements[i];
     if (e.base_type === BASE_TYPE_RELATION) {
       const relElement = e as StoreRelation;
       const { from, fromId, to, toId } = relElement as StoreRelation;
       const resolvedFrom = (from ?? (await elLoadById(context, user, fromId, { includeDeletedInDraft: true }))) as BasicStoreBase;
-      const draftFrom = await loadDraftRelationSide(context, user, relElement, ROLE_FROM, resolvedFrom);
+      const draftFrom = await loadDraftRelationSide(context, user, relElement, ROLE_FROM, resolvedFrom, draftSides);
       relElement.from = draftFrom;
       relElement.fromId = draftFrom.id;
       const resolvedTo = (to ?? (await elLoadById(context, user, toId, { includeDeletedInDraft: true }))) as BasicStoreBase;
-      const draftTo = await loadDraftRelationSide(context, user, relElement, ROLE_TO, resolvedTo);
+      const draftTo = await loadDraftRelationSide(context, user, relElement, ROLE_TO, resolvedTo, draftSides);
       relElement.to = draftTo;
       relElement.toId = draftTo.id;
     }
@@ -3385,6 +3395,8 @@ const prepareIndexingElement = async (thing: Record<string, any>) => {
 const prepareIndexing = async (context: AuthContext, user: AuthUser, elements: Record<string, any>[]) => {
   const draftContext = getDraftContext(context, user);
   const preparedElements = [];
+  const indexedIds = new Set(elements.map((e) => e.internal_id));
+  const draftSides = new Map<string, BasicStoreBase>();
   for (let i = 0; i < elements.length; i += 1) {
     const element = elements[i];
     if (draftContext) {
@@ -3394,15 +3406,15 @@ const prepareIndexing = async (context: AuthContext, user: AuthUser, elements: R
         const { from, to } = relElement;
         const resolvedFrom = relElement.from as BasicStoreBase;
         const resolvedTo = relElement.to as BasicStoreBase;
-        if (!elements.some((e) => e.internal_id === from?.internal_id)) {
-          const draftFrom = await loadDraftRelationSide(context, user, relElement, ROLE_FROM, resolvedFrom);
+        if (!indexedIds.has(from?.internal_id)) {
+          const draftFrom = await loadDraftRelationSide(context, user, relElement, ROLE_FROM, resolvedFrom, draftSides);
           relElement.from = draftFrom;
           relElement.fromId = draftFrom.id;
         } else {
           resolvedFrom._index = INDEX_DRAFT_OBJECTS;
         }
-        if (!elements.some((e) => e.internal_id === to?.internal_id)) {
-          const draftTo = await loadDraftRelationSide(context, user, relElement, ROLE_TO, resolvedTo);
+        if (!indexedIds.has(to?.internal_id)) {
+          const draftTo = await loadDraftRelationSide(context, user, relElement, ROLE_TO, resolvedTo, draftSides);
           relElement.to = draftTo;
           relElement.toId = draftTo.id;
         } else {
