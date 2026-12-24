@@ -98,8 +98,8 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     needs: [wf-backend-test, wf-frontend-quality, wf-frontend-test, wf-client-python-test]
-    # Fork pull requests get no Codecov token: their coverage is never uploaded and no gate applies
-    if: ${{ !cancelled() && github.event.pull_request.head.repo.fork != true }}
+    # Fork pull requests get no Codecov token: they only get an informational patch coverage summary, never a gate
+    if: ${{ !cancelled() }}
     permissions:
       contents: read
       checks: read
@@ -111,9 +111,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'pull_request'  && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Download coverage reports
+        continue-on-error: ${{ github.event.pull_request.head.repo.fork == true }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-*
@@ -121,7 +123,7 @@ jobs:
           merge-multiple: false
 
       - name: Upload backend integration coverage to Codecov
-        if: ${{ hashFiles('coverage-reports/coverage-opencti-graphql-integration/coverage-final.json') != '' }}
+        if: ${{ github.event.pull_request.head.repo.fork != true && hashFiles('coverage-reports/coverage-opencti-graphql-integration/coverage-final.json') != '' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -133,7 +135,7 @@ jobs:
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Upload backend rules coverage to Codecov
-        if: ${{ hashFiles('coverage-reports/coverage-opencti-graphql-rules/coverage-final.json') != '' }}
+        if: ${{ github.event.pull_request.head.repo.fork != true && hashFiles('coverage-reports/coverage-opencti-graphql-rules/coverage-final.json') != '' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -145,7 +147,7 @@ jobs:
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Upload backend unit coverage to Codecov
-        if: ${{ hashFiles('coverage-reports/coverage-opencti-graphql-unit/coverage-final.json') != '' }}
+        if: ${{ github.event.pull_request.head.repo.fork != true && hashFiles('coverage-reports/coverage-opencti-graphql-unit/coverage-final.json') != '' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -157,7 +159,7 @@ jobs:
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Upload frontend coverage to Codecov
-        if: ${{ hashFiles('coverage-reports/coverage-opencti-front/coverage-final.json') != '' }}
+        if: ${{ github.event.pull_request.head.repo.fork != true && hashFiles('coverage-reports/coverage-opencti-front/coverage-final.json') != '' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -169,7 +171,7 @@ jobs:
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Upload client python 3.10 coverage to Codecov
-        if: ${{ hashFiles('coverage-reports/coverage-opencti-client-python-3.10/coverage.xml') != '' }}
+        if: ${{ github.event.pull_request.head.repo.fork != true && hashFiles('coverage-reports/coverage-opencti-client-python-3.10/coverage.xml') != '' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -181,7 +183,7 @@ jobs:
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Upload client python 3.11 coverage to Codecov
-        if: ${{ hashFiles('coverage-reports/coverage-opencti-client-python-3.11/coverage.xml') != '' }}
+        if: ${{ github.event.pull_request.head.repo.fork != true && hashFiles('coverage-reports/coverage-opencti-client-python-3.11/coverage.xml') != '' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -193,7 +195,7 @@ jobs:
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Upload client python 3.12 coverage to Codecov
-        if: ${{ hashFiles('coverage-reports/coverage-opencti-client-python-3.12/coverage.xml') != '' }}
+        if: ${{ github.event.pull_request.head.repo.fork != true && hashFiles('coverage-reports/coverage-opencti-client-python-3.12/coverage.xml') != '' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -205,13 +207,13 @@ jobs:
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Fail when a test job did not succeed
-        if: ${{ needs.wf-backend-test.result != 'success' || needs.wf-frontend-quality.result != 'success' || needs.wf-frontend-test.result != 'success' || needs.wf-client-python-test.result != 'success' }}
+        if: ${{ github.event.pull_request.head.repo.fork != true && (needs.wf-backend-test.result != 'success' || needs.wf-frontend-quality.result != 'success' || needs.wf-frontend-test.result != 'success' || needs.wf-client-python-test.result != 'success') }}
         run: |
           echo "::error::A test job did not succeed, the coverage gate is not evaluated"
           exit 1
 
       - name: Send Codecov notifications
-        if: ${{ always() && !cancelled() && needs.wf-backend-test.result == 'success' && needs.wf-frontend-quality.result == 'success' && needs.wf-frontend-test.result == 'success' && needs.wf-client-python-test.result == 'success' }}
+        if: ${{ github.event.pull_request.head.repo.fork != true && !cancelled() && needs.wf-backend-test.result == 'success' && needs.wf-frontend-quality.result == 'success' && needs.wf-frontend-test.result == 'success' && needs.wf-client-python-test.result == 'success' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -220,7 +222,13 @@ jobs:
           override_branch: ${{ github.head_ref || github.ref_name }}
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
+      - name: Patch coverage summary for forks
+        if: ${{ github.event.pull_request.head.repo.fork == true }}
+        continue-on-error: true
+        run: python3 .github/scripts/patch-coverage.py >> "$GITHUB_STEP_SUMMARY"
+
       - name: Coverage gate
+        if: ${{ github.event.pull_request.head.repo.fork != true }}
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
