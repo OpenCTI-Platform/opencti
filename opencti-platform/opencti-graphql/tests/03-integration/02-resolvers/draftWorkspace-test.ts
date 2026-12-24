@@ -1,4 +1,4 @@
-import { expect, it, describe } from 'vitest';
+import { afterAll, beforeAll, expect, it, describe } from 'vitest';
 import gql from 'graphql-tag';
 import Upload from 'graphql-upload/Upload.mjs';
 import {
@@ -1287,6 +1287,106 @@ describe('Drafts workspace resolver testing', () => {
         query: DELETE_DRAFT_WORKSPACE_QUERY,
         variables: { id: restrictedDraftId },
       });
+    });
+  });
+
+  describe('Draft members can only change through draftWorkspaceEditAuthorizedMembers', () => {
+    const DRAFT_MEMBERS_QUERY = gql`
+      query DraftMembers($id: String!) {
+        draftWorkspace(id: $id) {
+          name
+          authorizedMembers {
+            member_id
+            access_right
+          }
+        }
+      }
+    `;
+    const FIELD_PATCH_QUERY = gql`
+      mutation DraftFieldPatch($id: ID!, $input: [EditInput!]!) {
+        draftWorkspaceFieldPatch(id: $id, input: $input) { id name }
+      }
+    `;
+    let draftId = '';
+    let creator: AuthUser;
+    let editorOfKnowledge: AuthUser;
+
+    const resolveAuthUser = async (email: string) => {
+      const user = await resolveUserById(testContext, await getUserIdByEmail(email));
+      return { ...user, origin: { referer: 'test', user_id: user.internal_id } } as AuthUser;
+    };
+    const expectForbidden = async (user: AuthUser, request: any) => {
+      const queryResult = await queryAsAuthUser(user, request);
+      expect(queryResult.errors?.map((e: any) => e.extensions?.code)).toEqual(['FORBIDDEN_ACCESS']);
+    };
+    const expectMembersUnchanged = async () => {
+      const queryResult = await queryAsAuthUser(creator, { query: DRAFT_MEMBERS_QUERY, variables: { id: draftId } });
+      expect(queryResult.errors).toBeUndefined();
+      expect(queryResult.data?.draftWorkspace).not.toBeNull();
+      expect(queryResult.data?.draftWorkspace.authorizedMembers).toEqual([]);
+    };
+    const membersPatch = () => ({
+      query: FIELD_PATCH_QUERY,
+      variables: {
+        id: draftId,
+        input: [{
+          key: 'restricted_members',
+          value: [{ id: editorOfKnowledge.internal_id, access_right: 'admin' }],
+        }],
+      },
+    });
+
+    beforeAll(async () => {
+      creator = await resolveAuthUser(USER_EDITOR.email);
+      // A user who can edit knowledge, but cannot manage authorized members
+      editorOfKnowledge = { ...await resolveAuthUser(USER_PARTICIPATE.email), capabilities: [{ name: 'KNOWLEDGE_KNUPDATE' }] } as AuthUser;
+      const createdDraft = await queryAsAuthUser(creator, {
+        query: CREATE_DRAFT_WORKSPACE_QUERY,
+        variables: { input: { name: 'draftMembersTest' } },
+      });
+      draftId = createdDraft.data?.draftWorkspaceAdd.id;
+    });
+
+    afterAll(async () => {
+      await queryAsAdmin({ query: DELETE_DRAFT_WORKSPACE_QUERY, variables: { id: draftId } });
+    });
+
+    it('should refuse to rewrite the members through the field patch without the manage members capability', async () => {
+      await expectForbidden(editorOfKnowledge, membersPatch());
+      await expectMembersUnchanged();
+    });
+
+    it('should refuse to edit the authorized members without the manage members capability', async () => {
+      await expectForbidden(editorOfKnowledge, {
+        query: gql`
+          mutation DraftMembersEdit($id: ID!, $input: [MemberAccessInput!]) {
+            draftWorkspaceEditAuthorizedMembers(id: $id, input: $input) { id }
+          }
+        `,
+        variables: { id: draftId, input: [{ id: editorOfKnowledge.internal_id, access_right: 'admin' }] },
+      });
+      await expectMembersUnchanged();
+    });
+
+    it('should still patch the name without the manage members capability', async () => {
+      const queryResult = await queryAsAuthUser(editorOfKnowledge, {
+        query: FIELD_PATCH_QUERY,
+        variables: { id: draftId, input: [{ key: 'name', value: ['draftMembersTest renamed'] }] },
+      });
+      expect(queryResult.errors).toBeUndefined();
+      expect(queryResult.data?.draftWorkspaceFieldPatch.name).toEqual('draftMembersTest renamed');
+    });
+
+    it('should refuse to write authorized authorities through the field patch', async () => {
+      await expectForbidden(ADMIN_USER, {
+        query: FIELD_PATCH_QUERY,
+        variables: { id: draftId, input: [{ key: 'authorized_authorities', value: [editorOfKnowledge.internal_id] }] },
+      });
+    });
+
+    it('should refuse to rewrite the members through the field patch even with the manage members capability', async () => {
+      await expectForbidden(ADMIN_USER, membersPatch());
+      await expectMembersUnchanged();
     });
   });
 
