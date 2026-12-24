@@ -69,9 +69,11 @@ def _run_stream(helper, callback, events=(EVENT,)):
         None,
         False,
     )
-    with patch(f"{HELPER_MODULE}.SSEClient", return_value=list(events)), patch(
-        f"{HELPER_MODULE}.StreamAlive"
-    ), patch("sys.excepthook") as excepthook:
+    with (
+        patch(f"{HELPER_MODULE}.SSEClient", return_value=list(events)),
+        patch(f"{HELPER_MODULE}.StreamAlive"),
+        patch("sys.excepthook") as excepthook,
+    ):
         stream.run()
     return excepthook
 
