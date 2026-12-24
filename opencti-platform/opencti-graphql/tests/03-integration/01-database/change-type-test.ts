@@ -1,7 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import gql from 'graphql-tag';
 import { ADMIN_USER, getAuthUser, getUserIdByEmail, PLATFORM_ORGANIZATION, TEST_ORGANIZATION, testContext, USER_EDITOR } from '../../utils/testQuery';
 import { queryAsAdmin, queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
+import conf from '../../../src/config/conf';
+import { lockResources } from '../../../src/lock/master-lock';
 import { createEntity, createRelation, deleteElementById, storeLoadByIdWithRefs } from '../../../src/database/middleware';
 import { fullEntitiesList, fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
 import { buildChangeTypeEvent, changeEntityType } from '../../../src/database/change-type';
@@ -387,6 +389,10 @@ describe('RFC-OCTI-0013/TST-002 Change of type in place', () => {
 
   it('changes the type in a background task created by the mutation', async () => {
     const tool = track(await createEntity(testContext, ADMIN_USER, { name: `CT mutation ${suffix}` }, ENTITY_TYPE_TOOL) as BasicStoreEntity);
+    // The platform's task manager runs any unfinished task: hold its lock, so that only the call below runs
+    // this one and the progress read afterwards is the one of that single run.
+    const taskManagerLock = await lockResources([conf.get('task_scheduler:lock_key')]);
+    onTestFinished(async () => { await taskManagerLock.unlock(); });
     const { data } = await queryAsAdminWithSuccess({
       query: gql`
         mutation ChangeType($id: ID!, $newType: String!) {
