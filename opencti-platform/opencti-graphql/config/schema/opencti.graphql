@@ -2975,6 +2975,7 @@ type SubAttackPatternForMatrix {
   name: String!
   description: String
   x_mitre_id: String
+  depth: Int!
 }
 type AttackPatternsByKillChain {
   kill_chain_id: String!

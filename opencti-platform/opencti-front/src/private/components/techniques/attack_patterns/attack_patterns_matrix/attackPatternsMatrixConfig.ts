@@ -17,14 +17,14 @@ export interface MatrixConfig {
   fillParent: boolean;
 }
 
-const MITRE_ID_REGEX = /^T(\d+)(?:\.(\d+))?$/i;
+const MITRE_ID_REGEX = /^T(\d+(?:\.\d+)*)$/i;
 
-// Returns [main, sub] for a technique ID such as T1074 or T1074.001, or null when not a T-ID.
-// A missing sub number counts as -1 so a parent sorts before its sub-techniques.
-const parseMitreId = (id?: string | null): [number, number] | null => {
+// Returns the numeric segments of a technique ID such as T1074, T1074.001 or T1548.002.001,
+// or null when not a T-ID. A shorter ID sorts before its descendants (see compareByMitreId).
+const parseMitreId = (id?: string | null): number[] | null => {
   const match = id ? MITRE_ID_REGEX.exec(id) : null;
   if (!match) return null;
-  return [Number(match[1]), match[2] === undefined ? -1 : Number(match[2])];
+  return match[1].split('.').map(Number);
 };
 
 export const compareByMitreId = (a: MatrixTechniqueLike, b: MatrixTechniqueLike): number => {
@@ -33,10 +33,34 @@ export const compareByMitreId = (a: MatrixTechniqueLike, b: MatrixTechniqueLike)
   if (idA && !idB) return -1;
   if (!idA && idB) return 1;
   if (idA && idB) {
-    if (idA[0] !== idB[0]) return idA[0] - idB[0];
-    if (idA[1] !== idB[1]) return idA[1] - idB[1];
+    const length = Math.min(idA.length, idB.length);
+    for (let i = 0; i < length; i += 1) {
+      if (idA[i] !== idB[i]) return idA[i] - idB[i];
+    }
+    if (idA.length !== idB.length) return idA.length - idB.length;
   }
   return a.name.localeCompare(b.name);
+};
+
+// Sorts a depth-first flat list (depth 1 = child, 2 = grandchild...) among siblings only,
+// so every sub-technique stays right under its own parent.
+export const sortSubTechniquesBySiblings = <T extends MatrixTechniqueLike & { depth: number }>(
+  subs: ReadonlyArray<T>,
+  compare: (a: MatrixTechniqueLike, b: MatrixTechniqueLike) => number,
+): T[] => {
+  type TreeNode = { item: T; children: TreeNode[] };
+  const roots: TreeNode[] = [];
+  const stack: TreeNode[] = [];
+  for (const item of subs) {
+    const node: TreeNode = { item, children: [] };
+    while (stack.length >= item.depth) stack.pop();
+    (stack.length > 0 ? stack[stack.length - 1].children : roots).push(node);
+    stack.push(node);
+  }
+  const flatten = (nodes: TreeNode[]): T[] => [...nodes]
+    .sort((a, b) => compare(a.item, b.item))
+    .flatMap((n) => [n.item, ...flatten(n.children)]);
+  return flatten(roots);
 };
 
 const defaultConfig = (isCoverage: boolean): MatrixConfig => ({

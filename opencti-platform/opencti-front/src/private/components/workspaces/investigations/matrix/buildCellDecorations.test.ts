@@ -49,6 +49,25 @@ const build = (overrides: Partial<Parameters<typeof buildCellDecorations>[0]> = 
   ...overrides,
 });
 
+describe('buildCellDecorations with a grandchild', () => {
+  it('decorates the grandchild and propagates its score to the top-level technique', () => {
+    const grand = node('ap-g', 'T2.001.001', 'Grandchild');
+    const child = node('ap-c', 'T2.001', 'Child');
+    const root = node('ap-r', 'T2', 'Root', [child, grand]);
+    const decorations = buildCellDecorations({
+      usage: toMap([usageOf('ap-g', entities(5, 'g'))]),
+      scale: { max: 5 },
+      techniques: [root],
+      investigationIds: new Set(['ap-g']),
+      heatmapOn: true,
+      t,
+    });
+    expect(decorations.get('ap-g')?.fill).toBe(heatFill(4));
+    expect(decorations.get('ap-r')?.border).toBe(heatBorder(4));
+    expect(decorations.get('ap-r')?.linkedEntities).toHaveLength(5);
+  });
+});
+
 describe('buildCellDecorations', () => {
   it('fills a scored sub-technique with its heat stop and dark text', () => {
     const decoration = build().get('ap-1074-001');

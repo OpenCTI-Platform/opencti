@@ -16467,6 +16467,7 @@ enum StreamCollectionOrdering {
 
 type SubAttackPatternForMatrix {
   attack_pattern_id: String!
+  depth: Int!
   description: String
   name: String!
   x_mitre_id: String
