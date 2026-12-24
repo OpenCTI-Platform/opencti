@@ -1,6 +1,6 @@
 import { parser as jsParser } from '@lezer/javascript';
 import type { Data, Options } from 'ejs';
-import { createEjsSandbox, type EjsSandbox, type CompiledProgram } from './safeEjs.sandbox';
+import { createEjsSandbox, type EjsSandbox, type CompiledProgram, type GeneratedProgram } from './safeEjs.sandbox';
 import NotificationTool from './NotificationTool';
 
 export abstract class VerifierError extends Error {
@@ -764,13 +764,13 @@ export const createSafeEjsSandbox = (): SafeEjsSandbox => {
   return {
     safeRender: (template, data, options = {}) => {
       const { delimiter = '%', openDelimiter = '<', closeDelimiter = '>', async = false, useNotificationTool = false } = options;
-      let program: string;
+      let program: GeneratedProgram;
       try {
         program = sandbox.generateProgram(template, { delimiter, openDelimiter, closeDelimiter, rmWhitespace: options.rmWhitespace });
       } catch (error) {
         throw new VerifierParsingError(`Unable to parse EJS template: ${(error as Error).message}`);
       }
-      const { verified, rendered } = stripJsComments(program);
+      const { verified, rendered } = stripJsComments(program.source);
       const contextVars = Object.keys(data ?? {});
       if (useNotificationTool) {
         contextVars.push('octi');
@@ -784,7 +784,7 @@ export const createSafeEjsSandbox = (): SafeEjsSandbox => {
         throw new VerifierParsingError(`Invalid javascript: ${(error as Error).message}`);
       }
       const escape = options.escape ? realm.wrapCallback(options.escape) : options.escape;
-      return sandbox.run(render, createSafeContext(data ?? {}, options, sandboxGlobals, realm), { template, include, async, escape });
+      return sandbox.run(render, createSafeContext(data ?? {}, options, sandboxGlobals, realm), { template: program.text, include, async, escape });
     },
   };
 };

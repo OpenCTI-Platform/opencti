@@ -10,12 +10,18 @@ import type { Data } from 'ejs';
 export interface EjsSandbox {
   readGlobals: (names: string[]) => Record<string, unknown>;
   runInContext: (code: string) => unknown;
-  generateProgram: (template: string, options: ProgramOptions) => string;
+  generateProgram: (template: string, options: ProgramOptions) => GeneratedProgram;
   compile: (program: string, isAsync: boolean) => CompiledProgram;
   run: (render: CompiledProgram, data: Data, options: RunOptions) => string | Promise<string>;
 }
 
 export type CompiledProgram = (...args: unknown[]) => unknown;
+
+export type GeneratedProgram = {
+  source: string;
+  // The template text EJS numbered its lines against
+  text: string;
+};
 
 export type ProgramOptions = {
   delimiter: string;
@@ -113,7 +119,7 @@ const PROGRAM_GENERATOR = `(ejs) => (template, options) => {
     scanLine.call(program, line);
   };
   program.generateSource();
-  return program.source;
+  return { source: program.source, text: program.templateText };
 }`;
 
 // Wraps the program with its output buffer, its scope and the error report EJS gives
@@ -122,13 +128,13 @@ let __line = 1;
 let __output = '';
 function __append(s) { if (s !== undefined && s !== null) __output += s; }
 try {
-with (Object.assign(Object.create(null), __data)) {
+with (__data) {
 ${program}
 }
 return __output;
 } catch (__error) {
 const __lines = __template.split('\\n');
-const __start = Math.max(__line - 3, 0);
+const __start = __line > 3 ? __line - 3 : 0;
 const __quoted = __lines.slice(__start, __line + 3)
   .map((text, index) => (index + __start + 1 === __line ? ' >> ' : '    ') + (index + __start + 1) + '| ' + text)
   .join('\\n');
@@ -175,6 +181,8 @@ export const createEjsSandbox = (sandboxOptions?: { restoreError?: RestoreError 
   const ejsInSandbox = loadEjsInSandbox(context);
   const generate = (vm.runInContext(PROGRAM_GENERATOR, context) as (ejs: EjsModule) => EjsSandbox['generateProgram'])(ejsInSandbox);
   const restoreError = sandboxOptions?.restoreError;
+  // Built outside the program, whose `var` declarations are hoisted over its whole frame
+  const createScope = vm.runInContext('(data) => Object.assign(Object.create(null), data)', context) as (data: Data) => Data;
   const parseProgram = createProgramParser();
   return {
     // The globals handed to a template must be the sandbox's own, never the host's.
@@ -204,7 +212,7 @@ export const createEjsSandbox = (sandboxOptions?: { restoreError?: RestoreError 
       // never a callback. A real async render goes through the sandbox's own promise.
       const asString = (result: unknown): string => (typeof result === 'string' ? result : String(result));
       try {
-        const rendered = render(data, escape ?? ejsInSandbox.escapeXML, include, template);
+        const rendered = render(createScope(data), escape ?? ejsInSandbox.escapeXML, include, template);
         if (isAsync) {
           // The .catch covers both a rejected render and a sandbox error thrown while stringifying.
           return Promise.resolve(rendered).then((result) => asString(result)).catch((error: unknown) => {
