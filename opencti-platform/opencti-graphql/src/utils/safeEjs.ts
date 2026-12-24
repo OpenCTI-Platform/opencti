@@ -1,6 +1,6 @@
 import { parser as jsParser } from '@lezer/javascript';
 import type { Data, Options } from 'ejs';
-import { createEjsSandbox, type EjsSandbox } from './safeEjs.sandbox';
+import { createEjsSandbox, type EjsSandbox, type CompiledProgram, type GeneratedProgram } from './safeEjs.sandbox';
 import NotificationTool from './NotificationTool';
 
 export abstract class VerifierError extends Error {
@@ -217,134 +217,6 @@ const stripJsComments = (code: string): { verified: string; rendered: string } =
   return { verified: chars.join(''), rendered: renderedChars.join('') };
 };
 
-const extractEJSCode = (template: string, openTag: string, closeTag: string) => {
-  const fragments: string[] = [];
-  // The template EJS compiles: the original text, with the comments of every code fragment blanked
-  const renderFragments: string[] = [];
-  const outputRanges: Array<{ start: number; end: number }> = [];
-  const pushFragment = (text: string, isCode: boolean) => {
-    if (text.length > 0) {
-      if (isCode) {
-        const { verified, rendered } = stripJsComments(text);
-        fragments.push(verified);
-        renderFragments.push(rendered);
-      } else {
-        renderFragments.push(text);
-        // keep the same output size in order to permit to easy code edition
-        // replace the first char by a line break, so multiple EJS tag on the same would not lead to invalid JS code
-        const cleaned = `\n${text.replaceAll(/[^\r\n]/g, ' ').substring(1)}`;
-        fragments.push(cleaned);
-      }
-    }
-  };
-
-  let pos = 0;
-  let processedPos = 0;
-  while (pos !== -1) {
-    pos = template.indexOf(openTag, pos);
-    if (pos !== -1) {
-      let startPos = pos + openTag.length;
-
-      // Skip EJS comments (<%# ... %>)
-      if (template[startPos] === '#') {
-        const commentStart = pos;
-        pos = template.indexOf(closeTag, startPos + 1);
-        if (pos === -1) {
-          throw new VerifierParsingError('Unable to parse EJS template, missing close tag');
-        }
-        // Add non-code fragment before comment if needed
-        if (commentStart > processedPos) {
-          pushFragment(template.substring(processedPos, commentStart), false);
-        }
-        // Skip the entire comment (treat as non-code to preserve line structure)
-        pushFragment(template.substring(commentStart, pos + closeTag.length), false);
-        processedPos = pos + closeTag.length;
-        pos = pos + closeTag.length;
-        continue;
-      }
-
-      const isOutput = template[startPos] === '=' || template[startPos] === '-';
-      if (isOutput) {
-        startPos += 1;
-      }
-
-      const hasStartWhitespaceControl = !isOutput && template[startPos] === '_';
-      let codeStartPos = startPos;
-      if (hasStartWhitespaceControl) {
-        codeStartPos += 1;
-      }
-
-      pos = template.indexOf(closeTag, codeStartPos);
-      if (pos === -1) {
-        throw new VerifierParsingError('Unable to parse EJS template, missing close tag');
-      }
-
-      const hasEndWhitespaceControl = ['_', '-'].includes(template[pos - 1]);
-      let codeEndPos = pos;
-      if (hasEndWhitespaceControl) {
-        codeEndPos -= 1;
-      }
-
-      if (startPos > processedPos) {
-        pushFragment(template.substring(processedPos, startPos), false);
-      }
-
-      if (hasStartWhitespaceControl) {
-        pushFragment(template[startPos], false);
-      }
-
-      pushFragment(template.substring(codeStartPos, codeEndPos), true);
-      if (isOutput) {
-        outputRanges.push({ start: codeStartPos, end: codeEndPos });
-      }
-
-      if (hasEndWhitespaceControl) {
-        pushFragment(template[codeEndPos], false);
-      }
-
-      processedPos = pos;
-    }
-  }
-
-  if (processedPos < template.length) {
-    pushFragment(template.substring(processedPos), false);
-  }
-
-  const code = fragments.join('');
-  const renderTemplate = renderFragments.join('');
-  if (outputRanges.length === 0) {
-    return { code, renderTemplate };
-  }
-  const chars = code.split('');
-  const isBlank = (i: number) => i >= 0 && i < chars.length && (chars[i] === ' ' || chars[i] === '\n' || chars[i] === '\r');
-  for (const { start, end } of outputRanges) {
-    if (code.slice(start, end).trim().length === 0) {
-      continue;
-    }
-    // EJS tolerates a single trailing semicolon in an output tag (<%= 1; %>). Blank it in the verifier
-    // copy so the parenthesised body stays an expression instead of becoming the statement (1;).
-    let lastNonBlank = end - 1;
-    while (lastNonBlank >= start && /\s/.test(chars[lastNonBlank])) {
-      lastNonBlank -= 1;
-    }
-    if (lastNonBlank >= start && chars[lastNonBlank] === ';') {
-      chars[lastNonBlank] = ' ';
-    }
-    if (chars.slice(start, end).join('').trim().length === 0) {
-      continue;
-    }
-    if (isBlank(start - 1) && isBlank(end) && isBlank(end + 1)) {
-      chars[start - 1] = '(';
-      chars[end] = ')';
-      // Terminate each synthetic output expression so consecutive output tags parse as separate
-      // statements rather than one call expression ((x)\n(x) would be a call), which keeps a loop's
-      // braceless body limited to its own tag.
-      chars[end + 1] = ';';
-    }
-  }
-  return { code: chars.join(''), renderTemplate };
-};
-
 const transformTemplate = (template: string, code: string, context: string[], async: boolean, shouldYield: boolean) => {
   if (code.includes('<!--') || code.includes('-->')) {
     throw new VerifierParsingError('HTML comment markers (<!-- and -->) are not allowed inside template tags');
@@ -357,6 +229,10 @@ const transformTemplate = (template: string, code: string, context: string[], as
   });
 
   const allowedVars = new Map(authorizeGlobals);
+  // Names used by the program EJS generates
+  allowedVars.set('__append', true);
+  allowedVars.set('escapeFn', true);
+  allowedVars.set('__line', true);
   context.forEach((c) => allowedVars.set(c, true));
 
   const tree = jsParser.parse(code);
@@ -884,18 +760,31 @@ export const createSafeEjsSandbox = (): SafeEjsSandbox => {
   const sandbox = createEjsSandbox({ restoreError });
   const sandboxGlobals = sandbox.readGlobals(substitutedGlobals);
   const realm = createSafeRealm(sandbox);
-  const includer = realm.wrapCallback(forbidInclude);
+  const include = realm.wrapCallback(forbidInclude);
   return {
     safeRender: (template, data, options = {}) => {
       const { delimiter = '%', openDelimiter = '<', closeDelimiter = '>', async = false, useNotificationTool = false } = options;
-      const { code, renderTemplate } = extractEJSCode(template, `${openDelimiter}${delimiter}`, `${delimiter}${closeDelimiter}`);
+      let program: GeneratedProgram;
+      try {
+        program = sandbox.generateProgram(template, { delimiter, openDelimiter, closeDelimiter, rmWhitespace: options.rmWhitespace });
+      } catch (error) {
+        throw new VerifierParsingError(`Unable to parse EJS template: ${(error as Error).message}`);
+      }
+      const { verified, rendered } = stripJsComments(program.source);
       const contextVars = Object.keys(data ?? {});
       if (useNotificationTool) {
         contextVars.push('octi');
       }
-      const safeTemplate = transformTemplate(renderTemplate, code, contextVars, async, options.yieldMethod !== undefined);
+      const safeProgram = transformTemplate(rendered, verified, contextVars, async, options.yieldMethod !== undefined);
+      let render: CompiledProgram;
+      try {
+        render = sandbox.compile(safeProgram, async);
+      } catch (error) {
+        // Node.js has the last word on syntax
+        throw new VerifierParsingError(`Invalid javascript: ${(error as Error).message}`);
+      }
       const escape = options.escape ? realm.wrapCallback(options.escape) : options.escape;
-      return sandbox.render(safeTemplate, createSafeContext(data ?? {}, options, sandboxGlobals, realm), { ...options, escape, includer });
+      return sandbox.run(render, createSafeContext(data ?? {}, options, sandboxGlobals, realm), { template: program.text, include, async, escape });
     },
   };
 };
