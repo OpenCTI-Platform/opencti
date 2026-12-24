@@ -914,6 +914,7 @@ describe('Group members rights in the users cache', () => {
         mutation GroupAdd($input: GroupAddInput!) {
           groupAdd(input: $input) {
             id
+            standard_id
           }
         }
       `,
@@ -935,7 +936,7 @@ describe('Group members rights in the users cache', () => {
     });
     const userId: string = user.data.userAdd.id;
     userIds.push(userId);
-    return { groupId, userId };
+    return { groupId, groupStandardId: group.data.groupAdd.standard_id as string, userId };
   };
 
   const cachedUserRights = async (userId: string) => {
@@ -1015,6 +1016,19 @@ describe('Group members rights in the users cache', () => {
     await queryAsAdminWithSuccess({
       query: gql`mutation GroupDelete($id: ID!) { groupEdit(id: $id) { delete } }`,
       variables: { id: groupId },
+    });
+
+    await expectGroupRights(userId, false);
+  });
+
+  it('should revoke the rights of the members when the group is deleted by its standard id', async () => {
+    const { groupId, groupStandardId, userId } = await createGroupWithMember('cached-rights-group-delete-standard-id');
+    await addGroupRelation(groupId, { fromId: userId, relationship_type: 'member-of' });
+    await expectGroupRights(userId, true);
+
+    await queryAsAdminWithSuccess({
+      query: gql`mutation GroupDelete($id: ID!) { groupEdit(id: $id) { delete } }`,
+      variables: { id: groupStandardId },
     });
 
     await expectGroupRights(userId, false);

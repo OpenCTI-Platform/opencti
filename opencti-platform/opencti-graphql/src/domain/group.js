@@ -35,7 +35,9 @@ const warnUsersCacheRefreshFailure = (err) => {
 
 const findGroupMembersToRefresh = async (context, user, groupId) => {
   try {
-    return await fullEntitiesThroughRelationsFromList(context, user, groupId, RELATION_MEMBER_OF, ENTITY_TYPE_USER);
+    // groupId can be a standard id, but relations only reference internal ids
+    const group = await storeLoadById(context, user, groupId, ENTITY_TYPE_GROUP);
+    return await fullEntitiesThroughRelationsFromList(context, user, group?.internal_id, RELATION_MEMBER_OF, ENTITY_TYPE_USER);
   } catch (err) {
     warnUsersCacheRefreshFailure(err);
     return [];
