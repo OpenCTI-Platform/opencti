@@ -20,6 +20,7 @@ export interface PlatformAiStatus {
 interface SettingsPlatformSummaryProps {
   platformId: string;
   version: string;
+  buildCommit?: string | null;
   isEnterpriseEditionValid: boolean;
   instancesNumber: number;
   modules: ReadonlyArray<PlatformModule>;
@@ -39,6 +40,7 @@ const VALUE_HEIGHT = 24;
 const SettingsPlatformSummary = ({
   platformId,
   version,
+  buildCommit,
   isEnterpriseEditionValid,
   instancesNumber,
   modules,
@@ -55,6 +57,11 @@ const SettingsPlatformSummary = ({
 
   const facts: Fact[] = [
     { key: 'version', label: t_i18n('Version'), value: valueText(version) },
+    ...(buildCommit ? [{
+      key: 'build',
+      label: t_i18n('Build commit'),
+      value: <ItemCopy content={buildCommit.slice(0, 7)} value={buildCommit} variant="inLine" />,
+    }] : []),
     {
       key: 'edition',
       label: t_i18n('Edition'),

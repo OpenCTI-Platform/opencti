@@ -6,7 +6,17 @@ import nconf from 'nconf';
 import ipaddr from 'ipaddr.js';
 import { rawUploadWithMetadata, deleteFileFromStorage, getFileMetadata } from '../database/raw-file-storage';
 import { createEntity, fullEntitiesOrRelationsList, loadEntity, patchAttribute, updateAttribute } from '../database/middleware';
-import conf, { ACCOUNT_STATUSES, booleanConf, BUS_TOPICS, ENABLED_DEMO_MODE, ENABLED_FEATURE_FLAGS, getBaseUrl, PLATFORM_VERSION, PLAYGROUND_ENABLED } from '../config/conf';
+import conf, {
+  ACCOUNT_STATUSES,
+  booleanConf,
+  BUS_TOPICS,
+  ENABLED_DEMO_MODE,
+  ENABLED_FEATURE_FLAGS,
+  getBaseUrl,
+  PLATFORM_BUILD_COMMIT,
+  PLATFORM_VERSION,
+  PLAYGROUND_ENABLED,
+} from '../config/conf';
 import { delEditContext, getRedisVersion, notify, setEditContext } from '../database/redis';
 import { isRuntimeSortEnable, searchEngineVersion } from '../database/engine';
 import { getRabbitMQVersion } from '../database/rabbitmq';
@@ -58,6 +68,7 @@ export const getOpenCrqUrl = () => {
 
 export const getApplicationInfo = () => ({
   version: PLATFORM_VERSION,
+  build_commit: PLATFORM_BUILD_COMMIT,
   debugStats: {}, // Lazy loaded
 });
 

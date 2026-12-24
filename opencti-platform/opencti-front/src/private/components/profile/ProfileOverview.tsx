@@ -37,6 +37,7 @@ import ProfileSearchShortcut from './ProfileSearchShortcut';
 import ProfileOverviewXtmOneMcp from './ProfileOverviewXtmOneMcp';
 import ProfileLoginHistory from './ProfileLoginHistory';
 import TextareaField from '../../../components/TextareaField';
+import ItemCopy from '../../../components/ItemCopy';
 import { dateDisplayFieldValue } from '../../../utils/dateDisplay';
 import DateDisplayFields from '../settings/DateDisplayFields';
 import type { ProfileOverview_me$key } from './__generated__/ProfileOverview_me.graphql';
@@ -244,6 +245,7 @@ const profileOverviewMeFragment = graphql`
 const profileOverviewAboutFragment = graphql`
   fragment ProfileOverview_about on AppInfo {
     version
+    build_commit
   }
 `;
 
@@ -705,6 +707,11 @@ const ProfileOverview: FunctionComponent<ProfileOverviewProps> = ({ me: meKey, a
       </Card>
       <ProfileOverviewXtmOneMcp />
       <ProfileLocalStorage />
+      {about?.build_commit && (
+        <Card title={t_i18n('Build commit')}>
+          <ItemCopy content={about.build_commit.slice(0, 7)} value={about.build_commit} variant="inLine" />
+        </Card>
+      )}
     </Stack>
   );
 };
