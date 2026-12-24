@@ -97,6 +97,12 @@ const stixCoreRelationshipCreationFromEntityListRelationAdd = graphql`
             }
           }
         }
+        ... on Hunt {
+          name
+          description
+          name
+          description
+        }
         ... on SecurityCoverage {
           id
           vulnerabilities: stixCoreRelationships(

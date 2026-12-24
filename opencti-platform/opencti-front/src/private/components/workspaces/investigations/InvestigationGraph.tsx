@@ -149,6 +149,10 @@ const investigationGraphObjectsFragment = graphql`
               name
               description
             }
+            ... on Hunt {
+              name
+              description
+            }
             ... on SecurityCoverage {
               name
               description
@@ -170,6 +174,9 @@ const investigationGraphObjectsFragment = graphql`
               name
             }
             ... on SecurityPlatform {
+              name
+            }
+            ... on Hunt {
               name
             }
             ... on SecurityCoverage {

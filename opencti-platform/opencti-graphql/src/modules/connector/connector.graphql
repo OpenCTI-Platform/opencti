@@ -6,6 +6,7 @@ enum ConnectorType {
   INTERNAL_ANALYSIS
   INTERNAL_EXPORT_FILE
   STREAM
+  INTERNAL_HUNT
 }
 
 input ConnectorWithConfig {
@@ -312,6 +313,7 @@ type Connector implements BasicObject & InternalObject {
   version: String
   slug: String
   jwks: String!
+  hunt_group_ids: [ID!] @auth(for: [MODULES]) # hunt connectors: the groups allowed to search with it, none means everyone
   ingestionHealth: IngestionHealth
 }
 

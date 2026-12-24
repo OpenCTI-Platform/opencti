@@ -182,7 +182,7 @@ const namespacedTypenames = new Set([
   'Creator', 'Assignee', 'Participant', 'Member', 'MeOrganization', 'MemberGroupRestriction', 'RequestAccessMember',
   'MarkingDefinitionShort', 'IngestionJsonMapperFromImport', 'IngestionDeduplicationUsage', 'ConnectorConfiguration',
   'NotifierConnector', 'RemoteStreamCollection', 'OpenCtiFile', 'WorkflowEntityRef', 'DraftResolvedId', 'DeletedElement',
-  'RepresentativeWithId', 'AttributeRef', 'WorkflowDefinitionMutationResult',
+  'RepresentativeWithId', 'AttributeRef', 'WorkflowDefinitionMutationResult', 'HuntSource', 'HuntRunSource',
 ]);
 // Types whose id is not unique among objects of the same type, so they are never normalized by id (Relay then keys
 // them under their parent). Dashboard variables and presets, mapper representations: ids kept through duplication and
@@ -191,6 +191,8 @@ const namespacedTypenames = new Set([
 const unkeyedTypenames = new Set([
   'DashboardVariable', 'DashboardPreset', 'CsvMapperRepresentation', 'JsonMapperRepresentation', 'DefaultValue',
   'Attribute', 'PlaybookComponentPort', 'XtmCounterpartResult', 'BackgroundTaskError',
+  // HuntItem: 'value-1', 'rule-1'... in every hunt run.
+  'HuntItem',
 ]);
 export const getDataID = (fieldValue: { id?: string } | null | undefined, typeName: string) => {
   const id = fieldValue?.id;

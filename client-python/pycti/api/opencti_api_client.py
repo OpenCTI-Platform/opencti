@@ -43,6 +43,7 @@ from pycti.entities.opencti_external_reference import ExternalReference
 from pycti.entities.opencti_feedback import Feedback
 from pycti.entities.opencti_group import Group
 from pycti.entities.opencti_grouping import Grouping
+from pycti.entities.opencti_hunt import Hunt
 from pycti.entities.opencti_identity import Identity
 from pycti.entities.opencti_incident import Incident
 from pycti.entities.opencti_indicator import Indicator
@@ -333,6 +334,7 @@ class OpenCTIApiClient:
         self.language = Language(self)
         self.vulnerability = Vulnerability(self)
         self.security_coverage = SecurityCoverage(self)
+        self.hunt = Hunt(self)
         self.security_coverage_result = SecurityCoverageResult(self)
         self.attack_pattern = AttackPattern(self)
         self.course_of_action = CourseOfAction(self)

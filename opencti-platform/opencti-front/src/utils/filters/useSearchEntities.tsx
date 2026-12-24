@@ -204,6 +204,9 @@ const filtersStixCoreObjectsSearchQuery = graphql`
           ... on StixCyberObservable {
             observable_value
           }
+          ... on Hunt {
+            name
+          }
           ... on SecurityCoverage {
             name
           }

@@ -126,6 +126,7 @@ const RootReport = () => {
                   />
                   <ContainerHeader
                     container={report}
+                    enableHunt
                     EditComponent={(
                       <Security needs={[KNOWLEDGE_KNUPDATE]} hasAccess={currentAccessRight.canEdit}>
                         <ReportEdition reportId={report.id} />

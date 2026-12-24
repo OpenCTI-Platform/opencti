@@ -141,6 +141,18 @@ export class TelemetryMeterManager {
 
   draftValidationCount = 0;
 
+  // Threat hunting usage
+  huntLaunchCount = 0;
+  huntCompletedCount = 0;
+  huntFailedCount = 0;
+  huntWithMatchesCount = 0;
+  huntSightingCreationCount = 0;
+  huntSigmaLaunchCount = 0;
+  huntNativeLaunchCount = 0;
+  huntVerdictCount = 0;
+  huntActiveUsersCount = 0;
+  huntLaunchByOriginItems: DimensionalGaugeItem[] = [];
+
   // Number of active workbenches
   workbenchCount = 0;
 
@@ -480,6 +492,15 @@ export class TelemetryMeterManager {
 
   setDraftValidationCount(n: number) {
     this.draftValidationCount = n;
+  }
+
+  setGauge(name: 'huntLaunchCount' | 'huntCompletedCount' | 'huntFailedCount' | 'huntWithMatchesCount' | 'huntSightingCreationCount'
+    | 'huntSigmaLaunchCount' | 'huntNativeLaunchCount' | 'huntVerdictCount' | 'huntActiveUsersCount', n: number) {
+    this[name] = n;
+  }
+
+  setHuntLaunchByOriginItems(items: DimensionalGaugeItem[]) {
+    this.huntLaunchByOriginItems = items;
   }
 
   setWorkbenchCount(n: number) {
@@ -831,6 +852,16 @@ export class TelemetryMeterManager {
     this.registerGauge('investigations_count', 'number of investigations', 'investigationCount');
     this.registerGauge('draft_creation_count', 'number of draft creation', 'draftCreationCount');
     this.registerGauge('draft_validation_count', 'number of draft validation', 'draftValidationCount');
+    this.registerGauge('hunt_launch_count', 'number of hunts launched', 'huntLaunchCount');
+    this.registerGauge('hunt_completed_count', 'number of hunts completed', 'huntCompletedCount');
+    this.registerGauge('hunt_failed_count', 'number of hunts failed', 'huntFailedCount');
+    this.registerGauge('hunt_with_matches_count', 'number of hunts with matches', 'huntWithMatchesCount');
+    this.registerGauge('hunt_sighting_creation_count', 'number of sightings created from hunts', 'huntSightingCreationCount');
+    this.registerGauge('hunt_sigma_launch_count', 'number of hunts launched with at least one Sigma rule', 'huntSigmaLaunchCount');
+    this.registerGauge('hunt_native_launch_count', 'number of hunts launched with at least one native query', 'huntNativeLaunchCount');
+    this.registerGauge('hunt_verdict_count', 'number of verdicts given on hunt results', 'huntVerdictCount');
+    this.registerGauge('hunt_active_users_count', 'number of users who launched a hunt in the last 30 days', 'huntActiveUsersCount');
+    this.registerDimensionalGauge('hunt_launch_by_origin_count', 'Hunts launched broken down by entry point and trigger', 'huntLaunchByOriginItems');
     this.registerGauge('active_workbenches_count', 'number of active workbenches', 'workbenchCount');
     this.registerGauge('workbench_upload_count', 'number of workbench upload - creation and updates', 'workbenchUploadCount');
     this.registerGauge('workbench_draft_convertion_count', 'number of workbench to draft convertion', 'workbenchDraftConvertionCount');

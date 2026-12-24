@@ -509,6 +509,10 @@ export const stixCoreObjectsCustomAttributesQuery = graphql`
         mime_type
         payload_bin
       }
+      ... on Hunt {
+        name
+        description
+      }
       ... on SecurityCoverage {
         name
         description

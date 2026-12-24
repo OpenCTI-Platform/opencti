@@ -109,6 +109,7 @@ _STIX_2_0_BACKEND_ENTITY_TYPES = frozenset(
         "Data-Component",
         "Data-Source",
         "Event",
+        "Hunt",
         "Incident",
         "Indicator",
         "Infrastructure",
@@ -1423,6 +1424,7 @@ class OpenCTIStix2:
             "External-Reference": self.opencti.external_reference.read,
             "Feedback": self.opencti.feedback.read,
             "Grouping": self.opencti.grouping.read,
+            "Hunt": self.opencti.hunt.read,
             "Incident": self.opencti.incident.read,
             "Identity": self.opencti.identity.read,
             "Indicator": self.opencti.indicator.read,
@@ -1526,6 +1528,7 @@ class OpenCTIStix2:
             "x-mitre-data-source": self.opencti.data_source,
             "event": self.opencti.event,
             "grouping": self.opencti.grouping,
+            "hunt": self.opencti.hunt,
             "indicator": self.opencti.indicator,
             "language": self.opencti.language,
             "malware-analysis": self.opencti.malware_analysis,
@@ -2223,6 +2226,11 @@ class OpenCTIStix2:
             stix_sighting["x_opencti_negative"] = (
                 self.opencti.get_attribute_in_extension("negative", stix_sighting)
             )
+        for hunt_field in ("hunt_id", "hunt_run_id"):
+            if f"x_opencti_{hunt_field}" not in stix_sighting:
+                stix_sighting[f"x_opencti_{hunt_field}"] = (
+                    self.opencti.get_attribute_in_extension(hunt_field, stix_sighting)
+                )
         if "x_opencti_workflow_id" not in stix_sighting:
             stix_sighting["x_opencti_workflow_id"] = (
                 self.opencti.get_attribute_in_extension("workflow_id", stix_sighting)
@@ -2248,6 +2256,8 @@ class OpenCTIStix2:
                 if "x_opencti_negative" in stix_sighting
                 else False
             ),
+            x_opencti_hunt_id=stix_sighting["x_opencti_hunt_id"],
+            x_opencti_hunt_run_id=stix_sighting["x_opencti_hunt_run_id"],
             created=stix_sighting["created"] if "created" in stix_sighting else None,
             modified=stix_sighting["modified"] if "modified" in stix_sighting else None,
             confidence=(
@@ -4258,6 +4268,8 @@ class OpenCTIStix2:
             self.opencti.stix_sighting_relationship.delete(id=item["id"])
         elif item["type"] == "security-coverage":
             self.opencti.security_coverage.delete(id=item["id"])
+        elif item["type"] == "hunt":
+            self.opencti.hunt.delete(id=item["id"])
         elif item["type"] in STIX_META_OBJECTS:
             self.opencti.stix.delete(id=item["id"], force_delete=force_delete)
         elif item["type"] in list(STIX_CYBER_OBSERVABLE_MAPPING.keys()):

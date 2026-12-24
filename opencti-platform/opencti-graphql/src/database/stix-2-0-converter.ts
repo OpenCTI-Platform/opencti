@@ -769,6 +769,8 @@ export const convertSightingToStix = (instance: StoreRelation): SRO.StixSighting
     sighting_of_ref: resolvedFrom.standard_id,
     where_sighted_refs: [resolvedTo.standard_id],
     x_opencti_negative: instance.x_opencti_negative,
+    ...(instance.x_opencti_hunt_id ? { x_opencti_hunt_id: instance.x_opencti_hunt_id } : {}),
+    ...(instance.x_opencti_hunt_run_id ? { x_opencti_hunt_run_id: instance.x_opencti_hunt_run_id } : {}),
   };
 };
 

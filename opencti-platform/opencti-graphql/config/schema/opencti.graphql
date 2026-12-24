@@ -61,6 +61,8 @@ enum Capabilities {
   KNOWLEDGE_KNGETEXPORT
   KNOWLEDGE_KNGETEXPORT_KNASKEXPORT
   KNOWLEDGE_KNENRICHMENT
+  KNOWLEDGE_KNHUNT
+  KNOWLEDGE_KNHUNT_KNNATIVE
   KNOWLEDGE_KNDISSEMINATION
   KNOWLEDGE_KNSHAREFILTERS
   EXPLORE
@@ -13532,6 +13534,7 @@ union StixObjectOrStixRelationshipOrCreator =
   | SecurityPlatform
   | SecurityCoverage
   | SecurityCoverageResult
+  | Hunt
   | Sector
   | System
   | Indicator
@@ -13703,6 +13706,7 @@ union StixObjectOrStixRelationship =
   | Pir
   | SecurityCoverage
   | SecurityCoverageResult
+  | Hunt
   | CustomView
   | IMEI
   | ICCID
@@ -14091,6 +14095,8 @@ type StixSightingRelationship implements BasicRelationship & StixRelationship {
   last_seen: DateTime
   attribute_count: Int!
   x_opencti_negative: Boolean!
+  x_opencti_hunt_id: String
+  x_opencti_hunt_run_id: String
   objectLabel: [Label!]
   objectOrganization: [Organization!]
   externalReferences(first: Int, after: ID): ExternalReferenceConnection
@@ -14127,6 +14133,8 @@ input StixSightingRelationshipAddInput {
   last_seen: DateTime
   attribute_count: Int!
   x_opencti_negative: Boolean
+  x_opencti_hunt_id: String
+  x_opencti_hunt_run_id: String
   objectLabel: [String]
   objectOrganization: [String]
   externalReferences: [String]

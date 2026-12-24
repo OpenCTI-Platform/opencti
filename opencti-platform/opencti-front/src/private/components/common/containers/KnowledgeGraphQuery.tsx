@@ -56,6 +56,10 @@ export const knowledgeGraphStixCoreObjectQuery = graphql`
                 name
                 description
             }
+            ... on Hunt {
+                name
+                description
+            }
             ... on SecurityCoverage {
                 name
                 description
@@ -77,6 +81,9 @@ export const knowledgeGraphStixCoreObjectQuery = graphql`
                 name
             }
             ... on SecurityPlatform {
+                name
+            }
+            ... on Hunt {
                 name
             }
             ... on SecurityCoverage {
