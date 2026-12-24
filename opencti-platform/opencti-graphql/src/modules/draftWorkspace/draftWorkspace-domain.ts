@@ -471,10 +471,15 @@ export const draftWorkspaceDeleteRelation = async (context: AuthContext, user: A
 
 // Only publishDraftWorkspace writes them
 const DRAFT_VALIDATION_KEYS = ['draft_status', 'validation_work_id'];
+// Managing access needs a dedicated capability, checked by draftWorkspaceEditAuthorizedMembers only
+const DRAFT_ACCESS_KEYS = ['restricted_members', 'authorized_authorities'];
 
 export const draftWorkspaceEditField = async (context: AuthContext, user: AuthUser, draftId: string, input: EditInput[]) => {
   if (input.some((i) => DRAFT_VALIDATION_KEYS.includes(i.key))) {
     throw ForbiddenAccess('The draft status can only change by validating the draft');
+  }
+  if (input.some((i) => DRAFT_ACCESS_KEYS.includes(i.key))) {
+    throw ForbiddenAccess('The draft members can only change through the authorized members edition');
   }
   const executionContext = bypassDraftContext(context);
   const executionUser = executionContext.user ?? user;
