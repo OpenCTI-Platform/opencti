@@ -205,6 +205,10 @@ class CallbackExecutor:
     succeeds, as internal-enrichment callbacks do, and reports its errors only
     by raising them: what it returns is never read as errors, and is given back
     as is, a list or a generator included.
+
+    With ``advisory_exceptions_as_warnings``, a handled exception whose
+    criticities are all below ``CONNECTOR_ERROR_BLOCKING_CRITICITY`` is logged
+    as a warning and not counted. It is still reported and returned.
     """
 
     def __init__(
@@ -216,6 +220,7 @@ class CallbackExecutor:
         raise_exceptions: bool = False,
         re_raise_above_criticity: Optional[int] = None,
         return_message_on_success: bool = False,
+        advisory_exceptions_as_warnings: bool = False,
     ):
         """Create the executor.
 
@@ -224,6 +229,7 @@ class CallbackExecutor:
         :param logger: Logger of the connector
         :type logger: AppLogger
         :param metric: Metric handler of the connector, ``error_count`` is incremented on an exception
+            (a blocking one only, with ``advisory_exceptions_as_warnings``)
         :type metric: OpenCTIMetricHandler
         :param reset_on_each_run: Whether to reset the error collector before each run
         :type reset_on_each_run: bool
@@ -235,6 +241,9 @@ class CallbackExecutor:
         :param return_message_on_success: Whether the callback returns a message on success, its
             errors being raised only: what it returns is never read as errors
         :type return_message_on_success: bool
+        :param advisory_exceptions_as_warnings: Whether to log an exception below
+            ``CONNECTOR_ERROR_BLOCKING_CRITICITY`` as a warning, without counting it
+        :type advisory_exceptions_as_warnings: bool
         :raises ValueError: ``re_raise_above_criticity`` is not a valid criticity, or is set
             without ``raise_exceptions``
         """
@@ -250,6 +259,7 @@ class CallbackExecutor:
         self._raise_exceptions = raise_exceptions
         self._re_raise_above_criticity = re_raise_above_criticity
         self._return_message_on_success = return_message_on_success
+        self._advisory_exceptions_as_warnings = advisory_exceptions_as_warnings
 
     def execute(self, callback: Callable[[], Any]) -> CallbackResult:
         """Run the callback and report its errors to the error collector.
@@ -265,7 +275,7 @@ class CallbackExecutor:
         # Errors belong to a run: reset before it so those added with add_error during it are kept
         if self._reset_on_each_run:
             self._error_collector.reset()
-        result, exception, raise_again = self._invoke(callback)
+        result, exception, raise_again, counted = self._invoke(callback)
         # A success message is not a list of errors: errors are only raised
         errors = (
             []
@@ -279,7 +289,7 @@ class CallbackExecutor:
             )
             raise exception
         if exception is not None:
-            errors = errors + self._report_exception(exception)
+            errors = errors + self._report_exception(exception, counted)
         succeeded = all(
             error.criticity < CONNECTOR_ERROR_BLOCKING_CRITICITY for error in errors
         )
@@ -307,31 +317,40 @@ class CallbackExecutor:
             self._re_raise_above_criticity
         )
 
+    def _is_counted(self, exception: Exception) -> bool:
+        if not self._advisory_exceptions_as_warnings:
+            return True
+        return _ExceptionConverter(exception).exceeds_criticity(
+            CONNECTOR_ERROR_BLOCKING_CRITICITY - 1
+        )
+
     def _invoke(
         self, callback: Callable[[], Any]
-    ) -> Tuple[Any, Optional[Exception], bool]:
+    ) -> Tuple[Any, Optional[Exception], bool, bool]:
         consumed_errors: List = []
         try:
             result = callback()
             if self._return_message_on_success or not self._is_iterable_collection(
                 result
             ):
-                return result, None, False
+                return result, None, False, False
             # A generator callback runs while it is consumed: consume it here so its exceptions are caught
             consumed_errors.extend(result)
-            return consumed_errors, None, False
+            return consumed_errors, None, False, False
         # A raised exception is reported like a returned error, and the next run is still scheduled
         except Exception as err:  # pylint: disable=broad-except
             # Decided once: the criticity is read from a property that could change between two reads
             raise_again = self._should_raise_again(err)
+            counted = self._is_counted(err)
             # Logged here: AppLogger.error() attaches the traceback of the exception being handled
             if not raise_again:
-                self._logger.error(
+                log = self._logger.error if counted else self._logger.warning
+                log(
                     "Connector run raised an exception",
                     {"reason": _ExceptionConverter(err).message()},
                 )
             # Errors a generator yielded before raising are kept
-            return consumed_errors, err, raise_again
+            return consumed_errors, err, raise_again, counted
 
     def _validate_error_formats(self, result: Any) -> List[_ConnectorRunError]:
         # Returning errors is going to be deprecated: every connector will have to raise them instead
@@ -355,8 +374,11 @@ class CallbackExecutor:
                 )
         return valid_errors
 
-    def _report_exception(self, exception: Exception) -> List[_ConnectorRunError]:
+    def _report_exception(
+        self, exception: Exception, counted: bool
+    ) -> List[_ConnectorRunError]:
         errors = _ExceptionConverter(exception).to_error_list()
         self._error_collector.add_errors(errors)
-        self._metric.inc("error_count")
+        if counted:
+            self._metric.inc("error_count")
         return errors

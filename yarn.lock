@@ -2111,14 +2111,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@formatjs/intl@npm:6.2.2":
-  version: 6.2.2
-  resolution: "@formatjs/intl@npm:6.2.2"
+"@formatjs/intl@npm:6.2.3":
+  version: 6.2.3
+  resolution: "@formatjs/intl@npm:6.2.3"
   dependencies:
     "@formatjs/fast-memoize": "npm:3.1.8"
     "@formatjs/icu-messageformat-parser": "npm:3.5.23"
-    intl-messageformat: "npm:12.2.2"
-  checksum: 10c0/319c632d1313ee5eb36c05eadb6b4bfcb2b251c8f2ecb3509d898601d29b9ebdb75c148afd52f22f968c906c252b97f10654ea47040af5f0ee8c69064f292943
+    intl-messageformat: "npm:13.0.0"
+  checksum: 10c0/4531d12c5271027b66f90c6eb7987464e2036602f36db67148dc63a18813c77f655ab032b1dc1689e1b218b8d69f964770338c890b847830bd48167467995035
   languageName: node
   linkType: hard
 
@@ -2825,15 +2825,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@graphql-tools/merge@npm:10.0.10, @graphql-tools/merge@npm:^10.0.10, @graphql-tools/merge@npm:^10.0.2, @graphql-tools/merge@npm:^10.0.6":
-  version: 10.0.10
-  resolution: "@graphql-tools/merge@npm:10.0.10"
+"@graphql-tools/merge@npm:10.0.11, @graphql-tools/merge@npm:^10.0.11, @graphql-tools/merge@npm:^10.0.2, @graphql-tools/merge@npm:^10.0.6":
+  version: 10.0.11
+  resolution: "@graphql-tools/merge@npm:10.0.11"
   dependencies:
-    "@graphql-tools/utils": "npm:^13.2.3"
+    "@graphql-tools/utils": "npm:^13.2.4"
     tslib: "npm:^2.4.0"
   peerDependencies:
     graphql: ^16.0.0 || ^17.0.0
-  checksum: 10c0/6e4921d6b9e2e688ed6ac4cfc7ee568a45726458fd5e86e5b360c5c3c2b4c9da983b7bf7363554f809cf09f2cd4da527722a6f95368c6988d15ab5336a636970
+  checksum: 10c0/055f1c0210a7d459910db14ac62334b015a4893f52a9e1cab20a1f2bcb06fcc270429a39c84476ff8a1ae3447a839d0873055fdb324d9d5fd0c96d0b8438543d
   languageName: node
   linkType: hard
 
@@ -2885,16 +2885,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@graphql-tools/schema@npm:11.0.10, @graphql-tools/schema@npm:^11.0.10, @graphql-tools/schema@npm:^11.0.2":
-  version: 11.0.10
-  resolution: "@graphql-tools/schema@npm:11.0.10"
+"@graphql-tools/schema@npm:11.0.11, @graphql-tools/schema@npm:^11.0.10, @graphql-tools/schema@npm:^11.0.2":
+  version: 11.0.11
+  resolution: "@graphql-tools/schema@npm:11.0.11"
   dependencies:
-    "@graphql-tools/merge": "npm:^10.0.10"
-    "@graphql-tools/utils": "npm:^13.2.3"
+    "@graphql-tools/merge": "npm:^10.0.11"
+    "@graphql-tools/utils": "npm:^13.2.4"
     tslib: "npm:^2.4.0"
   peerDependencies:
     graphql: ^16.0.0 || ^17.0.0
-  checksum: 10c0/6184a5f9ae964df7ee4dcabdfcf4504690761ebfeffa3c6aa7cf20980276e5323eb2b70f431184afd745345ee554cab33ddebc1b01ece697fed01a9712adf071
+  checksum: 10c0/119cbf0b85c0dd53a11fd23e28207a10ad3f6d08f806a67e186f98a1b3470ac772564537f867497bed34e73e0ad5512e11dbcb3bd22b3ca660b5a5e71a472afe
   languageName: node
   linkType: hard
 
@@ -2943,16 +2943,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@graphql-tools/utils@npm:13.2.3, @graphql-tools/utils@npm:^13.0.2, @graphql-tools/utils@npm:^13.1.3, @graphql-tools/utils@npm:^13.2.3":
-  version: 13.2.3
-  resolution: "@graphql-tools/utils@npm:13.2.3"
+"@graphql-tools/utils@npm:13.2.4, @graphql-tools/utils@npm:^13.0.2, @graphql-tools/utils@npm:^13.1.3, @graphql-tools/utils@npm:^13.2.3, @graphql-tools/utils@npm:^13.2.4":
+  version: 13.2.4
+  resolution: "@graphql-tools/utils@npm:13.2.4"
   dependencies:
     "@graphql-typed-document-node/core": "npm:^3.2.0"
     "@whatwg-node/promise-helpers": "npm:^2.0.2"
     tslib: "npm:^2.4.0"
   peerDependencies:
     graphql: ^16.0.0 || ^17.0.0
-  checksum: 10c0/49245e09ca0de735daf017b3ac66abe420c86ea0d8686ddf660aa8901a93a0f989622b0a2d34a4a3cf256f6e5aa76ba7b0d064c89bf101af051b047b5d070d23
+  checksum: 10c0/6c01f2dc02f21c5fe9daf13612a1e6fed6c9d6f737b065daeb5cfa39fca33794fc43e594353506bb781516d5f9708b2c999389fbc05c68df1d0771a339f1eef1
   languageName: node
   linkType: hard
 
@@ -11903,15 +11903,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"dompurify@npm:3, dompurify@npm:3.5.1":
-  version: 3.5.1
-  resolution: "dompurify@npm:3.5.1"
+"dompurify@npm:3, dompurify@npm:3.5.2":
+  version: 3.5.2
+  resolution: "dompurify@npm:3.5.2"
   dependencies:
     "@types/trusted-types": "npm:^2.0.7"
   dependenciesMeta:
     "@types/trusted-types":
       optional: true
-  checksum: 10c0/5c61504ed2f7ecb45b5f095926dcc0df1fd1115874269707b7c1adf72a12d30a94b6a8a3d5696822b7e0aa8e85e1da1322b0d86d1f7f7050ad486403cd5a1d81
+  checksum: 10c0/58f591f15cda318f66917d35844ec119b99e00d03b0f3d1de28caf9f36baa36462fdc70199e1bdad321b7a6cce91db6197f7ea50d58292f9cf76de0ecc0c816c
   languageName: node
   linkType: hard
 
@@ -14847,13 +14847,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"intl-messageformat@npm:12.2.2":
-  version: 12.2.2
-  resolution: "intl-messageformat@npm:12.2.2"
+"intl-messageformat@npm:13.0.0":
+  version: 13.0.0
+  resolution: "intl-messageformat@npm:13.0.0"
   dependencies:
     "@formatjs/fast-memoize": "npm:3.1.8"
     "@formatjs/icu-messageformat-parser": "npm:3.5.23"
-  checksum: 10c0/d9b6bab943c2ea14d7687a13c0a40011844d1c36d41488beaa179eb3d76738220c94d0ccb36f47a78ef52538f23ccfabd9815427f155d6f51a14d80931ba048b
+  checksum: 10c0/a3c5598217469392c0f720c18d0d8ace18730f9b2853393af1315cc5837738e9bf39bcf75f3981cc8e4fb704421bd0750385af088ac5b176c29f5d0632150aad
   languageName: node
   linkType: hard
 
@@ -16396,10 +16396,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lru-cache@npm:11.6.3, lru-cache@npm:^11.0.0, lru-cache@npm:^11.1.0, lru-cache@npm:^11.2.1, lru-cache@npm:^11.6.0":
-  version: 11.6.3
-  resolution: "lru-cache@npm:11.6.3"
-  checksum: 10c0/2efb25d0adb57f184754503a682acf705890c7d9d0a63de91ee42dcb050eed58bf76fc144a773e8dd7022fdc8e9b812ff052ff960ef3b1f4055246fa4be81ab0
+"lru-cache@npm:11.6.4, lru-cache@npm:^11.0.0, lru-cache@npm:^11.1.0, lru-cache@npm:^11.2.1, lru-cache@npm:^11.6.0":
+  version: 11.6.4
+  resolution: "lru-cache@npm:11.6.4"
+  checksum: 10c0/4be226ca6b84e70ad354371e6ffc2f0ac75f987e65771ecf8792ef29d1c374ee2e691e24a79c6f7d4dd2862b5061c80070fb050288197efe94a9aeb2f2ac4b38
   languageName: node
   linkType: hard
 
@@ -18476,7 +18476,7 @@ __metadata:
     d3-timer: "npm:3.0.2"
     date-fns: "npm:4.4.0"
     dom-accessibility-api: "npm:0.7.1"
-    dompurify: "npm:3.5.1"
+    dompurify: "npm:3.5.2"
     esbuild: "npm:0.28.2"
     eslint: "npm:10.17.0"
     eslint-import-resolver-typescript: "npm:4.4.6"
@@ -18518,7 +18518,7 @@ __metadata:
     pmtiles: "npm:4.5.0"
     prop-types: "npm:15.8.1"
     qrcode: "npm:1.5.4"
-    ramda: "npm:0.32.0"
+    ramda: "npm:0.33.0"
     react: "npm:19.3.1"
     react-apexcharts: "npm:1.7.0"
     react-color: "npm:2.19.3"
@@ -18530,7 +18530,7 @@ __metadata:
     react-force-graph-2d: "npm:1.29.4"
     react-force-graph-3d: "npm:1.30.0"
     react-grid-layout: "npm:3.1.0"
-    react-intl: "npm:12.2.4"
+    react-intl: "npm:13.0.0"
     react-markdown: "npm:10.1.0"
     react-material-ui-carousel: "npm:3.4.2"
     react-mde: "npm:11.5.0"
@@ -18586,9 +18586,9 @@ __metadata:
     "@graphql-codegen/introspection": "npm:7.0.0"
     "@graphql-codegen/typescript": "npm:7.0.2"
     "@graphql-codegen/typescript-resolvers": "npm:7.0.1"
-    "@graphql-tools/merge": "npm:10.0.10"
-    "@graphql-tools/schema": "npm:11.0.10"
-    "@graphql-tools/utils": "npm:13.2.3"
+    "@graphql-tools/merge": "npm:10.0.11"
+    "@graphql-tools/schema": "npm:11.0.11"
+    "@graphql-tools/utils": "npm:13.2.4"
     "@jorgeferrero/stream-to-buffer": "npm:2.0.6"
     "@langchain/core": "npm:1.5.6"
     "@langchain/mistralai": "npm:1.2.0"
@@ -18702,7 +18702,7 @@ __metadata:
     jwt-decode: "npm:4.0.0"
     knip: "npm:6.56.2"
     license-checker-rseidelsohn: "npm:5.0.1"
-    lru-cache: "npm:11.6.3"
+    lru-cache: "npm:11.6.4"
     luxon: "npm:3.7.2"
     marked: "npm:18.4.2"
     migrate: "npm:2.1.0"
@@ -18727,8 +18727,8 @@ __metadata:
     passport-local: "npm:1.0.0"
     proxy-addr: "npm:2.0.8"
     python-shell: "npm:5.0.0"
-    ramda: "npm:0.32.0"
-    rate-limiter-flexible: "npm:11.8.0"
+    ramda: "npm:0.33.0"
+    rate-limiter-flexible: "npm:11.9.0"
     re2: "npm:1.27.2"
     sanitize-html: "npm:2.19.0"
     semver: "npm:7.8.6"
@@ -20034,10 +20034,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ramda@npm:0.32.0":
-  version: 0.32.0
-  resolution: "ramda@npm:0.32.0"
-  checksum: 10c0/6ad24338813cbf91932f7f160e33af9159a540580a43386b974365a8c98b8aa63e2a9d98affa9b2ac4b6628ff34705ddf9ced8f2987c04e3562f58f202c41cf9
+"ramda@npm:0.33.0":
+  version: 0.33.0
+  resolution: "ramda@npm:0.33.0"
+  checksum: 10c0/9cdbe1885822ff17127bf148508660b5e06b4a31e3466bd99f392411b98fa8c883361ce99d8efa4521efc5c6e99c8fd940c774203e29139af453928f1cfc3aa3
   languageName: node
   linkType: hard
 
@@ -20055,10 +20055,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"rate-limiter-flexible@npm:11.8.0":
-  version: 11.8.0
-  resolution: "rate-limiter-flexible@npm:11.8.0"
-  checksum: 10c0/7bfecec5912de08925617e371cce45af5a72be43819581043ff983f93c542be9178db723fd2a69d42383855c980288f23ed5abf1f0af4a873759edf379382d23
+"rate-limiter-flexible@npm:11.9.0":
+  version: 11.9.0
+  resolution: "rate-limiter-flexible@npm:11.9.0"
+  checksum: 10c0/936248286a8b556aa49d99fe2f373521b006732f4e4473562879073924e9133d6b6c0e81a8f37c489a9bc4fcd894bc311b8c984e832ef441dd37df67b6587a1f
   languageName: node
   linkType: hard
 
@@ -20251,17 +20251,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-intl@npm:12.2.4":
-  version: 12.2.4
-  resolution: "react-intl@npm:12.2.4"
+"react-intl@npm:13.0.0":
+  version: 13.0.0
+  resolution: "react-intl@npm:13.0.0"
   dependencies:
     "@formatjs/icu-messageformat-parser": "npm:3.5.23"
-    "@formatjs/intl": "npm:6.2.2"
-    intl-messageformat: "npm:12.2.2"
+    "@formatjs/intl": "npm:6.2.3"
+    intl-messageformat: "npm:13.0.0"
   peerDependencies:
     "@types/react": ">=18.0.0"
     react: ">=18.0.0"
-  checksum: 10c0/4e05f6a5c57c3d4c4914221112bf7f784bc35ab76ec28c9db59dab75f3dd5a4ed8898e7ee8152c4c8f2dc6be665d5881904d9c8a4d83066625b79cdf8a8fe1f3
+  checksum: 10c0/59bad7833b4f540e776389e91ad995d0beaabd5c1344e0bc052d408259f02133b5c7c679962fd14680f2ef769e92418414582117ef47b009e8120340a421475a
   languageName: node
   linkType: hard
 
