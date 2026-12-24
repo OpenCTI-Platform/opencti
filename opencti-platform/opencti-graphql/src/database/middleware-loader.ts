@@ -634,7 +634,7 @@ export const internalLoadById = async <T extends BasicStoreBase>(
   context: AuthContext,
   user: AuthUser,
   id: string | undefined,
-  opts?: { type?: string | string[]; baseData?: boolean; indices?: string[] },
+  opts?: { type?: string | string[]; baseData?: boolean; indices?: string[]; includeDeletedInDraft?: boolean },
 ): Promise<T> => {
   return await elLoadById<T>(context, user, id ?? '', opts) as unknown as T;
 };
