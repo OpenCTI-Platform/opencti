@@ -3,7 +3,11 @@ import gql from 'graphql-tag';
 import { ADMIN_USER, testContext, USER_PLATFORM_ADMIN } from '../../utils/testQuery';
 import { queryAsAdmin } from '../../utils/testQueryHelper';
 import { OPENCTI_ADMIN_UUID } from '../../../src/schema/general';
-import { resetCacheForEntity } from '../../../src/database/cache';
+import { ENTITY_TYPE_CAPABILITY, ENTITY_TYPE_USER } from '../../../src/schema/internalObject';
+import { generateStandardId } from '../../../src/schema/identifier';
+import { SYSTEM_USER } from '../../../src/utils/access';
+import type { AuthUser } from '../../../src/types/user';
+import { getEntitiesMapFromCache, resetCacheForEntity } from '../../../src/database/cache';
 import { ENTITY_TYPE_MARKING_DEFINITION } from '../../../src/schema/stixMetaObject';
 import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUserWithSuccess } from '../../utils/testQueryHelper';
 import { getGroupEntityByName } from '../../utils/domainQueryHelper';
@@ -877,5 +881,176 @@ describe('Groups should still work fine when a marking has been deleted in datab
     expect(maxMarkings.find((marking) => marking.definition === 'TLP:RED')).toBeTruthy();
     expect(maxMarkings.find((marking) => marking.definition === 'PAP:RED')).toBeTruthy();
     expect(maxMarkings.find((marking) => marking.definition === 'GROUPTEST:TESTDELETE')).toBeFalsy();
+  });
+});
+
+describe('Group members rights in the users cache', () => {
+  // A capability and a marking the default group does not give
+  const CAPABILITY = 'SETTINGS_SETLABELS';
+  let roleId: string;
+  let markingId: string;
+  const groupIds: string[] = [];
+  const userIds: string[] = [];
+
+  const addGroupRelation = async (groupId: string, input: Record<string, string>) => {
+    await queryAsAdminWithSuccess({
+      query: gql`
+        mutation GroupRelationAdd($id: ID!, $input: InternalRelationshipAddInput!) {
+          groupEdit(id: $id) {
+            relationAdd(input: $input) {
+              id
+            }
+          }
+        }
+      `,
+      variables: { id: groupId, input },
+    });
+  };
+
+  const createGroupWithMember = async (name: string) => {
+    const group = await queryAsAdminWithSuccess({
+      query: gql`
+        mutation GroupAdd($input: GroupAddInput!) {
+          groupAdd(input: $input) {
+            id
+            standard_id
+          }
+        }
+      `,
+      variables: { input: { name, group_confidence_level: { max_confidence: 50, overrides: [] } } },
+    });
+    const groupId: string = group.data.groupAdd.id;
+    groupIds.push(groupId);
+    await addGroupRelation(groupId, { toId: roleId, relationship_type: 'has-role' });
+    await addGroupRelation(groupId, { toId: markingId, relationship_type: 'accesses-to' });
+    const user = await queryAsAdminWithSuccess({
+      query: gql`
+        mutation UserAdd($input: UserAddInput!) {
+          userAdd(input: $input) {
+            id
+          }
+        }
+      `,
+      variables: { input: { name, password: name, user_email: `${name}@opencti.io` } },
+    });
+    const userId: string = user.data.userAdd.id;
+    userIds.push(userId);
+    return { groupId, groupStandardId: group.data.groupAdd.standard_id as string, userId };
+  };
+
+  const cachedUserRights = async (userId: string) => {
+    const users = await getEntitiesMapFromCache<AuthUser>(testContext, SYSTEM_USER, ENTITY_TYPE_USER);
+    const user = users.get(userId) as AuthUser;
+    return {
+      capabilities: user.capabilities.map((capability) => capability.name),
+      markings: user.allowed_marking.map((marking) => marking.internal_id),
+    };
+  };
+
+  const expectGroupRights = async (userId: string, isGranted: boolean) => {
+    const { capabilities, markings } = await cachedUserRights(userId);
+    expect(capabilities.includes(CAPABILITY), `capability ${CAPABILITY}`).toBe(isGranted);
+    expect(markings.includes(markingId), 'marking TLP:RED').toBe(isGranted);
+  };
+
+  beforeAll(async () => {
+    const markings = await queryAsAdminWithSuccess({
+      query: gql`
+        query MarkingDefinitions {
+          markingDefinitions(first: 100) {
+            edges {
+              node {
+                id
+                definition
+              }
+            }
+          }
+        }
+      `,
+      variables: {},
+    });
+    markingId = markings.data.markingDefinitions.edges.find(({ node }: any) => node.definition === 'TLP:RED').node.id;
+    const role = await queryAsAdminWithSuccess({
+      query: gql`
+        mutation RoleAdd($input: RoleAddInput!) {
+          roleAdd(input: $input) {
+            id
+          }
+        }
+      `,
+      variables: { input: { name: 'Role for cached rights' } },
+    });
+    roleId = role.data.roleAdd.id;
+    await queryAsAdminWithSuccess({
+      query: gql`
+        mutation RoleRelationAdd($id: ID!, $input: InternalRelationshipAddInput!) {
+          roleEdit(id: $id) {
+            relationAdd(input: $input) {
+              id
+            }
+          }
+        }
+      `,
+      variables: { id: roleId, input: { toId: generateStandardId(ENTITY_TYPE_CAPABILITY, { name: CAPABILITY }), relationship_type: 'has-capability' } },
+    });
+  });
+
+  afterAll(async () => {
+    for (let i = 0; i < userIds.length; i += 1) {
+      await queryAsAdmin({ query: gql`mutation UserDelete($id: ID!) { userEdit(id: $id) { delete } }`, variables: { id: userIds[i] } });
+    }
+    for (let i = 0; i < groupIds.length; i += 1) {
+      // Already deleted by the tests in the nominal case
+      await queryAsAdmin({ query: gql`mutation GroupDelete($id: ID!) { groupEdit(id: $id) { delete } }`, variables: { id: groupIds[i] } });
+    }
+    await queryAsAdmin({ query: gql`mutation RoleDelete($id: ID!) { roleEdit(id: $id) { delete } }`, variables: { id: roleId } });
+  });
+
+  it('should revoke the rights of the members when the group is deleted', async () => {
+    const { groupId, userId } = await createGroupWithMember('cached-rights-group-delete');
+    await expectGroupRights(userId, false);
+    await addGroupRelation(groupId, { fromId: userId, relationship_type: 'member-of' });
+    await expectGroupRights(userId, true);
+
+    await queryAsAdminWithSuccess({
+      query: gql`mutation GroupDelete($id: ID!) { groupEdit(id: $id) { delete } }`,
+      variables: { id: groupId },
+    });
+
+    await expectGroupRights(userId, false);
+  });
+
+  it('should revoke the rights of the members when the group is deleted by its standard id', async () => {
+    const { groupId, groupStandardId, userId } = await createGroupWithMember('cached-rights-group-delete-standard-id');
+    await addGroupRelation(groupId, { fromId: userId, relationship_type: 'member-of' });
+    await expectGroupRights(userId, true);
+
+    await queryAsAdminWithSuccess({
+      query: gql`mutation GroupDelete($id: ID!) { groupEdit(id: $id) { delete } }`,
+      variables: { id: groupStandardId },
+    });
+
+    await expectGroupRights(userId, false);
+  });
+
+  it('should revoke the rights of a member removed from the group', async () => {
+    const { groupId, userId } = await createGroupWithMember('cached-rights-member-removal');
+    await addGroupRelation(groupId, { fromId: userId, relationship_type: 'member-of' });
+    await expectGroupRights(userId, true);
+
+    await queryAsAdminWithSuccess({
+      query: gql`
+        mutation GroupRelationDelete($id: ID!, $fromId: StixRef, $relationship_type: String!) {
+          groupEdit(id: $id) {
+            relationDelete(fromId: $fromId, relationship_type: $relationship_type) {
+              id
+            }
+          }
+        }
+      `,
+      variables: { id: groupId, fromId: userId, relationship_type: 'member-of' },
+    });
+
+    await expectGroupRights(userId, false);
   });
 });
