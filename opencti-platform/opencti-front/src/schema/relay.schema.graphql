@@ -14203,6 +14203,9 @@ input SecurityCoverageResultEditInput {
 enum SecurityCoverageResultOrdering {
   _score
   confidence
+  coverage_last_result
+  coverage_valid_from
+  coverage_valid_to
   created
   createdBy
   created_at
@@ -14889,6 +14892,9 @@ enum StixCoreObjectsOrdering {
   content_disposition
   content_type
   context
+  coverage_last_result
+  coverage_valid_from
+  coverage_valid_to
   cpe
   created
   createdBy
@@ -15708,6 +15714,9 @@ enum StixDomainObjectsOrdering {
   configuration_version
   contact_information
   context
+  coverage_last_result
+  coverage_valid_from
+  coverage_valid_to
   created
   createdBy
   created_at
