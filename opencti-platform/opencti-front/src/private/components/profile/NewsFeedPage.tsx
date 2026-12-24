@@ -1,7 +1,5 @@
-import Card from '@common/card/Card';
-import { Tabs, TabsList, TabsTrigger, Text } from '@filigran/design-system';
-import { Stack } from '@mui/material';
-import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
+import { Icon, Paper, Tabs, TabsList, TabsTrigger, Text } from '@filigran/design-system';
+import { SensorsOutlined } from '@mui/icons-material';
 import React, { FunctionComponent, useCallback, useEffect, useState } from 'react';
 import { graphql, useFragment, useLazyLoadQuery } from 'react-relay';
 import Breadcrumbs from 'src/components/Breadcrumbs';
@@ -17,9 +15,8 @@ import NewsFeed from './NewsFeed';
 import NewsFeedGitHubReleases from './NewsFeedGitHubReleases';
 import NewsFeedSettings from './NewsFeedSettings';
 import XtmHubDisconnectedBanner from '../xtm_hub/XtmHubDisconnectedBanner';
-import { ArticleOutlined, CampaignOutlined, SensorsOutlined } from '@mui/icons-material';
 import NewsFeedBlogPosts from './NewsFeedBlogPosts';
-import { NEWS_FEED_BLOG_POST_TYPE, NEWS_FEED_GITHUB_RELEASE_TYPE } from '../../../utils/NewsFeed';
+import { NEWS_FEED_BLOG_POST_TYPE, NEWS_FEED_RELEASE_TYPES } from '../../../utils/NewsFeed';
 
 const newsFeedPageFieldPatch = graphql`
   mutation NewsFeedPageFieldPatchMutation(
@@ -142,16 +139,18 @@ const NewsFeedPage: FunctionComponent = () => {
 
   // The blogposts tab only exists when the XTM Hub provisions blogposts for this platform version.
   const isBlogPostAvailable = availableNewsFeedTypes.includes(NEWS_FEED_BLOG_POST_TYPE);
-  const isLastReleasesAvailable = availableNewsFeedTypes.includes(NEWS_FEED_GITHUB_RELEASE_TYPE);
+  const isLastReleasesAvailable = NEWS_FEED_RELEASE_TYPES.some((type) => availableNewsFeedTypes.includes(type));
   const isActiveTabUnavailable = (activeTab === 'blog-posts' && !isBlogPostAvailable)
     || (activeTab === 'last-releases' && !isLastReleasesAvailable);
   const displayedTab = isActiveTabUnavailable ? 'news-feed' : activeTab;
+  const isSettingsTab = displayedTab === 'settings';
+  const unreadBadgeLabel = (count: number) => t_i18n('{count} unread items', { values: { count } });
 
   return (
     <div>
-      <Breadcrumbs elements={[{ label: t_i18n('XTM Hub News Feed'), current: true }]} />
-      <Text variant="title-xl" className="mt-6 mb-6">
-        {t_i18n('XTM Hub News Feed')}
+      <Breadcrumbs elements={[{ label: t_i18n(isSettingsTab ? 'XTM Hub News feed' : 'News feed'), current: true }]} />
+      <Text as="h2" variant="title-lg" className="mt-4 mb-4">
+        {t_i18n(isSettingsTab ? 'Settings' : 'News feed')}
       </Text>
       {isXTMHubUnreachable ? (
         <div style={{ marginBottom: 20 }}>
@@ -166,62 +165,68 @@ const NewsFeedPage: FunctionComponent = () => {
         <TabsList>
           <TabsTrigger
             value="news-feed"
-            icon={<CampaignOutlined fontSize="small" />}
+            icon={<Icon name="megaphone" size={16} />}
             badge={unreadResourcesCount}
             badgeMax={99}
-            badgeColor="error"
+            badgeColor="brand"
+            badgeLabel={unreadBadgeLabel(unreadResourcesCount)}
             badgeInvisible={unreadResourcesCount === 0}
           >
-            {t_i18n('News feed')}
+            {t_i18n('XTM Hub News feed')}
           </TabsTrigger>
-          {isBlogPostAvailable && (
-            <TabsTrigger
-              value="blog-posts"
-              icon={<ArticleOutlined fontSize="small" />}
-              badge={unreadBlogPostsCount}
-              badgeMax={99}
-              badgeColor="error"
-              badgeInvisible={unreadBlogPostsCount === 0}
-            >
-              {t_i18n('Blogpost')}
-            </TabsTrigger>
-          )}
           {isLastReleasesAvailable && (
             <TabsTrigger
               value="last-releases"
-              icon={<SensorsOutlined fontSize="small" />}
+              icon={<SensorsOutlined fontSize="inherit" />}
               badge={unreadGitHubReleasesCount}
               badgeMax={99}
-              badgeColor="error"
+              badgeColor="brand"
+              badgeLabel={unreadBadgeLabel(unreadGitHubReleasesCount)}
               badgeInvisible={unreadGitHubReleasesCount === 0}
             >
               {t_i18n('Last releases')}
             </TabsTrigger>
           )}
+          {isBlogPostAvailable && (
+            <TabsTrigger
+              value="blog-posts"
+              icon={<Icon name="sticky-note" size={16} />}
+              badge={unreadBlogPostsCount}
+              badgeMax={99}
+              badgeColor="brand"
+              badgeLabel={unreadBadgeLabel(unreadBlogPostsCount)}
+              badgeInvisible={unreadBlogPostsCount === 0}
+            >
+              {t_i18n('Blogpost')}
+            </TabsTrigger>
+          )}
           <TabsTrigger
             value="settings"
-            icon={<SettingsOutlinedIcon fontSize="small" />}
+            icon={<Icon name="settings" size={16} />}
           >
             {t_i18n('Settings')}
           </TabsTrigger>
         </TabsList>
       </Tabs>
-      <div style={{ marginTop: 20 }}>
+      <div className="mt-4">
         {displayedTab === 'news-feed' && (
           <NewsFeed markBlogPostsAsRead={!isBlogPostAvailable} markGitHubReleasesAsRead={!isLastReleasesAvailable} />
         )}
         {displayedTab === 'blog-posts' && <NewsFeedBlogPosts />}
         {displayedTab === 'last-releases' && <NewsFeedGitHubReleases />}
         {displayedTab === 'settings' && (
-          <Stack spacing={3} sx={{ width: '50%' }}>
-            <Card title={t_i18n('XTM Hub News Feed settings')}>
+          <div className="flex flex-col gap-4 w-1/2">
+            <Text variant="content-compact" className="text-default-secondary">
+              {t_i18n('XTM Hub News feed settings')}
+            </Text>
+            <Paper elevation={1} padding={16}>
               <NewsFeedSettings
                 availableNewsFeedTypes={[...availableNewsFeedTypes]}
                 unsubscribedNewsFeedTypes={me.unsubscribed_news_feed_types ? [...me.unsubscribed_news_feed_types] : []}
                 onSubmitField={handleSubmitField}
               />
-            </Card>
-          </Stack>
+            </Paper>
+          </div>
         )}
       </div>
     </div>

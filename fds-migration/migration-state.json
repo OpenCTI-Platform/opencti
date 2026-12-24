@@ -1218,6 +1218,62 @@
       ]
     },
     {
+      "component": "Switch",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "News feed settings: the switch of each group (XTM Hub News Feed, Last releases, Blogposts) and of each news feed type, named by its detached label (aria-labelledby): the design puts the label on the left and the switch on the right, which the integrated label does not do.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/profile/NewsFeedSettings.tsx"
+      ]
+    },
+    {
+      "component": "Separator",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "News feed settings: the rule between two groups of switches.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/profile/NewsFeedSettings.tsx"
+      ]
+    },
+    {
+      "component": "Text",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "News feed settings: the group labels (content-base-bold) and the type labels (content-compact-medium).",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/profile/NewsFeedSettings.tsx"
+      ]
+    },
+    {
+      "component": "Paper",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library",
+        "no-hardcoded-padding"
+      ],
+      "reason": "News feed page: the settings card, elevation 1 and padding 16 as in the design, replacing the MUI Card.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/profile/NewsFeedPage.tsx"
+      ]
+    },
+    {
+      "component": "Text",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "News feed page: the page title (title-lg) and the label above the settings card (content-compact).",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/profile/NewsFeedPage.tsx"
+      ]
+    },
+    {
       "component": "Paper",
       "importFrom": "@filigran/design-system",
       "guards": [
