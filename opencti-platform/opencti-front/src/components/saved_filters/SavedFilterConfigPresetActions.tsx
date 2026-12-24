@@ -38,7 +38,7 @@ export const useSavedFilterConfigPresetAccess = () => {
   };
 };
 
-export const SavedFilterExportButton = ({ standardId }: { standardId: string }) => {
+export const SavedFilterExportButton = ({ standardId, isExportable }: { standardId: string; isExportable: boolean }) => {
   const { t_i18n } = useFormatter();
   const [commitExport, exporting] = useApiMutation<SavedFilterConfigPresetActionsExportMutation>(savedFilterConfigPresetActionsExportMutation);
 
@@ -54,17 +54,22 @@ export const SavedFilterExportButton = ({ standardId }: { standardId: string }) 
   };
 
   return (
-    <IconButton
-      color="primary"
-      onClick={exportSavedFilter}
-      disabled={exporting}
-      size="small"
-      sx={{ padding: '4px' }}
-      tooltip={t_i18n('Export this saved filter')}
-      aria-label={t_i18n('Export this saved filter')}
-    >
-      <FileDownloadOutlined sx={{ fontSize: 18 }} />
-    </IconButton>
+    // A click on the disabled button must not select the saved filter of the row
+    <span role="presentation" style={{ display: 'inline-flex' }} onClick={(event) => event.stopPropagation()}>
+      <IconButton
+        color="primary"
+        onClick={exportSavedFilter}
+        disabled={exporting || !isExportable}
+        size="small"
+        sx={{ padding: '4px' }}
+        tooltip={isExportable
+          ? t_i18n('Export this saved filter')
+          : t_i18n('Only the saved filters shared with a group, an organization or the whole platform can be exported')}
+        aria-label={t_i18n('Export this saved filter')}
+      >
+        <FileDownloadOutlined sx={{ fontSize: 18 }} />
+      </IconButton>
+    </span>
   );
 };
 

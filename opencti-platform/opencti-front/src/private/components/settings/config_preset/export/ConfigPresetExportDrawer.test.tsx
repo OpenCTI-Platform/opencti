@@ -415,6 +415,8 @@ describe('ConfigPresetExportDrawer', () => {
     // The custom default theme is a dependency of the platform configuration
     expect(screen.getByRole('checkbox', { name: 'SOC night' })).toHaveAttribute('data-state', 'checked');
     expect(screen.getByRole('checkbox', { name: 'SOC night' })).toBeDisabled();
+    expect(screen.getByText('Required by: Platform configuration')).toBeInTheDocument();
+    expect(screen.getByText('Required by other selected items, cannot be unchecked: 1')).toBeInTheDocument();
     expect(screen.getByText('default')).toBeInTheDocument();
     // Unchecking the branding keeps the forced theme
     await user.click(screen.getByRole('checkbox', { name: 'Branding (2/3)' }));
@@ -424,6 +426,7 @@ describe('ConfigPresetExportDrawer', () => {
     // Without the platform configuration nothing is forced
     await user.click(screen.getByRole('checkbox', { name: 'Platform configuration' }));
     expect(screen.getByRole('checkbox', { name: 'SOC night' })).toBeEnabled();
+    expect(screen.queryByText(/^Required by/)).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Branding (0/3)' })).toHaveAttribute('data-state', 'unchecked');
   });
 

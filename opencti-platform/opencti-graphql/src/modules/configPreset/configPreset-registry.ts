@@ -31,6 +31,7 @@ import { overviewLayoutsFamily } from './registry/overviewLayouts-configPreset-r
 import { attributesFamily } from './registry/attributes-configPreset-registry';
 import { workflowsFamily } from './registry/workflows-configPreset-registry';
 import { savedFiltersFamily } from './registry/savedFilters-configPreset-registry';
+import { notifiersFamily } from './registry/notifiers-configPreset-registry';
 import { dashboardsFamily } from './registry/dashboards-configPreset-registry';
 import { formIntakesFamily } from './registry/formIntakes-configPreset-registry';
 
@@ -65,6 +66,7 @@ export const CONFIG_PRESET_FAMILIES: ConfigPresetFamilyDefinition[] = [
   savedFiltersFamily,
   decayRulesFamily,
   decayExclusionRulesFamily,
+  notifiersFamily,
   connectorsFamily,
   rssFeedsFamily,
   csvFeedsFamily,

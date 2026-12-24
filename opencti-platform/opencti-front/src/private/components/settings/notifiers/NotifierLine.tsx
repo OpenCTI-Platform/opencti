@@ -44,6 +44,7 @@ interface NotifierLineProps {
 const NotifierLineFragment = graphql`
   fragment NotifierLine_node on Notifier {
     id
+    standard_id
     entity_type
     name
     description

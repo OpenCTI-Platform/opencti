@@ -3,12 +3,14 @@ import { BUS_TOPICS } from '../../config/conf';
 import { UnsupportedError, ValidationError } from '../../config/errors';
 import { getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
 import { createEntity, deleteElementById, updateAttribute } from '../../database/middleware';
-import { internalFindByIds, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
+import { type EntityOptions, internalFindByIds, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
 import { notify } from '../../database/redis';
 import { isEmptyField } from '../../database/utils';
+import { FilterMode } from '../../generated/graphql';
 import type { EditInput, NotifierAddInput, NotifierConnector, NotifierTestInput, QueryNotifiersArgs } from '../../generated/graphql';
 import { publishUserAction } from '../../listener/UserActionListener';
-import { internalProcessNotification, normalizeWebhookHeaderName, normalizeWebhookHeaders } from '../../manager/publisherManager';
+import { internalProcessNotification, normalizeWebhookHeaders } from '../../manager/publisherManager';
+import { normalizeWebhookHeaderName } from './notifier-webhook';
 import { ENTITY_TYPE_CONNECTOR, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_USER } from '../../schema/internalObject';
 import type { BasicStoreSettings } from '../../types/settings';
 import type { AuthContext, AuthUser } from '../../types/user';
@@ -46,7 +48,7 @@ const validateWebhookHeaders = (headers: NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE['h
   });
 };
 
-const validateNotifier = (notifier: { notifier_connector_id: string; notifier_configuration: string }) => {
+export const validateNotifier = (notifier: { notifier_connector_id: string; notifier_configuration: string }) => {
   const notifierConnector = BUILTIN_NOTIFIERS_CONNECTORS[notifier.notifier_connector_id];
   if (isEmptyField(notifierConnector) || isEmptyField(notifierConnector.connector_schema)) {
     throw UnsupportedError('Invalid notifier connector', { id: notifier.notifier_connector_id });
@@ -69,7 +71,7 @@ const validateNotifier = (notifier: { notifier_connector_id: string; notifier_co
 };
 
 // Store the webhook headers as they will be sent, validateNotifier accepts the forms they are normalized from
-const normalizeNotifierConfiguration = (notifier: { notifier_connector_id: string; notifier_configuration: string }) => {
+export const normalizeNotifierConfiguration = (notifier: { notifier_connector_id: string; notifier_configuration: string }) => {
   if (notifier.notifier_connector_id !== NOTIFIER_CONNECTOR_WEBHOOK) {
     return notifier.notifier_configuration;
   }
@@ -115,7 +117,13 @@ export const notifierEdit = async (context: AuthContext, user: AuthUser, notifie
   const finalInput = input.map(({ key, value }) => {
     const item: { key: string; value: any } = { key, value };
     if (key === authorizedMembers.name) {
-      item.value = (value ?? []).map((id) => ({ id, access_right: MEMBER_ACCESS_RIGHT_VIEW }));
+      item.value = (value ?? []).map((member) => {
+        if (typeof member === 'string') {
+          return { id: member, access_right: MEMBER_ACCESS_RIGHT_VIEW };
+        }
+        const restrictions = Array.isArray(member?.groups_restriction_ids) ? member.groups_restriction_ids : [];
+        return { id: member?.id, access_right: MEMBER_ACCESS_RIGHT_VIEW, ...(restrictions.length > 0 ? { groups_restriction_ids: restrictions } : {}) };
+      });
     }
     if (key === 'notifier_configuration') {
       item.value = [normalizeNotifierConfiguration(fieldsToValidate)];
@@ -138,6 +146,18 @@ export const notifierDelete = async (context: AuthContext, user: AuthUser, trigg
   const element = await deleteElementById(context, user, triggerId, ENTITY_TYPE_NOTIFIER);
   await notify(BUS_TOPICS[ENTITY_TYPE_NOTIFIER].DELETE_TOPIC, element, user);
   return triggerId;
+};
+
+export const findAllNotifiers = (context: AuthContext, user: AuthUser, args: EntityOptions<BasicStoreEntityNotifier> = {}) => {
+  return fullEntitiesList<BasicStoreEntityNotifier>(context, user, [ENTITY_TYPE_NOTIFIER], { ...args, includeAuthorities: true });
+};
+
+// The name is not unique: every notifier that has exactly this name (the engine matches a name without its case)
+export const findNotifiersByName = async (context: AuthContext, user: AuthUser, name: string) => {
+  const notifiers = await findAllNotifiers(context, user, {
+    filters: { mode: FilterMode.And, filters: [{ key: ['name'], values: [name] }], filterGroups: [] },
+  });
+  return notifiers.filter((notifier) => notifier.name === name);
 };
 
 export const notifiersFind = (context: AuthContext, user: AuthUser, opts: QueryNotifiersArgs) => {

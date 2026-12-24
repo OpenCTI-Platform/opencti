@@ -78,13 +78,13 @@ const savedFiltersImporter: ConfigPresetImporter = {
   },
 };
 
-// The saved searches shared with groups, organizations or the whole platform. An import matches one by its name in its scope (the list it belongs to):
+// The saved filters shared with groups, organizations or the whole platform. An import matches one by its name in its scope (the list it belongs to):
 // it overwrites it, or adds a copy under a free name. The importing user owns what it creates; a filter value the platform does not have stays as it is
 export const savedFiltersFamily: ConfigPresetFamilyDefinition = {
   importer: savedFiltersImporter,
   importModes: [ConfigImportMode.Overwrite, ConfigImportMode.Copy],
   id: SAVED_FILTERS_FAMILY_ID,
-  label: 'Saved searches',
+  label: 'Saved filters',
   description: 'Saved filters shared with groups, organizations or the whole platform',
   group: customizationGroup,
   directory: 'customization/saved_filters',
