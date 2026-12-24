@@ -45,14 +45,22 @@ export interface DataItem {
   link: string | undefined;
   content: string;
   labels: string[];
+  // Date served by the feed, possibly in the future
+  sourceDate: Moment;
+  // Same date, but never later than the ingestion time
   pubDate: Moment;
 }
+
+const convertItemDates = (date: string, ingestionDate: Moment): Pick<DataItem, 'sourceDate' | 'pubDate'> => {
+  const sourceDate = utcDate(sanitizeForMomentParsing(date));
+  return { sourceDate, pubDate: sourceDate.isAfter(ingestionDate) ? ingestionDate : sourceDate };
+};
 
 /**
  * Converts an Atom 1.0 entry (`<feed><entry>`) to an item: link from its `href` attribute,
  * summary and content as markdown, no labels, date from the entry or else the feed `updated`.
  */
-const rssItemV1Convert = (turndownService: TurndownService, feed: RssElement, entry: RssItem): DataItem => {
+const rssItemV1Convert = (turndownService: TurndownService, feed: RssElement, entry: RssItem, ingestionDate: Moment): DataItem => {
   const { updated } = feed;
   // Safe access to link with fallback to empty string
   const link = entry.link?.href?.trim() ?? '';
@@ -65,7 +73,7 @@ const rssItemV1Convert = (turndownService: TurndownService, feed: RssElement, en
     link: link || undefined,
     content: turndownService.turndown(entry.content?._ ?? ''),
     labels: [], // No label in rss v1
-    pubDate: utcDate(sanitizeForMomentParsing(entry.updated?._ ?? updated?._ ?? FROM_START_STR)),
+    ...convertItemDates(entry.updated?._ ?? updated?._ ?? FROM_START_STR, ingestionDate),
   };
 };
 
@@ -73,7 +81,7 @@ const rssItemV1Convert = (turndownService: TurndownService, feed: RssElement, en
  * Converts an RSS 2.0 item (`<rss><channel><item>`) to an item: description and content
  * (`content:encoded` first) as markdown, categories as labels, date from the item or else the channel `pubDate`.
  */
-const rssItemV2Convert = (turndownService: TurndownService, channel: RssElement, item: RssItem): DataItem => {
+const rssItemV2Convert = (turndownService: TurndownService, channel: RssElement, item: RssItem, ingestionDate: Moment): DataItem => {
   const { pubDate } = channel;
   // Safe access to link with fallback to empty string
   const link = item.link?._?.trim() ?? '';
@@ -86,7 +94,7 @@ const rssItemV2Convert = (turndownService: TurndownService, channel: RssElement,
     link: link || undefined,
     content: turndownService.turndown(item['content:encoded']?._ ?? item.content?._ ?? ''),
     labels: R.uniq(asArray(item.category, { falsyAsEmpty: true }).filter((c) => isNotEmptyField(c)).map((c) => (c as { _: string })._.trim())),
-    pubDate: utcDate(sanitizeForMomentParsing(item.pubDate?._ ?? pubDate?._ ?? FROM_START_STR)),
+    ...convertItemDates(item.pubDate?._ ?? pubDate?._ ?? FROM_START_STR, ingestionDate),
   };
 };
 
@@ -116,21 +124,26 @@ export const rssHttpGetter = (ingestion: BasicStoreEntityIngestionRss): RssGette
  */
 const rssDataFilter = (items: DataItem[], current_state_date: Date | undefined): DataItem[] => {
   return items.filter((e) => isNotEmptyField(e.title))
-    .filter((e) => e.pubDate.isValid())
-    .filter((e) => isEmptyField(current_state_date) || e.pubDate.isAfter(current_state_date))
-    .sort((a, b) => a.pubDate.diff(b.pubDate));
+    .filter((e) => e.sourceDate.isValid())
+    .filter((e) => isEmptyField(current_state_date) || e.sourceDate.isAfter(current_state_date))
+    .sort((a, b) => a.sourceDate.diff(b.sourceDate));
 };
 
-export const rssDataParser = async (turndownService: TurndownService, data: convertableToString, current_state_date: Date | undefined): Promise<DataItem[]> => {
+export const rssDataParser = async (
+  turndownService: TurndownService,
+  data: convertableToString,
+  current_state_date: Date | undefined,
+  ingestionDate: Moment = utcDate(),
+): Promise<DataItem[]> => {
   const xmlData = await xmlParse(data, { explicitArray: false, trim: true, explicitCharkey: true, mergeAttrs: true });
   if (xmlData?.feed) { // Atom V1
     const entries = asArray(xmlData.feed.entry, { falsyAsEmpty: true });
-    const rssItems = entries.map((entry) => rssItemV1Convert(turndownService, xmlData.feed, entry));
+    const rssItems = entries.map((entry) => rssItemV1Convert(turndownService, xmlData.feed, entry, ingestionDate));
     return rssDataFilter(rssItems, current_state_date);
   }
   if (xmlData?.rss) { // Atom V2
     const channels = asArray(xmlData?.rss?.channel, { falsyAsEmpty: true });
-    const rssItems = channels.map((channel) => asArray(channel.item, { falsyAsEmpty: true }).map((item) => rssItemV2Convert(turndownService, channel, item))).flat();
+    const rssItems = channels.map((channel) => asArray(channel.item, { falsyAsEmpty: true }).map((item) => rssItemV2Convert(turndownService, channel, item, ingestionDate))).flat();
     return rssDataFilter(rssItems, current_state_date);
   }
   return [];
@@ -139,6 +152,7 @@ export const rssDataParser = async (turndownService: TurndownService, data: conv
 // One STIX report per RSS item, carrying the feed's author, markings and report types
 export const buildRssReportsBundle = (ingestion: BasicStoreEntityIngestionRss, items: DataItem[]): StixBundle => {
   const reports = items.map((item) => {
+    const sourceDate = item.sourceDate.toISOString();
     const report: any = {
       type: 'report',
       name: item.title,
@@ -149,11 +163,12 @@ export const buildRssReportsBundle = (ingestion: BasicStoreEntityIngestionRss, i
       report_types: ingestion.report_types,
       published: item.pubDate.toISOString(),
     };
-    report.id = generateStandardId(ENTITY_TYPE_CONTAINER_REPORT, report);
+    // An item dated in the future is ingested again at each run, with a later pubDate: only the date of the feed gives a stable id
+    report.id = generateStandardId(ENTITY_TYPE_CONTAINER_REPORT, { ...report, published: sourceDate });
     if (item.link) {
       report.external_references = [{
         source_name: item.title,
-        description: `${ingestion.name} ${item.title}. Retrieved ${item.pubDate.toISOString()}.`,
+        description: `${ingestion.name} ${item.title}. Retrieved ${sourceDate}.`,
         url: item.link,
       }];
     }
