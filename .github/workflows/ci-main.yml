@@ -210,6 +210,16 @@ jobs:
           override_branch: ${{ github.head_ref || github.ref_name }}
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
+      - name: Send Codecov notifications
+        if: ${{ always() && !cancelled() && needs.wf-backend-test.result == 'success' && needs.wf-frontend-quality.result == 'success' && needs.wf-frontend-test.result == 'success' && needs.wf-client-python-test.result == 'success' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          run_command: send-notifications
+          fail_ci_if_error: false
+          override_branch: ${{ github.head_ref || github.ref_name }}
+          override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
+
       - name: Coverage gate
         env:
           GH_TOKEN: ${{ github.token }}
