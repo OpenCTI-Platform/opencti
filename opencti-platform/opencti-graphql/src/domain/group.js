@@ -26,20 +26,37 @@ import { emptyPaginationResult } from '../database/utils';
 
 export const GROUP_DEFAULT = 'Default';
 
+const warnUsersCacheRefreshFailure = (err) => {
+  logApp.warn(
+    'Failed to refresh users cache after group update. Affected members may see stale data until their next session reload.',
+    { cause: err },
+  );
+};
+
+const findGroupMembersToRefresh = async (context, user, groupId) => {
+  try {
+    return await fullEntitiesThroughRelationsFromList(context, user, groupId, RELATION_MEMBER_OF, ENTITY_TYPE_USER);
+  } catch (err) {
+    warnUsersCacheRefreshFailure(err);
+    return [];
+  }
+};
+
+const notifyUsersCacheRefresh = async (user, members) => {
+  try {
+    await notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, members, user);
+  } catch (err) {
+    warnUsersCacheRefreshFailure(err);
+  }
+};
+
 /**
  * Refreshes the user cache for all members belonging to the given group.
  * This ensures user sessions are reloaded with up-to-date group permissions.
  */
 const groupUsersCacheRefresh = async (context, user, groupId) => {
-  try {
-    const members = await fullEntitiesThroughRelationsFromList(context, user, groupId, RELATION_MEMBER_OF, ENTITY_TYPE_USER);
-    await notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, members, user);
-  } catch (err) {
-    logApp.warn(
-      'Failed to refresh users cache after group update. Affected members may see stale data until their next session reload.',
-      { cause: err },
-    );
-  }
+  const members = await findGroupMembersToRefresh(context, user, groupId);
+  await notifyUsersCacheRefresh(user, members);
 };
 
 export const findById = (context, user, groupId) => {
@@ -183,7 +200,10 @@ export const membersPaginated = async (context, user, groupId, args) => {
 };
 
 export const groupDelete = async (context, user, groupId) => {
+  // Members must be loaded first: the member-of relations are deleted with the group
+  const members = await findGroupMembersToRefresh(context, user, groupId);
   const group = await deleteElementById(context, user, groupId, ENTITY_TYPE_GROUP);
+  await notifyUsersCacheRefresh(user, members);
   await publishUserAction({
     user,
     event_type: 'mutation',
