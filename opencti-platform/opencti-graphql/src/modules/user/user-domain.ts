@@ -3067,19 +3067,21 @@ const initAdmin = async (context: AuthContext, email: string, password: string, 
     // The password policy is checked above, following app:admin:secure_by_default
     existingAdmin = await createUser(context, SYSTEM_USER, userToCreate, { skipPasswordPolicy: true });
   }
-  // Create base token if needed
+  // Create base token if doesn't match any of the existing tokens or has no tokens
   const tokenId = 'base_token_' + OPENCTI_ADMIN_UUID;
-  const tokensWithoutBaseOne: Array<Omit<UserApiToken, 'expires_at'> & Partial<Pick<UserApiToken, 'expires_at'>>> = (existingAdmin!.api_tokens ?? []).filter((t) => t.id !== tokenId);
-  const now = DateTime.now().toUTC().toString();
-  const newToken = {
-    id: tokenId,
-    name: 'Base token',
-    hash: await generateTokenHmac(tokenValue),
-    created_at: now,
-    masked_token: maskToken(tokenValue),
-  };
-  tokensWithoutBaseOne.push(newToken);
-  const updates = [{ key: apiTokens.name, value: tokensWithoutBaseOne, operation: UPDATE_OPERATION_REPLACE as EditOperation }];
+  const existingTokens = existingAdmin!.api_tokens ?? [];
+  const hash = await generateTokenHmac(tokenValue);
+  const sameValue = existingTokens.find((t) => t.hash === hash);
+  if (sameValue?.id === tokenId) {
+    return; // Restart with the same configured value: nothing to change
+  }
+  // get tokens excluding the base one
+  const tokens: Array<Omit<UserApiToken, 'expires_at'> & Partial<Pick<UserApiToken, 'expires_at'>>> = existingTokens.filter((t) => t.id !== tokenId);
+  // only add base token if a token with the same hash doesn't exist
+  if (!sameValue) {
+    tokens.push({ id: tokenId, name: 'Base token', hash, created_at: DateTime.now().toUTC().toString(), masked_token: maskToken(tokenValue) });
+  }
+  const updates = [{ key: apiTokens.name, value: tokens, operation: UPDATE_OPERATION_REPLACE as EditOperation }];
   await updateAttribute(context, SYSTEM_USER, OPENCTI_ADMIN_UUID, ENTITY_TYPE_USER, updates);
 };
 
@@ -3096,8 +3098,8 @@ export const initializeAdminUser = async (context: AuthContext) => {
     if (!validator.isEmail(adminEmail)) {
       throw ConfigurationError('Email must be a valid email address');
     }
-    if (!validator.isUUID(adminToken)) {
-      throw ConfigurationError('Token must be a valid UUID');
+    if (!validator.isUUID(adminToken) && !validateOpenCtiToken(adminToken)) {
+      throw ConfigurationError('Token must be a valid UUID or OpenCTI token');
     }
     // Initialize the admin account
     await initAdmin(context, adminEmail, adminPassword, adminToken);
@@ -3348,6 +3350,13 @@ export const revokeUserTokenByAdmin = async (context: AuthContext, user: AuthUse
   return await revokeToken(context, user, userToEdit, tokenId, (token) => `revoked API token '${token.name}' for user '${userAuditLabel(userToEdit)}'`);
 };
 
+const TOKEN_PREFIX = 'flgrn_octi_tkn_';
+export const validateOpenCtiToken = (token: string | null | undefined): boolean => {
+  if (!token) return false;
+  const regex = new RegExp(`^${TOKEN_PREFIX}[A-Za-z0-9_-]{64}$`);
+  return regex.test(token);
+};
+
 /**
  * Generate a secure random token.
  * 48 bytes = 384 bits of entropy.
@@ -3356,7 +3365,7 @@ export const revokeUserTokenByAdmin = async (context: AuthContext, user: AuthUse
 export const generateSecureToken = async (): Promise<GeneratedToken> => {
   // 48 bytes -> base64 -> 64 chars
   const random = crypto.randomBytes(48).toString('base64url');
-  const token = `flgrn_octi_tkn_${random}`;
+  const token = `${TOKEN_PREFIX}${random}`;
   const hash = await generateTokenHmac(token);
   const masked_token = maskToken(token);
   return { token, hash, masked_token };
