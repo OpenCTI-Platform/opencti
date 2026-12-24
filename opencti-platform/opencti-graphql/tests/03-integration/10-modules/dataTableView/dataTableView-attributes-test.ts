@@ -4,6 +4,7 @@ import { USER_PARTICIPATE } from '../../../utils/testQuery';
 import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUserWithSuccess } from '../../../utils/testQueryHelper';
 import { MARKING_TLP_AMBER } from '../../../../src/schema/identifier';
 import { MAX_ROWS } from '../../../../src/modules/dataTableView/dataTableView-attributes';
+import { isRuntimeSortEnable } from '../../../../src/database/engine';
 
 const ATTRIBUTES_QUERY = gql`
   query dataTableAttributes($entityType: String!) {
@@ -99,8 +100,8 @@ describe('DataTableView attributes of the rows', () => {
     const sortable = Object.fromEntries(result.data?.dataTableAttributes.map(({ name, sortable: isSortable }: { name: string; sortable: boolean }) => [name, isSortable]));
     expect(sortable.first_seen).toBe(true);
     expect(sortable.capabilities).toBe(true);
-    // Sorted by a script of Elasticsearch, the search engine of the tests.
-    expect(sortable.createdBy).toBe(true);
+    // Sorted by a script of the search engine, which OpenSearch does not run.
+    expect(sortable.createdBy).toBe(isRuntimeSortEnable());
     expect(sortable.description).toBe(false);
     expect(sortable.objectLabel).toBe(false);
   });
@@ -114,8 +115,10 @@ describe('DataTableView attributes of the rows', () => {
     expect(await sorted('first_seen', 'desc')).toEqual(['dtv-attr-malware', 'dtv-attr-amber-malware']);
     expect(await sorted('first_seen', 'asc')).toEqual(['dtv-attr-amber-malware', 'dtv-attr-malware']);
     // Sorted by the name of the author (a script of the search engine): no author is an empty name.
-    expect(await sorted('createdBy', 'desc')).toEqual(['dtv-attr-malware', 'dtv-attr-amber-malware']);
-    expect(await sorted('createdBy', 'asc')).toEqual(['dtv-attr-amber-malware', 'dtv-attr-malware']);
+    if (isRuntimeSortEnable()) {
+      expect(await sorted('createdBy', 'desc')).toEqual(['dtv-attr-malware', 'dtv-attr-amber-malware']);
+      expect(await sorted('createdBy', 'asc')).toEqual(['dtv-attr-amber-malware', 'dtv-attr-malware']);
+    }
     // Multiple values: sorted by the smallest one ascending, by the largest one descending.
     expect(await sorted('capabilities', 'asc')).toHaveLength(2);
   });
