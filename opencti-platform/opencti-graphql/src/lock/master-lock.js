@@ -61,10 +61,14 @@ export const initLockFork = () => {
         logApp.warn('[LOCKING] Locking message with invalid operation', { key: messageKey });
       }
     });
-    lockProcess.forked.on('exit', (code) => {
+    lockProcess.forked.on('exit', (code, signal) => {
       // If exit is detected, exit the parent process
       // It should not happen in standard situation
-      process.exit(code);
+      if (code !== 0) {
+        logApp.error('[LOCKING] Child locking process died, stopping the platform', { code, signal, max_memory: CHILD_PROCESS_MEMORY });
+      }
+      // The code is null when the child is killed by a signal, an out of memory for example
+      process.exit(code ?? 1);
     });
     logApp.info('[LOCKING] Locking fork process started');
   } else {

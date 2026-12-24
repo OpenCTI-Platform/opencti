@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'events';
 import { GraphQLError } from 'graphql';
 import { ExecutionError } from '@sesamecare-oss/redlock';
@@ -13,6 +13,7 @@ class FakeForkedProcess extends EventEmitter {
 const initChildLock = async () => {
   const fakeForkedProcess = new FakeForkedProcess();
   const warn = vi.fn();
+  const error = vi.fn();
 
   vi.doMock('child_process', () => ({
     fork: vi.fn(() => fakeForkedProcess),
@@ -32,13 +33,14 @@ const initChildLock = async () => {
         ...actual.logApp,
         info: vi.fn(),
         warn,
+        error,
       },
     };
   });
 
   const masterLock = await import('../../../src/lock/master-lock');
   masterLock.initLockFork();
-  return { fakeForkedProcess, warn, lockResources: masterLock.lockResources };
+  return { fakeForkedProcess, warn, error, lockResources: masterLock.lockResources };
 };
 
 // The child answers over IPC with the default json serialization
@@ -50,6 +52,10 @@ describe('master-lock', () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('should warn when receiving malformed child message', async () => {
@@ -111,5 +117,31 @@ describe('master-lock', () => {
     const rejection = await unlockPromise.catch((err: unknown) => err);
     expect(rejection).toBeInstanceOf(Error);
     expect((rejection as Error).message).toBe('Synthetic unlock failure');
+  });
+
+  it.each([
+    { code: null, signal: 'SIGABRT', exitStatus: 1 },
+    { code: 3, signal: null, exitStatus: 3 },
+  ])('should log an error and exit with status $exitStatus when the child dies with code $code and signal $signal', async ({ code, signal, exitStatus }) => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    const { fakeForkedProcess, error } = await initChildLock();
+
+    fakeForkedProcess.emit('exit', code, signal);
+
+    expect(exit).toHaveBeenCalledExactlyOnceWith(exitStatus);
+    expect(error).toHaveBeenCalledExactlyOnceWith(
+      '[LOCKING] Child locking process died, stopping the platform',
+      { code, signal, max_memory: '256' },
+    );
+  });
+
+  it('should exit with status 0 without logging an error when the child exits normally', async () => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    const { fakeForkedProcess, error } = await initChildLock();
+
+    fakeForkedProcess.emit('exit', 0, null);
+
+    expect(exit).toHaveBeenCalledExactlyOnceWith(0);
+    expect(error).not.toHaveBeenCalled();
   });
 });
