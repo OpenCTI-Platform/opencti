@@ -20,9 +20,9 @@ const PLATFORM_USAGE_METRICS_MANAGER_KEY = conf.get('platform_usage_metrics_mana
 // "usage_metrics_interval" is the one interval that drives both how often this manager
 // recomputes and how often every node polls the resulting shared value.
 const SCHEDULE_TIME = conf.get('app:health_monitoring:usage_metrics_interval') ?? DEFAULT_USAGE_METRICS_INTERVAL_MS;
-// Expiring the shared value with the collection interval is what makes exactly one
-// node recompute per cycle cluster-wide, the others reading the still valid payload.
-const USAGE_METRICS_TTL_SECONDS = Math.max(1, Math.round(SCHEDULE_TIME / 1000));
+// The shared value outlives one interval so it never expires between two ticks, whatever the collection duration:
+// the cross-node deduplication relies on its collection date instead (see platformUsageMetricsHandler).
+const USAGE_METRICS_TTL_SECONDS = Math.max(2, Math.round((2 * SCHEDULE_TIME) / 1000));
 
 // A failed collection resets the metric to null so neither Prometheus nor the
 // health endpoint reports a stale value as if it were freshly measured.
@@ -64,16 +64,21 @@ export const computeUsageMetrics = async (): Promise<PlatformUsageMetrics> => {
   return metrics;
 };
 
+const isFreshlyPublished = (cached: object | null): boolean => {
+  const collectedAt = (cached as { collected_at?: unknown } | null)?.collected_at;
+  return typeof collectedAt === 'number' && Date.now() - collectedAt < SCHEDULE_TIME / 2;
+};
+
 // The cron manager already guarantees at most one node runs this per tick, but nothing
-// synchronizes node timers with each other: re-check the shared cache before collecting,
-// so a node that ticks moments after another just published doesn't recompute for nothing.
+// synchronizes node timers with each other: skip when another node just published, so a node
+// that ticks moments after another doesn't recompute for nothing.
 export const platformUsageMetricsHandler = async (): Promise<void> => {
-  const alreadyPublished = parseCachedUsageMetrics(await redisGetPlatformUsageMetrics());
-  if (alreadyPublished !== null) {
+  const cached = await redisGetPlatformUsageMetrics();
+  if (parseCachedUsageMetrics(cached) !== null && isFreshlyPublished(cached)) {
     return;
   }
   const metrics = await computeUsageMetrics();
-  await redisSetPlatformUsageMetrics(metrics, USAGE_METRICS_TTL_SECONDS);
+  await redisSetPlatformUsageMetrics({ ...metrics, collected_at: Date.now() }, USAGE_METRICS_TTL_SECONDS);
 };
 
 const PLATFORM_USAGE_METRICS_MANAGER_DEFINITION: ManagerDefinition = {

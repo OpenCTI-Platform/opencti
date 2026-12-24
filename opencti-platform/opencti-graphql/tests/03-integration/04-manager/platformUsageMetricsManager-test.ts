@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { computeUsageMetrics } from '../../../src/manager/platformUsageMetricsManager';
-import { redisSetPlatformUsageMetrics } from '../../../src/database/redis';
-import { ENGINE_STATUSES } from '../../../src/telemetry/platformHealthMetrics';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { computeUsageMetrics, platformUsageMetricsHandler } from '../../../src/manager/platformUsageMetricsManager';
+import { redisGetPlatformUsageMetrics, redisSetPlatformUsageMetrics } from '../../../src/database/redis';
+import { DEFAULT_USAGE_METRICS_INTERVAL_MS, ENGINE_STATUSES } from '../../../src/telemetry/platformHealthMetrics';
 import { buildXtmOneHealthSnapshot } from '../../../src/modules/xtm/one/xtm-one-health';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 
@@ -28,5 +28,34 @@ describe('Platform usage metrics manager', () => {
     expect(ENGINE_STATUSES).toContain(snapshot.search_engine?.status);
     expect(snapshot.connectors).toEqual(expect.any(Array));
     expect(snapshot.rabbitmq).toEqual({ queue_messages: expect.any(Number), consumers: expect.any(Number) });
+  });
+
+  describe('refresh of the published metrics', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('should refresh at the first scheduled tick the value collected at start, without leaving a gap', async () => {
+      const metrics = await computeUsageMetrics();
+      const collectedAtStart = Date.now();
+      await redisSetPlatformUsageMetrics({ ...metrics, collected_at: collectedAtStart }, 600);
+
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(collectedAtStart + DEFAULT_USAGE_METRICS_INTERVAL_MS - 1000);
+      await platformUsageMetricsHandler();
+
+      const refreshed = await redisGetPlatformUsageMetrics() as { collected_at: number };
+      expect(refreshed.collected_at).toBeGreaterThan(collectedAtStart);
+    });
+
+    it('should not collect again a value another node just published', async () => {
+      const metrics = await computeUsageMetrics();
+      const collectedAt = Date.now();
+      await redisSetPlatformUsageMetrics({ ...metrics, collected_at: collectedAt }, 600);
+
+      await platformUsageMetricsHandler();
+
+      expect(await redisGetPlatformUsageMetrics()).toMatchObject({ collected_at: collectedAt });
+    });
   });
 });
