@@ -466,6 +466,12 @@ const InvestigationGraphComponent = ({
     rebuildGraphData,
   } = useGraphInteractions();
 
+  // Values of the last render: addInGraph awaits its requests, so it ends several renders after the one it started in.
+  const latestGraph = useRef({ rawObjects, rebuildGraphData });
+  useEffect(() => {
+    latestGraph.current = { rawObjects, rebuildGraphData };
+  });
+
   const investigation = useFragment(investigationGraphFragment, dataInvestigation);
 
   // Held here, not in the matrix, which unmounts on the graph view: the toolbar settings survive a view switch.
@@ -514,6 +520,7 @@ const InvestigationGraphComponent = ({
     ids: string[],
     operation: 'add' | 'remove' | 'replace',
     onCompleted?: () => void,
+    onError?: (error: Error) => void,
   ) => {
     commitUpdateEntities({
       variables: {
@@ -525,6 +532,7 @@ const InvestigationGraphComponent = ({
         }],
       },
       onCompleted,
+      onError,
     });
   };
 
@@ -532,12 +540,17 @@ const InvestigationGraphComponent = ({
     updateInvestigationEntitiesGraph([rel.id], 'add', () => addLink(rel));
   };
 
-  const addInGraph: GraphToolbarProps['onInvestigationExpand'] = async (newObjects) => {
-    updateInvestigationEntitiesGraph(newObjects.map((o) => o.id), 'add');
-    rebuildGraphData([
-      ...rawObjects,
-      ...await fetchMetaObjectsCount(newObjects),
-    ]);
+  const addInGraph = async (newObjects: ObjectToParse[], signal?: AbortSignal) => {
+    // Saved only once ready: a failure leaves the investigation as it was.
+    const objectsWithCounts = await fetchMetaObjectsCount(newObjects);
+    signal?.throwIfAborted();
+    // Drawn only once saved, so that the graph shows what a reload gives back.
+    await new Promise<void>((resolve, reject) => {
+      updateInvestigationEntitiesGraph(newObjects.map((o) => o.id), 'add', () => resolve(), reject);
+    });
+    const { rawObjects: currentObjects, rebuildGraphData: rebuild } = latestGraph.current;
+    const currentIds = new Set(currentObjects.map((o) => o.id));
+    rebuild([...currentObjects, ...objectsWithCounts.filter((o) => !currentIds.has(o.id))]);
   };
 
   const removeInGraph: GraphToolbarProps['onRemove'] = (ids, onCompleted) => {
@@ -558,13 +571,13 @@ const InvestigationGraphComponent = ({
     removeInGraph(ids, onCompleted);
   };
 
-  const expand: GraphToolbarProps['onInvestigationExpand'] = (newObjects) => {
+  const expand = async (newObjects: ObjectToParse[], signal?: AbortSignal) => {
+    await addInGraph(newObjects, signal);
     addInvestigationOpInStack({
       type: 'expand',
       dateTime: new Date().getTime(),
       objectsIds: newObjects.map((e) => e.id),
     });
-    addInGraph(newObjects);
   };
 
   const rollback: GraphToolbarProps['onInvestigationRollback'] = () => {

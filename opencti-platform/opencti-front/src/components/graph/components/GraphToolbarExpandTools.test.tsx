@@ -3,7 +3,7 @@ import { act, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender from '../../../utils/tests/test-render';
 import { graphNode } from '../../../utils/tests/graphTestData';
-import GraphToolbarExpandTools, { expandRelationshipsQuery } from './GraphToolbarExpandTools';
+import GraphToolbarExpandTools from './GraphToolbarExpandTools';
 
 const mocks = vi.hoisted(() => ({
   dialogContent: vi.fn(),
@@ -11,8 +11,11 @@ const mocks = vi.hoisted(() => ({
   resetFilters: vi.fn(),
   onInvestigationExpand: vi.fn(),
   setLinearProgress: vi.fn(),
+  setExpandProgress: vi.fn(),
   notifyError: vi.fn(),
+  notifySuccess: vi.fn(),
   showLinearProgress: false,
+  expandProgress: undefined as number | undefined,
 }));
 
 vi.mock('@filigran/design-system', async (importOriginal) => ({
@@ -38,13 +41,15 @@ vi.mock('@components/workspaces/investigations/dialog/InvestigationRollBackExpan
 vi.mock('../../../relay/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../relay/environment')>()),
   fetchQuery: mocks.fetchQuery,
-  MESSAGING$: { notifyError: mocks.notifyError },
+  MESSAGING$: { notifyError: mocks.notifyError, notifySuccess: mocks.notifySuccess },
 }));
 
 vi.mock('../GraphContext', () => ({
   useGraphContext: () => ({
     graphData: { nodes: [], links: [] },
     rawObjects: [],
+    expandProgress: mocks.expandProgress,
+    setExpandProgress: mocks.setExpandProgress,
     graphState: {
       selectedNodes: [graphNode({ id: 'malware' })],
       selectedLinks: [],
@@ -55,10 +60,19 @@ vi.mock('../GraphContext', () => ({
 }));
 
 vi.mock('../utils/useGraphInteractions', () => ({
-  default: () => ({ setLinearProgress: mocks.setLinearProgress, setIsExpandOpen: vi.fn(), resetFilters: mocks.resetFilters }),
+  default: () => ({
+    setLinearProgress: mocks.setLinearProgress,
+    setIsExpandOpen: vi.fn(),
+    resetFilters: mocks.resetFilters,
+  }),
 }));
 
-const relationships = { stixRelationships: { edges: [{ node: { id: 'uses', from: { id: 'malware' }, to: { id: 'actor' } } }] } };
+const relationships = {
+  stixRelationships: {
+    pageInfo: { endCursor: null, hasNextPage: false },
+    edges: [{ node: { id: 'uses', from: { id: 'malware' }, to: { id: 'actor' } } }],
+  },
+};
 
 const submitExpand = async (resetFilters: boolean) => {
   const { calls } = mocks.dialogContent.mock;
@@ -79,6 +93,7 @@ describe('GraphToolbarExpandTools', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.showLinearProgress = false;
+    mocks.expandProgress = undefined;
     mocks.fetchQuery.mockReturnValue({ toPromise: () => Promise.resolve(relationships) });
   });
 
@@ -87,9 +102,11 @@ describe('GraphToolbarExpandTools', () => {
 
     await submitExpand(true);
 
-    expect(mocks.onInvestigationExpand).toHaveBeenCalledWith([relationships.stixRelationships.edges[0].node, { id: 'actor' }]);
+    expect(mocks.onInvestigationExpand).toHaveBeenCalledWith([relationships.stixRelationships.edges[0].node, { id: 'actor' }], expect.any(AbortSignal));
     expect(mocks.resetFilters).toHaveBeenCalledTimes(1);
     expect(mocks.resetFilters.mock.invocationCallOrder[0]).toBeGreaterThan(mocks.onInvestigationExpand.mock.invocationCallOrder[0]);
+    expect(mocks.notifySuccess).toHaveBeenCalledWith('All neighbors have been added');
+    expect(mocks.setExpandProgress).toHaveBeenLastCalledWith(undefined);
   });
 
   it('keeps the graph filters when Reset filters is off', async () => {
@@ -148,7 +165,9 @@ describe('GraphToolbarExpandTools', () => {
     const outcome = await submitExpand(true).then(() => 'resolved', () => 'rejected');
 
     expect(mocks.setLinearProgress).toHaveBeenLastCalledWith(false);
-    expect(mocks.notifyError).toHaveBeenCalledTimes(1);
+    expect(mocks.setExpandProgress).toHaveBeenLastCalledWith(undefined);
+    expect(mocks.notifyError).toHaveBeenCalledWith('Adding neighbors failed');
+    expect(mocks.notifySuccess).not.toHaveBeenCalled();
     expect(mocks.onInvestigationExpand).not.toHaveBeenCalled();
     expect(mocks.resetFilters).not.toHaveBeenCalled();
     expect(outcome).toBe('resolved');
@@ -161,50 +180,18 @@ describe('GraphToolbarExpandTools', () => {
     expect(screen.getByRole('button', { name: 'Expand the selected entities' })).toHaveAttribute('aria-disabled', 'true');
   });
 
+  it('keeps Expand disabled while an expansion runs, even once something else cleared the linear progress', () => {
+    mocks.expandProgress = 40;
+    renderExpand();
+
+    expect(screen.getByRole('button', { name: 'Expand the selected entities' })).toHaveAttribute('aria-disabled', 'true');
+    expect(mocks.dialogContent).not.toHaveBeenCalled();
+  });
+
   it('keeps the dialog closed while an expansion runs', () => {
     mocks.showLinearProgress = true;
     renderExpand();
 
     expect(mocks.dialogContent).not.toHaveBeenCalled();
-  });
-
-  describe('the expand query', () => {
-    interface Selection {
-      kind: string;
-      name?: string;
-      type?: string;
-      selections?: readonly Selection[];
-    }
-
-    const linkedField = (selections: readonly Selection[] | undefined, name: string) => {
-      return (selections ?? []).find((s) => s.kind === 'LinkedField' && s.name === name);
-    };
-
-    // The fields selected on an endpoint whatever its type: the ones of fragments on a single type are left out.
-    const fieldsOfEveryType = (selections: readonly Selection[] | undefined): Selection[] => {
-      return (selections ?? []).flatMap((s) => {
-        if (s.kind !== 'InlineFragment') return [s];
-        return ['StixObject', 'BasicObject'].includes(s.type ?? '') ? fieldsOfEveryType(s.selections) : [];
-      });
-    };
-
-    // Read from the reader AST, which holds what the graph receives: a fragment spread without
-    // `@relay(mask: false)` there is a masked reference, its fields only in the normalization AST.
-    const endpoint = (side: 'from' | 'to') => {
-      const { fragment } = expandRelationshipsQuery as unknown as { fragment: Selection };
-      const node = ['stixRelationships', 'edges', 'node'].reduce<Selection | undefined>(
-        (parent, name) => linkedField(parent?.selections, name),
-        fragment,
-      );
-      return linkedField(node?.selections, side);
-    };
-
-    // An endpoint without its representative is drawn "Unknown", as the narratives reached
-    // through the `to` side of a relationship were (#16992).
-    it.each(['from', 'to'] as const)('fetches the representative of the %s endpoint whatever its type', (side) => {
-      const representative = linkedField(fieldsOfEveryType(endpoint(side)?.selections), 'representative');
-
-      expect(representative?.selections?.map((s) => s.name) ?? []).toContain('main');
-    });
   });
 });

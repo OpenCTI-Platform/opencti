@@ -1161,6 +1161,28 @@
       "files": [
         "opencti-platform/opencti-front/src/private/components/workspaces/investigations/StartInvestigationDialog.tsx"
       ]
+    },
+    {
+      "component": "Alert",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "graph experience: how far along the expansion of an investigation is (\"Adding neighbors: 12%\"), info severity, floating over the graph canvas at the place of the graph loading alert. Default elevation.",
+      "files": [
+        "opencti-platform/opencti-front/src/components/graph/components/GraphExpandProgress.tsx"
+      ]
+    },
+    {
+      "component": "ProgressBar",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "graph experience: the bar of the expansion progress, in the description of its Alert, named by the counter of the title (RULE-01, aria-labelledby), value converted to a percentage (RULE-02).",
+      "files": [
+        "opencti-platform/opencti-front/src/components/graph/components/GraphExpandProgress.tsx"
+      ]
     }
   ]
 }

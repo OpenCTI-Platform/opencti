@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   form: vi.fn(),
   resetFilters: vi.fn(),
   expandWorks: vi.fn(),
+  onDismiss: vi.fn(),
 }));
 
 vi.mock('@filigran/design-system', async (importOriginal) => ({
@@ -66,7 +67,7 @@ const renderExpand = () => testRender(
     canEdit
     works={works}
     onClose={() => {}}
-    onDismiss={() => {}}
+    onDismiss={mocks.onDismiss}
   />,
 );
 
@@ -81,6 +82,7 @@ describe('InvestigationEnrichmentExpand', () => {
     expect(mocks.expandWorks).toHaveBeenCalled();
     expect(mocks.resetFilters).toHaveBeenCalledTimes(1);
     expect(mocks.resetFilters.mock.invocationCallOrder[0]).toBeGreaterThan(mocks.expandWorks.mock.invocationCallOrder[0]);
+    expect(mocks.onDismiss).toHaveBeenCalledWith(['work-1']);
   });
 
   it('keeps the graph filters when Reset filters is off', async () => {
@@ -92,12 +94,13 @@ describe('InvestigationEnrichmentExpand', () => {
     expect(mocks.resetFilters).not.toHaveBeenCalled();
   });
 
-  it('keeps the graph filters when the expand fails', async () => {
+  it('keeps the graph filters, and the works to review, when the expand fails', async () => {
     mocks.expandWorks.mockRejectedValueOnce(new Error('expand failed'));
     renderExpand();
 
     await expect(submitExpand(true)).rejects.toThrow('expand failed');
 
     expect(mocks.resetFilters).not.toHaveBeenCalled();
+    expect(mocks.onDismiss).not.toHaveBeenCalled();
   });
 });
