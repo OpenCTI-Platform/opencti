@@ -1,5 +1,5 @@
 import React, { ComponentProps } from 'react';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender, { createMockUserContext } from '../../../utils/tests/test-render';
 import DataTableToolBar from './DataTableToolBar';
@@ -204,6 +204,35 @@ describe('DataTableToolBar', () => {
         }],
       });
     });
+
+    it('clears the Values search text after selecting an option', async () => {
+      mocks.fetchQuery.mockReturnValue({
+        toPromise: () => Promise.resolve({
+          members: { edges: [{ node: { id: 'user-2', name: 'Analyst', entity_type: 'User' } }] },
+        }),
+      });
+      const { user } = testRender(toolbar({ numberOfSelectedElements: 2, selectedElements: incidents }), { userContext });
+
+      await openFieldList(user, 'Add');
+      await user.click(screen.getByRole('option', { name: 'Assignees' }));
+
+      const valuesInput = screen.getByRole('combobox', { name: 'Values' });
+      await user.click(valuesInput);
+      await user.type(valuesInput, 'Anal');
+      await user.click(await screen.findByRole('option', { name: 'Analyst' }));
+
+      // The leftover search text is gone and the selection is still applied.
+      expect(valuesInput).toHaveValue('');
+
+      await user.click(screen.getByRole('button', { name: 'Update' }));
+      expect(lastTask()).toMatchObject({
+        display: true,
+        actions: [{
+          type: 'ADD',
+          context: { field: 'object-assignee', type: 'RELATION', values: [{ value: 'user-2' }] },
+        }],
+      });
+    });
   });
 
   describe('start an investigation', () => {
@@ -272,6 +301,76 @@ describe('DataTableToolBar', () => {
       testRender(toolbar(props), { userContext: context });
 
       expect(startButton()).not.toBeInTheDocument();
+    });
+  });
+
+  describe('values comboboxes', () => {
+    // The share dialogs are gated behind a valid enterprise license.
+    const eeUserContext = createMockUserContext({
+      me: { id: 'user-1', capabilities: [{ name: 'BYPASS' }], draftContext: null },
+      settings: { platform_enterprise_edition: { license_validated: true }, platform_feature_flags: [], platform_user_statuses: [] },
+      platformModuleHelpers: { isRuleEngineEnable: () => true },
+      schema: { scos: [], sdos: [], scrs: [], filterKeysSchema: new Map() },
+    });
+
+    it('searches the list again when reopening a containers list after a selection', async () => {
+      mocks.fetchQuery.mockImplementation((_query, variables) => ({
+        toPromise: () => Promise.resolve({
+          containers: {
+            edges: variables?.search
+              ? [{ node: { id: 'container-apt', representative: { main: 'APT report' }, entity_type: 'Report' } }]
+              : [{ node: { id: 'container-all', representative: { main: 'All report' }, entity_type: 'Report' } }],
+          },
+        }),
+      }));
+      const { user } = testRender(toolbar(), { userContext });
+
+      fireEvent.click(toolbarButton('Add in container'));
+      const valuesInput = screen.getByRole('combobox', { name: 'Values' });
+      await user.click(valuesInput);
+      await user.type(valuesInput, 'APT');
+      await user.click(await screen.findByRole('option', { name: 'APT report' }));
+
+      // The leftover search text is gone and the selection is still applied.
+      expect(valuesInput).toHaveValue('');
+
+      // Selecting searched again with the emptied text, so reopening the list
+      // shows the unfiltered options instead of the previous search's matches.
+      await waitFor(() => expect(mocks.fetchQuery).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ search: '' }),
+      ));
+      await user.click(valuesInput);
+      expect(await screen.findByRole('option', { name: 'All report' })).toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: 'APT report' })).not.toBeInTheDocument();
+    });
+
+    it('searches the organizations again after a selection in the share dialog', async () => {
+      mocks.fetchQuery.mockReturnValue({
+        toPromise: () => Promise.resolve({
+          organizations: {
+            edges: [
+              { node: { id: 'org-2', representative: { main: 'Org B' }, entity_type: 'Organization' } },
+            ],
+          },
+        }),
+      });
+      const { user } = testRender(toolbar(), { userContext: eeUserContext });
+
+      // The share and unshare buttons are the only two named 'input' in the toolbar.
+      fireEvent.click(within(screen.getByTestId('opencti-toolbar')).getAllByRole('button', { name: 'input' })[0]);
+      const valuesInput = await screen.findByRole('combobox', { name: 'Values' });
+      await user.click(valuesInput);
+      await user.type(valuesInput, 'Org');
+      await user.click(await screen.findByRole('option', { name: 'Org B' }));
+
+      // The leftover search text is gone in the share dialog too, and the last
+      // search ran with the emptied text so the options are no longer filtered.
+      expect(valuesInput).toHaveValue('');
+      await waitFor(() => expect(mocks.fetchQuery).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ search: '' }),
+      ));
     });
   });
 });
