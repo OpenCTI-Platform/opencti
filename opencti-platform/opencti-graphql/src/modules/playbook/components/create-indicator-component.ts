@@ -20,6 +20,7 @@ import {
 import type { StixCoreObject, StixCyberObject, StixObject } from '../../../types/stix-2-1-common';
 import { STIX_EXT_OCTI, STIX_EXT_OCTI_SCO } from '../../../types/stix-2-1-extensions';
 import { fullRelationsList } from '../../../database/middleware-loader';
+import { collectWithLargeLoadWarning, createLargeLoadWarning } from '../playbook-step-logs';
 import { isEmptyField, isNotEmptyField, READ_RELATIONSHIPS_INDICES } from '../../../database/utils';
 import { stixLoadByIds } from '../../../database/middleware';
 import { isStixCyberObservable } from '../../../schema/stixCyberObservable';
@@ -85,9 +86,10 @@ export const PLAYBOOK_CREATE_INDICATOR_COMPONENT: PlaybookComponent<CreateIndica
     const schemaElement = { properties: { types: { items: { oneOf: elements } } } };
     return R.mergeDeepRight<JSONSchemaType<CreateIndicatorConfiguration>, any>(PLAYBOOK_CREATE_INDICATOR_COMPONENT_SCHEMA, schemaElement);
   },
-  executor: async ({ playbookNode, dataInstanceId, bundle }) => {
+  executor: async ({ playbookId, executionId, playbookNode, dataInstanceId, bundle }) => {
     const { applyToElements, applyWithFilters, wrap_in_container, types } = playbookNode.configuration;
     const context = executionContext('playbook_components');
+    const warnOnLargeLoad = createLargeLoadWarning({ playbookId, executionId, stepId: playbookNode.id, stepName: playbookNode.name });
     const baseData = extractBundleBaseElement(dataInstanceId, bundle);
     const scopedElements = bundle.objects.filter(
       (object) => isBundleElementInScope(object, applyToElements, dataInstanceId),
@@ -220,7 +222,8 @@ export const PLAYBOOK_CREATE_INDICATOR_COMPONENT: PlaybookComponent<CreateIndica
           }
           // Resolve relationships in database
           if (isNotEmptyField(id)) {
-            const relationsOfObservables = await fullRelationsList(
+            const relationsOfObservables: StoreRelation[] = [];
+            await fullRelationsList(
               context,
               AUTOMATION_MANAGER_USER,
               ABSTRACT_STIX_CORE_RELATIONSHIP,
@@ -237,9 +240,11 @@ export const PLAYBOOK_CREATE_INDICATOR_COMPONENT: PlaybookComponent<CreateIndica
                 ],
                 baseData: true,
                 indices: READ_RELATIONSHIPS_INDICES,
+                callback: collectWithLargeLoadWarning(relationsOfObservables, warnOnLargeLoad),
               },
-            ) as StoreRelation[];
+            );
             const idsToResolve = R.uniq(relationsOfObservables.map((r) => r.toId));
+            await warnOnLargeLoad(idsToResolve.length);
             const elements = await stixLoadByIds(context, AUTOMATION_MANAGER_USER, idsToResolve);
             for (let indexElements = 0; indexElements < elements.length; indexElements += 1) {
               const element = elements[indexElements] as StixCoreObject;

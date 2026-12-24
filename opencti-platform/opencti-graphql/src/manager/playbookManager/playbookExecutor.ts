@@ -11,12 +11,15 @@ import { PLAYBOOK_COMPONENTS } from '../../modules/playbook/playbook-components'
 import type { StreamDataEvent } from '../../types/event';
 import { isDebugPlaybook } from './playbookManagerUtils';
 import { addPlaybookExecutionCount } from '../telemetryManager';
+import { findPlaybookName } from '../../modules/playbook/playbook-step-logs';
 
 // Only way to force the step_literal checking
 // Don't try to understand, just trust
 function keyStep<V>(k: `step_${string}`, v: V): { [P in `step_${string}`]: V } {
   return { [k]: v } as any; // Trust the entry checking
 }
+
+const STEP_STILL_RUNNING_WARNING_PERIOD = 5 * 60 * 1000; // 5 minutes
 
 type ObservationFn = {
   message: string;
@@ -101,6 +104,22 @@ export const playbookExecutor = async ({
   if (nextStep.component.is_internal || isExternalCallback) {
     let execution: PlaybookExecution;
     const baseBundle = structuredClone(isExternalCallback ? previousStepBundle : bundle);
+    // A step that never ends leaves no execution trace, say which one is running
+    const runningSince = Date.now();
+    const warnStillRunning = async () => {
+      const elapsed = Date.now() - runningSince;
+      logApp.warn('[OPENCTI-MODULE] Playbook manager step still running', {
+        manager: 'PLAYBOOK_MANAGER',
+        playbookId,
+        playbook_name: await findPlaybookName(playbookId),
+        executionId,
+        eventId,
+        stepId: nextStep.instance.id,
+        step_name: nextStep.instance.name,
+        elapsed_ms: elapsed,
+      });
+    };
+    const stillRunningWarning = setInterval(() => void warnStillRunning(), STEP_STILL_RUNNING_WARNING_PERIOD);
     try {
       execution = await nextStep.component.executor({
         event,
@@ -112,7 +131,7 @@ export const playbookExecutor = async ({
         previousStepBundle,
         playbookNode: instanceWithConfig,
         bundle,
-      });
+      }).finally(() => clearInterval(stillRunningWarning));
       // Execution was done correctly, log the step
       // For internal component, register directly the observability
       const end = utcDate();
@@ -235,8 +254,9 @@ export const playbookExecutor = async ({
           unlessRecorded: true,
         });
       }
-    } catch (_notifyError) {
-      // For now any problem sending in notification will not be tracked
+    } catch (error) {
+      // Not recorded in the execution trace, the log is the only sign of the failure
+      logApp.warn('[OPENCTI-MODULE] Playbook manager asynchronous step error', { cause: error, manager: 'PLAYBOOK_MANAGER', playbookId, executionId, stepId: nextStep.instance.id, step_name: nextStep.instance.name });
     }
   }
 };

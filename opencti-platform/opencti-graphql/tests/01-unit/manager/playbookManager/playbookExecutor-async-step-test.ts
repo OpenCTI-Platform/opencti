@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // ── Mocks (declared before the SUT import) ──────────────────────────────
 
@@ -18,6 +18,10 @@ vi.mock('../../../../src/manager/telemetryManager', () => ({
   addPlaybookExecutionCount: vi.fn(),
 }));
 
+vi.mock('../../../../src/modules/playbook/playbook-step-logs', () => ({
+  findPlaybookName: vi.fn(async () => 'My playbook'),
+}));
+
 vi.mock('../../../../src/config/conf', () => ({
   logApp: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
@@ -26,6 +30,7 @@ vi.mock('../../../../src/config/conf', () => ({
 
 import { playbookExecutor } from '../../../../src/manager/playbookManager/playbookExecutor';
 import { redisPlaybookUpdate } from '../../../../src/database/redis';
+import { logApp } from '../../../../src/config/conf';
 import { PLAYBOOK_COMPONENTS } from '../../../../src/modules/playbook/playbook-components';
 import type { ComponentDefinition, PlaybookComponent } from '../../../../src/modules/playbook/playbook-types';
 import type { StixBundle } from '../../../../src/types/stix-2-1-common';
@@ -117,6 +122,24 @@ describe('playbookExecutor and asynchronous steps', () => {
     expect(redisPlaybookUpdate).not.toHaveBeenCalled();
   });
 
+  it('warns when an asynchronous step fails to notify', async () => {
+    const failure = new Error('notification failure');
+    const step = component({ is_internal: false, notify: vi.fn(async () => {
+      throw failure;
+    }) });
+
+    await expect(run(step)).resolves.toBeUndefined();
+
+    expect(logApp.warn).toHaveBeenCalledExactlyOnceWith('[OPENCTI-MODULE] Playbook manager asynchronous step error', {
+      cause: failure,
+      manager: 'PLAYBOOK_MANAGER',
+      playbookId: 'playbook-id',
+      executionId: 'execution-id',
+      stepId: 'step',
+      step_name: 'step',
+    });
+  });
+
   it('records the end of the asynchronous step when it resumes', async () => {
     const step = component({ is_internal: false, notify: vi.fn(), executor: vi.fn(async ({ bundle }) => ({ output_port: 'out', bundle })) });
 
@@ -126,5 +149,50 @@ describe('playbookExecutor and asynchronous steps', () => {
     const [end] = recorded();
     expect(end.envelop.step_step).toMatchObject({ status: 'success', in_timestamp: '2026-12-11T10:00:00.000Z' });
     expect(end.unless).toBeUndefined();
+  });
+});
+
+describe('playbookExecutor and long running steps', () => {
+  const MINUTE = 60 * 1000;
+  const stillRunning = '[OPENCTI-MODULE] Playbook manager step still running';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const slowStep = (duration: number) => component({
+    executor: vi.fn(({ bundle }) => new Promise<{ output_port: undefined; bundle: StixBundle }>((resolve) => {
+      setTimeout(() => resolve({ output_port: undefined, bundle }), duration);
+    })),
+  });
+
+  it('stays silent for a step shorter than the threshold, also after its end', async () => {
+    const execution = run(slowStep(4 * MINUTE));
+    await vi.advanceTimersByTimeAsync(30 * MINUTE);
+    await execution;
+
+    expect(logApp.warn).not.toHaveBeenCalled();
+  });
+
+  it('warns every 5 minutes while a step is running, then stops', async () => {
+    const execution = run(slowStep(11 * MINUTE));
+    await vi.advanceTimersByTimeAsync(30 * MINUTE);
+    await execution;
+
+    expect(vi.mocked(logApp.warn).mock.calls).toEqual([5, 10].map((minutes) => [stillRunning, {
+      manager: 'PLAYBOOK_MANAGER',
+      playbookId: 'playbook-id',
+      executionId: 'execution-id',
+      eventId: 'event-id',
+      stepId: 'step',
+      playbook_name: 'My playbook',
+      step_name: 'step',
+      elapsed_ms: minutes * MINUTE,
+    }]));
   });
 });
