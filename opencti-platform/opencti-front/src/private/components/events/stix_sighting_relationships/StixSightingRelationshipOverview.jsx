@@ -461,6 +461,7 @@ class StixSightingRelationshipContainer extends Component {
                   stixCoreObjectOrStixRelationshipId={
                     stixSightingRelationship.id
                   }
+                  isRelationship
                 />
               </Grid>
               <Grid size={6}>

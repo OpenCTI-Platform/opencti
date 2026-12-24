@@ -4727,6 +4727,7 @@ const StixCoreRelationshipOverview = ({
             <Grid size={6}>
               <StixCoreObjectOrStixRelationshipLastContainers
                 stixCoreObjectOrStixRelationshipId={stixCoreRelationship.id}
+                isRelationship
               />
             </Grid>
             <Grid size={6}>

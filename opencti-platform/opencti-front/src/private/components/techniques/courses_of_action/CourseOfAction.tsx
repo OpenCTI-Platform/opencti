@@ -100,6 +100,7 @@ const CourseOfAction: React.FC<CourseOfActionProps> = ({ courseOfActionData }) =
                     <SimpleStixObjectOrStixRelationshipStixCoreRelationships
                       stixObjectOrStixRelationshipId={courseOfAction.id}
                       stixObjectOrStixRelationshipLink={`/dashboard/techniques/courses_of_action/${courseOfAction.id}/knowledge`}
+                      hasAllRelationshipsTab={false}
                     />
                   </Grid>
                 );
@@ -108,6 +109,7 @@ const CourseOfAction: React.FC<CourseOfActionProps> = ({ courseOfActionData }) =
                   <Grid key={key} size={width}>
                     <StixCoreObjectOrStixRelationshipLastContainers
                       stixCoreObjectOrStixRelationshipId={courseOfAction.id}
+                      hasAnalysesTab={false}
                     />
                   </Grid>
                 );
