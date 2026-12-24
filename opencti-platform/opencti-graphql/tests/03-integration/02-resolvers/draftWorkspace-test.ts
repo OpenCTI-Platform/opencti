@@ -1377,6 +1377,23 @@ describe('Drafts workspace resolver testing', () => {
       expect(queryResult.data?.draftWorkspaceFieldPatch.name).toEqual('draftMembersTest renamed');
     });
 
+    it('should refuse the whole patch when it mixes the name with the members', async () => {
+      const readName = async () => {
+        const queryResult = await queryAsAuthUser(creator, { query: DRAFT_MEMBERS_QUERY, variables: { id: draftId } });
+        return queryResult.data?.draftWorkspace.name;
+      };
+      const nameBefore = await readName();
+      const { variables } = membersPatch();
+
+      await expectForbidden(editorOfKnowledge, {
+        query: FIELD_PATCH_QUERY,
+        variables: { id: draftId, input: [{ key: 'name', value: ['mixed patch'] }, ...variables.input] },
+      });
+
+      expect(await readName()).toEqual(nameBefore);
+      await expectMembersUnchanged();
+    });
+
     it('should refuse to write authorized authorities through the field patch', async () => {
       await expectForbidden(ADMIN_USER, {
         query: FIELD_PATCH_QUERY,
