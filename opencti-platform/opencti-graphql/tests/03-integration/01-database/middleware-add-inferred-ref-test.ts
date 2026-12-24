@@ -8,8 +8,9 @@ import { createRuleContent } from '../../../src/rules/rules-utils';
 import { READ_INDEX_INFERRED_RELATIONSHIPS, READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED } from '../../../src/database/utils';
 import { ENTITY_TYPE_CONTAINER_REPORT, ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { RELATION_OBJECT, RELATION_OBJECT_MARKING } from '../../../src/schema/stixRefRelationship';
+import { ENTITY_TYPE_MARKING_DEFINITION } from '../../../src/schema/stixMetaObject';
 import { ABSTRACT_STIX_CORE_OBJECT } from '../../../src/schema/general';
-import { MARKING_TLP_GREEN, MARKING_TLP_RED } from '../../../src/schema/identifier';
+import { generateStandardId, MARKING_TLP_GREEN, MARKING_TLP_RED } from '../../../src/schema/identifier';
 import { addDraftWorkspace, deleteDraftWorkspace } from '../../../src/modules/draftWorkspace/draftWorkspace-domain';
 import { STIX_EXT_OCTI } from '../../../src/types/stix-2-1-extensions';
 import { executionContext } from '../../../src/utils/access';
@@ -167,5 +168,22 @@ describe('Add a ref that only exists as inferred', () => {
     expect(await manual(malware.internal_id, redId, RELATION_OBJECT_MARKING)).toHaveLength(1);
     expect(await manual(malware.internal_id, greenId, RELATION_OBJECT_MARKING)).toHaveLength(0);
     expect(await updatesSince(start, malware.internal_id)).toHaveLength(1);
+  });
+  it('RFC-OCTI-0043/TST-007 only reports the new marking when added together with an inferred one', async () => {
+    const papId = generateStandardId(ENTITY_TYPE_MARKING_DEFINITION, { definition_type: 'PAP', definition: 'PAP:GREEN' });
+    const pap = await internalLoadById<BasicStoreBase>(testContext, ADMIN_USER, papId);
+    const malware = await createMalware('mixed marking');
+    await infer(malware.internal_id, greenId, RELATION_OBJECT_MARKING);
+    const start = await lastEventId();
+
+    const input = { toIds: [greenId, pap.internal_id], relationship_type: RELATION_OBJECT_MARKING };
+    await stixObjectOrRelationshipAddRefRelations(testContext, ADMIN_USER, malware.internal_id, input, ABSTRACT_STIX_CORE_OBJECT);
+
+    expect(await manual(malware.internal_id, greenId, RELATION_OBJECT_MARKING)).toHaveLength(1);
+    expect(await manual(malware.internal_id, pap.internal_id, RELATION_OBJECT_MARKING)).toHaveLength(1);
+    const updates = await updatesSince(start, malware.internal_id);
+    expect(updates).toHaveLength(1);
+    const added = updates[0].context.changes.flatMap((c: any) => c.changes_added ?? []);
+    expect(added.map((a: any) => a.raw)).toEqual([pap.internal_id]);
   });
 });

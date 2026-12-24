@@ -116,8 +116,8 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // +3 by change-type-inferences-test (opencti#3571)
 // +6 by change-type-preview-test (opencti#3571)
 // +22 by label-merge-test (1 merged) and +8 by meta-ref-bulk-test, all deleted
-// +7 by middleware-add-inferred-ref-test
-testCreatedCounter.malware = 144; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// +8 by middleware-add-inferred-ref-test
+testCreatedCounter.malware = 145; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -208,8 +208,8 @@ testUpdatedCounter.identity = 41;
 // 1 by ingestionDeduplication-domain-test (an edit in the platform), 1 by upsert-limit-dates-test (real dates upserted)
 // +1 by change-type-test (opencti#3571)
 // +1 by label-merge-test (a label added while a merge runs)
-// +4 by middleware-add-inferred-ref-test
-testUpdatedCounter.malware = 34; // and 1 org sharing by the request access workflow tests, 3 by manipulate-knowledge-component-test (creator)
+// +6 by middleware-add-inferred-ref-test
+testUpdatedCounter.malware = 36; // and 1 org sharing by the request access workflow tests, 3 by manipulate-knowledge-component-test (creator)
 testUpdatedCounter.file = 27;
 testUpdatedCounter['intrusion-set'] = 23; // includes 5 by the investigation status tests of investigation-enrichment-test
 testUpdatedCounter['data-component'] = 7;
@@ -403,8 +403,8 @@ testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // +6 by change-type-inferences-test (opencti#3571)
 // +5 by change-type-preview-test (opencti#3571)
 // +21 by label-merge-test (the merged one has no delete event) and +8 by meta-ref-bulk-test
-// +7 by middleware-add-inferred-ref-test
-testDeletedCounter.malware = 112; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// +8 by middleware-add-inferred-ref-test
+testDeletedCounter.malware = 113; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['malware-analysis'] = 2;
 testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;
