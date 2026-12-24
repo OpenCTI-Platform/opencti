@@ -13,7 +13,15 @@ import {
   timeSeriesEntities,
   updateAttribute,
 } from '../../database/middleware';
-import { type EntityOptions, fullEntitiesList, fullRelationsList, pageEntitiesConnection, pageRelationsConnection, storeLoadById } from '../../database/middleware-loader';
+import {
+  type EntityOptions,
+  fullEntitiesList,
+  fullRelationsList,
+  internalLoadById,
+  pageEntitiesConnection,
+  pageRelationsConnection,
+  storeLoadById,
+} from '../../database/middleware-loader';
 import { pushToWorkerForConnector } from '../../database/rabbitmq';
 import { notify, setEditContext } from '../../database/redis';
 import { buildStixBundle } from '../../database/stix-2-1-converter';
@@ -1012,7 +1020,7 @@ const EXCLUDED_ENTITY_FIELDS = new Set([
   '_index', '_score', 'internal_id', 'standard_id', 'id',
   'parent_types', 'base_type', 'entity_type', 'i_aliases_ids',
   'i_attributes_computed', 'sort', 'draft_ids', 'draft_change', 'draft_context',
-  'hashes', 'created_at', 'updated_at', 'spec_version',
+  'hashes', 'created_at', 'updated_at', 'spec_version', 'object',
   'x_opencti_stix_ids', 'creator_id', 'x_opencti_id', 'x_opencti_workflow_id', 'x_opencti_organization_id', 'x_opencti_tags_ids',
 ]);
 
@@ -1024,9 +1032,8 @@ export const getEntityFields = async (
   const { draftId, entityId } = args;
   await checkAndReturnDraft(context, user, draftId);
   const draftContext = { ...context, draft_context: draftId };
-  const entities = await elFindByIds<BasicStoreCommon>(draftContext, user, [entityId], { includeDeletedInDraft: true }) as BasicStoreCommon[];
-  const entity = entities[0];
-  if (!entity) return [];
+  const entity = await internalLoadById<BasicStoreCommon>(draftContext, user, entityId, { includeDeletedInDraft: true, indices: [READ_INDEX_DRAFT_OBJECTS] });
+  if (!entity || !entity.draft_ids?.includes(draftId)) return [];
 
   return Object.entries(entity)
     .filter(([key, value]) => {
