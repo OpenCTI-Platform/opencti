@@ -121,6 +121,8 @@ jobs:
       with:
         name: coverage-opencti-graphql-integration
         path: ${{ github.workspace }}/opencti-platform/opencti-graphql/coverage/coverage-final.json
+        retention-days: 1
+        overwrite: true
 
     - name: Collect backend test result
       if: always()
@@ -267,6 +269,8 @@ jobs:
       with:
         name: coverage-opencti-graphql-rules
         path: ${{ github.workspace }}/opencti-platform/opencti-graphql/coverage/coverage-final.json
+        retention-days: 1
+        overwrite: true
 
     # Output all logs used during the job
     - name: Log backends (RustFS, search engine, RabbitMQ, Redis)
@@ -353,6 +357,8 @@ jobs:
       with:
         name: coverage-opencti-graphql-unit
         path: ${{ github.workspace }}/opencti-platform/opencti-graphql/coverage/coverage-final.json
+        retention-days: 1
+        overwrite: true
 
     - name: Print resources stats
       if: always()

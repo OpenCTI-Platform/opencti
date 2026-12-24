@@ -99,19 +99,13 @@ jobs:
     timeout-minutes: 30
     needs: [wf-backend-test, wf-frontend-quality, wf-frontend-test, wf-client-python-test]
     # Fork pull requests get no Codecov token: their coverage is never uploaded and no gate applies
-    if: ${{ always() && github.event.pull_request.head.repo.fork != true }}
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.fork != true }}
     permissions:
       contents: read
       checks: read
     steps:
       - name: Record the start of this upload batch
         run: echo "BATCH_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
-
-      - name: Stop when a test job did not succeed
-        if: ${{ needs.wf-backend-test.result != 'success' || needs.wf-frontend-quality.result != 'success' || needs.wf-frontend-test.result != 'success' || needs.wf-client-python-test.result != 'success' }}
-        run: |
-          echo "::error::A test job did not succeed, coverage is not evaluated"
-          exit 1
 
       - name: OpenCTI checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -210,6 +204,12 @@ jobs:
           override_branch: ${{ github.head_ref || github.ref_name }}
           override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
 
+      - name: Fail when a test job did not succeed
+        if: ${{ needs.wf-backend-test.result != 'success' || needs.wf-frontend-quality.result != 'success' || needs.wf-frontend-test.result != 'success' || needs.wf-client-python-test.result != 'success' }}
+        run: |
+          echo "::error::A test job did not succeed, the coverage gate is not evaluated"
+          exit 1
+
       - name: Send Codecov notifications
         if: ${{ always() && !cancelled() && needs.wf-backend-test.result == 'success' && needs.wf-frontend-quality.result == 'success' && needs.wf-frontend-test.result == 'success' && needs.wf-client-python-test.result == 'success' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -225,8 +225,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          runs_url="repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?per_page=100"
-          codecov='[.check_runs[] | select(.app.slug == "codecov" and (.name | startswith("codecov/")))]'
+          runs_url="repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?per_page=100&app_id=254"
+          codecov='[.check_runs[] | select(.name | startswith("codecov/"))]'
           deadline=$((SECONDS + 480))
           previous=""
           ready=false
@@ -244,10 +244,8 @@ jobs:
             sleep 30
           done
           failed=""
-          since="$BATCH_START"
-          if [ "$ready" = true ]; then since="1970-01-01T00:00:00Z"; fi
           if runs=$(gh api "$runs_url" --jq "$codecov"); then
-            failed=$(jq -r --arg start "$since" '.[] | select(.status == "completed" and .completed_at >= $start and .conclusion == "failure") | "\(.name): \(.output.title // .conclusion)"' <<< "$runs")
+            failed=$(jq -r '.[] | select(.status == "completed" and .conclusion == "failure") | "\(.name): \(.output.title // .conclusion)"' <<< "$runs")
           fi
           if [ -n "$failed" ]; then
             echo "::error::Coverage is below target"

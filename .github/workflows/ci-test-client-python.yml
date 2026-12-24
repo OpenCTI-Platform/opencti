@@ -112,6 +112,8 @@ jobs:
       with:
         name: coverage-opencti-client-python-${{ matrix.python-version }}
         path: ${{ github.workspace }}/client-python/coverage.xml
+        retention-days: 1
+        overwrite: true
 
     - name: Run pycti example tests
       run: |

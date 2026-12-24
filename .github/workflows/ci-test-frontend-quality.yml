@@ -135,6 +135,8 @@ jobs:
       with:
         name: coverage-opencti-front
         path: ${{ github.workspace }}/opencti-platform/opencti-front/coverage/unit/coverage-final.json
+        retention-days: 1
+        overwrite: true
 
     - name: Print resources stats
       if: always()
