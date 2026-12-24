@@ -123,9 +123,9 @@ const PROGRAM_GENERATOR = `(ejs) => (template, options) => {
 }`;
 
 // Wraps the program with its output buffer, its scope and the error report EJS gives
-const programFrame = (program: string, isAsync: boolean) => `(${isAsync ? 'async ' : ''}function (__data, escapeFn, include, __template) {
-let __line = 1;
-let __output = '';
+const programFrame = (program: string, isAsync: boolean) => `(${isAsync ? 'async ' : ''}function (__data, escapeFn, include, ____safe____template) {
+var __line = 1;
+var __output = '';
 function __append(s) { if (s !== undefined && s !== null) __output += s; }
 try {
 with (__data) {
@@ -133,7 +133,7 @@ ${program}
 }
 return __output;
 } catch (__error) {
-const __lines = __template.split('\\n');
+const __lines = ____safe____template.split('\\n');
 const __start = __line > 3 ? __line - 3 : 0;
 const __quoted = __lines.slice(__start, __line + 3)
   .map((text, index) => (index + __start + 1 === __line ? ' >> ' : '    ') + (index + __start + 1) + '| ' + text)
