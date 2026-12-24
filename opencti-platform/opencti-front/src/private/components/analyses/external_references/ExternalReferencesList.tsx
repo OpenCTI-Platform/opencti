@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import List from '@mui/material/List';
+import Stack from '@mui/material/Stack';
 import ShowMoreButton from '@common/button/ShowMoreButton';
+import SearchInput from '../../../../components/SearchInput';
 import Card, { CardProps } from '../../../../components/common/card/Card';
 import DeleteDialog from '../../../../components/DeleteDialog';
 import ExternalLinkPopover from '../../../../components/ExternalLinkPopover';
@@ -14,7 +16,7 @@ import { deleteNodeFromId } from '../../../../utils/store';
 import AddExternalReferences from './AddExternalReferences';
 import { externalReferenceMutationRelationDelete } from './AddExternalReferences';
 import ExternalReferenceLine, { ExternalReferenceFileImport } from './ExternalReferenceLine';
-import useExternalReferencesShowMore, { ExternalReferencesPagination } from './useExternalReferencesShowMore';
+import useShowMore, { SHOW_MORE_BATCHES, ShowMorePagination } from '../../../../utils/hooks/useShowMore';
 import { ExternalReferenceLine_externalReference$key } from './__generated__/ExternalReferenceLine_externalReference.graphql';
 import { AddExternalReferencesRelationDeleteMutation } from './__generated__/AddExternalReferencesRelationDeleteMutation.graphql';
 
@@ -25,7 +27,10 @@ interface ExternalReferencesListProps {
   edges: ReadonlyArray<{ readonly node: { readonly id: string } & ExternalReferenceLine_externalReference$key } | null | undefined>;
   // Total of the references, from the connection pageInfo
   globalCount: number | null | undefined;
-  pagination: ExternalReferencesPagination;
+  pagination: ShowMorePagination;
+  // The term searched, and the search of a new term (an empty term lists all the references): the panel has no search input without it
+  search?: string;
+  onSearch?: (term: string) => void;
   // Refetch the loaded references every pollInterval ms; no polling when absent
   pollInterval?: number;
   // Import of the files attached to the references, where the panel offers it
@@ -39,18 +44,25 @@ const ExternalReferencesList = ({
   edges,
   globalCount,
   pagination,
+  search = '',
+  onSearch,
   pollInterval,
   fileImport,
   cardPadding,
 }: ExternalReferencesListProps) => {
   const { t_i18n } = useFormatter();
   const references = edges.flatMap((edge) => (edge?.node ? [edge.node] : []));
-  const { visibleCount, expanded, hiddenCount, toggle, refetchLoaded } = useExternalReferencesShowMore({
+  const { visibleCount, expanded, hiddenCount, toggle, refetchLoaded } = useShowMore({
     pagination,
     loadedCount: references.length,
     globalCount,
     pollInterval,
+    batches: SHOW_MORE_BATCHES,
+    resetKey: search,
   });
+
+  // The references are searched by the API when the user submits the term (Enter), as in the other search inputs
+  const handleSearch = (value: string) => onSearch?.(value.trim());
 
   // Removal of a reference from the object, after confirmation
   const deletion = useDeletion({});
@@ -101,9 +113,14 @@ const ExternalReferencesList = ({
         padding={cardPadding}
         title={t_i18n('External references')}
         action={(
-          <Security needs={[KNOWLEDGE_KNUPDATE]} placeholder={<div style={{ height: 29 }} />}>
-            <AddExternalReferences stixCoreObjectOrStixCoreRelationshipId={objectId} />
-          </Security>
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+            <Security needs={[KNOWLEDGE_KNUPDATE]} placeholder={<div style={{ height: 29 }} />}>
+              <AddExternalReferences stixCoreObjectOrStixCoreRelationshipId={objectId} />
+            </Security>
+            {onSearch && (references.length > 0 || search !== '') && (
+              <SearchInput variant="thin" onSubmit={handleSearch} keyword={search} />
+            )}
+          </Stack>
         )}
       >
         {references.length > 0 ? (

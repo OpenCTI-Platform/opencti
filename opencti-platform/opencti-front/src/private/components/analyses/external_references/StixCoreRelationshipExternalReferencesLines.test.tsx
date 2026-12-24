@@ -1,12 +1,25 @@
 import React from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor } from '@testing-library/react';
 import { MockPayloadGenerator } from 'relay-test-utils';
 import { OperationDescriptor } from 'relay-runtime';
 import { RelayMockEnvironment } from 'relay-test-utils/lib/RelayModernMockEnvironment';
 import testRender, { createMockUserContext } from '../../../../utils/tests/test-render';
 import StixCoreRelationshipExternalReferences from './StixCoreRelationshipExternalReferences';
-import { EXTERNAL_REFERENCES_FIRST_BATCH } from './externalReferencesShowMore';
+import { SHOW_MORE_BATCHES } from '../../../../utils/hooks/useShowMore';
+
+// The search input needs the chatbot context of the application: a plain field stands for it
+vi.mock('../../../../components/SearchInput', () => ({
+  default: ({ onSubmit, keyword }: { onSubmit: (value: string) => void; keyword?: string }) => (
+    <input
+      aria-label="Search"
+      defaultValue={keyword}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') onSubmit(event.currentTarget.value);
+      }}
+    />
+  ),
+}));
 
 const RELATIONSHIP_ID = 'relationship--test';
 const TOTAL = 20;
@@ -50,10 +63,10 @@ const resolvePage = (operation: OperationDescriptor, from: number, count: number
 // the mock environment only answers a request whose variables match exactly
 const resolveFirstPage = (
   relayEnv: RelayMockEnvironment,
-  payload: (operation: OperationDescriptor) => ReturnType<typeof MockPayloadGenerator.generate> = (operation) => resolvePage(operation, 0, EXTERNAL_REFERENCES_FIRST_BATCH),
+  payload: (operation: OperationDescriptor) => ReturnType<typeof MockPayloadGenerator.generate> = (operation) => resolvePage(operation, 0, SHOW_MORE_BATCHES.first),
 ) => {
   const operation = relayEnv.mock.getMostRecentOperation();
-  const sent = { ...operation, request: { ...operation.request, variables: { id: RELATIONSHIP_ID, count: EXTERNAL_REFERENCES_FIRST_BATCH } } };
+  const sent = { ...operation, request: { ...operation.request, variables: { id: RELATIONSHIP_ID, count: SHOW_MORE_BATCHES.first } } };
   act(() => relayEnv.mock.resolve(sent, payload(operation)));
 };
 
@@ -78,7 +91,7 @@ describe('StixCoreRelationshipExternalReferencesLines', () => {
     await user.click(await screen.findByRole('button', { name: 'Show more (13)' }));
     const operation = relayEnv.mock.getMostRecentOperation();
     expect(operation.request.node.operation.name).toBe('StixCoreRelationshipExternalReferencesLinesPaginationQuery');
-    expect(operation.request.variables).toEqual({ count: 10, cursor: 'cursor-6', id: RELATIONSHIP_ID });
+    expect(operation.request.variables).toEqual({ count: 10, cursor: 'cursor-6', search: null, id: RELATIONSHIP_ID });
     act(() => relayEnv.mock.resolve(operation, resolvePage(operation, 7, 10)));
 
     expect(await screen.findByText('Source 16')).toBeInTheDocument();
