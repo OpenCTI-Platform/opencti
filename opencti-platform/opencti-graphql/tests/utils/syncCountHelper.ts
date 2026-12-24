@@ -47,7 +47,7 @@ testCreatedCounter['domain-name'] = 2; // created and deleted by stixCyberObserv
 testCreatedCounter.directory = 3; // created and deleted by stixRefRelationships-test
 testCreatedCounter['email-addr'] = 1;
 testCreatedCounter.event = 2;
-testCreatedCounter['external-reference'] = 18; // includes 1 created and deleted by publicDashboard-test (reference on an import file)
+testCreatedCounter['external-reference'] = 19; // includes 1 created and deleted by publicDashboard-test (reference on an import file), 1 by externalReference-test (mandatory attachment)
 testCreatedCounter.feedback = 2;
 // +3 by change-type-test (opencti#3571)
 testCreatedCounter.file = 14;
@@ -125,7 +125,7 @@ testCreatedCounter['network-traffic'] = 2;
 // +10 by change-type-test (opencti#3571)
 // +1 by change-type-inferences-test (opencti#3571)
 // +3 by change-type-preview-test (opencti#3571)
-testCreatedCounter.note = 21;
+testCreatedCounter.note = 23; // 2 created and deleted by the participant tests of note-test
 // 1 in the dataset + 2 created by observedData-domain-test
 testCreatedCounter['observed-data'] = 3;
 testCreatedCounter.opinion = 5;
@@ -239,7 +239,7 @@ testUpdatedCounter['kill-chain-phase'] = 3;
 // - 2 updated by label-merge-test (edits allowed beside a running merge, then after it)
 testUpdatedCounter.label = 4;
 testUpdatedCounter['malware-analysis'] = 3;
-testUpdatedCounter.note = 3;
+testUpdatedCounter.note = 5; // 2 by the participant tests of note-test
 // Observed data is imported twice by the loader test: the second import is an upsert that increments number_seen (1)
 // + 2 upserts in observedData-domain-test
 testUpdatedCounter['observed-data'] = 3;
@@ -334,7 +334,7 @@ testDeletedCounter.directory = 3; // created and deleted by stixRefRelationships
 testDeletedCounter['domain-name'] = 2; // created and deleted by stixCyberObservable-test (indicator returned on creation)
 testDeletedCounter['email-addr'] = 1;
 testDeletedCounter.event = 2;
-testDeletedCounter['external-reference'] = 2; // includes 1 created and deleted by publicDashboard-test (reference on an import file)
+testDeletedCounter['external-reference'] = 3; // includes 1 created and deleted by publicDashboard-test (reference on an import file), 1 by externalReference-test (mandatory attachment)
 testDeletedCounter.feedback = 2;
 // +3 by change-type-test (opencti#3571)
 testDeletedCounter.file = 10;
@@ -408,7 +408,7 @@ testDeletedCounter['network-traffic'] = 2;
 // +10 by change-type-test (opencti#3571)
 // +1 by change-type-inferences-test (opencti#3571)
 // +3 by change-type-preview-test (opencti#3571)
-testDeletedCounter.note = 20;
+testDeletedCounter.note = 22; // 2 by the participant tests of note-test
 testDeletedCounter['observed-data'] = 2; // created and deleted by observedData-domain-test
 testDeletedCounter.opinion = 4;
 testDeletedCounter.persona = 1;
