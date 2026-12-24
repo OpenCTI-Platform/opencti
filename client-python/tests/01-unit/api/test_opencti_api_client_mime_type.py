@@ -88,11 +88,14 @@ class TestUploadFileMimeType:
         """Edge case: when `data` is already provided by the caller, mime_type
         detection must not run at all (no filesystem access, no guessing) and
         the caller-provided mime_type must be preserved unchanged."""
-        with patch(
-            "pycti.api.opencti_api_client.mimetypes.guess_type"
-        ) as mocked_guess_type, patch.object(
-            api_client, "query", return_value={"ok": True}
-        ) as mocked_query:
+        with (
+            patch(
+                "pycti.api.opencti_api_client.mimetypes.guess_type"
+            ) as mocked_guess_type,
+            patch.object(
+                api_client, "query", return_value={"ok": True}
+            ) as mocked_query,
+        ):
             api_client.upload_file(
                 file_name="does-not-need-to-exist.bin",
                 data=b"raw-bytes",

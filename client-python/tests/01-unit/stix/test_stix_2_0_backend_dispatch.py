@@ -759,16 +759,21 @@ def test_prepare_export_stix_2_0_full_mode(stix_helper):
     for ref_key in ("operating_system_refs", "sample_refs"):
         prepared.pop(ref_key)
 
-    with patch.object(
-        stix_helper.opencti, "fetch_opencti_file_by_id", return_value="ZmFrZQ=="
-    ), patch.object(
-        stix_helper,
-        "generate_export",
-        return_value={"id": "relationship--1", "type": "relationship"},
-    ) as generate_export, patch.object(
-        stix_helper, "prepare_export", side_effect=lambda **kwargs: [kwargs["entity"]]
-    ) as prepare_export, patch.object(
-        stix_helper, "get_reader", return_value=lambda **_: None
+    with (
+        patch.object(
+            stix_helper.opencti, "fetch_opencti_file_by_id", return_value="ZmFrZQ=="
+        ),
+        patch.object(
+            stix_helper,
+            "generate_export",
+            return_value={"id": "relationship--1", "type": "relationship"},
+        ) as generate_export,
+        patch.object(
+            stix_helper,
+            "prepare_export",
+            side_effect=lambda **kwargs: [kwargs["entity"]],
+        ) as prepare_export,
+        patch.object(stix_helper, "get_reader", return_value=lambda **_: None),
     ):
         # Call the real method: the patched one only stubs the recursion.
         result = OpenCTIStix2.prepare_export(
@@ -825,8 +830,11 @@ def test_prepare_export_full_mode_skips_non_string_refs(stix_helper, stix_versio
     prepared["x_opencti_cf_links_refs"] = [{"url": "https://example.com"}]
     reader = MagicMock(return_value=None)
 
-    with patch.object(stix_helper, "get_reader", return_value=reader), patch.object(
-        stix_helper, "prepare_id_filters_export", side_effect=lambda id, _: id
+    with (
+        patch.object(stix_helper, "get_reader", return_value=reader),
+        patch.object(
+            stix_helper, "prepare_id_filters_export", side_effect=lambda id, _: id
+        ),
     ):
         result = stix_helper.prepare_export(
             prepared, mode="full", stix_version=stix_version
