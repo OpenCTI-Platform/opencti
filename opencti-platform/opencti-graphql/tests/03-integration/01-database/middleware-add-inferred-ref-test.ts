@@ -123,6 +123,10 @@ describe('Add a ref that only exists as inferred', () => {
     expect([...updates[0].data.object_refs].sort()).toEqual([inferredMalware.standard_id, newMalware.standard_id].sort());
     const added = updates[0].context.changes.flatMap((c: any) => c.changes_added ?? []);
     expect(added.map((a: any) => a.raw).sort()).toEqual([inferredMalware.internal_id, newMalware.internal_id].sort());
+
+    // Adding them again changes nothing: they are all manual now
+    await stixObjectOrRelationshipAddRefRelations(testContext, ADMIN_USER, report.internal_id, input, ABSTRACT_STIX_CORE_OBJECT);
+    expect(await updatesSince(start, report.internal_id)).toHaveLength(1);
   });
 
   it('RFC-OCTI-0043/TST-004 keeps the manual ref when the inference is retracted', async () => {
