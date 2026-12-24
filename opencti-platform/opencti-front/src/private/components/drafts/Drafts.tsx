@@ -142,6 +142,9 @@ export const draftsLinesFragment = graphql`
 `;
 
 const LOCAL_STORAGE_KEY = 'draftWorkspaces';
+// Drafts listed in the Data tab of an entity have their own view storage: they must not
+// inherit the search, filters and sort set in the global Data > Import > Draft tab.
+const ENTITY_LOCAL_STORAGE_KEY = 'draftWorkspacesOfEntity';
 
 interface DraftsProps {
   entityId?: string;
@@ -162,6 +165,7 @@ const Drafts: FunctionComponent<DraftsProps> = ({ entityId, openCreate, setOpenC
     setTitle(t_i18n('Drafts'));
   }
 
+  const storageKey = entityId ? ENTITY_LOCAL_STORAGE_KEY : LOCAL_STORAGE_KEY;
   const initialValues = {
     filters: emptyFilterGroup,
     searchTerm: '',
@@ -174,7 +178,7 @@ const Drafts: FunctionComponent<DraftsProps> = ({ entityId, openCreate, setOpenC
     viewStorage,
     paginationOptions,
     helpers: storageHelpers,
-  } = usePaginationLocalStorage<DraftsLinesPaginationQuery$variables>(LOCAL_STORAGE_KEY, initialValues);
+  } = usePaginationLocalStorage<DraftsLinesPaginationQuery$variables>(storageKey, initialValues);
   const {
     filters,
   } = viewStorage;
@@ -261,7 +265,7 @@ const Drafts: FunctionComponent<DraftsProps> = ({ entityId, openCreate, setOpenC
           <DataTable
             dataColumns={dataColumns}
             resolvePath={(data: DraftsLines_data$data) => (data.draftWorkspaces?.edges ?? []).flatMap((n) => (n?.node ? [n.node] : []))}
-            storageKey={LOCAL_STORAGE_KEY}
+            storageKey={storageKey}
             initialValues={initialValues}
             entityTypes={['DraftWorkspace']}
             contextFilters={contextFilters}
