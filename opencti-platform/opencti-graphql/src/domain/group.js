@@ -5,6 +5,7 @@ import {
   fullEntitiesThroughRelationsFromList,
   fullRelationsList,
   fullEntitiesThroughRelationsToList,
+  internalLoadById,
   topEntitiesList,
   pageEntitiesConnection,
   pageRegardingEntitiesConnection,
@@ -23,6 +24,7 @@ import { publishUserAction } from '../listener/UserActionListener';
 import { extractEntityRepresentativeName } from '../database/entity-representative';
 import { cleanMarkings } from '../utils/markingDefinition-utils';
 import { emptyPaginationResult } from '../database/utils';
+import { isInternalId } from '../schema/schemaUtils';
 
 export const GROUP_DEFAULT = 'Default';
 
@@ -44,8 +46,14 @@ const warnUsersCacheRefreshFailure = (err) => {
 const findGroupMembersToRefresh = async (context, groupId) => {
   try {
     // groupId can be a standard id, but relations only reference internal ids
-    const group = await storeLoadById(context, SYSTEM_USER, groupId, ENTITY_TYPE_GROUP);
-    return await fullEntitiesThroughRelationsFromList(context, SYSTEM_USER, group?.internal_id, RELATION_MEMBER_OF, ENTITY_TYPE_USER);
+    const internalId = isInternalId(groupId)
+      ? groupId
+      : (await internalLoadById(context, SYSTEM_USER, groupId, { type: ENTITY_TYPE_GROUP }))?.internal_id;
+    // Without an id, the member query would not be restricted to one group
+    if (!internalId) {
+      return [];
+    }
+    return await fullEntitiesThroughRelationsFromList(context, SYSTEM_USER, internalId, RELATION_MEMBER_OF, ENTITY_TYPE_USER);
   } catch (err) {
     warnUsersCacheRefreshFailure(err);
     return [];
