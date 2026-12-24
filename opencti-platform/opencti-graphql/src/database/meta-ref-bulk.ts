@@ -137,11 +137,11 @@ const removeDuplicateRelations = async (context: AuthContext, relationType: stri
   while (hasMore) {
     const data = await elRawSearch(context, SYSTEM_USER, null, {
       index: READ_DATA_INDICES,
-      size: DUPLICATES_PAGE_SIZE,
       _source: [buildRefRelationKey(relationType)],
-      sort: [{ 'internal_id.keyword': 'asc' }],
-      ...(searchAfter ? { search_after: searchAfter } : {}),
       body: {
+        size: DUPLICATES_PAGE_SIZE,
+        sort: [{ 'internal_id.keyword': 'asc' }],
+        ...(searchAfter ? { search_after: searchAfter } : {}),
         query: { bool: { should: mergedIds.map((id) => ({ term: { [field]: id } })), minimum_should_match: 2 } },
       },
     });
@@ -229,11 +229,13 @@ const deleteExtraRelationsFrom = async (context: AuthContext, index: string, rel
   while (hasMore) {
     const data = await elRawSearch(context, SYSTEM_USER, null, {
       index,
-      size: TARGET_DUPLICATES_PAGE_SIZE,
       _source: ['internal_id', 'connections'],
-      sort: [{ 'internal_id.keyword': 'asc' }],
-      ...(searchAfter ? { search_after: searchAfter } : {}),
-      body: { query: relationsToQuery(relationType, [target.id], fromIds) },
+      body: {
+        size: TARGET_DUPLICATES_PAGE_SIZE,
+        sort: [{ 'internal_id.keyword': 'asc' }],
+        ...(searchAfter ? { search_after: searchAfter } : {}),
+        query: relationsToQuery(relationType, [target.id], fromIds),
+      },
     });
     const hits = data.hits?.hits ?? [];
     hits.forEach((hit: any) => {
