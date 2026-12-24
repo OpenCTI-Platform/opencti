@@ -161,7 +161,7 @@ const playbookStreamHandler = async (streamEvents: Array<SseEvent<StreamDataEven
           }
         }
       } catch (e) {
-        logApp.error('[OPENCTI-MODULE] Playbook manager stream error', { cause: e, manager: 'PLAYBOOK_MANAGER' });
+        logApp.error('[OPENCTI-MODULE] Playbook manager stream error', { cause: e, manager: 'PLAYBOOK_MANAGER', playbookId: playbooks[playbookIndex].id, eventId });
       }
     }
     await redisSetManagerEventState(PLAYBOOK_MANAGER_NAME, streamEvent.id);
@@ -289,7 +289,7 @@ export const handlePlaybookCrons = async (context: AuthContext) => {
           const connector = PLAYBOOK_COMPONENTS[instance.component_id];
           const cronConfiguration = JSON.parse(instance.configuration ?? '{}') as CronConfiguration;
           if (shouldTriggerNow(cronConfiguration, baseDate) && cronConfiguration.filters) {
-            logApp.info(`[OPENCTI-MODULE] Running playbook ${instance.name} for cron ${cronConfiguration.period} (${cronConfiguration.triggerTime})`);
+            logApp.info(`[OPENCTI-MODULE] Running playbook ${instance.name} for cron ${cronConfiguration.period} (${cronConfiguration.triggerTime})`, { manager: 'PLAYBOOK_MANAGER', playbookId: playbook.id });
             const jsonFilters = JSON.parse(cronConfiguration.filters);
             const convertedFilters = convertRelationRefsFilterKeys(jsonFilters);
             let conversionOpts = {};
@@ -333,7 +333,7 @@ export const handlePlaybookCrons = async (context: AuthContext) => {
               const opts = { ...queryOptions, first: PLAYBOOK_CRON_MAX_SIZE };
               const result = await elPaginate(context, RETENTION_MANAGER_USER, READ_STIX_INDICES, opts) as BasicConnection<BasicStoreBase>;
               const elements = result.edges;
-              logApp.info(`[OPENCTI-MODULE] Running playbook ${instance.name} on ${elements.length} elements`);
+              logApp.info(`[OPENCTI-MODULE] Running playbook ${instance.name} on ${elements.length} elements`, { manager: 'PLAYBOOK_MANAGER', playbookId: playbook.id });
               for (let index = 0; index < elements.length; index += 1) {
                 const { node } = elements[index];
                 const data = await stixLoadById(context, RETENTION_MANAGER_USER, node.internal_id) as unknown as StixObject;
