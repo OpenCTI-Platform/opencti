@@ -5,7 +5,8 @@ import { fullEntitiesThroughRelationsFromList, storeLoadById } from '../../../sr
 import { notify } from '../../../src/database/redis';
 import { BUS_TOPICS, logApp } from '../../../src/config/conf';
 import { ENTITY_TYPE_USER } from '../../../src/schema/internalObject';
-import { ADMIN_USER, testContext } from '../../utils/testQuery';
+import { SYSTEM_USER } from '../../../src/utils/access';
+import {ADMIN_USER, testContext, USER_PARTICIPATE} from '../../utils/testQuery';
 
 vi.mock('../../../src/database/middleware', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -54,6 +55,13 @@ describe('groupDelete', () => {
 
     expect(userRefreshCalls()).toEqual([[BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, [MEMBER], ADMIN_USER]]);
     expect(wasDeletedAtRefresh).toBe(true);
+  });
+
+  it('loads the members with the system user, whatever the caller can see', async () => {
+    await groupDelete(testContext, USER_PARTICIPATE, 'group-id');
+
+    expect(vi.mocked(storeLoadById).mock.calls[0][1]).toBe(SYSTEM_USER);
+    expect(vi.mocked(fullEntitiesThroughRelationsFromList).mock.calls[0][1]).toBe(SYSTEM_USER);
   });
 
   it('still deletes the group and warns when the members cannot be loaded', async () => {

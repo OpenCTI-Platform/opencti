@@ -33,11 +33,19 @@ const warnUsersCacheRefreshFailure = (err) => {
   );
 };
 
-const findGroupMembersToRefresh = async (context, user, groupId) => {
+/**
+ * Loads the members of a group whose cache must be refreshed.
+ * Loaded with SYSTEM_USER: a member hidden from the caller would keep its stale access.
+ * Never throws: a failure is logged and an empty list is returned, so the group mutation is not blocked.
+ * @param {object} context
+ * @param {string} groupId internal or standard id of the group
+ * @returns {Promise<Array<object>>} the member users
+ */
+const findGroupMembersToRefresh = async (context, groupId) => {
   try {
     // groupId can be a standard id, but relations only reference internal ids
-    const group = await storeLoadById(context, user, groupId, ENTITY_TYPE_GROUP);
-    return await fullEntitiesThroughRelationsFromList(context, user, group?.internal_id, RELATION_MEMBER_OF, ENTITY_TYPE_USER);
+    const group = await storeLoadById(context, SYSTEM_USER, groupId, ENTITY_TYPE_GROUP);
+    return await fullEntitiesThroughRelationsFromList(context, SYSTEM_USER, group?.internal_id, RELATION_MEMBER_OF, ENTITY_TYPE_USER);
   } catch (err) {
     warnUsersCacheRefreshFailure(err);
     return [];
@@ -57,7 +65,7 @@ const notifyUsersCacheRefresh = async (user, members) => {
  * This ensures user sessions are reloaded with up-to-date group permissions.
  */
 const groupUsersCacheRefresh = async (context, user, groupId) => {
-  const members = await findGroupMembersToRefresh(context, user, groupId);
+  const members = await findGroupMembersToRefresh(context, groupId);
   await notifyUsersCacheRefresh(user, members);
 };
 
@@ -203,7 +211,7 @@ export const membersPaginated = async (context, user, groupId, args) => {
 
 export const groupDelete = async (context, user, groupId) => {
   // Members must be loaded first: the member-of relations are deleted with the group
-  const members = await findGroupMembersToRefresh(context, user, groupId);
+  const members = await findGroupMembersToRefresh(context, groupId);
   const group = await deleteElementById(context, user, groupId, ENTITY_TYPE_GROUP);
   await notifyUsersCacheRefresh(user, members);
   await publishUserAction({
