@@ -1,9 +1,8 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, screen } from '@testing-library/react';
-import { DataTableProps, DataTableVariant } from '../../../components/dataGrid/dataTableTypes';
+import { act, screen, within } from '@testing-library/react';
 import testRender, { createMockUserContext } from '../../../utils/tests/test-render';
-import NewsFeedGitHubReleases, { NewsFeedReleasesCount } from './NewsFeedGitHubReleases';
+import NewsFeedGitHubReleases, { MAX_RELEASES, NewsFeedReleasesCount } from './NewsFeedGitHubReleases';
 
 const HUB_URL = 'https://hub.filigran.io';
 const SETTINGS_ID = 'settings-id-1';
@@ -11,12 +10,8 @@ const USER_ID = 'user-1';
 
 const mockLoadQuery = vi.fn();
 const mockCommitMarkAllAsRead = vi.fn();
-
-let queryRef: unknown = { fake: 'query-ref' };
-
-type CapturedDataTableProps = DataTableProps & { availableEntityTypes?: string[]; additionalHeaderButtons?: React.ReactNode[] };
-
-let dataTableProps: CapturedDataTableProps | undefined;
+const mockUsePreloadedQuery = vi.fn();
+const mockUseQueryLoading = vi.fn();
 
 let subscriptionCallbacks: (() => void)[] = [];
 
@@ -24,6 +19,7 @@ vi.mock('react-relay', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-relay')>();
   return {
     ...actual,
+    usePreloadedQuery: (...args: unknown[]) => mockUsePreloadedQuery(...args),
     useMutation: () => [mockCommitMarkAllAsRead, false],
     useSubscription: (config: { onNext: () => void }) => {
       subscriptionCallbacks.push(config.onNext);
@@ -32,180 +28,187 @@ vi.mock('react-relay', async (importOriginal) => {
 });
 
 vi.mock('../../../utils/hooks/useQueryLoading', () => ({
-  useQueryLoadingWithLoadQuery: () => [queryRef, mockLoadQuery],
+  useQueryLoadingWithLoadQuery: (...args: unknown[]) => mockUseQueryLoading(...args),
 }));
 
-vi.mock('../../../components/dataGrid/DataTable', () => ({
-  default: (props: CapturedDataTableProps) => {
-    dataTableProps = props;
-    return <div data-testid="data-table" />;
+const githubRelease = (id: string, version: string, metadata: { key: string; value: string }[] = [{ key: 'url_path', value: `redirect/news-feed/${id}` }]) => ({
+  node: {
+    id,
+    title: `OpenCTI ${version}`,
+    news_feed_type: 'GITHUB_RELEASE',
+    metadata: [...metadata, { key: 'product_version', value: version }],
+    creation_date: '2026-10-14T10:00:00.000Z',
   },
-}));
-
-const hubUserContext = () => createMockUserContext({ settings: { id: SETTINGS_ID, platform_xtmhub_url: HUB_URL } });
-
-const renderReleases = () => testRender(<NewsFeedGitHubReleases />, {
-  userContext: createMockUserContext({
-    me: { id: USER_ID },
-    settings: { id: SETTINGS_ID, platform_xtmhub_url: HUB_URL },
-    schema: { filterKeysSchema: new Map() },
-  }),
 });
 
-const renderColumn = (columnId: string, data: Record<string, unknown>) => {
-  const column = dataTableProps?.dataColumns[columnId];
-  return testRender(
-    <>{column?.render?.(data, { ftdt: (date: string) => `formatted-${date}` })}</>,
-    { userContext: hubUserContext() },
-  );
+const productRelease = (id: string, title: string, versions: string[]) => ({
+  node: {
+    id,
+    title,
+    news_feed_type: 'PRODUCT_RELEASE',
+    metadata: [{ key: 'url_path', value: `redirect/news-feed/${id}` }, { key: 'product_versions', value: JSON.stringify(versions) }],
+    creation_date: '2026-10-15T10:00:00.000Z',
+  },
+});
+
+const renderReleases = (edges: unknown[] = [], githubReleaseCount = 0) => {
+  mockUsePreloadedQuery.mockReturnValue({ myNewsFeeds: { edges }, githubReleases: { pageInfo: { globalCount: githubReleaseCount } } });
+  return testRender(<NewsFeedGitHubReleases />, {
+    userContext: createMockUserContext({
+      me: { id: USER_ID },
+      settings: { id: SETTINGS_ID, platform_xtmhub_url: HUB_URL },
+    }),
+  });
+};
+
+const lastQueryVariables = () => mockUseQueryLoading.mock.calls.at(-1)?.[1];
+
+const expectHubLink = (link: HTMLElement, path: string) => {
+  const url = new URL(link.getAttribute('href') as string);
+  expect(url.origin).toBe(HUB_URL);
+  expect(url.pathname).toBe(path);
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(link).toHaveAttribute('rel', 'noopener noreferrer');
 };
 
 describe('NewsFeedGitHubReleases', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    dataTableProps = undefined;
     subscriptionCallbacks = [];
-    queryRef = { fake: 'query-ref' };
+    mockUseQueryLoading.mockReturnValue([{ fake: 'query-ref' }, mockLoadQuery]);
   });
 
-  it('displays a loader while the query is not ready', () => {
-    queryRef = null;
+  it('displays a loader instead of the releases while the query is not ready', () => {
+    mockUseQueryLoading.mockReturnValue([null, mockLoadQuery]);
+    renderReleases([githubRelease('gh-1', '7.261014.0')]);
+    expect(screen.queryByTestId('news-feed-github-release')).not.toBeInTheDocument();
+  });
+
+  it('loads the newest product and GitHub releases of the connected user, at most MAX_RELEASES', () => {
     renderReleases();
-    expect(screen.queryByTestId('data-table')).not.toBeInTheDocument();
+    const variables = lastQueryVariables();
+    expect(variables).toEqual(expect.objectContaining({ count: MAX_RELEASES, search: null, orderBy: 'creation_date', orderMode: 'desc' }));
+    expect(variables.filters.filters).toContainEqual(expect.objectContaining({ key: 'entity_type', values: ['NewsFeedItem'] }));
+    expect(variables.filters.filters).toContainEqual(expect.objectContaining({ key: 'user_id', values: [USER_ID] }));
+    expect(variables.filters.filters).toContainEqual(expect.objectContaining({ key: 'news_feed_type', values: ['PRODUCT_RELEASE', 'GITHUB_RELEASE'], operator: 'eq' }));
   });
 
-  it('displays the data table once the query is ready', () => {
+  it('counts the GitHub releases of the connected user only', () => {
     renderReleases();
-    expect(screen.getByTestId('data-table')).toBeInTheDocument();
+    const { githubReleaseFilters } = lastQueryVariables();
+    expect(githubReleaseFilters.filters).toContainEqual(expect.objectContaining({ key: 'user_id', values: [USER_ID] }));
+    expect(githubReleaseFilters.filters).toContainEqual(expect.objectContaining({ key: 'news_feed_type', values: ['GITHUB_RELEASE'], operator: 'eq' }));
   });
 
-  it('restricts the items to the GitHub releases of the connected user', () => {
-    renderReleases();
-    const filters = dataTableProps?.contextFilters?.filters;
-    expect(filters).toContainEqual(expect.objectContaining({ key: 'entity_type', values: ['NewsFeedItem'] }));
-    expect(filters).toContainEqual(expect.objectContaining({ key: 'user_id', values: [USER_ID] }));
-    expect(filters).toContainEqual(expect.objectContaining({ key: 'news_feed_type', values: ['GITHUB_RELEASE'], operator: 'eq' }));
-    expect(dataTableProps?.availableEntityTypes).toEqual(['NewsFeedItem']);
+  it('searches the releases when the search is submitted, and stops when it is cleared', async () => {
+    const { user } = renderReleases();
+    const search = screen.getByRole('searchbox', { name: 'Search' });
+    await user.type(search, ' 7.26 {Enter}');
+    expect(lastQueryVariables().search).toBe('7.26');
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(lastQueryVariables().search).toBeNull();
   });
 
-  it('disables the selection and the navigation of the lines', () => {
-    renderReleases();
-    expect(dataTableProps?.disableLineSelection).toBe(true);
-    expect(dataTableProps?.disableNavigation).toBe(true);
+  it('stops searching when the search is emptied with the keyboard', async () => {
+    const { user } = renderReleases();
+    const search = screen.getByRole('searchbox', { name: 'Search' });
+    await user.type(search, '7.26{Enter}');
+    expect(lastQueryVariables().search).toBe('7.26');
+    await user.clear(search);
+    expect(lastQueryVariables().search).toBeNull();
   });
 
-  it('displays an empty state message when there is no release', () => {
-    renderReleases();
-    expect(dataTableProps?.emptyStateMessage).toBe('No GitHub release has been received yet');
+  it('groups the GitHub releases under the product release that lists their version, after the ungrouped ones', () => {
+    renderReleases([
+      githubRelease('gh-3', '7.261030.0'),
+      productRelease('pr-1', 'October release', ['7.261014.0', '7.261001.0']),
+      githubRelease('gh-2', '7.261014.0'),
+      githubRelease('gh-1', '7.261001.0'),
+    ]);
+    const rows = screen.getAllByTestId(/^news-feed-(github|product)-release$/);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('7.261030.0'),
+      expect.stringContaining('October release'),
+      expect.stringContaining('7.261014.0'),
+      expect.stringContaining('7.261001.0'),
+    ]);
+    const group = screen.getByTestId('news-feed-product-release').parentElement as HTMLElement;
+    expect(within(group).getAllByTestId('news-feed-github-release')).toHaveLength(2);
   });
 
-  it('hides the column headers and the saved filters, as in the design', () => {
-    renderReleases();
-    expect(dataTableProps?.hideHeaders).toBe(true);
-    expect(dataTableProps?.hideSavedFilters).toBe(true);
+  it('separates the GitHub releases of a block by a line, except after the last one', () => {
+    renderReleases([githubRelease('gh-2', '7.261014.0'), githubRelease('gh-1', '7.261001.0')]);
+    const [first, last] = screen.getAllByTestId('news-feed-github-release');
+    expect(first).toHaveClass('border-b');
+    expect(last).not.toHaveClass('border-b');
   });
 
-  it('replaces the pagination by an infinite scroll, as in the design', () => {
-    renderReleases();
-    expect(dataTableProps?.variant).toBe(DataTableVariant.inline);
-    expect(dataTableProps?.enableInfiniteScroll).toBe(true);
+  it('renders a product release with its type, title and a link to the release in the Hub', () => {
+    renderReleases([productRelease('pr-1', 'October release', [])]);
+    const row = screen.getByTestId('news-feed-product-release');
+    expect(within(row).getByText('Product release')).toBeInTheDocument();
+    expect(within(row).getByText('October release')).toBeInTheDocument();
+    expectHubLink(within(row).getByRole('link', { name: 'Open in XTM Hub' }), '/redirect/news-feed/pr-1');
   });
 
-  it('displays the number of releases on the right of the filters', () => {
-    renderReleases();
-    expect(dataTableProps?.additionalHeaderButtons).toHaveLength(1);
+  it('renders a GitHub release with its type, and its version and action as links through the hub redirect', () => {
+    renderReleases([githubRelease('gh-1', '7.260309.0-lts.8')]);
+    const row = screen.getByTestId('news-feed-github-release');
+    expect(within(row).getByText('GitHub release')).toBeInTheDocument();
+    expectHubLink(within(row).getByRole('link', { name: '7.260309.0-lts.8' }), '/redirect/news-feed/gh-1');
+    expectHubLink(within(row).getByRole('link', { name: 'Open the GitHub release' }), '/redirect/news-feed/gh-1');
   });
 
-  it('declares the type, version and date columns, in this order', () => {
-    renderReleases();
-    expect(Object.keys(dataTableProps?.dataColumns ?? {})).toEqual(['news_feed_type', 'version', 'creation_date']);
+  it('renders the version as plain text, and no action, when a GitHub release has no url path', () => {
+    renderReleases([githubRelease('gh-1', '7.261014.0', [])]);
+    const row = screen.getByTestId('news-feed-github-release');
+    expect(within(row).getByText('7.261014.0')).toBeInTheDocument();
+    expect(within(row).queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('makes no column sortable, since there is no header to sort with', () => {
-    renderReleases();
-    Object.values(dataTableProps?.dataColumns ?? {}).forEach((column) => expect(column.isSortable).toBe(false));
+  it('displays a message when no release has been received', () => {
+    renderReleases([]);
+    expect(screen.getByText('No release has been received yet')).toBeInTheDocument();
   });
 
-  it('spreads the full width across the columns', () => {
-    renderReleases();
-    const total = Object.values(dataTableProps?.dataColumns ?? {})
-      .reduce((acc, column) => acc + (column.percentWidth ?? 0), 0);
-    expect(total).toBe(100);
+  it('displays the search empty state when a search has no result', async () => {
+    const { user } = renderReleases([]);
+    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'nothing{Enter}');
+    expect(screen.getByText('No results for "nothing"')).toBeInTheDocument();
+    expect(screen.queryByText('No release has been received yet')).not.toBeInTheDocument();
   });
 
-  it('lists the nodes of the news feed items', () => {
-    renderReleases();
-    const nodes = dataTableProps?.resolvePath?.({ myNewsFeeds: { edges: [{ node: { id: 'item-1' } }, { node: { id: 'item-2' } }] } });
-    expect(nodes).toEqual([{ id: 'item-1' }, { id: 'item-2' }]);
+  it('displays the number of GitHub releases next to the search, not the product releases', () => {
+    renderReleases([productRelease('pr-1', 'October release', ['7.261014.0']), githubRelease('gh-1', '7.261014.0')], 1);
+    expect(screen.getByText('1 news release')).toBeInTheDocument();
   });
 
-  it('renders the icon of the news feed type at the start of each line', () => {
-    renderReleases();
-    const { container } = testRender(<>{dataTableProps?.icon?.({ news_feed_type: 'GITHUB_RELEASE' })}</>);
-    expect(container.querySelector('svg')).toBeInTheDocument();
+  it('displays the total of the GitHub releases, not only the loaded ones', () => {
+    renderReleases([githubRelease('gh-1', '7.261014.0')], 150);
+    expect(screen.getByText('150 news releases')).toBeInTheDocument();
   });
 
-  it('renders the release type in the type column, whatever the title', () => {
-    renderReleases();
-    renderColumn('news_feed_type', { title: 'OpenCTI 7.261014.0', news_feed_type: 'GITHUB_RELEASE' });
-    expect(screen.getByText('GitHub release')).toBeInTheDocument();
-    expect(screen.queryByText('OpenCTI 7.261014.0')).not.toBeInTheDocument();
+  it('renders the date of each release', () => {
+    renderReleases([productRelease('pr-1', 'October release', ['7.261014.0']), githubRelease('gh-1', '7.261014.0')]);
+    const product = screen.getByTestId('news-feed-product-release').querySelector('time');
+    const github = screen.getByTestId('news-feed-github-release').querySelector('time');
+    expect(product).toHaveAttribute('dateTime', '2026-10-15T10:00:00.000Z');
+    expect(product?.textContent).not.toBe('');
+    expect(github).toHaveAttribute('dateTime', '2026-10-14T10:00:00.000Z');
+    expect(github?.textContent).not.toBe('');
   });
 
-  it('renders the version as a link to the release, through the hub redirect', () => {
-    renderReleases();
-    renderColumn('version', { metadata: [{ key: 'url_path', value: 'redirect/news-feed/1' }, { key: 'product_version', value: '7.260309.0-lts.8' }] });
-    const link = screen.getByRole('link', { name: '7.260309.0-lts.8' });
-    const url = new URL(link.getAttribute('href') as string);
-    expect(url.origin).toBe(HUB_URL);
-    expect(url.pathname).toBe('/redirect/news-feed/1');
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  it.each([
+    [0, '0 news releases'],
+    [1, '1 news release'],
+    [14, '14 news releases'],
+  ])('counts %s releases as "%s"', (count, expected) => {
+    testRender(<NewsFeedReleasesCount count={count} />);
+    expect(screen.getByText(expected)).toBeInTheDocument();
   });
 
-  it('renders the version as plain text when there is no url path', () => {
-    renderReleases();
-    renderColumn('version', { metadata: [{ key: 'product_version', value: '7.261014.0' }] });
-    expect(screen.getByText('7.261014.0')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '7.261014.0' })).not.toBeInTheDocument();
-  });
-
-  it('renders a placeholder in the version column when the version is missing', () => {
-    renderReleases();
-    const { container } = renderColumn('version', { metadata: [{ key: 'url_path', value: 'redirect/news-feed/1' }] });
-    expect(container.querySelector('a')).not.toBeInTheDocument();
-  });
-
-  it('formats the creation date in the release date column', () => {
-    renderReleases();
-    renderColumn('creation_date', { creation_date: '2026-10-14T10:00:00Z' });
-    expect(screen.getByText('formatted-2026-10-14T10:00:00Z')).toBeInTheDocument();
-  });
-
-  it('renders a link to the release, through the hub redirect, in the actions of a line', () => {
-    renderReleases();
-    testRender(
-      <>{dataTableProps?.actions?.({ metadata: [{ key: 'url_path', value: 'redirect/news-feed/item-1' }] })}</>,
-      { userContext: hubUserContext() },
-    );
-    const link = screen.getByRole('link', { name: 'Open the GitHub release' });
-    const url = new URL(link.getAttribute('href') as string);
-    expect(url.origin).toBe(HUB_URL);
-    expect(url.pathname).toBe('/redirect/news-feed/item-1');
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-  });
-
-  it('renders no action when the line has no url path', () => {
-    renderReleases();
-    const { container } = testRender(
-      <>{dataTableProps?.actions?.({ metadata: [] })}</>,
-      { userContext: hubUserContext() },
-    );
-    expect(container.querySelector('a')).not.toBeInTheDocument();
-  });
-
-  it('renders a "See all releases" link to the GitHub releases page, without the hub redirect', () => {
+  it('renders a "See all releases" link to the GitHub releases page, without the hub redirect, even while loading', () => {
+    mockUseQueryLoading.mockReturnValue([null, mockLoadQuery]);
     renderReleases();
     const link = screen.getByRole('link', { name: 'See all releases' });
     expect(link).toHaveAttribute('href', 'https://github.com/OpenCTI-Platform/opencti/releases');
@@ -213,31 +216,13 @@ describe('NewsFeedGitHubReleases', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
-  it('renders the "See all releases" link while the query is loading', () => {
-    queryRef = null;
-    renderReleases();
-    expect(screen.getByRole('link', { name: 'See all releases' })).toBeInTheDocument();
-  });
-
-  it.each([
-    [{ number: 14, symbol: '' }, '14 releases'],
-    [{ number: 1, symbol: '' }, '1 release'],
-    [{ number: 0, symbol: '' }, '0 releases'],
-    [{ number: 1, symbol: 'K' }, '1K releases'],
-    [{ number: 1.2, symbol: 'K' }, '1.2K releases'],
-    [undefined, '0 releases'],
-  ])('counts the releases as "%s"', (numberOfElements, expected) => {
-    testRender(<NewsFeedReleasesCount numberOfElements={numberOfElements} />);
-    expect(screen.getByText(expected)).toBeInTheDocument();
-  });
-
-  it('marks the GitHub releases as read on mount', () => {
+  it('marks the releases as read on mount', () => {
     renderReleases();
     expect(mockCommitMarkAllAsRead).toHaveBeenCalledOnce();
     expect(mockCommitMarkAllAsRead).toHaveBeenCalledWith({ variables: {} });
   });
 
-  it('marks the GitHub releases as read when one arrives while the tab is open', () => {
+  it('marks the releases as read when one arrives while the tab is open', () => {
     renderReleases();
     mockCommitMarkAllAsRead.mockClear();
     act(() => subscriptionCallbacks[0]());

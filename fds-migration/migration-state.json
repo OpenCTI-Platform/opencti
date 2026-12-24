@@ -1183,6 +1183,51 @@
       "files": [
         "opencti-platform/opencti-front/src/components/graph/components/GraphExpandProgress.tsx"
       ]
+    },
+    {
+      "component": "SearchField",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "News feed Last releases tab: the search of the releases, size md (220 px), submitted on Enter, with the library clear control labelled through clearLabel.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/profile/NewsFeedGitHubReleases.tsx"
+      ]
+    },
+    {
+      "component": "Text",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "News feed Last releases tab: the type (content-base), the product release title and the GitHub release version (title-xs), the date and the releases counter (content-base) of each row.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/profile/NewsFeedGitHubReleases.tsx"
+      ]
+    },
+    {
+      "component": "Tooltip",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "News feed Last releases tab: the full title of a truncated product release title.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/profile/NewsFeedGitHubReleases.tsx"
+      ]
+    },
+    {
+      "component": "Paper",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library",
+        "no-hardcoded-padding"
+      ],
+      "reason": "News feed Last releases tab: the surface of a product release row, elevation 1 and padding 0, the row laying out its own cells.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/profile/NewsFeedGitHubReleases.tsx"
+      ]
     }
   ]
 }
