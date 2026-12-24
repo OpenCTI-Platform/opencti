@@ -124,6 +124,8 @@ export interface ConfigPresetImportPlan {
   roleIds?: Set<string>;
   // The standard ids of the groups the earlier items of a dry run would create
   groupIds?: Set<string>;
+  // The names the groups of a dry run are written under, by the standard id they are written under
+  groupNames?: Map<string, string>;
   // Whether the roles the earlier items of a dry run would create or overwrite give sensitive rights, by the standard id they are written under
   roleSensitiveRights?: Map<string, boolean>;
   // The markings the earlier items of a dry run would create or whose order they would change, as they will be once written, by standard id

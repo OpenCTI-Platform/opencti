@@ -99,6 +99,13 @@ describe('A group imported as COPY and a workflow of the same import that refers
     expect(configPresetTargets(plan, 'groups')).toEqual(new Map([[groupItem.id, written]]));
   });
 
+  it('records the name the preview writes the copy under', async () => {
+    vi.mocked(importGroup).mockResolvedValue({ status: 'created', exists: true, targetId: groupCopyId, targetName: 'SOC (1)' });
+    const plan = { ...newPlan(), groupNames: new Map<string, string>() };
+    await importerOf('groups').compute(context, user, groupItem, plan, ConfigImportMode.Copy);
+    expect(plan.groupNames).toEqual(new Map([[groupCopyId, 'SOC (1)']]));
+  });
+
   it('records that a group that fails is not written, so that its workflows fail with it', async () => {
     vi.mocked(importGroup).mockResolvedValue({ status: 'failed', code: 'name_conflict', reason: 'Group name already exists', exists: true });
     const plan = newPlan();

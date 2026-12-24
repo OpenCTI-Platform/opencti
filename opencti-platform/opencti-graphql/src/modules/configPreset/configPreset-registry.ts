@@ -10,6 +10,7 @@ import { markingsFamily } from './registry/markings-configPreset-registry';
 import { rolesFamily } from './registry/roles-configPreset-registry';
 import { groupsFamily } from './registry/groups-configPreset-registry';
 import { policiesFamily } from './registry/policies-configPreset-registry';
+import { authenticationProvidersFamily, authenticationSettingsFamily } from './registry/authentications-configPreset-registry';
 import { emailTemplatesFamily } from './registry/emailTemplates-configPreset-registry';
 import { decayExclusionRulesFamily, decayRulesFamily } from './registry/decayRules-configPreset-registry';
 import { disseminationListsFamily } from './registry/disseminationLists-configPreset-registry';
@@ -49,6 +50,8 @@ export const CONFIG_PRESET_FAMILIES: ConfigPresetFamilyDefinition[] = [
   rolesFamily,
   groupsFamily,
   policiesFamily,
+  authenticationSettingsFamily,
+  authenticationProvidersFamily,
   emailTemplatesFamily,
   disseminationListsFamily,
   labelsFamily,

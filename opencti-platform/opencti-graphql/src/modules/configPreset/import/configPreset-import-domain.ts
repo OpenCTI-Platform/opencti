@@ -311,6 +311,7 @@ export const computeConfigPresetItems = async (
     emailTemplateNames: new Set(),
     roleIds: new Set(),
     groupIds: new Set(),
+    groupNames: new Map(),
     roleSensitiveRights: new Map(),
     plannedMarkings: new Map(),
     targets: new Map(),

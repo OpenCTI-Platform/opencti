@@ -62,6 +62,9 @@ const groupsImporter: ConfigPresetImporter = {
     }
     if (result.status !== 'failed' && result.targetId) {
       recordConfigPresetTarget(plan, GROUPS_FAMILY_ID, item.id, result.targetId);
+      if (result.targetName) {
+        plan.groupNames?.set(result.targetId, result.targetName);
+      }
     }
     if ((result.status === 'created' || result.status === 'overwritten') && result.configuration?.auto_integration_assignation?.includes('global')) {
       plan.ingestionGroupPlanned = true;
