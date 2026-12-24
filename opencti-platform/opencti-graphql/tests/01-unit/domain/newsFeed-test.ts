@@ -318,7 +318,7 @@ describe('News feed', () => {
       );
     });
 
-    it('should only count the GitHub releases for the GitHub release category', async () => {
+    it('should count the GitHub releases and the product releases for the GitHub release category', async () => {
       mockElCount.mockResolvedValue(1);
 
       await myUnreadNewsFeedsCount(mockContext, mockUser, null, NewsFeedCategory.GithubRelease);
@@ -330,14 +330,14 @@ describe('News feed', () => {
         expect.objectContaining({
           filters: expect.objectContaining({
             filters: expect.arrayContaining([
-              { key: ['news_feed_type'], values: ['GITHUB_RELEASE'] },
+              { key: ['news_feed_type'], values: ['GITHUB_RELEASE', 'PRODUCT_RELEASE'] },
             ]),
           }),
         }),
       );
     });
 
-    it('should count everything but the blogposts and the GitHub releases for the resource category', async () => {
+    it('should count everything but the blogposts, the GitHub releases and the product releases for the resource category', async () => {
       mockElCount.mockResolvedValue(1);
 
       await myUnreadNewsFeedsCount(mockContext, mockUser, null, NewsFeedCategory.Resource);
@@ -351,6 +351,7 @@ describe('News feed', () => {
             filters: expect.arrayContaining([
               { key: ['news_feed_type'], values: ['BLOG_POST'], operator: 'not_eq' },
               { key: ['news_feed_type'], values: ['GITHUB_RELEASE'], operator: 'not_eq' },
+              { key: ['news_feed_type'], values: ['PRODUCT_RELEASE'], operator: 'not_eq' },
             ]),
           }),
         }),
@@ -495,7 +496,7 @@ describe('News feed', () => {
       );
     });
 
-    it('should only mark the GitHub releases as read for the GitHub release category', async () => {
+    it('should mark the GitHub releases and the product releases as read for the GitHub release category', async () => {
       mockFullEntitiesList.mockResolvedValue([]);
 
       await markAllNewsFeedItemsAsRead(mockContext, mockUser, NewsFeedCategory.GithubRelease);
@@ -507,7 +508,7 @@ describe('News feed', () => {
         expect.objectContaining({
           filters: expect.objectContaining({
             filters: expect.arrayContaining([
-              { key: ['news_feed_type'], values: ['GITHUB_RELEASE'] },
+              { key: ['news_feed_type'], values: ['GITHUB_RELEASE', 'PRODUCT_RELEASE'] },
             ]),
           }),
         }),
@@ -528,6 +529,7 @@ describe('News feed', () => {
             filters: expect.arrayContaining([
               { key: ['news_feed_type'], values: ['BLOG_POST'], operator: 'not_eq' },
               { key: ['news_feed_type'], values: ['GITHUB_RELEASE'], operator: 'not_eq' },
+              { key: ['news_feed_type'], values: ['PRODUCT_RELEASE'], operator: 'not_eq' },
             ]),
           }),
         }),
