@@ -1331,7 +1331,7 @@ def test_indicator_equal_validity_dates_match_legacy_export(
             for item in bundle["objects"]
             if item.get("x_opencti_id") == indicator_id
         )
-        # Python 3.10 does not parse the `Z` suffix.
+        # STIX timestamps end with `Z`, which is replaced by an explicit UTC offset.
         return datetime.fromisoformat(indicator["valid_until"].replace("Z", "+00:00"))
 
     expected = datetime(2024, 1, 1, 0, 0, 1, tzinfo=timezone.utc)
