@@ -16,7 +16,7 @@ const useQueryLoading = <T extends OperationType>(
 ) => {
   const [queryRef, loadQuery] = useQueryLoader<T>(query);
   const varRef = useRef(variables);
-  const loadedVarRef = useRef<object>();
+  const loadedVarRef = useRef<object | undefined>(undefined);
   if (!equals(variables, varRef.current)) {
     varRef.current = variables;
   }
@@ -45,7 +45,7 @@ export const useQueryLoadingWithLoadQuery = <T extends OperationType>(
 ): ReturnType<typeof useQueryLoader<T>> => {
   const queryLoader = useQueryLoader<T>(query);
   const varRef = useRef(variables);
-  const loadedVarRef = useRef<object>();
+  const loadedVarRef = useRef<object | undefined>(undefined);
   if (!equals(variables, varRef.current)) {
     varRef.current = variables;
   }
