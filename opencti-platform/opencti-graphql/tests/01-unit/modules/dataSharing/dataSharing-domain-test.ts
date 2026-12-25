@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { FORBIDDEN_ACCESS } from '../../../../src/config/errors';
 import * as Cache from '../../../../src/database/cache';
 import * as Middleware from '../../../../src/database/middleware';
 import * as MiddlewareLoader from '../../../../src/database/middleware-loader';
@@ -87,7 +88,7 @@ describe('createFeed domain validation', () => {
 
   it('should throw when user lacks SETTINGS_SET_ACCESSES and feed_public is true', async () => {
     const input = { name: 'F', separator: ',', feed_types: [], feed_attributes: [], feed_public: true, feed_date_attribute: 'created_at', rolling_time: 60, include_header: false } as FeedAddInput;
-    await expect(createFeed(mockContext, mockLimitedUser, input)).rejects.toThrow('You must have the SETTINGS_SETACCESSES capability to create a public feed');
+    await expect(createFeed(mockContext, mockLimitedUser, input)).rejects.toMatchObject({ message: 'You must have the SETTINGS_SETACCESSES capability to create a public feed', extensions: { code: FORBIDDEN_ACCESS, data: { http_status: 403 } } });
   });
 
   it('should throw when feed_public_user_id refers to a non-existent user', async () => {
@@ -115,7 +116,7 @@ describe('editFeed domain validation', () => {
   it('should throw when user lacks SETTINGS_SET_ACCESSES and public fields changed', async () => {
     vi.mocked(MiddlewareLoader.storeLoadById).mockResolvedValue({ _index: 'idx', internal_id: 'feed-id', name: 'F', feed_public: false } as any);
     const input = { name: 'F', separator: ',', feed_types: [], feed_attributes: [], feed_public: true, feed_date_attribute: 'created_at', rolling_time: 60, include_header: false } as FeedAddInput;
-    await expect(editFeed(mockContext, mockLimitedUser, 'feed-id', input)).rejects.toThrow('You must have the SETTINGS_SETACCESSES capability to modify public feed settings');
+    await expect(editFeed(mockContext, mockLimitedUser, 'feed-id', input)).rejects.toMatchObject({ message: 'You must have the SETTINGS_SETACCESSES capability to modify public feed settings', extensions: { code: FORBIDDEN_ACCESS, data: { http_status: 403 } } });
   });
 
   it('should throw when feed_public_user_id refers to a non-existent user', async () => {
@@ -187,7 +188,7 @@ describe('createStreamCollection domain validation', () => {
 
   it('should throw when user lacks SETTINGS_SET_ACCESSES and stream_public is true', async () => {
     const input = { name: 'S', stream_public: true } as StreamCollectionAddInput;
-    await expect(createStreamCollection(mockContext, mockLimitedUser, input)).rejects.toThrow('You must have the SETTINGS_SETACCESSES capability to create a public stream collection');
+    await expect(createStreamCollection(mockContext, mockLimitedUser, input)).rejects.toMatchObject({ message: 'You must have the SETTINGS_SETACCESSES capability to create a public stream collection', extensions: { code: FORBIDDEN_ACCESS, data: { http_status: 403 } } });
   });
 
   it('should throw when stream_public_user_id refers to a non-existent user', async () => {
@@ -221,7 +222,7 @@ describe('streamCollectionEditField validation', () => {
 
   it('should throw when user lacks SETTINGS_SET_ACCESSES and public fields are in edit input', async () => {
     const input = [{ key: 'stream_public', value: ['true'] }];
-    await expect(streamCollectionEditField(mockContext, mockLimitedUser, 'col-id', input)).rejects.toThrow('You must have the SETTINGS_SETACCESSES capability to modify public stream collection settings');
+    await expect(streamCollectionEditField(mockContext, mockLimitedUser, 'col-id', input)).rejects.toMatchObject({ message: 'You must have the SETTINGS_SETACCESSES capability to modify public stream collection settings', extensions: { code: FORBIDDEN_ACCESS, data: { http_status: 403 } } });
   });
 
   it('should proceed when stream_public_user_id edit is valid', async () => {
@@ -336,7 +337,7 @@ describe('createTaxiiCollection domain validation', () => {
 
   it('should throw when user lacks SETTINGS_SET_ACCESSES and taxii_public is true', async () => {
     const input = { name: 'T', taxii_public: true } as TaxiiCollectionAddInput;
-    await expect(createTaxiiCollection(mockContext, mockLimitedUser, input)).rejects.toThrow('You must have the SETTINGS_SETACCESSES capability to create a public Taxii collection');
+    await expect(createTaxiiCollection(mockContext, mockLimitedUser, input)).rejects.toMatchObject({ message: 'You must have the SETTINGS_SETACCESSES capability to create a public Taxii collection', extensions: { code: FORBIDDEN_ACCESS, data: { http_status: 403 } } });
   });
 
   it('should throw when taxii_public_user_id refers to a non-existent user', async () => {
@@ -370,7 +371,7 @@ describe('taxiiCollectionEditField validation', () => {
 
   it('should throw when user lacks SETTINGS_SET_ACCESSES and public fields are in edit input', async () => {
     const input = [{ key: 'taxii_public', value: ['true'] }];
-    await expect(taxiiCollectionEditField(mockContext, mockLimitedUser, 'col-id', input)).rejects.toThrow('You must have the SETTINGS_SETACCESSES capability to modify public Taxii collection settings');
+    await expect(taxiiCollectionEditField(mockContext, mockLimitedUser, 'col-id', input)).rejects.toMatchObject({ message: 'You must have the SETTINGS_SETACCESSES capability to modify public Taxii collection settings', extensions: { code: FORBIDDEN_ACCESS, data: { http_status: 403 } } });
   });
 
   it('should proceed when taxii_public_user_id edit is valid', async () => {
