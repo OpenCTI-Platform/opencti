@@ -3,6 +3,7 @@ import { ENTITY_TYPE_CONTAINER_CASE_RFI } from '../case/case-rfi/case-rfi-types'
 import { ENTITY_TYPE_CUSTOM_VIEW } from '../customView/customView-types';
 import { ENTITY_TYPE_ENTITY_SETTING } from '../entitySetting/entitySetting-types';
 import { ENTITY_TYPE_FORM } from '../form/form-types';
+import { ENTITY_TYPE_HUNT_RUN } from '../hunt/huntRun/huntRun-types';
 import { ENTITY_TYPE_INGESTION_CSV } from '../ingestion/ingestion-types';
 import { ENTITY_TYPE_CSV_MAPPER } from '../internal/csvMapper/csvMapper-types';
 import { ENTITY_TYPE_JSON_MAPPER } from '../internal/jsonMapper/jsonMapper-types';
@@ -194,6 +195,13 @@ export const USER_MERGE_BLOB_TARGETS: UserMergeBlobTarget[] = [
     registerRow: 'mapper.representations-default-values',
     entityType: ENTITY_TYPE_INGESTION_CSV,
     path: 'csv_mapper',
+    shape: 'json',
+  },
+  {
+    id: 'hunt-run-verdicts',
+    registerRow: 'hunt-run.verdicts-author-id',
+    entityType: ENTITY_TYPE_HUNT_RUN,
+    path: 'hunt_verdicts',
     shape: 'json',
   },
 ];

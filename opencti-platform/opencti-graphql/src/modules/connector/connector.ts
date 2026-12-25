@@ -1,12 +1,13 @@
 import { v4 as uuidv4 } from 'uuid';
 import { ABSTRACT_INTERNAL_OBJECT } from '../../schema/general';
-import { ENTITY_TYPE_CONNECTOR, ENTITY_TYPE_CONNECTOR_MANAGER, ENTITY_TYPE_USER } from '../../schema/internalObject';
+import { ENTITY_TYPE_CONNECTOR, ENTITY_TYPE_CONNECTOR_MANAGER, ENTITY_TYPE_GROUP, ENTITY_TYPE_USER } from '../../schema/internalObject';
 import { registerDefinition, type ModuleDefinition } from '../../schema/module';
 import type { StoreEntityConnectorManager, StoreEntityConnector } from './connector-types';
 import { updatedAt } from '../../schema/attribute-definition';
 import { ConnectorPriorityGroup } from '../../generated/graphql';
 import { CATALOG_CONTRACT_MAPPINGS } from '../catalog/catalog';
 import { UnsupportedError } from '../../config/errors';
+import { THREAT_HUNTING_FEATURE_FLAG } from '../../config/conf';
 import { ingestionHealthAttributes } from '../ingestionHealth/ingestionHealth-attributes';
 
 const CONNECTOR_DEFINITION: ModuleDefinition<StoreEntityConnector, any> = {
@@ -45,6 +46,7 @@ const CONNECTOR_DEFINITION: ModuleDefinition<StoreEntityConnector, any> = {
     { name: 'xtm_one_intent', label: 'XTM One intent', type: 'string', format: 'short', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: false },
     { name: 'version', label: 'Connector version', type: 'string', format: 'short', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: true },
     { name: 'slug', label: 'Connector slug', type: 'string', format: 'short', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: true },
+    { name: 'hunt_group_ids', label: 'Groups allowed to hunt', type: 'string', format: 'id', entityTypes: [ENTITY_TYPE_GROUP], mandatoryType: 'no', editDefault: false, multiple: true, upsert: false, isFilterable: false, featureFlag: THREAT_HUNTING_FEATURE_FLAG },
     // region composer
     { name: 'catalog_id', label: 'Connector catalog', type: 'string', format: 'short', mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: true },
     { name: 'manager_current_status', label: 'Connector manager current status', type: 'string', format: 'short', mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: true },

@@ -1278,6 +1278,8 @@ enum Capabilities {
   KNOWLEDGE_KNFORMINTAKE
   KNOWLEDGE_KNGETEXPORT
   KNOWLEDGE_KNGETEXPORT_KNASKEXPORT
+  KNOWLEDGE_KNHUNT
+  KNOWLEDGE_KNHUNT_KNNATIVE
   KNOWLEDGE_KNPARTICIPATE
   KNOWLEDGE_KNSHAREFILTERS
   KNOWLEDGE_KNUPDATE
@@ -2618,6 +2620,7 @@ type Connector implements BasicObject & InternalObject {
   enrichment_resolution: String
   entity_type: String!
   has_newer_incompatible_version: Boolean
+  hunt_group_ids: [ID!]
   id: ID!
   ingestionHealth: IngestionHealth
   is_managed: Boolean
@@ -2764,6 +2767,7 @@ enum ConnectorType {
   INTERNAL_ANALYSIS
   INTERNAL_ENRICHMENT
   INTERNAL_EXPORT_FILE
+  INTERNAL_HUNT
   INTERNAL_IMPORT_FILE
   STREAM
 }
@@ -6306,6 +6310,464 @@ input HostnameAddInput {
   noTriggerImport: [Boolean]
   upsertOperations: [EditInput!]
   value: String
+}
+
+type Hunt implements BasicObject & StixCoreObject & StixDomainObject & StixObject {
+  avatar: OpenCtiFile
+  cases(first: Int): CaseConnection
+  confidence: Int
+  connectors(onlyAlive: Boolean): [Connector]
+  containers(entityTypes: [String!], first: Int): ContainerConnection
+  containersNumber: Number
+  created: DateTime
+  createdBy: Identity
+  created_at: DateTime!
+  creators: [Creator!]
+  currentUserAccessRight: String
+  customFieldValues: [CustomFieldValue!]
+  description: String
+  draftVersion: DraftVersion
+  editContext: [EditUserContext!]
+  entity_type: String!
+  exportFiles(first: Int): FileConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
+  filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
+  fintelTemplates: [FintelTemplate!]
+  groupings(first: Int): GroupingConnection
+  huntLooksFor: [AttackPattern!]
+  huntScope: [SecurityPlatform!]
+  huntStartsFrom: [StixCoreObject!]
+  hunt_period_days: Int!
+  hypothesis: String
+  id: ID!
+  importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
+  is_inferred: Boolean!
+  jobs(first: Int): [Work]
+  lang: String
+  metrics: [Metric]
+  modified: DateTime
+  name: String!
+  notes(first: Int): NoteConnection
+  numberOfConnectedElement: Int!
+  objectAssignee: [Assignee!]
+  objectLabel: [Label!]
+  objectMarking: [MarkingDefinition!]
+  objectOrganization: [Organization!]
+  objectParticipant: [Participant!]
+  observedData(first: Int): ObservedDataConnection
+  opinions(first: Int): OpinionConnection
+  opinions_metrics: OpinionsMetrics
+  parent_types: [String!]!
+  pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
+  refreshed_at: DateTime
+  reports(first: Int): ReportConnection
+  representative: Representative!
+  revoked: Boolean!
+  runs(after: ID, first: Int): HuntRunConnection
+  spec_version: String!
+  standard_id: String!
+  status: Status
+  stixCoreObjectsDistribution(dateAttribute: String, endDate: DateTime, field: String!, filters: FilterGroup, limit: Int, operation: StatsOperation!, order: String, relationship_type: [String], search: String, startDate: DateTime, toTypes: [String], types: [String]): [Distribution]
+  stixCoreRelationships(after: ID, confidences: [Int], filters: FilterGroup, first: Int, firstSeenStart: DateTime, firstSeenStop: DateTime, fromId: StixRef, fromTypes: [String], lastSeenStart: DateTime, lastSeenStop: DateTime, orderBy: StixCoreRelationshipsOrdering, orderMode: OrderingMode, relationship_type: String, search: String, startTimeStart: DateTime, startTimeStop: DateTime, stopTimeStart: DateTime, stopTimeStop: DateTime, toId: StixRef, toTypes: [String]): StixCoreRelationshipConnection
+  stixCoreRelationshipsDistribution(confidences: [Int], dateAttribute: String, elementWithTargetTypes: [String], endDate: DateTime, field: String!, filters: FilterGroup, fromId: [String], fromRole: String, fromTypes: [String], isTo: Boolean, limit: Int, operation: StatsOperation!, order: String, relationship_type: [String], search: String, startDate: DateTime, toId: [String], toRole: String, toTypes: [String]): [Distribution]
+  toStix(version: Version): String
+  updated_at: DateTime!
+  workflowEnabled: Boolean
+  workflowInstance: WorkflowInstance
+  x_opencti_closing_reason: String
+  x_opencti_graph_data: String
+  x_opencti_inferences: [Inference]
+  x_opencti_modified_at: DateTime
+  x_opencti_stix_ids: [StixId]
+}
+
+input HuntAddInput {
+  confidence: Int
+  created: DateTime
+  createdBy: String
+  customFieldValues: [CustomFieldValueAddInput!]
+  description: String
+  embedded: [Boolean]
+  externalReferences: [String]
+  files: [Upload]
+  filesMarkings: [[String]]
+  huntLooksFor: [String!]
+  huntScope: [String!]
+  huntStartsFrom: [String!]!
+  hunt_period_days: Int
+  hypothesis: String
+  modified: DateTime
+
+  "*Constraints:*\n* Minimal length: `2`\n* Must match format: `not-blank`\n"
+  name: String!
+  noTriggerImport: [Boolean]
+  objectLabel: [String]
+  objectMarking: [String]
+  objectOrganization: [String]
+  revoked: Boolean
+  stix_id: StixId
+  update: Boolean
+  upsertOperations: [EditInput!]
+  x_opencti_modified_at: DateTime
+  x_opencti_stix_ids: [StixId]
+  x_opencti_workflow_id: String
+}
+
+type HuntConnection {
+  edges: [HuntEdge!]!
+  pageInfo: PageInfo!
+}
+
+type HuntEdge {
+  cursor: String!
+  node: Hunt!
+}
+
+enum HuntEntryPoint {
+  entity
+  rerun
+}
+
+type HuntExample {
+  event_id: String!
+  host: String
+  index: String!
+  summary: String!
+  timestamp: String
+}
+
+input HuntExampleInput {
+  event_id: String!
+  host: String
+  index: String!
+  summary: String!
+  timestamp: String
+}
+
+enum HuntExecutionMode {
+  prepare
+  run
+}
+
+input HuntExecutionReportInput {
+  duration_ms: Int!
+  error: String
+  fields: [HuntSourceFieldsInput!]
+  index: String
+  items: [HuntItemReportInput!]!
+  link: String
+  mode: HuntExecutionMode!
+  query_language: String
+  requests: Int
+  retention_days: Int!
+  source_id: String!
+  status: HuntExecutionReportStatus!
+  work_id: String!
+}
+
+enum HuntExecutionReportStatus {
+  completed
+  failed
+}
+
+type HuntHostEvents {
+  count: Int!
+  host: String!
+}
+
+input HuntHostEventsInput {
+  count: Int!
+  host: String!
+}
+
+type HuntInput {
+  entity_id: String!
+  entity_type: String!
+  name: String!
+}
+
+type HuntItem {
+  content: String
+  events_count: Int!
+  first_seen: DateTime
+  hosts_count: Int!
+  id: String!
+  kind: String!
+  last_seen: DateTime
+  outcome: HuntItemOutcome!
+  searches: [HuntItemSearch!]!
+  sources: [HuntItemSource!]!
+  type: HuntItemType!
+  value: String!
+  verdict: HuntVerdict
+  verdict_author: Creator
+  verdict_comment: String
+  verdict_date: DateTime
+}
+
+enum HuntItemOutcome {
+  failed
+  incomplete
+  not_searched
+  not_seen
+  pending
+  seen
+}
+
+input HuntItemReportInput {
+  error: String
+  events_count: Int
+  examples: [HuntExampleInput!]
+  first_seen: DateTime
+  host_events: [HuntHostEventsInput!]
+  hosts: [String!]
+  hosts_count: Int
+  kind: String
+  last_seen: DateTime
+  link: String
+  query: String
+  rule_id: String
+  status: HuntItemReportStatus!
+  value: String
+}
+
+enum HuntItemReportStatus {
+  failed
+  limit_reached
+  searched
+  unsupported
+}
+
+type HuntItemSearch {
+  error: String
+  events_count: Int!
+  examples: [HuntExample!]!
+  first_seen: DateTime
+  host_events: [HuntHostEvents!]!
+  hosts: [String!]!
+  hosts_count: Int!
+  last_seen: DateTime
+  link: String
+  query: String
+  source_id: String!
+  source_name: String!
+  status: HuntItemSearchStatus!
+}
+
+enum HuntItemSearchStatus {
+  failed
+  incomplete
+  limit_reached
+  pending
+  searched
+  unsupported
+}
+
+type HuntItemSource {
+  entity_id: String!
+  entity_name: String!
+  entity_type: String!
+}
+
+enum HuntItemType {
+  rule
+  value
+}
+
+type HuntKindCount {
+  count: Int!
+  kind: String!
+}
+
+input HuntLaunchInput {
+  entry_point: HuntEntryPoint
+  input_ids: [ID!]!
+  period_days: Int
+  source_ids: [String!]
+}
+
+type HuntPreview {
+  kinds: [HuntKindCount!]!
+  max_observables: Int!
+  max_rules: Int!
+  observables_count: Int!
+  rules: [HuntPreviewRule!]!
+  rules_count: Int!
+  skipped: [HuntSkippedItem!]!
+  skipped_count: Int!
+}
+
+type HuntPreviewRule {
+  language: String!
+  name: String!
+  sources: [HuntItemSource!]!
+}
+
+type HuntRuleQuery {
+  error: String
+  item_id: String!
+  language: String!
+  query: String
+  rule_name: String!
+  source_id: String!
+  source_name: String!
+}
+
+type HuntRun implements BasicObject & InternalObject {
+  created_at: DateTime!
+  entity_type: String!
+  executions: [HuntSourceExecution!]!
+  hunt: Hunt
+  hunt_completed_at: DateTime
+  hunt_details_deleted_at: DateTime
+  hunt_hosts_count: Int
+  hunt_id: String!
+  hunt_input_ids: [String!]!
+  hunt_matched_count: Int
+  hunt_observables_count: Int!
+  hunt_period_days: Int!
+  hunt_period_end: DateTime!
+  hunt_period_start: DateTime!
+  hunt_rules_count: Int!
+  hunt_sighting_ids: [String!]!
+  hunt_source_ids: [String!]!
+  hunt_status: HuntStatus!
+  hunt_trigger: HuntTrigger!
+  hunt_verdict: HuntVerdict
+  id: ID!
+  inputs: [HuntInput!]!
+  items: [HuntItem!]!
+  launched_by: Creator
+  metrics: [Metric]
+  name: String!
+  objectMarking: [MarkingDefinition!]
+  parent_types: [String!]!
+  queries: [HuntRuleQuery!]!
+  refreshed_at: DateTime
+  representative: Representative!
+  skipped: [HuntSkippedItem!]!
+  skipped_count: Int!
+  sources: [HuntRunSource!]!
+  standard_id: String!
+  updated_at: DateTime!
+}
+
+type HuntRunConnection {
+  edges: [HuntRunEdge!]!
+  pageInfo: PageInfo!
+}
+
+type HuntRunEdge {
+  cursor: String!
+  node: HuntRun!
+}
+
+type HuntRunSource {
+  id: String!
+  name: String!
+}
+
+enum HuntRunsOrdering {
+  _score
+  created_at
+  hunt_matched_count
+  hunt_status
+  hunt_trigger
+  hunt_verdict
+  name
+}
+
+enum HuntSkipReason {
+  expired
+  not_allowed
+  revoked
+  unsupported
+}
+
+type HuntSkippedItem {
+  entity_id: String!
+  entity_name: String!
+  entity_type: String!
+  reason: HuntSkipReason!
+}
+
+type HuntSource {
+  active: Boolean!
+  id: String!
+  name: String!
+  supported_kinds: [String!]!
+  supported_languages: [String!]!
+  type: String!
+}
+
+type HuntSourceExecution {
+  duration_ms: Int!
+  error: String
+  fields: [HuntSourceFields!]!
+  index: String
+  link: String
+  query_language: String
+  requests: Int
+  retention_days: Int
+  retention_warning: Boolean!
+  source_id: String!
+  source_name: String!
+  status: String!
+}
+
+type HuntSourceFields {
+  fields: [String!]!
+  kind: String!
+}
+
+input HuntSourceFieldsInput {
+  fields: [String!]!
+  kind: String!
+}
+
+enum HuntStatus {
+  cancelled
+  completed
+  failed
+  partial
+  preparing
+  running
+  to_approve
+}
+
+enum HuntTrigger {
+  agent
+  external
+  manual
+  schedule
+}
+
+enum HuntVerdict {
+  benign
+  inconclusive
+  malicious
+  to_review
+}
+
+input HuntVerdictInput {
+  comment: String
+  item_id: String!
+  verdict: HuntVerdict!
+}
+
+enum HuntsOrdering {
+  _score
+  confidence
+  created
+  createdBy
+  created_at
+  creator
+  entity_type
+  modified
+  name
+  objectMarking
+  updated_at
 }
 
 type ICCID implements BasicObject & StixCoreObject & StixCyberObservable & StixObject {
@@ -9865,6 +10327,17 @@ type Mutation {
   groupingFieldPatch(commitMessage: String, id: ID!, input: [EditInput]!, references: [String]): Grouping
   groupingRelationAdd(id: ID!, input: StixRefRelationshipAddInput): StixRefRelationship
   groupingRelationDelete(id: ID!, relationship_type: String!, toId: StixRef!): Grouping
+  huntAdd(input: HuntAddInput!): Hunt
+  huntDelete(id: ID!): ID
+  huntExecutionReport(id: ID!, input: HuntExecutionReportInput!): Boolean
+  huntLaunch(input: HuntLaunchInput!): HuntRun
+  huntRunApprove(id: ID!): HuntRun
+  huntRunCancel(id: ID!): HuntRun
+  huntRunCreateSightings(id: ID!): HuntRun
+  huntRunDelete(id: ID!): ID
+  huntRunRerun(id: ID!): HuntRun
+  huntRunVerdict(id: ID!, input: HuntVerdictInput!): HuntRun
+  huntSourceGroups(group_ids: [ID!]!, id: ID!): Connector
   identityAdd(input: IdentityAddInput!): Identity
   identityEdit(id: ID!): IdentityEditMutations
   incidentAdd(input: IncidentAddInput!): Incident
@@ -12547,6 +13020,13 @@ type Query {
   groupingsTimeSeries(authorId: String, endDate: DateTime!, field: String!, filters: FilterGroup, groupingType: String, interval: String!, objectId: String, operation: StatsOperation!, search: String, startDate: DateTime!): [TimeSeries]
   groups(after: ID, filters: FilterGroup, first: Int, orderBy: GroupsOrdering, orderMode: OrderingMode, search: String): GroupConnection
   guessMimeType(fileId: String!): String
+  hunt(id: String!): Hunt
+  huntPreview(input_ids: [ID!]!): HuntPreview
+  huntRun(id: ID!): HuntRun
+  huntRunLast(entity_id: ID!): HuntRun
+  huntRuns(after: ID, filters: FilterGroup, first: Int, orderBy: HuntRunsOrdering, orderMode: OrderingMode, search: String): HuntRunConnection
+  huntSources: [HuntSource!]!
+  hunts(after: ID, filters: FilterGroup, first: Int, orderBy: HuntsOrdering, orderMode: OrderingMode, search: String): HuntConnection
   identities(after: ID, filters: FilterGroup, first: Int, orderBy: IdentitiesOrdering, orderMode: OrderingMode, search: String, toStix: Boolean, types: [String]): IdentityConnection
   identity(id: String!): Identity
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
@@ -16022,7 +16502,7 @@ interface StixObject {
   x_opencti_stix_ids: [StixId]
 }
 
-union StixObjectOrStixRelationship = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | DataTableView | Directory | DomainName | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Grouping | Hostname | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
+union StixObjectOrStixRelationship = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | DataTableView | Directory | DomainName | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Grouping | Hostname | Hunt | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
 
 type StixObjectOrStixRelationshipConnection {
   edges: [StixObjectOrStixRelationshipEdge]
@@ -16034,7 +16514,7 @@ type StixObjectOrStixRelationshipEdge {
   node: StixObjectOrStixRelationship!
 }
 
-union StixObjectOrStixRelationshipOrCreator = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Creator | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | DataTableView | Directory | DomainName | DraftWorkspace | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Group | Grouping | Hostname | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | Status | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | Theme | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vocabulary | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
+union StixObjectOrStixRelationshipOrCreator = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Creator | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | DataTableView | Directory | DomainName | DraftWorkspace | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Group | Grouping | Hostname | Hunt | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | Status | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | Theme | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vocabulary | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
 
 type StixObjectOrStixRelationshipRefConnection {
   edges: [StixObjectOrStixRelationshipRefEdge]
@@ -16322,6 +16802,8 @@ type StixSightingRelationship implements BasicRelationship & StixRelationship {
   updated_at: DateTime!
   workflowEnabled: Boolean
   workflowInstance: WorkflowInstance
+  x_opencti_hunt_id: String
+  x_opencti_hunt_run_id: String
   x_opencti_inferences: [Inference]
   x_opencti_modified_at: DateTime
   x_opencti_negative: Boolean!
@@ -16348,6 +16830,8 @@ input StixSightingRelationshipAddInput {
   toId: StixRef!
   update: Boolean
   upsertOperations: [EditInput!]
+  x_opencti_hunt_id: String
+  x_opencti_hunt_run_id: String
   x_opencti_modified_at: DateTime
   x_opencti_negative: Boolean
   x_opencti_stix_ids: [StixId]

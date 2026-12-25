@@ -116,6 +116,9 @@ export const knowledgeCorrelationStixCoreObjectQuery = graphql`
       ... on Case {
         name
       }
+      ... on Hunt {
+        name
+      }
       ... on SecurityCoverage {
         name
       }

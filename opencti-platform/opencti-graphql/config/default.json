@@ -348,6 +348,22 @@
     "enabled": false,
     "lock_key": "platform_usage_metrics_manager_lock"
   },
+  "hunt_manager": {
+    "enabled": true,
+    "lock_key": "hunt_manager_lock",
+    "interval": 600000
+  },
+  "hunting": {
+    "max_values": 1000,
+    "max_rules": 20,
+    "max_runs_per_user": 20,
+    "max_runs_per_platform": 100,
+    "query_seconds": 600,
+    "run_seconds": 3600,
+    "events_per_query": 10000,
+    "examples_per_item": 10,
+    "details_retention_days": 90
+  },
   "garbage_collection_manager": {
     "enabled": true,
     "lock_key": "garbage_collection_manager_lock",

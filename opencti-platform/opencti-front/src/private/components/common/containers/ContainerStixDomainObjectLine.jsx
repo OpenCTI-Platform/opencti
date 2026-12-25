@@ -291,6 +291,9 @@ export const ContainerStixDomainObjectLine = createFragmentContainer(
         ... on Case {
           name
         }
+        ... on Hunt {
+          name
+        }
         ... on SecurityCoverage {
           name
         }

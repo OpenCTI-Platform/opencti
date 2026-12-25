@@ -1,0 +1,374 @@
+# Preparing: the platforms translate the rules. To approve: the analyst reads the exact queries before they run.
+enum HuntStatus {
+  preparing
+  to_approve
+  running
+  completed
+  partial
+  failed
+  cancelled
+}
+
+# What started a hunt: an analyst today; schedules, agents and other products later.
+enum HuntTrigger {
+  manual
+  schedule
+  agent
+  external
+}
+
+type HuntSource {
+  id: String!
+  name: String!
+  type: String!
+  active: Boolean!
+  supported_kinds: [String!]!
+  supported_languages: [String!]!
+}
+
+# Where in the interface a hunt was started from. Counted in usage telemetry, never stored on the hunt.
+enum HuntEntryPoint {
+  entity
+  rerun
+}
+
+type HuntKindCount {
+  kind: String!
+  count: Int!
+}
+
+# An OpenCTI object a value or a rule was taken from.
+type HuntItemSource {
+  entity_id: String!
+  entity_type: String!
+  entity_name: String!
+}
+
+enum HuntSkipReason {
+  revoked
+  expired
+  unsupported
+  not_allowed
+}
+
+type HuntSkippedItem {
+  entity_id: String!
+  entity_type: String!
+  entity_name: String!
+  reason: HuntSkipReason!
+}
+
+type HuntPreviewRule {
+  name: String!
+  language: String!
+  sources: [HuntItemSource!]!
+}
+
+type HuntPreview {
+  observables_count: Int!
+  max_observables: Int!
+  kinds: [HuntKindCount!]!
+  rules_count: Int!
+  max_rules: Int!
+  rules: [HuntPreviewRule!]!
+  skipped_count: Int!
+  skipped: [HuntSkippedItem!]!
+}
+
+enum HuntItemType {
+  value
+  rule
+}
+
+# Not seen is only said of an item every platform that supports it searched over the whole period.
+enum HuntItemOutcome {
+  seen
+  not_seen
+  incomplete
+  not_searched
+  failed
+  pending
+}
+
+# To review is given by the platform to what was seen, until an analyst judges it.
+enum HuntVerdict {
+  malicious
+  benign
+  inconclusive
+  to_review
+}
+
+# Incomplete: searched, but over less than the period or without an answer for this item.
+enum HuntItemSearchStatus {
+  searched
+  incomplete
+  limit_reached
+  unsupported
+  failed
+  pending
+}
+
+type HuntHostEvents {
+  host: String!
+  count: Int!
+}
+
+type HuntExample {
+  timestamp: String
+  host: String
+  index: String!
+  event_id: String!
+  summary: String!
+}
+
+# How one item was searched in one platform, and what was found.
+type HuntItemSearch {
+  source_id: String!
+  source_name: String!
+  status: HuntItemSearchStatus!
+  error: String
+  query: String
+  link: String
+  events_count: Int!
+  hosts_count: Int!
+  hosts: [String!]!
+  host_events: [HuntHostEvents!]!
+  first_seen: DateTime
+  last_seen: DateTime
+  examples: [HuntExample!]!
+}
+
+# A value or a rule the run looks for, over all its platforms.
+type HuntItem {
+  id: String!
+  type: HuntItemType!
+  kind: String! # the kind of value, or the language of the rule
+  value: String! # the value, or the name of the rule
+  content: String # the text of the rule
+  sources: [HuntItemSource!]!
+  outcome: HuntItemOutcome!
+  events_count: Int!
+  hosts_count: Int!
+  first_seen: DateTime
+  last_seen: DateTime
+  verdict: HuntVerdict
+  verdict_author: Creator
+  verdict_date: DateTime
+  verdict_comment: String
+  searches: [HuntItemSearch!]!
+}
+
+# The exact query a platform runs for a rule, or why it cannot.
+type HuntRuleQuery {
+  source_id: String!
+  source_name: String!
+  item_id: String!
+  rule_name: String!
+  language: String!
+  query: String
+  error: String
+}
+
+type HuntInput {
+  entity_id: String!
+  entity_type: String!
+  name: String!
+}
+
+type HuntSourceFields {
+  kind: String!
+  fields: [String!]!
+}
+
+type HuntSourceExecution {
+  source_id: String!
+  source_name: String!
+  status: String!
+  error: String
+  duration_ms: Int!
+  retention_days: Int
+  retention_warning: Boolean!
+  query_language: String
+  index: String
+  requests: Int
+  link: String
+  fields: [HuntSourceFields!]!
+}
+
+type HuntRunSource {
+  id: String!
+  name: String!
+}
+
+# One search of a hunt: internal, never exported.
+type HuntRun implements InternalObject & BasicObject {
+  id: ID!
+  standard_id: String!
+  entity_type: String!
+  parent_types: [String!]!
+  representative: Representative!
+  metrics: [Metric]
+  created_at: DateTime!
+  updated_at: DateTime!
+  refreshed_at: DateTime
+  # Hunt run
+  name: String!
+  hunt_id: String!
+  hunt: Hunt
+  objectMarking: [MarkingDefinition!]
+  hunt_status: HuntStatus!
+  hunt_trigger: HuntTrigger!
+  hunt_period_days: Int!
+  hunt_period_start: DateTime!
+  hunt_period_end: DateTime!
+  hunt_completed_at: DateTime
+  hunt_input_ids: [String!]!
+  hunt_source_ids: [String!]!
+  hunt_observables_count: Int!
+  hunt_rules_count: Int!
+  hunt_matched_count: Int
+  hunt_hosts_count: Int
+  hunt_verdict: HuntVerdict
+  hunt_details_deleted_at: DateTime # hosts, queries and results are deleted after a while, the summary stays
+  launched_by: Creator
+  sources: [HuntRunSource!]!
+  items: [HuntItem!]!
+  skipped_count: Int!
+  skipped: [HuntSkippedItem!]!
+  queries: [HuntRuleQuery!]!
+  executions: [HuntSourceExecution!]!
+  inputs: [HuntInput!]!
+  hunt_sighting_ids: [String!]!
+}
+
+enum HuntRunsOrdering {
+  name
+  created_at
+  hunt_status
+  hunt_trigger
+  hunt_verdict
+  hunt_matched_count
+  _score
+}
+
+type HuntRunConnection {
+  pageInfo: PageInfo!
+  edges: [HuntRunEdge!]!
+}
+
+type HuntRunEdge {
+  cursor: String!
+  node: HuntRun!
+}
+
+type Query {
+  huntRun(id: ID!): HuntRun @auth(for: [KNOWLEDGE_KNHUNT]) @ff(flags: ["THREAT_HUNTING"])
+  huntRuns(
+    first: Int
+    after: ID
+    orderBy: HuntRunsOrdering
+    orderMode: OrderingMode
+    filters: FilterGroup
+    search: String
+  ): HuntRunConnection @auth(for: [KNOWLEDGE_KNHUNT]) @ff(flags: ["THREAT_HUNTING"])
+  huntRunLast(entity_id: ID!): HuntRun @auth(for: [KNOWLEDGE_KNHUNT]) @ff(flags: ["THREAT_HUNTING"])
+  huntSources: [HuntSource!]! @auth(for: [KNOWLEDGE_KNHUNT]) @ff(flags: ["THREAT_HUNTING"])
+  huntPreview(input_ids: [ID!]!): HuntPreview @auth(for: [KNOWLEDGE_KNHUNT]) @ff(flags: ["THREAT_HUNTING"])
+}
+
+# Period and sources are optional: left out, a hunt covers the last 30 days in every running source.
+input HuntLaunchInput {
+  input_ids: [ID!]!
+  period_days: Int
+  source_ids: [String!]
+  entry_point: HuntEntryPoint
+}
+
+enum HuntExecutionMode {
+  prepare
+  run
+}
+
+enum HuntItemReportStatus {
+  searched
+  failed
+  unsupported
+  limit_reached
+}
+
+enum HuntExecutionReportStatus {
+  completed
+  failed
+}
+
+input HuntSourceFieldsInput {
+  kind: String!
+  fields: [String!]!
+}
+
+input HuntHostEventsInput {
+  host: String!
+  count: Int!
+}
+
+input HuntExampleInput {
+  timestamp: String
+  host: String
+  index: String!
+  event_id: String!
+  summary: String!
+}
+
+# What came of one item: a value, by its kind and value, or a rule, by the id it was sent with.
+input HuntItemReportInput {
+  kind: String
+  value: String
+  rule_id: String
+  status: HuntItemReportStatus!
+  error: String
+  query: String
+  link: String
+  events_count: Int
+  hosts_count: Int
+  hosts: [String!]
+  host_events: [HuntHostEventsInput!]
+  first_seen: DateTime
+  last_seen: DateTime
+  examples: [HuntExampleInput!]
+}
+
+# One per request a connector received. An item left out has no answer: it is never read as not seen.
+input HuntExecutionReportInput {
+  source_id: String!
+  work_id: String!
+  mode: HuntExecutionMode!
+  status: HuntExecutionReportStatus!
+  error: String
+  duration_ms: Int!
+  retention_days: Int! # how many days of events the platform keeps
+  query_language: String
+  index: String
+  requests: Int
+  link: String
+  fields: [HuntSourceFieldsInput!]
+  items: [HuntItemReportInput!]!
+}
+
+input HuntVerdictInput {
+  item_id: String!
+  verdict: HuntVerdict!
+  comment: String
+}
+
+type Mutation {
+  huntExecutionReport(id: ID!, input: HuntExecutionReportInput!): Boolean @auth(for: [CONNECTORAPI]) @ff(flags: ["THREAT_HUNTING"])
+  huntLaunch(input: HuntLaunchInput!): HuntRun @auth(for: [KNOWLEDGE_KNHUNT]) @ff(flags: ["THREAT_HUNTING"])
+  huntRunApprove(id: ID!): HuntRun @auth(for: [KNOWLEDGE_KNHUNT]) @ff(flags: ["THREAT_HUNTING"])
+  huntRunCancel(id: ID!): HuntRun @auth(for: [KNOWLEDGE_KNHUNT]) @ff(flags: ["THREAT_HUNTING"])
+  huntRunRerun(id: ID!): HuntRun @auth(for: [KNOWLEDGE_KNHUNT]) @ff(flags: ["THREAT_HUNTING"])
+  huntRunVerdict(id: ID!, input: HuntVerdictInput!): HuntRun @auth(for: [KNOWLEDGE_KNHUNT]) @ff(flags: ["THREAT_HUNTING"])
+  huntRunCreateSightings(id: ID!): HuntRun @auth(for: [KNOWLEDGE_KNHUNT]) @ff(flags: ["THREAT_HUNTING"])
+  huntRunDelete(id: ID!): ID @auth(for: [KNOWLEDGE_KNHUNT]) @ff(flags: ["THREAT_HUNTING"])
+  # The groups allowed to search a platform. None: everyone allowed to hunt.
+  huntSourceGroups(id: ID!, group_ids: [ID!]!): Connector @auth(for: [MODULES_MODMANAGE]) @ff(flags: ["THREAT_HUNTING"])
+}

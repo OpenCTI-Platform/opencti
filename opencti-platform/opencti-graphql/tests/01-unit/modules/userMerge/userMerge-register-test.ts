@@ -16,7 +16,7 @@ import { findRegisterRow, registerRowsByDisposition, USER_MERGE_REGISTER, UserMe
  * afterwards, which name users and had no row.
  */
 const V8_DISTRIBUTION: Record<UserMergeDisposition, number> = {
-  [UserMergeDisposition.Transfer]: 44,
+  [UserMergeDisposition.Transfer]: 45,
   [UserMergeDisposition.Invalidate]: 20,
   [UserMergeDisposition.Conditional]: 21,
   [UserMergeDisposition.Retain]: 12,
@@ -31,7 +31,7 @@ describe('User merge register', () => {
     });
   });
 
-  it('should hold exactly 103 rows, and no row outside the known dispositions', () => {
+  it('should hold exactly 104 rows, and no row outside the known dispositions', () => {
     const total = Object.values(V8_DISTRIBUTION).reduce((acc, count) => acc + count, 0);
     expect(USER_MERGE_REGISTER.length).toBe(total);
   });

@@ -156,6 +156,9 @@ const graphContainerKnowledgeObjectsFragment = graphql`
             ... on Grouping {
               name
             }
+            ... on Hunt {
+              name
+            }
             ... on SecurityCoverage {
               name
             }

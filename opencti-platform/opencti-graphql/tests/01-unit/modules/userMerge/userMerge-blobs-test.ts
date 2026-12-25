@@ -38,8 +38,8 @@ describe('userMerge blob targets', () => {
     userMergeBlobCoveredRows().forEach((rowId) => expect(known).toContain(rowId));
   });
 
-  it('should claim fourteen rows, the paired case-rfi and workflow ones each through a single field', () => {
-    expect(userMergeBlobCoveredRows()).toHaveLength(14);
+  it('should claim fifteen rows, the paired case-rfi and workflow ones each through a single field', () => {
+    expect(userMergeBlobCoveredRows()).toHaveLength(15);
     expect(userMergeBlobCoveredRows()).toContain('case-rfi-terminal.request-access-applicant-id');
     expect(userMergeBlobCoveredRows()).toContain('workflow-instance-pending.transition-actions');
   });

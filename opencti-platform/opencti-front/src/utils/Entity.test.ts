@@ -6,6 +6,10 @@ describe('Function: resolveLink', () => {
     expect(resolveLink('Security-Coverage-Result')).toEqual('/dashboard/analyses/security_coverages');
   });
 
+  it('should return URL to the hunts when type is Hunt', () => {
+    expect(resolveLink('Hunt')).toEqual('/dashboard/hunts');
+  });
+
   it('should return URL to SecurityCoverage when type is Security-Coverage', () => {
     expect(resolveLink('Security-Coverage')).toEqual('/dashboard/analyses/security_coverages');
   });

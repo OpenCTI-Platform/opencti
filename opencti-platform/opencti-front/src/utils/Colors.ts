@@ -52,6 +52,7 @@ const ENTITY_TYPE_TO_FAMILY: Record<string, keyof typeof COLOR_FAMILIES> = {
   Note: 'analyse',
   'External-Reference': 'analyse',
   Investigation: 'analyse',
+  Hunt: 'analyse',
 
   // Cases
   'Case-Incident': 'cases',
