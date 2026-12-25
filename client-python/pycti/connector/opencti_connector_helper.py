@@ -4192,6 +4192,7 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
                 )
                 pika_parameters = pika.ConnectionParameters(
                     heartbeat=10,
+                    blocked_connection_timeout=30,
                     host=self.connector_config["connection"]["host"],
                     port=self.connector_config["connection"]["port"],
                     virtual_host=self.connector_config["connection"]["vhost"],
@@ -4208,25 +4209,35 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
                 pika_connection = pika.BlockingConnection(pika_parameters)
                 channel = pika_connection.channel()
                 try:
-                    channel.confirm_delivery()
-                except Exception as err:  # pylint: disable=broad-except
-                    self.connector_logger.warning(str(err))
-                self.connector_logger.info(
-                    self.connect_name + " sending bundle to queue"
-                )
-                for sequence, bundle in enumerate(bundles, start=1):
-                    self._send_bundle(
-                        channel,
-                        bundle,
-                        work_id=work_id,
-                        entities_types=entities_types,
-                        sequence=sequence,
-                        update=update,
-                        draft_id=draft_id,
-                        no_split=no_split,
+                    try:
+                        channel.confirm_delivery()
+                    except Exception as err:  # pylint: disable=broad-except
+                        self.connector_logger.warning(str(err))
+                    self.connector_logger.info(
+                        self.connect_name + " sending bundle to queue"
                     )
-                channel.close()
-                pika_connection.close()
+                    for sequence, bundle in enumerate(bundles, start=1):
+                        self._send_bundle(
+                            channel,
+                            bundle,
+                            work_id=work_id,
+                            entities_types=entities_types,
+                            sequence=sequence,
+                            update=update,
+                            draft_id=draft_id,
+                            no_split=no_split,
+                        )
+                finally:
+                    try:
+                        if channel.is_open:
+                            channel.close()
+                    except Exception as err:  # pylint: disable=broad-except
+                        self.connector_logger.warning(str(err))
+                    try:
+                        if pika_connection.is_open:
+                            pika_connection.close()
+                    except Exception as err:  # pylint: disable=broad-except
+                        self.connector_logger.warning(str(err))
             elif self.queue_protocol == "api":
                 self.api.send_bundle_to_api(
                     connector_id=self.connector_id, bundle=bundle, work_id=work_id
@@ -4262,6 +4273,9 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
         :type update: bool, optional
         :param draft_id: Draft context ID for the bundle (default: None)
         :type draft_id: str, optional
+        :param max_retries: Maximum number of retries on delivery failure before
+            raising (default: 5)
+        :type max_retries: int, optional
         """
         work_id = kwargs.get("work_id", None)
         sequence = kwargs.get("sequence", 0)
@@ -4269,6 +4283,7 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
         entities_types = kwargs.get("entities_types", None)
         draft_id = kwargs.get("draft_id", None)
         no_split = kwargs.get("no_split", False)
+        max_retries = kwargs.get("max_retries", 5)
 
         if entities_types is None:
             entities_types = []
@@ -4313,13 +4328,25 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
                 self.metric.inc("bundle_send")
                 self.connector_info.buffering = False
                 return
-            except (UnroutableError, NackError):
-                retry_count = retry_count + 1
-                self.connector_logger.info(
-                    "Unable to send bundle, retrying...", {"retry_count": retry_count}
+            except (UnroutableError, NackError) as err:
+                retry_count += 1
+                self.metric.inc("error_count")
+                if retry_count > max_retries:
+                    self.connector_info.buffering = False
+                    self.connector_logger.error(
+                        "Unable to send bundle after maximum retries",
+                        {
+                            "retry_count": retry_count - 1,
+                            "max_retries": max_retries,
+                            "error": str(err),
+                        },
+                    )
+                    raise
+                self.connector_logger.warning(
+                    "Unable to send bundle, retrying...",
+                    {"retry_count": retry_count, "max_retries": max_retries},
                 )
                 self.connector_info.buffering = True
-                self.metric.inc("error_count")
                 time.sleep(10)
 
     @staticmethod
