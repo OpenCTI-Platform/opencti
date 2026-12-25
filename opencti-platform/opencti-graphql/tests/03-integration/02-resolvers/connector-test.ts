@@ -9,7 +9,13 @@ import { type ConnectorInfo, type ConnectorInfoError, type Connector } from '../
 import { BACKGROUND_TASK_QUEUES } from '../../../src/modules/connector/connector-rabbitmq';
 import { ENTITY_TYPE_BACKGROUND_TASK, ENTITY_TYPE_CONNECTOR } from '../../../src/schema/internalObject';
 import { patchAttribute } from '../../../src/database/middleware';
-import { CONNECTOR_ERRORS_TTL_SECONDS, connectorErrorsKey, redisDeleteConnectorHeartbeat, redisGetConnectorHeartbeat } from '../../../src/modules/connector/connector-redis';
+import {
+  CONNECTOR_ERRORS_TTL_SECONDS,
+  connectorErrorsKey,
+  connectorStartsKey,
+  redisDeleteConnectorHeartbeat,
+  redisGetConnectorHeartbeat,
+} from '../../../src/modules/connector/connector-redis';
 import { getClientBase } from '../../../src/database/redis';
 import { storeLoadById } from '../../../src/database/middleware-loader';
 import { IMPORT_CSV_CONNECTOR } from '../../../src/connector/importCsv/importCsv';
@@ -880,6 +886,7 @@ afterAll(async () => {
   const queryResult = await queryAsAdmin({ query: READ_CONNECTOR_QUERY, variables: { id: TEST_CN_ID } });
   expect(queryResult).not.toBeNull();
   expect(queryResult.data?.connector).toBeNull();
-  // Its heartbeat is cleaned up as well
+  // Its heartbeat and its starts are cleaned up as well
   expect(await redisGetConnectorHeartbeat(TEST_CN_ID)).toBeNull();
+  expect(await getClientBase().exists(connectorStartsKey(TEST_CN_ID))).toBe(0);
 });

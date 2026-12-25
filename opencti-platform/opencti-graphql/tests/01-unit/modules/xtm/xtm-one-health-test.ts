@@ -31,11 +31,16 @@ vi.mock('../../../../src/modules/connector/connector-domain', () => ({
   isConnectorStopped: (connector: any) => connector.manager_requested_status === 'stopped',
 }));
 
+vi.mock('../../../../src/modules/connector/connector-redis', () => ({
+  redisGetConnectorsStarts: vi.fn(async () => new Map()),
+}));
+
 // ── Imports (after mocks) ───────────────────────────────────────────────
 
 import { getCachedRabbitmqMetrics } from '../../../../src/database/rabbitmq';
 import { getEngineHealth } from '../../../../src/database/engine';
 import { connectors, findRegularlyPingingConnectors } from '../../../../src/modules/connector/connector-domain';
+import { redisGetConnectorsStarts } from '../../../../src/modules/connector/connector-redis';
 import { buildConnectorsHealth, buildRabbitmqHealth, buildSearchEngineHealth, buildXtmOneHealthSnapshot } from '../../../../src/modules/xtm/one/xtm-one-health';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
 
@@ -100,6 +105,68 @@ describe('XTM One health snapshot', () => {
       schema_version: 1,
       connectors: [{ id: 'c1', name: 'MITRE', active: true, queue_messages: 0 }],
       search_engine: { status: 'green', disk_used_percent: 12 },
+    });
+  });
+
+  describe('connectors starts', () => {
+    const registered = [
+      { id: 'looping', internal_id: 'looping', name: 'Looping', connector_info: { run_and_terminate: false } },
+      { id: 'never-pinged', internal_id: 'never-pinged', name: 'Never pinged' },
+      { id: 'stable', internal_id: 'stable', name: 'Stable', connector_info: { run_and_terminate: false } },
+      { id: 'stopped', internal_id: 'stopped', name: 'Stopped', manager_requested_status: 'stopped' },
+      { id: 'run', internal_id: 'run', name: 'Run and terminate', connector_info: { run_and_terminate: true } },
+      { id: 'built', internal_id: 'built', name: 'Built-in', built_in: true },
+    ];
+
+    beforeEach(() => {
+      vi.mocked(getCachedRabbitmqMetrics).mockRejectedValue(new Error('broker unreachable'));
+      vi.mocked(getEngineHealth).mockRejectedValue(new Error('down'));
+      vi.mocked(connectors).mockResolvedValue(registered as any);
+      vi.mocked(findRegularlyPingingConnectors).mockResolvedValue([{ internal_id: 'looping' }, { internal_id: 'stable' }] as any);
+    });
+
+    it('should send the starts of the connectors expected to stay up, even never pinged, in one read', async () => {
+      vi.mocked(redisGetConnectorsStarts).mockResolvedValueOnce(new Map([
+        ['looping', { startsLastHour: 12, lastStartedAt: '2026-12-25T09:55:00.000Z' }],
+        ['never-pinged', { startsLastHour: 9, lastStartedAt: '2026-12-25T09:50:00.000Z' }],
+        ['stable', { startsLastHour: 0, lastStartedAt: null }],
+      ]));
+
+      const snapshot = await buildXtmOneHealthSnapshot(context, user);
+
+      expect(redisGetConnectorsStarts).toHaveBeenCalledTimes(1);
+      expect(redisGetConnectorsStarts).toHaveBeenCalledWith(['looping', 'never-pinged', 'stable']);
+      expect(snapshot.connectors).toEqual([
+        { id: 'looping', name: 'Looping', active: true, queue_messages: 0, starts_last_hour: 12, last_started_at: '2026-12-25T09:55:00.000Z' },
+        { id: 'never-pinged', name: 'Never pinged', active: false, queue_messages: 0, starts_last_hour: 9, last_started_at: '2026-12-25T09:50:00.000Z' },
+        { id: 'stable', name: 'Stable', active: true, queue_messages: 0, starts_last_hour: 0 },
+        { id: 'stopped', name: 'Stopped', active: false, queue_messages: 0 },
+        { id: 'run', name: 'Run and terminate', active: false, queue_messages: 0 },
+      ]);
+    });
+
+    it('should still send the connectors, without any start, when the starts cannot be read', async () => {
+      vi.mocked(redisGetConnectorsStarts).mockRejectedValueOnce(new Error('redis unreachable'));
+
+      const { connectors: sent } = await buildXtmOneHealthSnapshot(context, user);
+
+      expect(sent).toHaveLength(5);
+      sent?.forEach((connector) => {
+        expect(connector).not.toHaveProperty('starts_last_hour');
+        expect(connector).not.toHaveProperty('last_started_at');
+      });
+    });
+
+    it('should still send the connectors when the starts do not answer in time', async () => {
+      vi.useFakeTimers();
+      vi.mocked(redisGetConnectorsStarts).mockReturnValueOnce(new Promise(() => {}));
+
+      const pending = buildXtmOneHealthSnapshot(context, user);
+      await vi.advanceTimersByTimeAsync(15_000);
+
+      const { connectors: sent } = await pending;
+      expect(sent).toHaveLength(5);
+      expect(sent?.[0]).not.toHaveProperty('starts_last_hour');
     });
   });
 
