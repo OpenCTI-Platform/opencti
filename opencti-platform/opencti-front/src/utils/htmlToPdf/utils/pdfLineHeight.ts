@@ -1,3 +1,5 @@
+import type htmlToPdfmake from 'html-to-pdfmake';
+
 const DEFAULT_FONT_SIZE_PT = 12;
 
 const UNIT_TO_PT: Record<string, number> = {
@@ -40,8 +42,13 @@ const normalizeStyle = (style: string) => {
   return declarations.flatMap((declaration, index) => {
     const entry = parsed[index];
     if (entry?.property !== 'line-height') return [declaration];
+    // Unitless numbers and percentages are read by pdfmake as they are.
+    if (/^-?\d*\.?\d+%?$/.test(entry.value)) return [declaration];
     const match = entry.value.match(LENGTH);
-    if (!match) return [declaration];
+    // Keywords and functions (normal, inherit, calc()...) cannot be read in fontHeight mode, html-to-pdfmake 3
+    // throws on them. html-to-pdfmake 2 turned them into lineHeight false, which pdfmake draws with no
+    // extra line spacing: 0 reproduces that rendering.
+    if (!match) return ['line-height: 0'];
     const unit = match[2].toLowerCase();
     const value = Number.parseFloat(match[1]);
     const ratio = unit === 'em' || unit === 'rem'
@@ -71,5 +78,14 @@ const normalizeLineHeights = (content: string) => {
     return /line-height/i.test(style) ? `${prefix}${quote}${normalizeStyle(style)}${quote}` : attribute;
   });
 };
+
+type HtmlToPdfmakeOptions = NonNullable<Parameters<typeof htmlToPdfmake>[1]>;
+
+/**
+ * Options that keep the PDF spacing of html-to-pdfmake 2. Version 3 defaults to lineHeightMode "css",
+ * which changes the line heights pdfmake draws. Its typings do not declare this option yet, so the
+ * type adds it. Spread it into the options of htmlToPdfmake.
+ */
+export const LINE_HEIGHT_OPTIONS: HtmlToPdfmakeOptions & { lineHeightMode: 'fontHeight' } = { lineHeightMode: 'fontHeight' };
 
 export default normalizeLineHeights;
