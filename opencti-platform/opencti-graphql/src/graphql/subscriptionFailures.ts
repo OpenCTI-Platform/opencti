@@ -1,14 +1,15 @@
 import { GraphQLError } from 'graphql';
 import { logApp } from '../config/conf';
-import { InternalSubscriptionError, isAuthenticationError, muteError } from '../config/errors';
+import { InternalSubscriptionError, isAuthenticationError, muteError, TOO_MANY_SUBSCRIPTIONS } from '../config/errors';
 
 // region error
 // graphql-ws only treats the value returned by onSubscribe as errors when every item is a GraphQLError:
 // anything else makes it throw and close the whole socket. Any other error gets a fixed message,
 // as the original one can carry internals (a Redis key, a host...).
 export const toSubscriptionError = (error: unknown): GraphQLError => {
-  // The refusal of a client that is not, or no longer, authenticated is sent as it is: it tells it to log in again.
-  if (isAuthenticationError(error)) {
+  // Sent as they are: the refusal of a client that is not, or no longer, authenticated tells it to log in again,
+  // a full socket tells it to subscribe less.
+  if (isAuthenticationError(error) || (error instanceof GraphQLError && error.extensions?.code === TOO_MANY_SUBSCRIPTIONS)) {
     return error;
   }
   const subscriptionError = InternalSubscriptionError();
