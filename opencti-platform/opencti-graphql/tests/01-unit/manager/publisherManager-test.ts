@@ -66,6 +66,20 @@ describe('handleWebhookNotification', () => {
     }));
   });
 
+  it('should send the webhook to the url as parsed, without its trailing space', async () => {
+    const configurationString = JSON.stringify({
+      url: 'https://my-webhook-endpoint.com/test ',
+      verb: 'POST',
+      template: '{}',
+      params: [{ attribute: 'key', value: 'value' }],
+    });
+    mockedCall.mockResolvedValue({ status: 200, data: 'success' });
+
+    await handleWebhookNotification(configurationString, {});
+
+    expect(mockedCall.mock.calls[0][0].url).toBe('https://my-webhook-endpoint.com/test');
+  });
+
   it('should send the DELETE verb of a notifier saved with a leading space', async () => {
     const configurationString = JSON.stringify({
       url: 'https://my-webhook-endpoint.com/test',
