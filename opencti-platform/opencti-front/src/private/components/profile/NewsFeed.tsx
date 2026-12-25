@@ -1,7 +1,8 @@
 import { NewsFeedLine_node$data } from '@components/profile/__generated__/NewsFeedLine_node.graphql';
 import { NewsFeedLines_data$data } from '@components/profile/__generated__/NewsFeedLines_data.graphql';
 import { NewsFeedLinesPaginationQuery, NewsFeedLinesPaginationQuery$variables } from '@components/profile/__generated__/NewsFeedLinesPaginationQuery.graphql';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../components/common/tooltip/TooltipTrigger';
 import { OpenInNewOutlined } from '@mui/icons-material';
 import IconButton from '@common/button/IconButton';
 import React, { FunctionComponent, Suspense, useCallback, useEffect, useMemo } from 'react';

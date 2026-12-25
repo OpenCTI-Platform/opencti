@@ -1,7 +1,8 @@
 import React from 'react';
 import Box from '@mui/material/Box';
 import { useTheme } from '@mui/material/styles';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../components/common/tooltip/TooltipTrigger';
 import radioTower from '../../../../static/images/integrations/radio-tower.svg';
 import { useFormatter } from '../../../../components/i18n';
 

@@ -1,5 +1,6 @@
 import React, { FunctionComponent } from 'react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../components/common/tooltip/TooltipTrigger';
 import { useFormatter } from '../../../../components/i18n';
 import { ALL_RESULTS_VALUE, ResultOption, toResultId } from './securityCoverageResultScope';
 

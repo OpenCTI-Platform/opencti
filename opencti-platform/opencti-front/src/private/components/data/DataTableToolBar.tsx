@@ -48,8 +48,8 @@ import {
   Switch,
   Tooltip as FdsTooltip,
   TooltipContent,
-  TooltipTrigger,
 } from '@filigran/design-system';
+import TooltipTrigger from '../../../components/common/tooltip/TooltipTrigger';
 import Avatar from '@mui/material/Avatar';
 import DialogActions from '@mui/material/DialogActions';
 import FormControl from '@mui/material/FormControl';

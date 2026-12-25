@@ -1,6 +1,7 @@
 import React from 'react';
 import { graphql, useFragment } from 'react-relay';
-import { Chip, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Chip, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../components/common/tooltip/TooltipTrigger';
 import { getHealthDisplay } from '@components/data/connectors/ingestionHealthDisplay';
 import { useFormatter } from '../../../../components/i18n';
 import { capitalizeFirstLetter } from '../../../../utils/String';

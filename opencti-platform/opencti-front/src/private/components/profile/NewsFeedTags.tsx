@@ -1,4 +1,5 @@
-import { Chip, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Chip, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../components/common/tooltip/TooltipTrigger';
 import { Stack } from '@mui/material';
 import React, { FunctionComponent } from 'react';
 import Tag from '../../../components/common/tag/Tag';

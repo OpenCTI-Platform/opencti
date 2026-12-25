@@ -1,4 +1,5 @@
-import { Icon, Switch as DsSwitch, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Icon, Switch as DsSwitch, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../../components/common/tooltip/TooltipTrigger';
 import { Box } from '@mui/material';
 import { graphql } from 'react-relay';
 import { useFormatter } from '../../../../../components/i18n';

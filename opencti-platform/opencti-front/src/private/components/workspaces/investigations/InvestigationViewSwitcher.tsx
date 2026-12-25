@@ -1,5 +1,6 @@
 import React from 'react';
-import { ButtonGroup, ButtonGroupItem, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { ButtonGroup, ButtonGroupItem, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../components/common/tooltip/TooltipTrigger';
 import { ViewColumnOutlined } from '@mui/icons-material';
 import { VectorPolygon } from 'mdi-material-ui';
 import { Link, Navigate, useLocation } from 'react-router';

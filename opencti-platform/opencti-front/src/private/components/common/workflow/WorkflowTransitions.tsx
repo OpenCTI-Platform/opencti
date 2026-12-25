@@ -17,8 +17,8 @@ import {
   Text,
   Tooltip,
   TooltipContent,
-  TooltipTrigger,
 } from '@filigran/design-system';
+import TooltipTrigger from '../../../../components/common/tooltip/TooltipTrigger';
 import { Alert, AlertTitle, Box, CircularProgress } from '@mui/material';
 import { ArrowDropDownOutlined, ArrowDropUpOutlined, ErrorOutlined, LockOpenOutlined, LockOutlined } from '@mui/icons-material';
 import { Form, Formik } from 'formik';

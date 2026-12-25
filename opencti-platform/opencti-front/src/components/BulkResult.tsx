@@ -1,6 +1,7 @@
 import React, { useContext } from 'react';
 import { Box, Typography } from '@mui/material';
-import { Alert, ProgressBar, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Alert, ProgressBar, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from './common/tooltip/TooltipTrigger';
 import Button from '@common/button/Button';
 import { useTheme } from '@mui/material/styles';
 import { useFormatter } from './i18n';

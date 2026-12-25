@@ -1,5 +1,6 @@
 import React, { type ReactElement, type ReactNode } from 'react';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../../../components/common/tooltip/TooltipTrigger';
 import type { Position } from 'reactflow';
 
 // The hint of a connection point: shown only where a drag from it can start, i.e. in edit mode.

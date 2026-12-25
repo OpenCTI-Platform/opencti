@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import Box from '@mui/material/Box';
 import Popover from '@mui/material/Popover';
-import { Chip, Paper, Separator, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Chip, Paper, Separator, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../../../components/common/tooltip/TooltipTrigger';
 import Button from '@common/button/Button';
 import IconButton from '@common/button/IconButton';
 import { useFormatter } from '../../../../../../components/i18n';

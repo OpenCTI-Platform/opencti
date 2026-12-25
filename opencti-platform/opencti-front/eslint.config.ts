@@ -232,6 +232,20 @@ export default defineConfig([
     },
   },
 
+  {
+    files: ['src/**/*.{js,jsx,ts,tsx}'],
+    ignores: ['src/components/common/tooltip/**'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [{
+          name: '@filigran/design-system',
+          importNames: ['TooltipTrigger'],
+          message: 'Use components/common/tooltip/TooltipTrigger, which owns the opening on focus (#18929).',
+        }],
+      }],
+    },
+  },
+
   // `*.entries.ts(x)` files are imported eagerly by the pages search (import.meta.glob), so any
   // component or module-heavy import in them drags that code into the main bundle. Whitelist only.
   {

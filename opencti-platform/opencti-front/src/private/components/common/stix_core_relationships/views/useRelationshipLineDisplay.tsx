@@ -1,7 +1,8 @@
 import React from 'react';
 import { AutoFix } from 'mdi-material-ui';
 import { useTheme } from '@mui/material/styles';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../../components/common/tooltip/TooltipTrigger';
 import StixCoreRelationshipPopover from '../StixCoreRelationshipPopover';
 import { DataTableProps } from '../../../../../components/dataGrid/dataTableTypes';
 import { defaultRender } from '../../../../../components/dataGrid/dataTableUtils';

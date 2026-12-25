@@ -9,20 +9,8 @@ import { createFragmentContainer, graphql } from 'react-relay';
 import * as R from 'ramda';
 import Grid from '@mui/material/Grid';
 import FormControl from '@mui/material/FormControl';
-import {
-  Chip,
-  Icon,
-  IconButton as FdsIconButton,
-  Input,
-  Select,
-  SelectContent,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@filigran/design-system';
+import { Chip, Icon, IconButton as FdsIconButton, Input, Select, SelectContent, SelectLabel, SelectTrigger, SelectValue, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../components/common/tooltip/TooltipTrigger';
 import MuiTextField from '@mui/material/TextField';
 import Alert from '@mui/material/Alert';
 import AlertTitle from '@mui/material/AlertTitle';
