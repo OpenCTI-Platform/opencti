@@ -20,6 +20,28 @@ export const buildDate = (date: DateInput | undefined | null): Date | null => {
   return new Date(date);
 };
 
+export const buildCalendarDate = (date: DateInput | undefined | null): Date | null => {
+  if (date === null || date === undefined || date === '') {
+    return null;
+  }
+  const parsedDate = moment.utc(date);
+  if (!parsedDate.isValid()) {
+    return null;
+  }
+  return new Date(parsedDate.year(), parsedDate.month(), parsedDate.date());
+};
+
+export const calendarDateToISOString = (date: DateInput | undefined | null): string | null => {
+  if (date === null || date === undefined || date === '') {
+    return null;
+  }
+  const calendarDate = date instanceof Date ? date : buildCalendarDate(date);
+  if (!calendarDate) {
+    return null;
+  }
+  return new Date(Date.UTC(calendarDate.getFullYear(), calendarDate.getMonth(), calendarDate.getDate())).toISOString();
+};
+
 export const parse = (date: DateInput): Moment => moment(date);
 
 export const formatDate = (date: DateInput | null | undefined): string | null => {
