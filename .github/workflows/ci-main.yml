@@ -66,16 +66,12 @@ jobs:
       # Every pull request and push runs Elasticsearch 8 only. The nightly run and a manual run
       # (workflow_dispatch, to check a branch before merging) add Elasticsearch 9 and OpenSearch.
       search_engines: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["elasticsearch8","elasticsearch9","opensearch"]' || '["elasticsearch8"]' }}
-    secrets:
-      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   wf-frontend-quality:
     name: Frontend quality
     uses: ./.github/workflows/ci-test-frontend-quality.yml
     with:
       checkout_ref: ${{ github.event_name == 'pull_request'  && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
-    secrets:
-      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
 
   wf-frontend-test:
@@ -94,8 +90,171 @@ jobs:
     needs: [wf-build-platform-image,wf-build-worker-image]
     with:
       checkout_ref: ${{ github.event_name == 'pull_request'  && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
-    secrets:
-      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  wf-coverage:
+    name: Coverage
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    needs: [wf-backend-test, wf-frontend-quality, wf-frontend-test, wf-client-python-test]
+    # Fork pull requests get no Codecov token: their coverage is never uploaded and no gate applies
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.fork != true }}
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - name: Record the start of this upload batch
+        run: echo "BATCH_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
+      - name: OpenCTI checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'pull_request'  && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
+          persist-credentials: false
+
+      - name: Download coverage reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          path: coverage-reports
+          merge-multiple: false
+
+      - name: Upload backend integration coverage to Codecov
+        if: ${{ hashFiles('coverage-reports/coverage-opencti-graphql-integration/coverage-final.json') != '' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage-reports/coverage-opencti-graphql-integration/coverage-final.json
+          flags: opencti-graphql-integration
+          fail_ci_if_error: false
+          disable_search: true
+          override_branch: ${{ github.head_ref || github.ref_name }}
+          override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Upload backend rules coverage to Codecov
+        if: ${{ hashFiles('coverage-reports/coverage-opencti-graphql-rules/coverage-final.json') != '' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage-reports/coverage-opencti-graphql-rules/coverage-final.json
+          flags: opencti-graphql-rules
+          fail_ci_if_error: false
+          disable_search: true
+          override_branch: ${{ github.head_ref || github.ref_name }}
+          override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Upload backend unit coverage to Codecov
+        if: ${{ hashFiles('coverage-reports/coverage-opencti-graphql-unit/coverage-final.json') != '' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage-reports/coverage-opencti-graphql-unit/coverage-final.json
+          flags: opencti-graphql-unit
+          fail_ci_if_error: false
+          disable_search: true
+          override_branch: ${{ github.head_ref || github.ref_name }}
+          override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Upload frontend coverage to Codecov
+        if: ${{ hashFiles('coverage-reports/coverage-opencti-front/coverage-final.json') != '' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage-reports/coverage-opencti-front/coverage-final.json
+          flags: opencti-front
+          fail_ci_if_error: false
+          disable_search: true
+          override_branch: ${{ github.head_ref || github.ref_name }}
+          override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Upload client python 3.10 coverage to Codecov
+        if: ${{ hashFiles('coverage-reports/coverage-opencti-client-python-3.10/coverage.xml') != '' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage-reports/coverage-opencti-client-python-3.10/coverage.xml
+          flags: opencti-client-python
+          fail_ci_if_error: false
+          disable_search: true
+          override_branch: ${{ github.head_ref || github.ref_name }}
+          override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Upload client python 3.11 coverage to Codecov
+        if: ${{ hashFiles('coverage-reports/coverage-opencti-client-python-3.11/coverage.xml') != '' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage-reports/coverage-opencti-client-python-3.11/coverage.xml
+          flags: opencti-client-python
+          fail_ci_if_error: false
+          disable_search: true
+          override_branch: ${{ github.head_ref || github.ref_name }}
+          override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Upload client python 3.12 coverage to Codecov
+        if: ${{ hashFiles('coverage-reports/coverage-opencti-client-python-3.12/coverage.xml') != '' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage-reports/coverage-opencti-client-python-3.12/coverage.xml
+          flags: opencti-client-python
+          fail_ci_if_error: false
+          disable_search: true
+          override_branch: ${{ github.head_ref || github.ref_name }}
+          override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Fail when a test job did not succeed
+        if: ${{ needs.wf-backend-test.result != 'success' || needs.wf-frontend-quality.result != 'success' || needs.wf-frontend-test.result != 'success' || needs.wf-client-python-test.result != 'success' }}
+        run: |
+          echo "::error::A test job did not succeed, the coverage gate is not evaluated"
+          exit 1
+
+      - name: Send Codecov notifications
+        if: ${{ !cancelled() && needs.wf-backend-test.result == 'success' && needs.wf-frontend-quality.result == 'success' && needs.wf-frontend-test.result == 'success' && needs.wf-client-python-test.result == 'success' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          run_command: send-notifications
+          fail_ci_if_error: false
+          override_branch: ${{ github.head_ref || github.ref_name }}
+          override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Coverage gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          runs_url="repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?per_page=100&app_id=254"
+          codecov='[.check_runs[] | select(.name | startswith("codecov/"))]'
+          deadline=$((SECONDS + 480))
+          previous=""
+          ready=false
+          while :; do
+            if runs=$(gh api "$runs_url" --jq "$codecov"); then
+              read -r total pending fresh latest <<< "$(jq -r --arg start "$BATCH_START" '"\(length) \(map(select(.status != "completed")) | length) \(map(select(.status == "completed" and .completed_at >= $start)) | length) \(map(.completed_at // "") | max // "")"' <<< "$runs")"
+              # Codecov leaves a check untouched when its result is unchanged: one refreshed check and a stable latest result prove the batch is processed
+              if [ "${total:-0}" -gt 0 ] && [ "$pending" -eq 0 ] && [ "$fresh" -gt 0 ] && [ "$latest" = "$previous" ]; then
+                ready=true
+                break
+              fi
+              previous="$latest"
+            fi
+            [ "$SECONDS" -ge "$deadline" ] && break
+            sleep 30
+          done
+          failed=""
+          if runs=$(gh api "$runs_url" --jq "$codecov"); then
+            failed=$(jq -r '.[] | select(.status == "completed" and .conclusion == "failure") | "\(.name): \(.output.title // .conclusion)"' <<< "$runs")
+          fi
+          if [ -n "$failed" ]; then
+            echo "::error::Coverage is below target"
+            echo "$failed"
+            exit 1
+          fi
+          if [ "$ready" = true ]; then
+            echo "Coverage is at or above target"
+          else
+            echo "::warning::Codecov did not finish reporting in time, the coverage gate passes"
+          fi
 
   wf-license-check:
     name: License check
