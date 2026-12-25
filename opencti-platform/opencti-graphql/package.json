@@ -52,7 +52,7 @@
     "node": ">= 22.18.0"
   },
   "dependencies": {
-    "@apollo/server": "5.5.5",
+    "@apollo/server": "6.0.1",
     "@as-integrations/express5": "1.1.2",
     "@aws-sdk/client-s3": "3.1192.0",
     "@aws-sdk/client-sts": "3.1192.0",
