@@ -1,4 +1,5 @@
-import { getClientBase } from '../../database/redis';
+import { v4 as uuidv4 } from 'uuid';
+import { getClientBase, redisTx } from '../../database/redis';
 import type { ConnectorInfoError } from './connector-types';
 
 export interface ConnectorHealthMetrics {
@@ -78,6 +79,69 @@ export const redisGetConnectorsHeartbeats = async (): Promise<Map<string, string
 
 export const redisDeleteConnectorHeartbeat = async (connectorId: string) => {
   await getClientBase().zrem(CONNECTOR_HEARTBEATS_KEY, connectorId);
+};
+// endregion
+
+// region connector starts
+// A connector registers each time its process starts. Its recent registrations tell a crash loop, which its heartbeat hides:
+// each registration is a heartbeat, so a connector crashing right after it always looks recently seen.
+// One sorted set per connector (score: registration epoch ms). The shared hash tag keeps them all in one cluster slot,
+// so that one pipeline reads them all.
+export const CONNECTOR_STARTS_WINDOW_MS = 60 * 60 * 1000;
+// Far above any crash loop worth telling apart: the count stops growing there.
+export const CONNECTOR_STARTS_MAX = 500;
+// Longer than the window: the last start of a stable connector stays known, and starts are only trimmed when a new one is recorded.
+export const CONNECTOR_STARTS_TTL_SECONDS = 7 * 24 * 60 * 60;
+export const connectorStartsKey = (connectorId: string) => `{connector_starts}:${connectorId}`;
+
+export interface ConnectorStarts {
+  startsLastHour: number;
+  lastStartedAt: string | null;
+}
+
+export const redisAddConnectorStart = async (connectorId: string, startedAt: string) => {
+  const key = connectorStartsKey(connectorId);
+  const time = new Date(startedAt).getTime();
+  await redisTx(getClientBase(), (tx) => {
+    // Unique member: two replicas can register in the same millisecond
+    tx.zadd(key, time, `${time}-${uuidv4()}`);
+    tx.zremrangebyscore(key, '-inf', time - CONNECTOR_STARTS_WINDOW_MS);
+    tx.zremrangebyrank(key, 0, -(CONNECTOR_STARTS_MAX + 1));
+    tx.expire(key, CONNECTOR_STARTS_TTL_SECONDS);
+  });
+};
+
+// All or nothing: throws when a connector cannot be read, a missing count must never be taken for zero start.
+export const redisGetConnectorsStarts = async (connectorIds: string[]): Promise<Map<string, ConnectorStarts>> => {
+  const starts = new Map<string, ConnectorStarts>();
+  if (connectorIds.length === 0) {
+    return starts;
+  }
+  const windowStart = Date.now() - CONNECTOR_STARTS_WINDOW_MS;
+  const pipeline = getClientBase().pipeline();
+  connectorIds.forEach((connectorId) => {
+    const key = connectorStartsKey(connectorId);
+    pipeline.zcount(key, `(${windowStart}`, '+inf');
+    pipeline.zrange(key, -1, -1, 'WITHSCORES');
+  });
+  const results = await pipeline.exec();
+  const readResult = <T>(index: number): T => {
+    const [error, value] = results?.[index] ?? [new Error('No result reading connectors starts')];
+    if (error) {
+      throw error;
+    }
+    return value as T;
+  };
+  connectorIds.forEach((connectorId, index) => {
+    const startsLastHour = readResult<number>(index * 2);
+    const [, lastScore] = readResult<string[]>(index * 2 + 1);
+    starts.set(connectorId, { startsLastHour, lastStartedAt: lastScore ? new Date(Number(lastScore)).toISOString() : null });
+  });
+  return starts;
+};
+
+export const redisDeleteConnectorStarts = async (connectorId: string) => {
+  await getClientBase().del(connectorStartsKey(connectorId));
 };
 // endregion
 
