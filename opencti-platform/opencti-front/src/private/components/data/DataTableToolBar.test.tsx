@@ -156,7 +156,7 @@ describe('DataTableToolBar', () => {
       await openFieldList(user, 'Add');
 
       expect(screen.getByRole('option', { name: 'Assignees' })).toBeInTheDocument();
-      expect(screen.getByRole('option', { name: 'Participant' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Participants' })).toBeInTheDocument();
     });
 
     it('does not offer assignees and participants when a selected type has none', async () => {
@@ -172,16 +172,16 @@ describe('DataTableToolBar', () => {
 
       expect(screen.getByRole('option', { name: 'Labels' })).toBeInTheDocument();
       expect(screen.queryByRole('option', { name: 'Assignees' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('option', { name: 'Participant' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: 'Participants' })).not.toBeInTheDocument();
     });
 
     it.each([
       ['Add', 'Assignees', 'ADD', 'object-assignee'],
       ['Replace', 'Assignees', 'REPLACE', 'object-assignee'],
       ['Remove', 'Assignees', 'REMOVE', 'object-assignee'],
-      ['Add', 'Participant', 'ADD', 'object-participant'],
-      ['Replace', 'Participant', 'REPLACE', 'object-participant'],
-      ['Remove', 'Participant', 'REMOVE', 'object-participant'],
+      ['Add', 'Participants', 'ADD', 'object-participant'],
+      ['Replace', 'Participants', 'REPLACE', 'object-participant'],
+      ['Remove', 'Participants', 'REMOVE', 'object-participant'],
     ])('launches a task to %s %s on the selected incidents', async (actionLabel, fieldLabel, actionType, field) => {
       mocks.fetchQuery.mockReturnValue({
         toPromise: () => Promise.resolve({
