@@ -115,6 +115,13 @@ const waitPlatformIsAlive = async (): Promise<true> => {
   return true;
 };
 
+// The platform empties them (getPlatformHttpProxies): the forked test workers would inherit an empty http_proxy over test.json
+const clearEmptiedProxyEnvironment = () => {
+  delete process.env.HTTP_PROXY;
+  delete process.env.HTTPS_PROXY;
+  delete process.env.NO_PROXY;
+};
+
 export const setup = async () => {
   await checkSystemDependencies();
   initLockFork();
@@ -129,6 +136,7 @@ export const setup = async () => {
     logApp.info('[vitest-global-setup] creating test users');
     await createTestUsers();
     logApp.info(`[vitest-global-setup] Test Platform initialization done in ${new Date().getTime() - stopTime} ms`);
+    clearEmptiedProxyEnvironment();
     return;
   }
 
@@ -150,6 +158,7 @@ export const setup = async () => {
     await createTestUsers();
     logApp.info(`[vitest-global-setup] User setup done in ${new Date().getTime() - startTime} ms`);
   }
+  clearEmptiedProxyEnvironment();
 };
 
 export const teardown = async () => {
