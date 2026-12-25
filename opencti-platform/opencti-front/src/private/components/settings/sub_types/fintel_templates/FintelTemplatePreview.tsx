@@ -8,6 +8,7 @@ import { useFormatter } from '../../../../../components/i18n';
 import FintelTemplatePreviewForm, { FintelTemplatePreviewFormInputs } from './FintelTemplatePreviewForm';
 import useFileFromTemplate from '../../../../../utils/outcome_template/engine/useFileFromTemplate';
 import { htmlToPdfReport } from '../../../../../utils/htmlToPdf/htmlToPdf';
+import { MESSAGING$ } from '../../../../../relay/environment';
 import PdfViewer from '../../../../../components/PdfViewer';
 import { FintelTemplatePreview_template$key } from './__generated__/FintelTemplatePreview_template.graphql';
 import Card from '../../../../../components/common/card/Card';
@@ -83,24 +84,34 @@ const FintelTemplatePreview = ({
     const htmlTemplate = await buildFileFromTemplate(scoId, maxMarkings, undefined, template);
     const PDF = await htmlToPdfReport(scoName, htmlTemplate, 'Preview', fileMarkings, fintelDesign);
     const blob = await PDF.getBlob();
-    const file = new File([blob], 'Preview.pdf', { type: blob.type });
-    setPdf(file);
+    return new File([blob], 'Preview.pdf', { type: blob.type });
   };
 
   useEffect(() => {
     if (!formValues) {
       setPdf(undefined);
-      return;
+      return undefined;
     }
     const { fileMarkings, entity, contentMaxMarkings, fintelDesign } = formValues;
-    if (!entity || !isTabActive) return;
+    if (!entity || !isTabActive) return undefined;
+    // A newer run supersedes this one: drop its result and its error.
+    let superseded = false;
     buildPreview(
       entity.value,
       entity.label,
       fintelDesign?.value ?? null,
       (contentMaxMarkings ?? []).map((m) => m.value),
       (fileMarkings ?? []).map((m) => m.label),
-    );
+    ).then((file) => {
+      if (!superseded) setPdf(file);
+    }).catch(() => {
+      if (superseded) return;
+      setPdf(undefined);
+      MESSAGING$.notifyError(t_i18n('Error trying to export the file'));
+    });
+    return () => {
+      superseded = true;
+    };
   }, [formValues, editorValue, isTabActive]);
 
   return (

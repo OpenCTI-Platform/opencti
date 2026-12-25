@@ -20,6 +20,7 @@ import pdfHeader from './utils/pdfHeader';
 import pdfFooter from './utils/pdfFooter';
 import { DARK, DARK_BLUE, GREY, WHITE } from './utils/constants';
 import { dateFormat } from '../Time';
+import { ensurePdfKitSupportedImages, removeImageNodes } from './utils/pdfImages';
 
 type PdfPageSize = 'A4' | 'A3';
 type PdfPageOrientation = 'portrait' | 'landscape';
@@ -49,6 +50,21 @@ export const resolvePdfPageGeometry = (
  * @param checkOrientation True if check content to determine PDF orientation.
  * @returns PDF ready to be downloaded.
  */
+/**
+ * NOT MEANT FOR EXPORT
+ *
+ * Convert the images of a pdfmake definition to formats pdfkit can embed,
+ * and drop the image nodes whose image cannot be used, so one bad image
+ * does not make the whole export fail.
+ */
+const withPdfKitSupportedImages = async (
+  images: TDocumentDefinitions['images'],
+  content: Content,
+) => {
+  const { images: supportedImages, skipped } = await ensurePdfKitSupportedImages(images);
+  return { images: supportedImages, content: removeImageNodes(content, skipped) };
+};
+
 const generatePdf = (
   pdfMakeObject: TDocumentDefinitions,
   checkOrientation = false,
@@ -69,7 +85,7 @@ const generatePdf = (
  * @param content The content of the file.
  * @returns PDF object ready to be downloaded.
  */
-export const htmlToPdf = (
+export const htmlToPdf = async (
   fileName: string,
   content: string,
 ) => {
@@ -98,10 +114,12 @@ export const htmlToPdf = (
     },
   }) as unknown as TDocumentDefinitions; // Because wrong type when using imagesByReference: true.
 
-  pdfMakeObject.images = normalizePdfMakeImageReferences(
-    pdfMakeObject.images,
-    resolvedEntityBaseUrl,
+  const { images, content: pdfContent } = await withPdfKitSupportedImages(
+    normalizePdfMakeImageReferences(pdfMakeObject.images, resolvedEntityBaseUrl),
+    pdfMakeObject.content,
   );
+  pdfMakeObject.images = images;
+  pdfMakeObject.content = pdfContent;
 
   pdfMakeObject.defaultStyle = {
     ...(pdfMakeObject.defaultStyle ?? {}),
@@ -175,9 +193,14 @@ export const resolvePdfMakeEmbeddedImages = async (
       const fileName = strValue.slice('embedded/'.length);
       const url = `${resolvedEntityBaseUrl}/embedded/${encodeEmbeddedFileName(fileName)}`;
 
-      const img = await getBase64ImageFromURL(url);
-      const resolved = img.startsWith('data:') ? img : `data:image/png;base64,${img}`;
-      return [key, resolved] as const;
+      try {
+        const img = await getBase64ImageFromURL(url);
+        const resolved = img.startsWith('data:') ? img : `data:image/png;base64,${img}`;
+        return [key, resolved] as const;
+      } catch {
+        // Keep the URL: the format check before rendering decides whether the image can be used.
+        return [key, url] as const;
+      }
     }),
   );
 
@@ -260,9 +283,9 @@ export const htmlToPdfReport = async (
       )
     : pdfMakeObject.images;
 
-  const normalizedImages = normalizePdfMakeImageReferences(
-    resolvedImages,
-    resolvedEntityBaseUrl,
+  const { images: normalizedImages, content: reportContent } = await withPdfKitSupportedImages(
+    normalizePdfMakeImageReferences(resolvedImages, resolvedEntityBaseUrl),
+    pdfMakeObject.content,
   );
 
   const linearGradiant = [
@@ -338,7 +361,7 @@ export const htmlToPdfReport = async (
     content: [
       ...(includeCoverPage ? coverPage : []),
       {
-        stack: pdfMakeObject.content as Content[],
+        stack: reportContent as Content[],
       },
       ...(includeBackPage ? backPage : []),
     ] as Content[],
