@@ -1,4 +1,12 @@
-import { ArticleOutlined, InsertChartOutlined, InsightsOutlined, IntegrationInstructionsOutlined, LibraryBooksOutlined, NotificationsOutlined } from '@mui/icons-material';
+import {
+  ArticleOutlined,
+  InsertChartOutlined,
+  InsightsOutlined,
+  IntegrationInstructionsOutlined,
+  LibraryBooksOutlined,
+  NotificationsOutlined,
+  SensorsOutlined,
+} from '@mui/icons-material';
 import type { ElementType } from 'react';
 
 export const GITHUB_RELEASES_URL = 'https://github.com/OpenCTI-Platform/opencti/releases';
@@ -13,6 +21,8 @@ interface NewsFeedTypeDefinition {
 
 export const NEWS_FEED_BLOG_POST_TYPE = 'BLOG_POST';
 export const NEWS_FEED_GITHUB_RELEASE_TYPE = 'GITHUB_RELEASE';
+export const NEWS_FEED_PRODUCT_RELEASE_TYPE = 'PRODUCT_RELEASE';
+export const NEWS_FEED_RELEASE_TYPES = [NEWS_FEED_PRODUCT_RELEASE_TYPE, NEWS_FEED_GITHUB_RELEASE_TYPE];
 
 const NEWS_FEED_TYPE_MAP: Record<string, NewsFeedTypeDefinition> = {
   RESOURCE_CUSTOM_DASHBOARD: { icon: InsertChartOutlined, label: 'New Custom Dashboard' },
@@ -21,6 +31,7 @@ const NEWS_FEED_TYPE_MAP: Record<string, NewsFeedTypeDefinition> = {
   RESOURCE_INTEGRATION: { icon: IntegrationInstructionsOutlined, label: 'New Integration' },
   [NEWS_FEED_BLOG_POST_TYPE]: { icon: ArticleOutlined, label: 'Blogpost' },
   GITHUB_RELEASE: { icon: IntegrationInstructionsOutlined, label: 'New GitHub release', linkLabel: 'Open the GitHub release' },
+  [NEWS_FEED_PRODUCT_RELEASE_TYPE]: { icon: SensorsOutlined, label: 'New product release' },
 };
 
 export const isKnownNewsFeedType = (type: string): boolean =>
@@ -58,6 +69,47 @@ export const parseNewsFeedAuthorNames = (rawAuthorNames?: string | null): string
   } catch (_) {
     return [];
   }
+};
+
+export const parseNewsFeedProductVersions = (rawProductVersions?: string | null): string[] => {
+  if (!rawProductVersions) return [];
+  try {
+    const parsed: unknown = JSON.parse(rawProductVersions);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((version): version is string => typeof version === 'string' && version.length > 0);
+  } catch (_) {
+    return [];
+  }
+};
+
+interface NewsFeedReleaseItem {
+  readonly news_feed_type: string;
+  readonly metadata: NewsFeedMetadata;
+}
+
+interface NewsFeedReleaseGroup<T extends NewsFeedReleaseItem> {
+  productRelease: T;
+  githubReleases: T[];
+}
+
+export const groupNewsFeedReleases = <T extends NewsFeedReleaseItem>(items: readonly T[]) => {
+  const githubReleases = items.filter((item) => item.news_feed_type === NEWS_FEED_GITHUB_RELEASE_TYPE);
+  const grouped = new Set<T>();
+  const groups: NewsFeedReleaseGroup<T>[] = items
+    .filter((item) => item.news_feed_type === NEWS_FEED_PRODUCT_RELEASE_TYPE)
+    .map((productRelease) => {
+      const versions = parseNewsFeedProductVersions(getNewsFeedMetadataValue(productRelease.metadata, 'product_versions'));
+      const groupGithubReleases = githubReleases.filter((githubRelease) => {
+        const version = getNewsFeedMetadataValue(githubRelease.metadata, 'product_version');
+        return !grouped.has(githubRelease) && version !== undefined && versions.includes(version);
+      });
+      groupGithubReleases.forEach((githubRelease) => grouped.add(githubRelease));
+      return { productRelease, githubReleases: groupGithubReleases };
+    });
+  return {
+    ungrouped: githubReleases.filter((githubRelease) => !grouped.has(githubRelease)),
+    groups,
+  };
 };
 
 /** `read_minutes` is serialized as a string by the Hub, only a positive integer is displayed. */

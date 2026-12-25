@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, screen } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import testRender, { createMockUserContext } from '../../../utils/tests/test-render';
 import { UserContext } from '../../../utils/hooks/useAuth';
 import NewsFeedPage from './NewsFeedPage';
@@ -33,15 +33,6 @@ vi.mock('src/relay/environment', () => ({
     subscriptionOnNext = config.onNext;
     return { dispose: () => {} };
   },
-}));
-
-vi.mock('@common/card/Card', () => ({
-  default: ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <div>
-      <h2>{title}</h2>
-      {children}
-    </div>
-  ),
 }));
 
 vi.mock('./NewsFeed', () => ({
@@ -117,6 +108,8 @@ const emitNewsFeedNumber = (
 });
 
 const BLOG_POST_SETTINGS = { ...REGISTERED_SETTINGS, xtm_hub_available_news_feed_types: ['BLOG_POST'] };
+const PRODUCT_RELEASES_SETTINGS = { ...REGISTERED_SETTINGS, xtm_hub_available_news_feed_types: ['PRODUCT_RELEASE'] };
+const ALL_TABS_SETTINGS = { ...REGISTERED_SETTINGS, xtm_hub_available_news_feed_types: ['RESOURCE_PLAYBOOK', 'BLOG_POST', 'GITHUB_RELEASE'] };
 
 const getTabBadge = (tabName: RegExp) => screen.getByRole('tab', { name: tabName }).querySelector('[aria-label$="items"]');
 const getBadge = () => getTabBadge(/News feed/);
@@ -130,15 +123,28 @@ describe('NewsFeedPage', () => {
     settingsProps = undefined;
   });
 
-  it('renders the page title', () => {
+  it('renders the News feed title and breadcrumb', () => {
     renderPage();
-    expect(screen.getByRole('heading', { name: 'XTM Hub News Feed' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'News feed' })).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByText('News feed')).toBeInTheDocument();
   });
 
-  it('renders both tabs', () => {
+  it('renders the Settings title under the XTM Hub News feed breadcrumb when the settings tab is selected', async () => {
+    const { user } = renderPage();
+    await user.click(screen.getByRole('tab', { name: /Settings/ }));
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByText('XTM Hub News feed')).toBeInTheDocument();
+  });
+
+  it('renders the news feed and settings tabs', () => {
     renderPage();
-    expect(screen.getByRole('tab', { name: /News feed/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /XTM Hub News feed/ })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Settings/ })).toBeInTheDocument();
+  });
+
+  it('renders the tabs in the order of the design', () => {
+    renderPage({ settings: ALL_TABS_SETTINGS });
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['XTM Hub News feed', 'Last releases', 'Blogpost', 'Settings']);
   });
 
   it('does not render the blogposts tab when the platform does not support the blogposts', () => {
@@ -206,6 +212,12 @@ describe('NewsFeedPage', () => {
     expect(screen.getByRole('tab', { name: /Last releases/ })).toBeInTheDocument();
   });
 
+  it('displays the Last releases tab when the platform can receive product releases only', () => {
+    renderPage({ settings: PRODUCT_RELEASES_SETTINGS });
+    expect(screen.getByRole('tab', { name: /Last releases/ })).toBeInTheDocument();
+    expect(screen.getByTestId('news-feed-list')).toHaveAttribute('data-mark-github-releases-as-read', 'false');
+  });
+
   it('displays the GitHub releases when the Last releases tab is selected', async () => {
     const { user } = renderPage({ settings: GITHUB_RELEASES_SETTINGS });
     await user.click(screen.getByRole('tab', { name: /Last releases/ }));
@@ -214,9 +226,10 @@ describe('NewsFeedPage', () => {
     expect(screen.queryByTestId('news-feed-settings')).not.toBeInTheDocument();
   });
 
-  it('gives the available news feed types of the platform to the settings', async () => {
+  it('gives the available news feed types of the platform to the settings, under their label', async () => {
     const { user } = renderPage();
     await user.click(screen.getByRole('tab', { name: /Settings/ }));
+    expect(screen.getByText('XTM Hub News feed settings')).toBeInTheDocument();
     expect(settingsProps?.availableNewsFeedTypes).toEqual(['RESOURCE_CUSTOM_DASHBOARD', 'RESOURCE_PLAYBOOK']);
   });
 

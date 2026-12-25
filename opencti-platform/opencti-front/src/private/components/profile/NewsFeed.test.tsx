@@ -143,6 +143,13 @@ describe('NewsFeed', () => {
     );
   });
 
+  it('excludes the product releases, which are in the Last releases tab', () => {
+    renderNewsFeed();
+    expect(dataTableProps?.contextFilters?.filters).toContainEqual(
+      expect.objectContaining({ key: 'news_feed_type', values: ['PRODUCT_RELEASE'], operator: 'not_eq' }),
+    );
+  });
+
   it('disables the selection and the navigation of the lines', () => {
     renderNewsFeed();
     expect(dataTableProps?.disableLineSelection).toBe(true);
