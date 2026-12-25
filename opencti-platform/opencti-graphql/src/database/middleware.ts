@@ -76,6 +76,7 @@ import {
   type ConnectionSide,
   elCompleteFilters,
   elConnectionTypesRanking,
+  elControlSnapshotDelete,
   elDeleteElements,
   elFindByIds,
   type ElFindByIdsOpts,
@@ -516,13 +517,13 @@ const loadElementMetaDependencies = async (
   context: AuthContext,
   user: AuthUser,
   elements: { internal_id: string; entity_type: string }[],
-  args: { onlyMarking?: boolean; objectsBaseData?: boolean } = {},
+  args: { onlyMarking?: boolean; objectsBaseData?: boolean; relTypes?: string[] } = {},
 ): Promise<Map<string, BasicStoreBase>> => {
   const { onlyMarking = true, objectsBaseData = false } = args;
   const workingElements = Array.isArray(elements) ? elements : [elements];
   const workingElementsMap = new Map(workingElements.map((i) => [i.internal_id, i]));
   const workingIds = Array.from(workingElementsMap.keys());
-  const relTypes = onlyMarking ? [RELATION_OBJECT_MARKING] : STIX_REF_RELATIONSHIP_TYPES;
+  const relTypes = args.relTypes ?? (onlyMarking ? [RELATION_OBJECT_MARKING] : STIX_REF_RELATIONSHIP_TYPES);
   // Resolve all relations, huge filters are inefficient, splitting will maximize the query speed
   const refsRelations: BasicStoreRelation[] = [];
   const groupOfWorkingIds = R.splitEvery(ES_MAX_PAGINATION, workingIds);
@@ -591,7 +592,7 @@ export const loadElementsWithDependencies = async (
   context: AuthContext,
   user: AuthUser,
   elements: BasicStoreBase[],
-  opts: { onlyMarking?: boolean; objectsBaseData?: boolean } = {},
+  opts: { onlyMarking?: boolean; objectsBaseData?: boolean; endpointsSecurityRefsOnly?: boolean } = {},
 ): Promise<BasicStoreCommon[]> => {
   const fileMarkings: string[] = [];
   const elementsToDeps: { internal_id: string; entity_type: string }[] = [...elements];
@@ -614,7 +615,20 @@ export const loadElementsWithDependencies = async (
       });
     }
   });
-  const depsPromise = loadElementMetaDependencies(context, user, elementsToDeps, opts) as Bluebird<Map<string, BasicStoreBase>>;
+  let depsPromise: Bluebird<Map<string, BasicStoreBase>>;
+  if (!opts.endpointsSecurityRefsOnly) {
+    depsPromise = loadElementMetaDependencies(context, user, elementsToDeps, opts) as Bluebird<Map<string, BasicStoreBase>>;
+  } else {
+    // The endpoints of a relationship only get their markings and organization sharing: enough for the access checks
+    // and the stream filtering, without the members of an endpoint that is a container with millions of objects
+    const elementIds = new Set(elements.map((e) => e.internal_id));
+    const endpoints = elementsToDeps.filter((e) => !elementIds.has(e.internal_id));
+    const securityRefTypes = [RELATION_OBJECT_MARKING, RELATION_GRANTED_TO];
+    depsPromise = BluePromise.all([
+      loadElementMetaDependencies(context, user, elements, opts),
+      endpoints.length > 0 ? loadElementMetaDependencies(context, user, endpoints, { ...opts, relTypes: securityRefTypes }) : new Map(),
+    ]).then(([elementsDeps, endpointsDeps]) => new Map([...endpointsDeps, ...elementsDeps])) as Bluebird<Map<string, BasicStoreBase>>;
+  }
   if (targetsToResolved.length > 0) {
     // Load with System user, access rights will be dynamically change after
     fromAndToPromise = elFindByIds(context, SYSTEM_USER, targetsToResolved, { toMap: true }) as Bluebird<Record<string, BasicStoreBase>>;
@@ -678,6 +692,8 @@ export const loadElementsWithDependencies = async (
 };
 type LoadByIdsWithDependeciesOpts = ElFindByIdsOpts & {
   onlyMarking?: boolean;
+  // The endpoints of a relationship are loaded with their markings and organization sharing only
+  endpointsSecurityRefsOnly?: boolean;
   // Load the members of containers with their base data only, enough for a STIX conversion
   objectsBaseData?: boolean;
 };
@@ -4989,7 +5005,8 @@ const draftInternalDeleteElement = async <T extends StoreObject>(
     // Try to get the lock in redis
     lock = await lockResources(participantIds, { draftId: getDraftContext(context, user) });
 
-    await elMarkElementsAsDraftDelete(context, user, [draftElement]);
+    // The snapshot cap was checked before the element was loaded with its refs
+    await elMarkElementsAsDraftDelete(context, user, [draftElement], { snapshotChecked: true });
   } catch (err: any) {
     if (err.name === TYPE_LOCK_ERROR) {
       throw LockTimeoutError({ participantIds });
@@ -5016,7 +5033,23 @@ export const internalDeleteElementById = async <T extends StoreObject>(
 ) => {
   let lock;
   let event;
-  const element = await storeLoadByIdWithRefs<T>(context, user, id, { ...opts, type, includeDeletedInDraft: true });
+  const draftId = getDraftContext(context, user);
+  // Trash and draft deletes snapshot the whole cascade, the outgoing refs of the element included: check their cap
+  // on the element alone, before it is loaded with all its refs
+  const [shallowElement] = await elFindByIds<BasicStoreBase>(context, user, id, { type, includeDeletedInDraft: true }) as BasicStoreBase[];
+  if (!shallowElement) {
+    throw AlreadyDeletedError({ id });
+  }
+  const isTrashable = !isInferredIndex(shallowElement._index)
+    && (isStixCoreObject(shallowElement.entity_type) || isStixCoreRelationship(shallowElement.entity_type) || isStixSightingRelationship(shallowElement.entity_type));
+  const isTrashDelete = !draftId && conf.get('app:trash:enabled') && !opts.forceDelete && isTrashable;
+  if (draftId || isTrashDelete) {
+    await elControlSnapshotDelete(context, user, [shallowElement], { isDraftDelete: !!draftId });
+  }
+  // A container can hold millions of objects: load them with their base data only, the delete event only needs their ids
+  // The endpoints of a relationship only need their security refs, for the access checks and the stream filtering
+  const loadOpts = { ...opts, type, includeDeletedInDraft: true, objectsBaseData: true, endpointsSecurityRefsOnly: true };
+  const element = await storeLoadByIdWithRefs<T>(context, user, id, loadOpts);
 
   if (!element) {
     throw AlreadyDeletedError({ id });
@@ -5025,7 +5058,6 @@ export const internalDeleteElementById = async <T extends StoreObject>(
     await checkLabelsNotMerging(context, [element.internal_id]);
   }
 
-  const draftId = getDraftContext(context, user);
   const draft = draftId ? await findDraftById(context, user, draftId) : null;
   if (!validateUserAccessOperation(user, element, AccessOperation.DELETE, draft)) {
     throw ForbiddenAccess();
@@ -5075,7 +5107,7 @@ export const internalDeleteElementById = async <T extends StoreObject>(
         });
       }
       const targetElement = { ...relationElement.to, i_relation: relationElement };
-      const previous = await storeLoadByIdWithRefs(context, user, relationElement.fromId) as Record<string, any>;
+      const previous = await storeLoadByIdWithRefs(context, user, relationElement.fromId, { objectsBaseData: true }) as Record<string, any>;
       if (!previous) {
         // The source of the ref has been deleted in the meantime, along with its refs
         throw AlreadyDeletedError({ id: relationElement.fromId });
@@ -5102,7 +5134,7 @@ export const internalDeleteElementById = async <T extends StoreObject>(
         message: opts.commitMessage,
         external_references: references.map((ref) => convertExternalReferenceToStix(ref as StoreEntity)),
       } : undefined;
-      await elDeleteElements(context, user, [element]);
+      await elDeleteElements(context, user, [element], { signal: lock.signal });
       // Publish event in the stream
       const eventPromise = storeUpdateEvent(context, user, previous as StoreObject, instance as StoreObject, changes, { ...opts, commit: commit as unknown as any });
       const taskPromise = createContainerSharingTask(context, ACTION_TYPE_UNSHARE, element);
@@ -5124,7 +5156,8 @@ export const internalDeleteElementById = async <T extends StoreObject>(
       }
       // Delete all linked elements
       const forceRefresh = opts.forceRefresh ?? true;
-      await elDeleteElements(context, user, [element], { forceDelete, forceRefresh });
+      const snapshotChecked = isTrashEnabled && !forceDelete;
+      await elDeleteElements(context, user, [element], { forceDelete, forceRefresh, snapshotChecked, signal: lock.signal });
       // Publish event in the stream
       event = await storeDeleteEvent(context, user, element, opts);
     }
