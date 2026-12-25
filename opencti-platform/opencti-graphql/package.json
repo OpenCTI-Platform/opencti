@@ -164,7 +164,7 @@
     "python-shell": "5.0.0",
     "ramda": "0.33.0",
     "rate-limiter-flexible": "11.9.0",
-    "re2": "1.27.2",
+    "re2": "1.27.3",
     "sanitize-html": "2.19.0",
     "semver": "7.8.6",
     "set-interval-async": "3.0.6",
