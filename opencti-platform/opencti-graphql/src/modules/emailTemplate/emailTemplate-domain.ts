@@ -33,6 +33,7 @@ import { ENTITY_TYPE_SETTINGS } from '../../schema/internalObject';
 import type { BasicStoreSettings } from '../../types/settings';
 import { buildSampleLocalAuthLockEmailData } from '../../domain/local-auth-lockout-email-data';
 import { findLockedUserEmailTemplate } from './emailTemplate-locked-user';
+import { BUILT_IN_EMAIL_TEMPLATE_STANDARD_IDS } from './emailTemplate-constants';
 
 export const findById = async (context: AuthContext, user: AuthUser, id: string) => {
   await checkEnterpriseEdition(context);
@@ -66,13 +67,25 @@ export const sendTestEmail = async (context: AuthContext, user: AuthUser, id: st
   return sendEmailToUser(context, user, { target_user_id: user.id, email_template_id: id }, buildSampleLocalAuthLockEmailData(settings));
 };
 
+// A built-in template created again (deleted, or seeded on a new platform) gets its fixed standard id, unless another template holds it
+const freeBuiltInStandardId = async (context: AuthContext, name: string) => {
+  const standardId = Object.hasOwn(BUILT_IN_EMAIL_TEMPLATE_STANDARD_IDS, name) ? BUILT_IN_EMAIL_TEMPLATE_STANDARD_IDS[name] : undefined;
+  if (!standardId) {
+    return undefined;
+  }
+  const holder = await storeLoadById(context, SYSTEM_USER, standardId, ENTITY_TYPE_EMAIL_TEMPLATE);
+  return holder ? undefined : standardId;
+};
+
 export const addEmailTemplate = async (context: AuthContext, user: AuthUser, input: EmailTemplateAddInput, useTelemetry: boolean = true) => {
+  const standardId = await freeBuiltInStandardId(context, input.name);
   const emailTemplateToCreate = {
     name: input.name,
     description: input.description,
     email_object: input.email_object,
     sender_email: input.sender_email,
     template_body: input.template_body,
+    ...(standardId ? { standard_id: standardId } : {}),
   };
   if (useTelemetry) {
     await addEmailTemplateCreatedCount();
