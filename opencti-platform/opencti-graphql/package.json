@@ -68,7 +68,7 @@
     "@jorgeferrero/stream-to-buffer": "2.0.6",
     "@langchain/core": "1.5.7",
     "@langchain/mistralai": "1.2.0",
-    "@langchain/openai": "1.9.0",
+    "@langchain/openai": "1.9.1",
     "@lezer/javascript": "1.5.8",
     "@mistralai/mistralai": "2.7.0",
     "@noble/ed25519": "3.3.0",
