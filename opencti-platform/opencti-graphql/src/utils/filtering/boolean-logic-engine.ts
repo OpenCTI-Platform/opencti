@@ -278,3 +278,60 @@ export const testFilterGroup = (data: any, filterGroup: FilterGroup, testerByFil
 
   return false;
 };
+
+/**
+ * Outcome of explainFilterGroup: matched, or the first filter that evaluated false.
+ * `filter` is null when the group itself is invalid (unknown mode, empty sub-groups only).
+ */
+export type FilterGroupExplanation = { matched: true } | { matched: false; filter: Filter | null };
+
+/**
+ * Same truth value as testFilterGroup, but tells which filter made the group false.
+ * In an AND group, the first filter (then sub-group) that is false is returned.
+ * In an OR group where nothing matched, the first filter (then the first sub-group's culprit) is returned.
+ * Used to explain why a stored filter (a playbook entry) did not match an event.
+ * priorityKeys: in an AND group, the filters on these keys are tested first (e.g. entity_type), so a mismatch on them
+ * is the one reported; the truth value does not depend on the order.
+ */
+export const explainFilterGroup = (
+  data: any,
+  filterGroup: FilterGroup,
+  testerByFilterKeyMap: Record<string, TesterFunction>,
+  eventContext?: FilterEventContext,
+  priorityKeys: string[] = [],
+): FilterGroupExplanation => {
+  if (!isFilterGroupNotEmpty(filterGroup)) return { matched: true };
+
+  const testSingleFilter = (filter: Filter): boolean => {
+    const changeContext = eventContext ? { filterKey: filter.key[0], eventContext } : undefined;
+    const tester = testerByFilterKeyMap[filter.key[0]];
+    if (!tester) return false;
+    return tester(data, filter, changeContext);
+  };
+
+  if (filterGroup.mode === 'and') {
+    if (filterGroup.filters.length === 0 && filterGroup.filterGroups.length === 0) return { matched: false, filter: null };
+    const isPriority = (filter: Filter) => priorityKeys.includes(filter.key[0]);
+    const orderedFilters = [...filterGroup.filters.filter(isPriority), ...filterGroup.filters.filter((f) => !isPriority(f))];
+    const failingFilter = orderedFilters.find((filter) => !testSingleFilter(filter));
+    if (failingFilter) return { matched: false, filter: failingFilter };
+    for (let index = 0; index < filterGroup.filterGroups.length; index += 1) {
+      const explanation = explainFilterGroup(data, filterGroup.filterGroups[index], testerByFilterKeyMap, eventContext, priorityKeys);
+      if (!explanation.matched) return explanation;
+    }
+    return { matched: true };
+  }
+
+  if (filterGroup.mode === 'or') {
+    if (filterGroup.filters.some((filter) => testSingleFilter(filter))) return { matched: true };
+    let firstCulprit: Filter | null = filterGroup.filters.length > 0 ? filterGroup.filters[0] : null;
+    for (let index = 0; index < filterGroup.filterGroups.length; index += 1) {
+      const explanation = explainFilterGroup(data, filterGroup.filterGroups[index], testerByFilterKeyMap, eventContext, priorityKeys);
+      if (explanation.matched) return { matched: true };
+      if (firstCulprit === null) firstCulprit = explanation.filter;
+    }
+    return { matched: false, filter: firstCulprit };
+  }
+
+  return { matched: false, filter: null };
+};

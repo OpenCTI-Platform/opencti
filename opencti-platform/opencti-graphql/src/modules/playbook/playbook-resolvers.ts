@@ -40,6 +40,7 @@ import {
 } from './playbook-domain';
 import { executePlaybookOnEntity, playbookStepExecution, getManagerInfo } from '../../manager/playbookManager/playbookManager';
 import { getLastPlaybookExecutions } from '../../database/redis';
+import { findPlaybookSkippedEvents } from './playbook-skipped-events';
 import { getConnectorQueueSize } from '../connector/connector-rabbitmq';
 import { loadCreators } from '../../database/members';
 
@@ -61,6 +62,7 @@ const playbookResolvers: Resolvers = {
     creators: async (current, _, context) => loadCreators(context, context.user, current),
     playbook_definition: async (current, _, context) => getPlaybookDefinition(context, current),
     last_executions: async (current) => getLastPlaybookExecutions(current.id),
+    skipped_events: async (current, _, context) => findPlaybookSkippedEvents(context, context.user, current.id),
     queue_messages: async (current, _, context) => getConnectorQueueSize(context, context.user, current.id),
     toConfigurationExport: (playbook, _, __) => playbookExport(playbook),
   },
