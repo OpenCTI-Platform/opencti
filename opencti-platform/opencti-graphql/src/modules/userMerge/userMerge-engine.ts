@@ -144,13 +144,20 @@ const applyHandler = async (
  * decide with; blocking inside a handler's write would stop the merge after earlier handlers
  * already wrote.
  */
-const assertBlockingAlertsAcknowledged = (outcomes: UserMergeHandlerOutcome[], options: UserMergeOptions): void => {
+const assertBlockingAlertsAcknowledged = async (
+  outcomes: UserMergeHandlerOutcome[],
+  options: UserMergeOptions,
+  journalInput: { mergeId: string; sourceId: string; targetId: string; mergeStartedAt: Date },
+): Promise<void> => {
   if (options.acknowledgeExposureChange) {
     return;
   }
   const blocking = outcomes.flatMap((outcome) => outcome.alerts.filter((alert) => alert.blocking));
   if (blocking.length > 0) {
-    throw UnsupportedError('Merge blocked by unacknowledged alerts, nothing was written', {
+    const message = 'Merge blocked by unacknowledged alerts, nothing was written';
+    const firstBlocking = outcomes.find((outcome) => outcome.alerts.some((alert) => alert.blocking));
+    await journalRefusal({ ...journalInput, handler: firstBlocking?.handler ?? '' }, message);
+    throw UnsupportedError(message, {
       alerts: blocking.map((alert) => ({ register_row_id: alert.register_row_id, kind: alert.kind, message: alert.message })),
     });
   }
@@ -251,7 +258,7 @@ export const executeUserMerge = async (
     if (options.dryRun) {
       return { ...baseResult, status: UserMergeStatus.Success, completed_at: new Date(), report: buildReport(mergeId, handlers, dryOutcomes) };
     }
-    assertBlockingAlertsAcknowledged(dryOutcomes, options);
+    await assertBlockingAlertsAcknowledged(dryOutcomes, options, journalInput);
     const plans = await recomputeVerifiedPlans(handlers, handlerContext, dryOutcomes, journalInput);
 
     const outcomes: UserMergeHandlerOutcome[] = [];
