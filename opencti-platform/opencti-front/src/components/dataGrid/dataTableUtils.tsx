@@ -1163,10 +1163,13 @@ const defaultColumns: DataTableProps['dataColumns'] = {
     label: 'Sophistication',
     percentWidth: 10,
     isSortable: true,
-    render: (threatActorGroup) => (
+    // Groups and individuals share this column, and each has its own vocabulary
+    render: ({ entity_type, sophistication }) => (
       <ItemOpenVocab
-        type="threat-actor-group-sophistication-ov"
-        value={threatActorGroup.sophistication}
+        type={entity_type === 'Threat-Actor-Individual'
+          ? 'threat-actor-individual-sophistication-ov'
+          : 'threat-actor-group-sophistication-ov'}
+        value={sophistication}
       />
     ),
   },
