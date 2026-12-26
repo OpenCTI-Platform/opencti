@@ -148,7 +148,7 @@
     "node-calls-python": "1.13.0",
     "node-fetch": "3.3.2",
     "node-forge": "1.4.5",
-    "nodemailer": "10.6.11",
+    "nodemailer": "11.1.0",
     "openai": "7.82.1",
     "openid-client": "6.9.1",
     "openid-clientv5": "npm:openid-client@5.7.1",
