@@ -14527,10 +14527,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"html-to-image@npm:1.11.13":
-  version: 1.11.13
-  resolution: "html-to-image@npm:1.11.13"
-  checksum: 10c0/03bd7192d87b99499e37ff12a8e2b41ddce4cf8e33a93dfadff18df0f213434c7f1ba8328db2158f4805da07b7aec3c90aec3152908281153217e86784218b10
+"html-to-image@npm:2.3.3":
+  version: 2.3.3
+  resolution: "html-to-image@npm:2.3.3"
+  checksum: 10c0/6a9c88ef4a1ce3b637f181f6e55cc5b5ff1dbb099aa46c3be0e5a2abdea8b91532eadbdf1ddf551a4d5e246a6e883e5bdc5a82f1bc1c3f863ce1248f82a5b3be
   languageName: node
   linkType: hard
 
@@ -18497,7 +18497,7 @@ __metadata:
     graphql: "npm:17.1.0"
     graphql-ws: "npm:6.5.0"
     html-react-parser: "npm:6.1.13"
-    html-to-image: "npm:1.11.13"
+    html-to-image: "npm:2.3.3"
     html-to-pdfmake: "npm:2.6.2"
     i18n-auto-translation: "npm:2.2.3"
     invert-color: "npm:3.0.0"
