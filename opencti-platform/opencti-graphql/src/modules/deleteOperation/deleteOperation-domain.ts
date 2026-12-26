@@ -22,6 +22,9 @@ import { lockResources } from '../../lock/master-lock';
 import { RULE_PREFIX } from '../../schema/general';
 import { createRuleContent } from '../../rules/rules-utils';
 import { controlUserRestrictDeleteAgainstElement } from '../../utils/access';
+import { RELATION_HAS_WORKFLOW, RELATION_IN_PIR } from '../../schema/internalRelationship';
+
+const RELATIONSHIPS_LEFT_OUT_OF_RESTORE = [RELATION_IN_PIR, RELATION_HAS_WORKFLOW];
 
 type ConfirmDeleteOptions = {
   isRestoring?: boolean;
@@ -157,7 +160,13 @@ const resolveEntitiesToRestore = async (context: AuthContext, user: AuthUser, de
   // filter out the refs registered in the schema for the main entity (they are recreated already when restoring the main entity)
   const availableRefAttributesDatabaseNames = schemaRelationsRefDefinition.getRelationsRef(main_entity_type).map((attr) => attr.databaseName);
 
-  const relationshipsToRestore = deletedRelationships.filter((r) => !availableRefAttributesDatabaseNames.includes(r.entity_type));
+  const relationshipsToRestore = deletedRelationships.filter((r) => !availableRefAttributesDatabaseNames.includes(r.entity_type)
+    && !RELATIONSHIPS_LEFT_OUT_OF_RESTORE.includes(r.entity_type));
+  const unsupportedElement = relationshipsToRestore.find((r) => !isStixRelationship(r.entity_type));
+  if (unsupportedElement) {
+    const { id, entity_type } = unsupportedElement;
+    throw FunctionalError(`Cannot restore the cluster, unsupported element type ${entity_type}`, { deleteOperationId: deleteOperation.id, entity_type, id });
+  }
 
   const availableElementsIds = [
     main_entity_id, // already restored
@@ -173,12 +182,8 @@ const resolveEntitiesToRestore = async (context: AuthContext, user: AuthUser, de
       // if both sides are in DB (previously or already restored), we can restore this relationship
       if (availableElementsIds.includes(fromId) && availableElementsIds.includes(toId)) {
         // note we handle also the refs relationship 'to' the main entity (like 'objects' for containers)
-        if (isStixRelationship(relationship.entity_type)) { // ref, sighting and core
-          availableElementsIds.push(relId); // now this one is available, in case we have relationships over relationships in the cluster
-          relationShipHandled.push(relationship);
-        } else {
-          logApp.warn('Cannot restore relationship', { entity_type: relationship.entity_type });
-        }
+        availableElementsIds.push(relId); // now this one is available, in case we have relationships over relationships in the cluster
+        relationShipHandled.push(relationship);
       }
     }
     // optimization: for next iteration, do not keep the elements already restored
