@@ -11,7 +11,8 @@ import useVocabularyCategory from '../utils/hooks/useVocabularyCategory';
 import type { VocabularyCategory } from '../utils/hooks/__generated__/useVocabularyEntriesQuery.graphql';
 
 interface ItemOpenVocabProps {
-  type: string;
+  // The vocabulary category of the value; without one the tag stays plain
+  type?: string;
   value?: string | null;
   small?: boolean;
   hideEmpty?: boolean;
@@ -21,15 +22,18 @@ interface ItemOpenVocabProps {
   icon?: React.ReactElement;
 }
 
-interface VocabTagProps {
-  type: string;
+interface PlainVocabTagProps {
   value: string;
   humanLabel: boolean;
   icon?: React.ReactElement;
 }
 
+interface VocabTagProps extends PlainVocabTagProps {
+  type: string;
+}
+
 // The tag of a value without its vocabulary entry: the fallback while the entries load, and the tag of a value no entry holds
-const PlainVocabTag: FunctionComponent<VocabTagProps> = ({ value, humanLabel, icon }) => {
+const PlainVocabTag: FunctionComponent<PlainVocabTagProps> = ({ value, humanLabel, icon }) => {
   const { t_i18n } = useFormatter();
   const label = humanLabel ? vocabularyValueLabel(value, t_i18n) : value;
   return <Tag label={label} icon={icon} labelTextTransform={humanLabel ? 'none' : undefined} />;
@@ -58,7 +62,7 @@ const VocabTag: FunctionComponent<VocabTagProps> = ({ type, value, humanLabel, i
   const category = findCategory(type);
   return category
     ? <ColoredVocabTag type={category} value={value} humanLabel={humanLabel} icon={icon} />
-    : <PlainVocabTag type={type} value={value} humanLabel={humanLabel} icon={icon} />;
+    : <PlainVocabTag value={value} humanLabel={humanLabel} icon={icon} />;
 };
 
 const ItemOpenVocab: FunctionComponent<ItemOpenVocabProps> = ({
@@ -75,7 +79,7 @@ const ItemOpenVocab: FunctionComponent<ItemOpenVocabProps> = ({
   }
 
   let tag = (
-    <PlainVocabTag type={type} value={value} humanLabel={humanLabel} icon={icon} />
+    <PlainVocabTag value={value} humanLabel={humanLabel} icon={icon} />
   );
 
   if (displayMode === 'chip') {
@@ -83,7 +87,7 @@ const ItemOpenVocab: FunctionComponent<ItemOpenVocabProps> = ({
       tag = <ItemSeverity label={value} severity={value} />;
     } else if (type === 'case_priority_ov') {
       tag = <ItemPriority label={value} priority={value} />;
-    } else {
+    } else if (type) {
       // Every other vocabulary takes the colour of its entry when it has one (seeded or set in Settings > Taxonomies > Vocabularies).
       tag = (
         <Suspense fallback={tag}>

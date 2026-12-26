@@ -8,14 +8,12 @@ import ExpandablePre from '../../components/ExpandablePre';
 import ItemCvssScore from 'src/components/ItemCvssScore';
 import ItemSeverity from 'src/components/ItemSeverity';
 import TextList from '@common/text/TextList';
-import ItemOpenVocab from 'src/components/ItemOpenVocab';
 import { EMPTY_VALUE } from 'src/utils/String';
 import SecurityCoverageScores from '@components/analyses/security_coverages/security_coverage_scores/SecurityCoverageScores';
 import ItemIcon from '../../components/ItemIcon';
 import { Link } from 'react-router';
 import { WidgetHost } from 'src/utils/widget/widget';
 import { CoverageInformation } from '@components/analyses/security_coverages/SecurityCoverage-types';
-import type { VocabularyCategory } from 'src/utils/hooks/__generated__/useVocabularyEntriesQuery.graphql';
 
 type AttributeRenderer = (
   data: StixCoreObject,
@@ -91,26 +89,6 @@ const indicatorRenderers: EntityRenderers = {
   },
 };
 
-// VocabularyCategory enum members of the sophistication chips
-export const THREAT_ACTOR_GROUP_SOPHISTICATION_CATEGORY: VocabularyCategory = 'threat_actor_group_sophistication_ov';
-export const THREAT_ACTOR_INDIVIDUAL_SOPHISTICATION_CATEGORY: VocabularyCategory = 'threat_actor_individual_sophistication_ov';
-
-// ─── Threat Actor Group
-const threatActorGroupRenderers: EntityRenderers = {
-  sophistication: (data) => {
-    const value = getField<string>(data, 'sophistication');
-    return (
-      <FieldOrEmpty source={value}>
-        <ItemOpenVocab
-          displayMode="chip"
-          type={THREAT_ACTOR_GROUP_SOPHISTICATION_CATEGORY}
-          value={value}
-        />
-      </FieldOrEmpty>
-    );
-  },
-};
-
 // ─── Threat Actor Individual
 const threatActorIndividualRenderers: EntityRenderers = {
   place_of_birth: (data) => {
@@ -118,18 +96,6 @@ const threatActorIndividualRenderers: EntityRenderers = {
     return (
       <FieldOrEmpty source={value?.name}>
         <Typography variant="body2">{value?.name}</Typography>
-      </FieldOrEmpty>
-    );
-  },
-  sophistication: (data) => {
-    const value = getField<string>(data, 'sophistication');
-    return (
-      <FieldOrEmpty source={value}>
-        <ItemOpenVocab
-          displayMode="chip"
-          type={THREAT_ACTOR_INDIVIDUAL_SOPHISTICATION_CATEGORY}
-          value={value}
-        />
       </FieldOrEmpty>
     );
   },
@@ -280,7 +246,6 @@ const securityCoverageRenderers: EntityRenderers = {
 export const entityTypeRenderers: Record<string, EntityRenderers> = {
   Indicator: indicatorRenderers,
   'Threat-Actor-Individual': threatActorIndividualRenderers,
-  'Threat-Actor-Group': threatActorGroupRenderers,
   Vulnerability: vulnerabilityRenderers,
   'Stix-Cyber-Observable': stixCyberObservableRenderers,
   Artifact: artifactRenderers,
