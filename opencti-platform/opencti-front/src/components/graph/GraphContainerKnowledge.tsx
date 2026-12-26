@@ -17,7 +17,7 @@ import { GraphContainerKnowledgeObjectsQuery } from './__generated__/GraphContai
 import { GraphContainerKnowledgeObjects_fragment$key } from './__generated__/GraphContainerKnowledgeObjects_fragment.graphql';
 import { GraphContainerKnowledgePositions_fragment$key } from './__generated__/GraphContainerKnowledgePositions_fragment.graphql';
 import { OctiGraphPositions } from './graph.types';
-import { getObjectsToParse } from './utils/graphUtils';
+import { getObjectsToParse, getTotalToLoad } from './utils/graphUtils';
 import useGraphInteractions from './utils/useGraphInteractions';
 import { ObjectToParse } from './utils/useGraphParser';
 
@@ -621,7 +621,7 @@ const GraphContainerKnowledge = ({
     >
       <GraphContainerKnowledgeComponent
         currentData={dataLoaded}
-        totalData={container?.objects?.pageInfo.globalCount ?? 1}
+        totalData={getTotalToLoad(container?.objects, hasMore())}
         {...otherProps}
       />
     </GraphProvider>

@@ -73,6 +73,24 @@ export const getObjectsToParse = (data: GraphQueryData) => {
   }) as unknown as ObjectToParse[];
 };
 
+interface PaginatedObjects {
+  edges: readonly unknown[] | undefined | null;
+  pageInfo: { globalCount: number };
+}
+
+/**
+ * Number of objects to receive before the graph is considered loaded.
+ * The global count also includes the objects the backend filters out after the search:
+ * once there is no more page, the objects received are all there is to load.
+ *
+ * @param objects Paginated objects received so far.
+ * @param hasMore True if there are still pages to fetch.
+ * @returns Total number of objects to load.
+ */
+export const getTotalToLoad = (objects: PaginatedObjects | undefined | null, hasMore: boolean) => {
+  return (hasMore ? objects?.pageInfo.globalCount : objects?.edges?.length) ?? 1;
+};
+
 /**
  * Helper function to keep only a subset of graph state properties
  * that need to be saved in local storage and URL params.

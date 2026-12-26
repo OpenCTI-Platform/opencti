@@ -1,9 +1,9 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useMemo } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useLazyLoadQuery } from 'react-relay';
 import { createMockEnvironment, MockPayloadGenerator } from 'relay-test-utils';
 import type { OperationDescriptor } from 'relay-runtime';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockUserContext, ProvidersWrapper } from '../../../../utils/tests/test-render';
 import InvestigationGraph, { investigationGraphQuery } from './InvestigationGraph';
 import { InvestigationGraphQuery } from './__generated__/InvestigationGraphQuery.graphql';
@@ -12,6 +12,7 @@ const savedPositions = vi.hoisted(() => vi.fn());
 const toolbarProps = vi.hoisted(() => vi.fn());
 const fetchMetaObjectsCount = vi.hoisted(() => vi.fn(async (objects: unknown[]) => objects));
 const updatedEntities = vi.hoisted(() => vi.fn());
+const page = vi.hoisted(() => ({ edges: [] as object[], globalCount: 0, hasMore: false }));
 
 // The canvas, the toolbar and the header are tested on their own: the graph stands in to show what the investigation gives it.
 vi.mock('../../../../components/graph/Graph', async () => {
@@ -19,12 +20,13 @@ vi.mock('../../../../components/graph/Graph', async () => {
   const { default: useGraphInteractions } = await import('../../../../components/graph/utils/useGraphInteractions');
   return {
     default: ({ onPositionsChanged, children }: { onPositionsChanged?: (positions: object) => void; children?: React.ReactNode }) => {
-      const { readOnly, rawObjects } = useGraphContext();
+      const { readOnly, rawObjects, graphState: { loadingCurrent, loadingTotal } } = useGraphContext();
       const { rebuildGraphData } = useGraphInteractions();
       return (
         <>
           <span>{readOnly ? 'read only' : 'editable'}</span>
           <span>{`objects: ${rawObjects.map((o) => o.id).join(', ')}`}</span>
+          <span>{`loaded: ${loadingCurrent} of ${loadingTotal}`}</span>
           <button type="button" onClick={() => onPositionsChanged?.({ malware: { id: 'malware', x: 1, y: 2 } })}>Move an entity</button>
           <button type="button" onClick={() => rebuildGraphData([...rawObjects, { id: 'malware', entity_type: 'Malware', parent_types: ['Stix-Domain-Object'] } as typeof rawObjects[number]])}>Add an entity</button>
           {children}
@@ -43,12 +45,12 @@ vi.mock('../../../../components/graph/GraphToolbar', () => ({
 }));
 vi.mock('@components/workspaces/workspaceHeader/WorkspaceHeader', () => ({ default: () => null }));
 vi.mock('@components/workspaces/investigations/utils/fetchMetaObjectsCount', () => ({ default: fetchMetaObjectsCount }));
-// The objects of the investigation load page by page through their own query: an empty investigation is enough here.
+// The objects of the investigation load page by page through their own query: an empty investigation is enough for most tests.
 vi.mock('../../../../utils/hooks/useQueryLoading', () => ({ default: () => ({}) }));
 vi.mock('../../../../utils/hooks/usePreloadedPaginationFragment', () => ({
   default: () => ({
-    data: { workspace: { objects: { edges: [], pageInfo: { globalCount: 0 } } } },
-    hasMore: () => false,
+    data: useMemo(() => ({ workspace: { objects: { edges: page.edges, pageInfo: { globalCount: page.globalCount } } } }), [page.edges]),
+    hasMore: () => page.hasMore,
     loadMore: () => {},
     isLoadingMore: () => false,
   }),
@@ -106,6 +108,37 @@ describe('InvestigationGraph', () => {
   it('leaves the graph editable for an editor holding the dashboard update capability, which the server also accepts', async () => {
     renderGraph('admin', ['EXPLORE_EXUPDATE']);
     expect(await screen.findByText('editable')).toBeInTheDocument();
+  });
+
+  describe('loading progress', () => {
+    const setPage = (loaded: number, globalCount: number, hasMore: boolean) => {
+      const edges = Array.from({ length: loaded }, (_, i) => ({
+        node: { id: `malware-${i}`, entity_type: 'Malware', parent_types: ['Stix-Domain-Object'] },
+      }));
+      Object.assign(page, { edges, globalCount, hasMore });
+    };
+
+    afterEach(() => setPage(0, 0, false));
+
+    it('counts up to the global count while there are pages to fetch', async () => {
+      setPage(2, 4, true);
+      renderGraph('edit');
+      expect(await screen.findByText('loaded: 2 of 4')).toBeInTheDocument();
+    });
+
+    it('ends once there is no more page, even with fewer objects than the global count', async () => {
+      setPage(3, 4, false);
+      renderGraph('edit');
+      expect(await screen.findByText('objects: malware-0, malware-1, malware-2')).toBeInTheDocument();
+      expect(screen.getByText('loaded: 3 of 3')).toBeInTheDocument();
+    });
+
+    it('goes on while the counts of the last objects load', async () => {
+      fetchMetaObjectsCount.mockImplementationOnce(() => new Promise(() => {}));
+      setPage(3, 4, false);
+      renderGraph('edit');
+      expect(await screen.findByText('loaded: 0 of 3')).toBeInTheDocument();
+    });
   });
 
   describe('expansion', () => {
