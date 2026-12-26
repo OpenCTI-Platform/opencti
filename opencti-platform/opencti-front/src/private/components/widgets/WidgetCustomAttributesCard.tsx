@@ -22,9 +22,12 @@ import ItemCopy from '../../../components/ItemCopy';
 import { StixCoreObjectsCustomAttributesQuery$data } from '@components/common/stix_core_objects/__generated__/StixCoreObjectsCustomAttributesQuery.graphql';
 import { entityTypeRenderers } from 'src/utils/widget/widgetCustomAttributesRendererUtils';
 import ListItemText from '@mui/material/ListItemText';
-import { openVocabListRenderers, openVocabSingleRenderers } from 'src/utils/widget/widgetOpenVocabRendererUtils';
+import { renderOpenVocabList, renderSingleOpenVocab } from 'src/utils/widget/widgetOpenVocabRendererUtils';
+import useVocabularyCategory from 'src/utils/hooks/useVocabularyCategory';
+import type { VocabularyCategory } from 'src/utils/hooks/__generated__/useVocabularyEntriesQuery.graphql';
 import { EMPTY_VALUE } from 'src/utils/String';
 import { getCustomFieldRawValueByFieldName, isCustomFieldAttribute } from 'src/utils/customFields';
+import { getCustomAttributesColumns } from './WidgetListsDefaultColumns';
 
 export type StixCoreObject = NonNullable<StixCoreObjectsCustomAttributesQuery$data['stixCoreObject']>;
 
@@ -63,11 +66,19 @@ const ValueCopy = ({ value }: { value: string }) => (
   <pre><ItemCopy content={value} /></pre>
 );
 
+// A widget saves its columns with their attributeType: one saved before its attribute had a type takes the current one
+const withCurrentAttributeType = (column: WidgetColumn, entityType: string): WidgetColumn => {
+  if (column.attributeType) return column;
+  const current = getCustomAttributesColumns(entityType).find(({ attribute }) => attribute === column.attribute);
+  return { ...column, attributeType: current?.attributeType };
+};
+
 const renderByAttributeType = (
   column: WidgetColumn,
   data: StixCoreObject,
   t_i18n: (s: string) => string,
   fldt: (s: unknown) => string,
+  vocabularyCategory?: VocabularyCategory,
 ) => {
   const { attribute, attributeType } = column;
   if (!attribute || !attributeType) return null;
@@ -142,13 +153,11 @@ const renderByAttributeType = (
     }
 
     case 'open_vocab': {
-      return openVocabSingleRenderers[attribute]?.(data as Record<string, unknown>)
-        ?? empty();
+      return renderSingleOpenVocab(getField(data, attribute, isString), vocabularyCategory);
     }
 
     case 'open_vocab_list': {
-      return openVocabListRenderers[attribute]?.(data as Record<string, unknown>)
-        ?? empty();
+      return renderOpenVocabList(getField(data, attribute, isStringArray), vocabularyCategory);
     }
 
     case 'copy': {
@@ -179,6 +188,7 @@ const renderAttributeValue = (
   t_i18n: (s: string) => string,
   fldt: (s: unknown) => string,
   host?: WidgetHost,
+  vocabularyCategory?: VocabularyCategory,
 ) => {
   const { attribute } = column;
   if (!attribute) return null;
@@ -237,7 +247,7 @@ const renderAttributeValue = (
     return specificRenderer(data, t_i18n, fldt, host);
   }
 
-  const byType = renderByAttributeType(column, data, t_i18n, fldt);
+  const byType = renderByAttributeType(withCurrentAttributeType(column, entityType), data, t_i18n, fldt, vocabularyCategory);
   if (byType !== null) return byType;
 
   switch (attribute) {
@@ -368,14 +378,16 @@ const WidgetCustomAttributesCard: FunctionComponent<WidgetCustomAttributesCardPr
 }) => {
   const theme = useTheme<Theme>();
   const { t_i18n, fldt } = useFormatter();
+  const { attributeToCategory } = useVocabularyCategory();
   const label = column.label ?? column.attribute ?? '';
+  const vocabularyCategory = column.attribute ? attributeToCategory(data?.entity_type, column.attribute) : undefined;
 
   return (
     <Box sx={{ marginBottom: theme.spacing(2), paddingTop: theme.spacing(2) }}>
       <Typography variant="h4" sx={{ marginBottom: theme.spacing(0.5) }}>
         {t_i18n(label)}
       </Typography>
-      {renderAttributeValue(column, data, t_i18n, fldt, host)}
+      {renderAttributeValue(column, data, t_i18n, fldt, host, vocabularyCategory)}
     </Box>
   );
 };
