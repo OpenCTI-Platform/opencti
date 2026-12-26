@@ -18385,9 +18385,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"openai@npm:7.82.0, openai@npm:^7.47.0":
-  version: 7.82.0
-  resolution: "openai@npm:7.82.0"
+"openai@npm:7.82.1, openai@npm:^7.47.0":
+  version: 7.82.1
+  resolution: "openai@npm:7.82.1"
   peerDependencies:
     "@aws-sdk/credential-provider-node": ">=3.972.0 <4"
     "@smithy/hash-node": ">=4.3.0 <5"
@@ -18411,7 +18411,7 @@ __metadata:
       optional: true
     zod:
       optional: true
-  checksum: 10c0/0680b418c6f5c7c610fa0cced1bc6951b081ad6ddb6db6d16a4843173109f349d1e8131df547755d954ad876e4d4db39ce0748b0973f9b39e620a8edd580b756
+  checksum: 10c0/c5379ce31e3763904210d9135eb960a9612c16e4d6f86ff923cb2e249d6471d1308515ba682fff8896cc751d88ae884fcd65285783217c64edd9a8b332e97e63
   languageName: node
   linkType: hard
 
@@ -18716,7 +18716,7 @@ __metadata:
     node-forge: "npm:1.4.5"
     node-gyp-build: "npm:4.8.4"
     nodemailer: "npm:10.6.11"
-    openai: "npm:7.82.0"
+    openai: "npm:7.82.1"
     openid-client: "npm:6.9.1"
     openid-clientv5: "npm:openid-client@5.7.1"
     opentelemetry-node-metrics: "npm:3.0.0"
