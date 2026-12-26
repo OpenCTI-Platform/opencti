@@ -94,37 +94,98 @@ const isMinimalStixObjectShape = (candidate: unknown): boolean => {
   return idTypePrefix === obj.type && STIX_UUID_REGEX.test(idUuid);
 };
 
+type ParseBundleResult =
+  | { bundle: StixBundle }
+  | { bundle: null; reason: string; offendingObjectId?: unknown };
+
 /**
- * Returns the candidate as a STIX bundle when it has the expected
- * envelope (`type: 'bundle'`, `objects` is an array) AND every object
- * in the array passes the minimum STIX shape check. An empty
- * `objects: []` is treated as valid — the agent legitimately filtered
- * everything out — but a single malformed object rejects the whole
- * bundle so we never forward partially-corrupt data to downstream
- * nodes.
+ * Validates that the candidate has the expected STIX bundle envelope
+ * (`type: 'bundle'`, `objects` is an array) AND every object in the
+ * array passes the minimum STIX shape check. Returns a
+ * `ParseBundleResult`: `{ bundle }` on success, or `{ bundle: null,
+ * reason, offendingObjectId? }` on failure. An empty `objects: []` is
+ * treated as valid — the agent legitimately filtered everything out —
+ * but a single malformed object rejects the whole bundle so we never
+ * forward partially-corrupt data to downstream nodes.
  */
-const asValidStixBundle = (candidate: unknown): StixBundle | null => {
+const validateStixBundle = (candidate: unknown): ParseBundleResult => {
   if (
-    candidate
-    && typeof candidate === 'object'
-    && (candidate as { type?: unknown }).type === 'bundle'
-    && Array.isArray((candidate as { objects?: unknown }).objects)
-    && (candidate as { objects: unknown[] }).objects.every(isMinimalStixObjectShape)
+    !candidate
+    || typeof candidate !== 'object'
+    || (candidate as { type?: unknown }).type !== 'bundle'
+    || !Array.isArray((candidate as { objects?: unknown }).objects)
   ) {
-    return candidate as StixBundle;
+    return {
+      bundle: null,
+      reason: 'invalid STIX bundle envelope (expected type="bundle" with objects array)',
+    };
   }
-  return null;
+  const invalidObj = (candidate as { objects: unknown[] }).objects.find((obj) => !isMinimalStixObjectShape(obj));
+  if (invalidObj !== undefined) {
+    const offendingObjectId = invalidObj && typeof invalidObj === 'object'
+      ? (invalidObj as { id?: unknown }).id
+      : undefined;
+    return {
+      bundle: null,
+      reason: 'invalid STIX object shape (expected canonical <type>--<uuid> id)',
+      ...(offendingObjectId !== undefined ? { offendingObjectId } : {}),
+    };
+  }
+  return { bundle: candidate as StixBundle };
 };
 
-// The content of the first fenced code block of `text` (an optional `json`
-// language tag dropped), or null when there is none. Two linear searches.
+// The content between the first and last triple-backtick fence of `text`
+// (an optional `json` language tag dropped), or null when there is no
+// enclosing fence. Using `lastIndexOf` avoids truncating when string values
+// inside the JSON payload contain embedded triple backticks. Two linear searches.
 const fencedBlock = (text: string): string | null => {
   const open = text.indexOf('```');
   if (open === -1) return null;
-  const close = text.indexOf('```', open + 3);
-  if (close === -1) return null;
+  const close = text.lastIndexOf('```');
+  if (close <= open + 2) return null;
   const inner = text.slice(open + 3, close);
   return (inner.slice(0, 4).toLowerCase() === 'json' ? inner.slice(4) : inner).trim();
+};
+
+const extractBracedSubstring = (text: string): string | null => {
+  const firstBrace = text.indexOf('{');
+  const lastBrace = text.lastIndexOf('}');
+  if (firstBrace === -1 || lastBrace <= firstBrace) return null;
+  return text.slice(firstBrace, lastBrace + 1);
+};
+
+const parseStixBundleWithReason = (raw: string): ParseBundleResult => {
+  const trimmed = raw.trim();
+  if (!trimmed) return { bundle: null, reason: 'empty response' };
+
+  const fenced = fencedBlock(trimmed);
+  const candidates: string[] = [trimmed];
+  if (fenced) candidates.push(fenced);
+  if (fenced) {
+    const fencedBraced = extractBracedSubstring(fenced);
+    if (fencedBraced && fencedBraced !== fenced) candidates.push(fencedBraced);
+  }
+  const trimmedBraced = extractBracedSubstring(trimmed);
+  if (trimmedBraced && trimmedBraced !== trimmed) candidates.push(trimmedBraced);
+
+  let shapeFailure: ParseBundleResult | null = null;
+  let parseFailure: ParseBundleResult | null = null;
+
+  for (const candidate of candidates) {
+    try {
+      const parsed: unknown = JSON.parse(candidate);
+      const validation = validateStixBundle(parsed);
+      if (validation.bundle) return validation;
+      if (!shapeFailure) shapeFailure = validation;
+    } catch (err) {
+      if (!parseFailure) {
+        const message = err instanceof Error ? err.message : String(err);
+        parseFailure = { bundle: null, reason: `JSON parse error: ${message}` };
+      }
+    }
+  }
+
+  return shapeFailure ?? parseFailure ?? { bundle: null, reason: 'unparseable response' };
 };
 
 /**
@@ -134,28 +195,7 @@ const fencedBlock = (text: string): string | null => {
  * LLM never adding stray whitespace or markdown.
  */
 export const parseStixBundle = (raw: string): StixBundle | null => {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-
-  const candidate = fencedBlock(trimmed) ?? trimmed;
-  try {
-    const validated = asValidStixBundle(JSON.parse(candidate));
-    if (validated) return validated;
-  } catch {
-    // Fall through and try a best-effort substring extraction.
-  }
-
-  const firstBrace = candidate.indexOf('{');
-  const lastBrace = candidate.lastIndexOf('}');
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
-    try {
-      const validated = asValidStixBundle(JSON.parse(candidate.slice(firstBrace, lastBrace + 1)));
-      if (validated) return validated;
-    } catch {
-      // Ignore — caller will fall back to the unmodified output port.
-    }
-  }
-  return null;
+  return parseStixBundleWithReason(raw).bundle;
 };
 
 export const PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT: PlaybookComponent<AiAgentTransformConfiguration> = {
@@ -225,14 +265,17 @@ export const PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT: PlaybookComponent<AiAgentTra
     if (rawResponse === null) {
       return { output_port: 'unmodified', bundle };
     }
-    const transformedBundle = parseStixBundle(rawResponse);
-    if (!transformedBundle) {
+    const parseResult = parseStixBundleWithReason(rawResponse);
+    if (!parseResult.bundle) {
       logApp.warn('[PLAYBOOK AI AGENT] Could not parse agent response as a STIX bundle', {
         agentSlug: agent_slug,
+        reason: parseResult.reason,
+        ...(parseResult.offendingObjectId !== undefined ? { offendingObjectId: parseResult.offendingObjectId } : {}),
         responsePreview: rawResponse.slice(0, 200),
       });
       return { output_port: 'unmodified', bundle };
     }
+    const transformedBundle = parseResult.bundle;
     // Preserve the original bundle envelope (id / spec_version) so
     // downstream nodes that key off them stay stable.  The agent is
     // free to materialise a fresh `objects` list — that is the whole
