@@ -1,10 +1,11 @@
+import { useContext } from 'react';
 import { FormatNumberOptions, useIntl } from 'react-intl';
 import convert, { Length, Mass, Unit } from 'convert';
 import {
   ThreatActorIndividualEditionBiographics_ThreatActorIndividual$data,
 } from '@components/threats/threat_actors_individual/__generated__/ThreatActorIndividualEditionBiographics_ThreatActorIndividual.graphql';
 import { MeasureInput } from '@components/threats/threat_actors_individual/__generated__/ThreatActorIndividualCreationMutation.graphql';
-import useAuth from './useAuth';
+import { UserContext } from './useAuth';
 import { DEFAULT_LANG, LANGUAGES } from '../BrowserLanguage';
 import { isEmptyField } from '../utils';
 import { UnitSystem } from '../../private/__generated__/RootMe_data.graphql';
@@ -93,9 +94,9 @@ const weightsConverterSave = (userMetricType: SupportedUnitType) => {
 };
 
 const useUserMetric = () => {
-  const { me } = useAuth();
+  const { me } = useContext(UserContext);
   const intl = useIntl();
-  const unitSystem = computeUserUnit(me.unit_system, intl.locale);
+  const unitSystem = computeUserUnit(me?.unit_system, intl.locale);
   const lengthPrimaryUnit = Units[unitSystem].length;
   const weightPrimaryUnit = Units[unitSystem].weight;
   const heightsConverterSaveFn = heightsConverterSave(unitSystem);

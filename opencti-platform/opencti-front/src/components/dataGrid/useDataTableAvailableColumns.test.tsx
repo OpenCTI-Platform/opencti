@@ -4,15 +4,15 @@ import { act, render, renderHook } from '@testing-library/react';
 import { RelayEnvironmentProvider } from 'react-relay';
 import { createMockEnvironment } from 'relay-test-utils';
 import type { RelayMockEnvironment } from 'relay-test-utils/lib/RelayModernMockEnvironment';
-import useHelper from '../../utils/hooks/useHelper';
+import useDataTableColumnsEnabled from './useDataTableColumnsEnabled';
 import { UserContext } from '../../utils/hooks/useAuth';
 import useDataTableAvailableColumns, { buildAvailableColumns } from './useDataTableAvailableColumns';
 import type { DataTableProps } from './dataTableTypes';
 
-vi.mock('../../utils/hooks/useHelper', () => ({ default: vi.fn() }));
+vi.mock('./useDataTableColumnsEnabled', () => ({ default: vi.fn() }));
 
 const enableFeature = (enabled: boolean) => {
-  (useHelper as Mock).mockReturnValue({ isFeatureEnable: (flag: string) => enabled && flag === 'DATATABLE_COLUMNS' });
+  (useDataTableColumnsEnabled as Mock).mockReturnValue(enabled);
 };
 
 const definitions = new Map([
