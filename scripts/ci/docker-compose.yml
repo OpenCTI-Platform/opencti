@@ -65,7 +65,7 @@ services:
   smtp:
     profiles: ["backend"]
     container_name: smtp
-    image: maildev/maildev:3.0.0@sha256:6e09695961f4aef9016a390ad391314a078220216601b15a35d389a7df2a3855
+    image: maildev/maildev:3.0.1@sha256:06013ca93cfd2bfe16d3a03697ce0a7f96d9b5c0de2bbdaa8758d63bf50cf4e5
     restart: unless-stopped
     ports:
       - 1025:1025
