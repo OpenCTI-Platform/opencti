@@ -16,7 +16,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import React from 'react';
 import { screen } from '@testing-library/react';
 import { Formik, FormikProps } from 'formik';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender from '../../../../utils/tests/test-render';
 import PirCreationFormType from './PirCreationFormType';
 import { PirCreationFormData } from './pir-form-utils';
@@ -25,7 +25,31 @@ interface TypeValues {
   pir_type?: string;
 }
 
+const { enabledFeatures } = vi.hoisted(() => ({ enabledFeatures: { flags: [] as string[] } }));
+vi.mock('../../../../utils/hooks/useHelper', () => ({
+  default: () => ({ isFeatureEnable: (flag: string) => enabledFeatures.flags.includes(flag) }),
+}));
+
 describe('Component: PirCreationFormType', () => {
+  beforeEach(() => {
+    enabledFeatures.flags = ['CUSTOM_PIR'];
+  });
+
+  it('only offers the threat landscape PIR without the feature flag', () => {
+    enabledFeatures.flags = [];
+    testRender(
+      <Formik<TypeValues>
+        initialValues={{ pir_type: undefined }}
+        onSubmit={() => {}}
+      >
+        <PirCreationFormType />
+      </Formik>,
+    );
+
+    expect(screen.getAllByRole('radio')).toHaveLength(1);
+    expect(screen.queryByRole('radio', { name: 'Custom PIR' })).not.toBeInTheDocument();
+  });
+
   it('sets the PIR type of the form to the option chosen', async () => {
     let formik: FormikProps<TypeValues> | undefined;
     const { user } = testRender(

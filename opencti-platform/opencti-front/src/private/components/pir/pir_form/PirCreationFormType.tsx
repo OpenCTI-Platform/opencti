@@ -17,6 +17,7 @@ import { Card, Radio, RadioGroup } from '@filigran/design-system';
 import { useFormikContext } from 'formik';
 import { useFormatter } from '../../../../components/i18n';
 import { PirCreationFormData } from './pir-form-utils';
+import useHelper from '../../../../utils/hooks/useHelper';
 
 type PirType = NonNullable<PirCreationFormData['pir_type']>;
 
@@ -32,6 +33,7 @@ interface PirTypeOption {
 const PirCreationFormType = () => {
   const { t_i18n } = useFormatter();
   const { values, setValues } = useFormikContext<PirCreationFormData>();
+  const { isFeatureEnable } = useHelper();
 
   /**
    * Sets the type of the PIR and empties the fields that belong to one type only,
@@ -56,11 +58,14 @@ const PirCreationFormType = () => {
       value: 'THREAT_LANDSCAPE',
       description: t_i18n('Threats that target the locations and sectors you monitor. The same creation and data as today.'),
     },
-    {
+  ];
+
+  if (isFeatureEnable('CUSTOM_PIR')) {
+    options.push({
       value: 'THREAT_CUSTOM',
       description: t_i18n('Choose the entity types to flag, then set criteria with advanced search filters.'),
-    },
-  ];
+    });
+  }
 
   return (
     <RadioGroup
