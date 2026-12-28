@@ -229,9 +229,11 @@ jobs:
           codecov='[.check_runs[] | select(.name | startswith("codecov/"))]'
           deadline=$((SECONDS + 480))
           previous=""
+          last_runs=""
           ready=false
           while :; do
             if runs=$(gh api "$runs_url" --jq "$codecov"); then
+              last_runs="$runs"
               read -r total pending fresh latest <<< "$(jq -r --arg start "$BATCH_START" '"\(length) \(map(select(.status != "completed")) | length) \(map(select(.status == "completed" and .completed_at >= $start)) | length) \(map(.completed_at // "") | max // "")"' <<< "$runs")"
               # Codecov leaves a check untouched when its result is unchanged: one refreshed check and a stable latest result prove the batch is processed
               if [ "${total:-0}" -gt 0 ] && [ "$pending" -eq 0 ] && [ "$fresh" -gt 0 ] && [ "$latest" = "$previous" ]; then
@@ -243,9 +245,11 @@ jobs:
             [ "$SECONDS" -ge "$deadline" ] && break
             sleep 30
           done
+          # A failed final refresh keeps the last results seen, so an observed failure is never dropped
+          if runs=$(gh api "$runs_url" --jq "$codecov"); then last_runs="$runs"; fi
           failed=""
-          if runs=$(gh api "$runs_url" --jq "$codecov"); then
-            failed=$(jq -r '.[] | select(.status == "completed" and .conclusion == "failure") | "\(.name): \(.output.title // .conclusion)"' <<< "$runs")
+          if [ -n "$last_runs" ]; then
+            failed=$(jq -r '.[] | select(.status == "completed" and .conclusion == "failure") | "\(.name): \(.output.title // .conclusion)"' <<< "$last_runs")
           fi
           if [ -n "$failed" ]; then
             echo "::error::Coverage is below target"
