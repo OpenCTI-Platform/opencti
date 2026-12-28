@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { aiHistory } from '../../../src/domain/stixCoreObject';
 import { queryAi } from '../../../src/database/ai-llm';
 import { loadCreator } from '../../../src/database/members';
+import { getHistory } from '../../../src/utils/ai/dataResolutionHelpers';
 
 vi.mock('../../../src/enterprise-edition/ee', async (importOriginal) => ({
   ...await importOriginal<object>(),
@@ -50,6 +51,15 @@ describe('aiHistory', () => {
     expect(sentPrompt(0)).toContain('replaces `new` in `Description`');
     expect(sentPrompt(0)).not.toContain('user-uuid');
     expect(sentPrompt(0)).not.toContain('applicant-uuid');
+  });
+
+  it('resolves each author only once, however many activities they have', async () => {
+    const log = (userId: string) => ({ timestamp: '2026-01-01T00:00:00.000Z', event_type: 'mutation', user_id: userId });
+    vi.mocked(getHistory).mockResolvedValueOnce([log('first-author'), log('second-author'), log('first-author')] as never);
+
+    await aiHistory(context, viewer, { id: 'intrusion-set-id', forceRefresh: true });
+
+    expect(vi.mocked(loadCreator).mock.calls.map((call) => call[2])).toEqual(['first-author', 'second-author']);
   });
 
   it('does not serve a user the summary computed for another one', async () => {

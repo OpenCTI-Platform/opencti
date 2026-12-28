@@ -1270,9 +1270,18 @@ export const aiHistory = async (context, user, args) => {
   const stixCoreObject = await storeLoadById(context, user, id, ABSTRACT_STIX_CORE_OBJECT);
   // Resolve logs
   const logs = await getHistory(context, user, stixCoreObject.id);
+  // Resolving an author checks its visibility in database: do it once per author
+  const authors = new Map();
+  const loadAuthor = (authorId) => {
+    if (!authors.has(authorId)) {
+      // The promise is stored, not its result: all the logs are processed in parallel
+      authors.set(authorId, loadCreator(context, user, authorId));
+    }
+    return authors.get(authorId);
+  };
   // Logs only hold user ids: give the model the names, and no other identifier it could quote
   const activities = await Promise.all(logs.map(async (log) => {
-    const author = await loadCreator(context, user, log.applicant_id || log.user_id);
+    const author = await loadAuthor(log.applicant_id || log.user_id);
     // Same message as the History tab: recent logs only store the changes it is built from
     const { message, commit } = await context.batch.logContextDataBatchLoader.load({ log, args: {} });
     return { timestamp: log.timestamp, action: log.event_scope ?? log.event_type, user: author.name, message, commit };
