@@ -120,19 +120,13 @@ const DataTableHeader: FunctionComponent<DataTableHeaderProps> = ({
   const hasColumnMenu = !disableColumnMenu && (column.isSortable || (availableFilterKeys ?? []).includes(column.id));
   const cellWidth = Math.round(tableWidth * (column.percentWidth / 100));
 
-  return (
+  const header = (
     <HeaderContainer
-      key={column.id}
       style={{ width: cellWidth }}
     >
       <div style={{ overflow: 'hidden', flex: 1 }} role="columnheader" aria-sort={sortBy ? (orderAsc ? 'ascending' : 'descending') : 'none'}>
         <Label type="button" sortable={column.isSortable} onClick={throttleSortColumn} disabled={!column.isSortable}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <LabelText>{t_i18n(column.label)}</LabelText>
-            </TooltipTrigger>
-            <TooltipContent>{t_i18n(column.label)}</TooltipContent>
-          </Tooltip>
+          <LabelText>{t_i18n(column.label)}</LabelText>
           {sortBy && column.isSortable && (orderAsc ? <ArrowDropUp /> : <ArrowDropDown />)}
         </Label>
       </div>
@@ -207,6 +201,14 @@ const DataTableHeader: FunctionComponent<DataTableHeaderProps> = ({
         </SimpleDraggable>
       )}
     </HeaderContainer>
+  );
+
+  // Opened by the whole header, because the menu button takes the place of a part of the title on hover.
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{header}</TooltipTrigger>
+      <TooltipContent>{t_i18n(column.label)}</TooltipContent>
+    </Tooltip>
   );
 };
 

@@ -46,6 +46,12 @@ describe('DataTableHeader', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(TITLE);
   });
 
+  it('gives the full title when the pointer is on the menu button, which covers a part of the title', async () => {
+    const { user } = renderHeader();
+    await user.hover(screen.getByLabelText('View more'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(TITLE);
+  });
+
   it('takes no width from the title for the menu button while it is hidden', () => {
     renderHeader();
     const menuButton = screen.getByLabelText('View more');
