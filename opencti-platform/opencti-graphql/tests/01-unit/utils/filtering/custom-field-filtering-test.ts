@@ -136,6 +136,11 @@ describe('adaptFilterToCustomFieldFilterKey', () => {
         { key: 'date_value', values: ['2026-01-01T00:00:00.000Z'], operator: FilterOperator.Eq },
       ]));
     });
+
+    it('rejects an invalid date', async () => {
+      await expect(adapt(makeFilter({ values: ['2025-12-21 2026-03-20'], operator: FilterOperator.Gte })))
+        .rejects.toThrow('Incorrect filter values: x_opencti_cf_field expects a date');
+    });
   });
 
   describe('select fields', () => {

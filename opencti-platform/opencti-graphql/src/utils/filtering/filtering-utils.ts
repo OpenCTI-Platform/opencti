@@ -156,6 +156,90 @@ export const checkFilterGroupValuesSyntax = (filterGroup: FilterGroup) => {
   filterGroup.filterGroups.forEach((fg) => checkFilterGroupValuesSyntax(fg));
 };
 
+// The operators whose values are parsed by the engine with the type of the attribute (eq if there is no operator)
+const TYPED_VALUE_OPERATORS = [
+  FilterOperator.Eq,
+  FilterOperator.NotEq,
+  FilterOperator.Match,
+  FilterOperator.Gt,
+  FilterOperator.Gte,
+  FilterOperator.Lt,
+  FilterOperator.Lte,
+  FilterOperator.Within,
+];
+
+// The date formats of the engine: epoch_millis (int64), strict_date_optional_time (only the year is mandatory,
+// the zone is an offset within ±18:00 or a name) and the operations of date math, after now or an absolute date followed by ||
+const EPOCH_MILLIS_REGEX = /^-?\d+(?:\.\d*)?$/;
+const MIN_INT64 = BigInt('-9223372036854775808');
+const MAX_INT64 = BigInt('9223372036854775807');
+const DATE_OPTIONAL_TIME_REGEX = /^-?(\d{4}(?:-\d{2}){0,2})(?:T(?:(?:[01]\d|2[0-3])(?::[0-5]\d){0,2}(?:[.,]\d{1,9})?(?:[-+](?:(?:0\d|1[0-7])(?::?[0-5]\d){0,2}|18(?::?00){0,2})|[A-Z][\w/+:-]*)?)?)?$/;
+const DATE_MATH_OPERATIONS_REGEX = /^(?:[-+]\d*[yMwdhHms]|\/1?[yMwdhHms])*$/;
+
+const isEpochMillis = (value: string) => {
+  if (!EPOCH_MILLIS_REGEX.test(value)) {
+    return false;
+  }
+  const intPart = BigInt(value.split('.')[0]);
+  return intPart >= MIN_INT64 && intPart <= MAX_INT64;
+};
+
+const isAbsoluteDate = (value: string) => {
+  const day = DATE_OPTIONAL_TIME_REGEX.exec(value)?.[1];
+  return isEpochMillis(value) || moment.utc(day ?? '', ['YYYY', 'YYYY-MM', 'YYYY-MM-DD'], true).isValid();
+};
+
+/**
+ * Tells if the engine can parse a filter value as a date (the name of the zone is not checked).
+ * API clients can use any format of the engine, so this accepts more than isValidDate and RELATIVE_DATE_REGEX.
+ */
+const isEngineDate = (value: string) => {
+  if (value.startsWith('now')) {
+    return DATE_MATH_OPERATIONS_REGEX.test(value.slice('now'.length));
+  }
+  const parts = value.split('||');
+  if (parts.length > 2) {
+    return false;
+  }
+  const [date, operations = ''] = parts;
+  return isAbsoluteDate(date) && DATE_MATH_OPERATIONS_REGEX.test(operations);
+};
+
+/**
+ * Check the values of a filter on a date attribute: the engine fails on a value that it cannot parse.
+ * Only the strings are checked: internal filters can have numbers, and null is an open bound.
+ */
+export const checkDateFilterValues = (filter: Filter) => {
+  if (!TYPED_VALUE_OPERATORS.includes(filter.operator ?? FilterOperator.Eq)) {
+    return;
+  }
+  if (filter.values.some((v) => typeof v === 'string' && v !== 'EXISTS' && !isEngineDate(v))) {
+    throw BadUserInputError(`Incorrect filter values: ${filter.key} expects a date`, { filter });
+  }
+};
+
+const isDateFilterKey = (key: string): boolean => {
+  const [root, ...segments] = key.split('.');
+  let current: AttributeDefinition | MappingDefinition | undefined = schemaAttributesDefinition.getAttributeByName(root);
+  for (const segment of segments) {
+    if (!current || current.type !== 'object' || (current.format !== 'standard' && current.format !== 'nested')) {
+      return false;
+    }
+    current = current.mappings.find((m) => m.name === segment);
+  }
+  return current?.type === 'date';
+};
+
+/**
+ * Check the values of the filters on the date attributes of the schema (the custom fields are checked when they are resolved)
+ */
+const checkFilterGroupDateValues = (filterGroup: FilterGroup) => {
+  filterGroup.filters
+    .filter((f) => [f.key].flat().some((k) => isDateFilterKey(k)))
+    .forEach((f) => checkDateFilterValues(f));
+  filterGroup.filterGroups.forEach((fg) => checkFilterGroupDateValues(fg));
+};
+
 /**
  * Tells if a filter group contains at least 1 filter or nested filter group
  * Note that it's a shallow check; it does not recurse into the nested groups.
@@ -766,6 +850,10 @@ export const checkFiltersValidity = (filterGroup: FilterGroup, noFiltersChecking
   // check filters keys exist in schema
   if (!noFiltersChecking && isFilterGroupNotEmpty(filterGroup)) {
     checkFilterKeys(filterGroup);
+  }
+  // check the engine can parse the values of date filters
+  if (isFilterGroupNotEmpty(filterGroup)) {
+    checkFilterGroupDateValues(filterGroup);
   }
 };
 
