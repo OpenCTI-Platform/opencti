@@ -1284,7 +1284,14 @@ export const aiHistory = async (context, user, args) => {
     const author = await loadAuthor(log.applicant_id || log.user_id);
     // The message is the shortened one of the History tab: changes hold the complete content
     const { message, changes, commit } = await context.batch.logContextDataBatchLoader.load({ log, args: {} });
-    return { timestamp: log.timestamp, action: log.event_scope ?? log.event_type, user: author.name, message, changes, commit };
+    return {
+      timestamp: log.timestamp,
+      action: log.event_scope ?? log.event_type,
+      user: author.name,
+      message,
+      changes,
+      commit,
+    };
   }));
   const userPrompt = `
   # Instructions
