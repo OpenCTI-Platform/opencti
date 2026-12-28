@@ -1,7 +1,18 @@
 import React, { ReactNode, useEffect, useRef, useState } from 'react';
+import { styled } from '@mui/material/styles';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import callbackResizeObserver from '../../utils/resizeObservers';
 import { emptyFilled } from '../../utils/String';
+
+// An ellipsis needs all the text on the line of this element: the blocks of a formatted text become inline.
+// Otherwise each block cuts its own text, and this element cannot tell that something is hidden.
+const OneLine = styled('span')({
+  // MarkdownDisplay sets these two inline
+  '&& .markdown': {
+    overflowWrap: 'normal !important',
+    wordBreak: 'normal !important',
+  },
+});
 
 interface ListLineTextProps {
   text?: string | null;
@@ -33,16 +44,14 @@ const ListLineText = ({ text, children }: ListLineTextProps) => {
   return (
     <Tooltip open={isCut && isOpen} onOpenChange={setIsOpen}>
       <TooltipTrigger asChild>
-        <span
+        <OneLine
           ref={textRef}
           // A tab stop only when there is hidden text to read
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
           tabIndex={isCut ? 0 : undefined}
-          // An ellipsis needs all the text on the line of this element: the blocks of a formatted text become inline
-          className="block truncate rounded-sm [&_div]:inline [&_p]:inline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-focus focus-visible:ring-filigran-brand-primary"
+          className="block truncate rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-focus focus-visible:ring-filigran-brand-primary"
         >
           {children ?? emptyFilled(text)}
-        </span>
+        </OneLine>
       </TooltipTrigger>
       <TooltipContent className="break-words">{children ?? text}</TooltipContent>
     </Tooltip>

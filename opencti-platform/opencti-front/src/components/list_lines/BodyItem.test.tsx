@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
+import MarkdownDisplay from '../markdownDisplay/MarkdownDisplay';
 import testRender from '../../utils/tests/test-render';
 import BodyItem from './BodyItem';
 import ListLineText from './ListLineText';
@@ -59,5 +60,22 @@ describe('BodyItem, the cell of a list line', () => {
     const { user } = testRender(<ListLineText><p>A <code>formatted</code> message</p></ListLineText>);
     await user.tab();
     expect(await screen.findByRole('tooltip')).toHaveTextContent('A formatted message');
+  });
+
+  it('keeps a formatted text on the line it measures, so that a cut is seen', () => {
+    // The rule of index.css that makes a markdown paragraph cut its own text
+    const css = document.createElement('style');
+    css.textContent = 'div.markdown p { overflow: hidden; text-overflow: ellipsis; }';
+    document.head.appendChild(css);
+    const { container } = testRender(
+      <ListLineText>
+        <MarkdownDisplay content="`admin` creates a group" remarkGfmPlugin={true} commonmark={true} />
+      </ListLineText>,
+    );
+    const markdown = container.querySelector('.truncate .markdown');
+    const paragraph = container.querySelector('.truncate .markdown p');
+    expect(markdown).toHaveStyle({ display: 'inline', overflow: 'visible', wordBreak: 'normal', overflowWrap: 'normal' });
+    expect(paragraph).toHaveStyle({ display: 'inline', overflow: 'visible' });
+    css.remove();
   });
 });
