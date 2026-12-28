@@ -12,9 +12,6 @@ import HuntVerdictForm from './HuntVerdictForm';
 import type { HuntExecutionRetention, HuntItemView } from './huntUtils';
 import { canJudgeHuntItem, huntKindLabel, huntOutcomeExplanations, huntSearchStatusLabel } from './huntUtils';
 
-// Enough events to judge by. The investigation happens in the security platform, not here.
-const EXAMPLES_SHOWN = 3;
-
 interface HuntItemDetailsProps {
   runId: string;
   item: HuntItemView;
@@ -23,6 +20,7 @@ interface HuntItemDetailsProps {
 }
 
 // One item: the proof first, then the judgement. How it was searched stays folded.
+// A few events are enough to judge by: the investigation happens in the security platform, not here.
 const HuntItemDetails = ({ runId, item, executions, onJudged }: HuntItemDetailsProps) => {
   const { t_i18n, fldt, nsdt } = useFormatter();
   const [source] = item.sources;
@@ -69,7 +67,7 @@ const HuntItemDetails = ({ runId, item, executions, onJudged }: HuntItemDetailsP
               ].filter(Boolean).join(' · ')}
             </Text>
           </Box>
-          {match.examples.slice(0, EXAMPLES_SHOWN).map((example) => (
+          {match.examples.map((example) => (
             <Box key={`${example.index}-${example.event_id}`} sx={{ pl: 1.5, borderLeft: '2px solid var(--border-elevation-subtle-soft-layer-1-transparency-15)' }}>
               <Text variant="content-compact" as="p" className="break-words">{example.summary || '-'}</Text>
               <Text variant="content-caption" as="p" className="text-default-secondary">

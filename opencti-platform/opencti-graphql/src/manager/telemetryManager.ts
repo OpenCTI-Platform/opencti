@@ -59,7 +59,7 @@ import {
   ENTITY_TYPE_INGESTION_TAXII_COLLECTION,
 } from '../modules/ingestion/ingestion-types';
 import { ENTITY_TYPE_MANAGER_CONFIGURATION } from '../modules/managerConfiguration/managerConfiguration-types';
-import { FilterMode, HuntEntryPoint, HuntTrigger } from '../generated/graphql';
+import { FilterMode, HuntEntryPoint } from '../generated/graphql';
 import { redisClearTelemetry, redisGetTelemetry, redisGetTelemetryByPrefix, redisSetTelemetryAdd } from '../database/redis';
 import { countOffloadedStreamEvents, rawFetchStreamInfo } from '../database/redis-stream';
 import type { AuthUser } from '../types/user';
@@ -301,13 +301,12 @@ export const addHuntTelemetryCount = (gauge: string, count = 1) => {
 const HUNT_ENTRY_POINT_API = 'api';
 const HUNT_ACTIVE_USERS_DAYS = 30;
 const HUNT_ENTRY_LABELS: string[] = [...Object.values(HuntEntryPoint), HUNT_ENTRY_POINT_API];
-const HUNT_TRIGGER_LABELS: string[] = Object.values(HuntTrigger);
 // Labels come from closed lists only, so the series stay few and say nothing about what was hunted.
-export const addHuntLaunchTelemetry = (entryPoint: HuntEntryPoint | null | undefined, trigger: HuntTrigger, searched: { sigma: boolean; native: boolean }) => {
+export const addHuntLaunchTelemetry = (entryPoint: HuntEntryPoint | null | undefined, searched: { sigma: boolean; native: boolean }) => {
   addHuntTelemetryCount(TELEMETRY_GAUGE_HUNT_LAUNCH);
   if (searched.sigma) addHuntTelemetryCount(TELEMETRY_GAUGE_HUNT_SIGMA_LAUNCH);
   if (searched.native) addHuntTelemetryCount(TELEMETRY_GAUGE_HUNT_NATIVE_LAUNCH);
-  addHuntTelemetryCount(`${TELEMETRY_GAUGE_HUNT_LAUNCH_BY_ORIGIN}:${entryPoint ?? HUNT_ENTRY_POINT_API}:${trigger}`);
+  addHuntTelemetryCount(`${TELEMETRY_GAUGE_HUNT_LAUNCH_BY_ORIGIN}:${entryPoint ?? HUNT_ENTRY_POINT_API}`);
 };
 export const addCapabilitiesInDraftUpdatedCount = async () => {
   await redisSetTelemetryAdd(TELEMETRY_GAUGE_CAPABILITIES_IN_DRAFT_UPDATED, 1);
@@ -931,10 +930,10 @@ export const fetchTelemetryData = async (manager: TelemetryMeterManager) => {
     manager.setGauge('huntNativeLaunchCount', await redisGetTelemetry(TELEMETRY_GAUGE_HUNT_NATIVE_LAUNCH));
     manager.setGauge('huntVerdictCount', await redisGetTelemetry(TELEMETRY_GAUGE_HUNT_VERDICT));
     const huntLaunchByOrigin = await redisGetTelemetryByPrefix(`${TELEMETRY_GAUGE_HUNT_LAUNCH_BY_ORIGIN}:`);
-    manager.setHuntLaunchByOriginItems(HUNT_ENTRY_LABELS.flatMap((entry) => HUNT_TRIGGER_LABELS.map((trigger) => ({
-      value: huntLaunchByOrigin[`${entry}:${trigger}`] ?? 0,
-      attributes: { entry, trigger },
-    }))));
+    manager.setHuntLaunchByOriginItems(HUNT_ENTRY_LABELS.map((entry) => ({
+      value: huntLaunchByOrigin[entry] ?? 0,
+      attributes: { entry },
+    })));
     const capabilitiesInDraftUpdatedCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_CAPABILITIES_IN_DRAFT_UPDATED);
     manager.setCapabilitiesInDraftUpdatedCount(capabilitiesInDraftUpdatedCountInRedis);
     const workbenchUploadCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_WORKBENCH_UPLOAD);

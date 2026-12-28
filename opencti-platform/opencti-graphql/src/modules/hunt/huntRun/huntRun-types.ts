@@ -1,16 +1,6 @@
 import type { BasicStoreEntity, StoreEntity } from '../../../types/store';
 import type { StixInternal } from '../../../types/stix-2-1-common';
-import {
-  HuntExecutionMode,
-  HuntItemOutcome,
-  HuntItemReportStatus,
-  HuntItemSearchStatus,
-  HuntItemType,
-  HuntSkipReason,
-  HuntStatus,
-  HuntTrigger,
-  HuntVerdict,
-} from '../../../generated/graphql';
+import { HuntExecutionMode, HuntItemOutcome, HuntItemReportStatus, HuntItemSearchStatus, HuntItemType, HuntSkipReason, HuntStatus, HuntVerdict } from '../../../generated/graphql';
 
 export const ENTITY_TYPE_HUNT_RUN = 'Hunt-Run';
 
@@ -28,10 +18,6 @@ export type HuntRuleLanguage = typeof HUNT_RULE_LANGUAGES[number];
 export const HUNT_STATUSES = Object.values(HuntStatus);
 export const HUNT_ACTIVE_STATUSES = [HuntStatus.Preparing, HuntStatus.ToApprove, HuntStatus.Running];
 export const HUNT_VERDICTS = Object.values(HuntVerdict);
-
-// What started a hunt. Only analysts launch hunts today; schedules, agents and other products
-// will launch them through the same engine, and the history tells them apart.
-export const HUNT_TRIGGERS = Object.values(HuntTrigger);
 
 // An OpenCTI object an item was taken from.
 export interface HuntItemSource {
@@ -97,7 +83,6 @@ export interface HuntItemResult {
   events_count: number;
   hosts_count: number;
   hosts: string[];
-  host_events: Array<{ host: string; count: number }>;
   first_seen: string | null;
   last_seen: string | null;
   examples: HuntExample[];
@@ -138,14 +123,13 @@ export interface HuntItemVerdict {
   comment: string | null;
 }
 
-export { HuntExecutionMode, HuntItemOutcome, HuntItemReportStatus, HuntItemSearchStatus, HuntItemType, HuntSkipReason, HuntStatus, HuntTrigger, HuntVerdict };
+export { HuntExecutionMode, HuntItemOutcome, HuntItemReportStatus, HuntItemSearchStatus, HuntItemType, HuntSkipReason, HuntStatus, HuntVerdict };
 
 // One search of a hunt. Internal: it holds hosts, users and queries, so it is never exported nor streamed.
 export interface BasicStoreEntityHuntRun extends BasicStoreEntity {
   name: string;
   hunt_id: string; // the hunt this run answers
   hunt_status: HuntStatus;
-  hunt_trigger: HuntTrigger;
   hunt_period_days: number;
   hunt_period_start: Date;
   hunt_period_end: Date;

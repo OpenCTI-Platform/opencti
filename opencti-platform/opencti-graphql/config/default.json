@@ -361,7 +361,7 @@
     "query_seconds": 600,
     "run_seconds": 3600,
     "events_per_query": 10000,
-    "examples_per_item": 10,
+    "examples_per_item": 3,
     "details_retention_days": 90
   },
   "garbage_collection_manager": {

@@ -12146,17 +12146,6 @@ export enum HuntExecutionReportStatus {
   Failed = 'failed'
 }
 
-export type HuntHostEvents = {
-  __typename?: 'HuntHostEvents';
-  count: Scalars['Int']['output'];
-  host: Scalars['String']['output'];
-};
-
-export type HuntHostEventsInput = {
-  count: Scalars['Int']['input'];
-  host: Scalars['String']['input'];
-};
-
 export type HuntInput = {
   __typename?: 'HuntInput';
   entity_id: Scalars['String']['output'];
@@ -12198,7 +12187,6 @@ export type HuntItemReportInput = {
   events_count?: InputMaybe<Scalars['Int']['input']>;
   examples?: InputMaybe<Array<HuntExampleInput>>;
   first_seen?: InputMaybe<Scalars['DateTime']['input']>;
-  host_events?: InputMaybe<Array<HuntHostEventsInput>>;
   hosts?: InputMaybe<Array<Scalars['String']['input']>>;
   hosts_count?: InputMaybe<Scalars['Int']['input']>;
   kind?: InputMaybe<Scalars['String']['input']>;
@@ -12223,7 +12211,6 @@ export type HuntItemSearch = {
   events_count: Scalars['Int']['output'];
   examples: Array<HuntExample>;
   first_seen?: Maybe<Scalars['DateTime']['output']>;
-  host_events: Array<HuntHostEvents>;
   hosts: Array<Scalars['String']['output']>;
   hosts_count: Scalars['Int']['output'];
   last_seen?: Maybe<Scalars['DateTime']['output']>;
@@ -12318,7 +12305,6 @@ export type HuntRun = BasicObject & InternalObject & {
   hunt_sighting_ids: Array<Scalars['String']['output']>;
   hunt_source_ids: Array<Scalars['String']['output']>;
   hunt_status: HuntStatus;
-  hunt_trigger: HuntTrigger;
   hunt_verdict?: Maybe<HuntVerdict>;
   id: Scalars['ID']['output'];
   inputs: Array<HuntInput>;
@@ -12367,7 +12353,6 @@ export enum HuntRunsOrdering {
   CreatedAt = 'created_at',
   HuntMatchedCount = 'hunt_matched_count',
   HuntStatus = 'hunt_status',
-  HuntTrigger = 'hunt_trigger',
   HuntVerdict = 'hunt_verdict',
   Name = 'name'
 }
@@ -12432,13 +12417,6 @@ export enum HuntStatus {
   Preparing = 'preparing',
   Running = 'running',
   ToApprove = 'to_approve'
-}
-
-export enum HuntTrigger {
-  Agent = 'agent',
-  External = 'external',
-  Manual = 'manual',
-  Schedule = 'schedule'
 }
 
 export enum HuntVerdict {
@@ -43773,8 +43751,6 @@ export type ResolversTypes = ResolversObject<{
   HuntExecutionMode: HuntExecutionMode;
   HuntExecutionReportInput: HuntExecutionReportInput;
   HuntExecutionReportStatus: HuntExecutionReportStatus;
-  HuntHostEvents: ResolverTypeWrapper<HuntHostEvents>;
-  HuntHostEventsInput: HuntHostEventsInput;
   HuntInput: ResolverTypeWrapper<HuntInput>;
   HuntItem: ResolverTypeWrapper<Omit<HuntItem, 'verdict_author'> & { verdict_author?: Maybe<ResolversTypes['Creator']> }>;
   HuntItemOutcome: HuntItemOutcome;
@@ -43801,7 +43777,6 @@ export type ResolversTypes = ResolversObject<{
   HuntSourceFields: ResolverTypeWrapper<HuntSourceFields>;
   HuntSourceFieldsInput: HuntSourceFieldsInput;
   HuntStatus: HuntStatus;
-  HuntTrigger: HuntTrigger;
   HuntVerdict: HuntVerdict;
   HuntVerdictInput: HuntVerdictInput;
   HuntsOrdering: HuntsOrdering;
@@ -45047,8 +45022,6 @@ export type ResolversParentTypes = ResolversObject<{
   HuntExample: HuntExample;
   HuntExampleInput: HuntExampleInput;
   HuntExecutionReportInput: HuntExecutionReportInput;
-  HuntHostEvents: HuntHostEvents;
-  HuntHostEventsInput: HuntHostEventsInput;
   HuntInput: HuntInput;
   HuntItem: Omit<HuntItem, 'verdict_author'> & { verdict_author?: Maybe<ResolversParentTypes['Creator']> };
   HuntItemReportInput: HuntItemReportInput;
@@ -50030,11 +50003,6 @@ export type HuntExampleResolvers<ContextType = any, ParentType extends Resolvers
   timestamp?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
-export type HuntHostEventsResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntHostEvents'] = ResolversParentTypes['HuntHostEvents']> = ResolversObject<{
-  count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  host?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-}>;
-
 export type HuntInputResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntInput'] = ResolversParentTypes['HuntInput']> = ResolversObject<{
   entity_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -50065,7 +50033,6 @@ export type HuntItemSearchResolvers<ContextType = any, ParentType extends Resolv
   events_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   examples?: Resolver<Array<ResolversTypes['HuntExample']>, ParentType, ContextType>;
   first_seen?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
-  host_events?: Resolver<Array<ResolversTypes['HuntHostEvents']>, ParentType, ContextType>;
   hosts?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   hosts_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   last_seen?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
@@ -50133,7 +50100,6 @@ export type HuntRunResolvers<ContextType = any, ParentType extends ResolversPare
   hunt_sighting_ids?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   hunt_source_ids?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   hunt_status?: Resolver<ResolversTypes['HuntStatus'], ParentType, ContextType>;
-  hunt_trigger?: Resolver<ResolversTypes['HuntTrigger'], ParentType, ContextType>;
   hunt_verdict?: Resolver<Maybe<ResolversTypes['HuntVerdict']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   inputs?: Resolver<Array<ResolversTypes['HuntInput']>, ParentType, ContextType>;
@@ -59298,7 +59264,6 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   HuntConnection?: HuntConnectionResolvers<ContextType>;
   HuntEdge?: HuntEdgeResolvers<ContextType>;
   HuntExample?: HuntExampleResolvers<ContextType>;
-  HuntHostEvents?: HuntHostEventsResolvers<ContextType>;
   HuntInput?: HuntInputResolvers<ContextType>;
   HuntItem?: HuntItemResolvers<ContextType>;
   HuntItemSearch?: HuntItemSearchResolvers<ContextType>;

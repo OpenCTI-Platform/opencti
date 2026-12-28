@@ -59,7 +59,6 @@ import {
   type HuntRunSource,
   type HuntSourceExecution,
   HuntStatus,
-  HuntTrigger,
   HuntVerdict,
   type StoreEntityHuntRun,
 } from './huntRun-types';
@@ -75,7 +74,6 @@ const PICK_UP_TIMEOUT_MS = DAY_MS;
 const REPORT_GRACE_MS = 30 * 60 * 1000;
 // What a connector reports is bounded: a run is one document.
 const MAX_HOSTS = 100;
-const MAX_HOST_EVENTS = 20;
 const MAX_RULE_QUERY_LENGTH = 100_000;
 const MAX_VALUE_QUERY_LENGTH = 10_000;
 const MAX_TEXT_LENGTH = 1000;
@@ -426,7 +424,7 @@ const chooseSources = (connectors: BasicStoreEntityConnector[], user: AuthUser, 
 };
 
 // Without a period, a hunt covers the default period; without sources, it searches every running source.
-export const launchHunt = async (context: AuthContext, user: AuthUser, input: HuntLaunchInput, trigger: HuntTrigger = HuntTrigger.Manual) => {
+export const launchHunt = async (context: AuthContext, user: AuthUser, input: HuntLaunchInput) => {
   enforceEnableFeatureFlag(THREAT_HUNTING_FEATURE_FLAG);
   if (getDraftContext(context, user)) {
     throw FunctionalError('A hunt cannot be launched in a draft');
@@ -465,7 +463,6 @@ export const launchHunt = async (context: AuthContext, user: AuthUser, input: Hu
       objectMarking: runMarkings.map((marking: BasicStoreEntity) => marking.internal_id),
       objectOrganization: hunt[RELATION_GRANTED_TO] ?? [],
       hunt_status: toPrepare ? HuntStatus.Preparing : HuntStatus.Running,
-      hunt_trigger: trigger,
       hunt_period_days: periodDays,
       hunt_period_start: new Date(end.getTime() - periodDays * DAY_MS),
       hunt_period_end: end,
@@ -479,7 +476,7 @@ export const launchHunt = async (context: AuthContext, user: AuthUser, input: Hu
     }, ENTITY_TYPE_HUNT_RUN, {
       // The searched values stay out of the audit log.
       auditLogContextSanitizer: (created) => ({
-        name: created.name, hunt_trigger: created.hunt_trigger, hunt_period_days: created.hunt_period_days, hunt_source_ids: created.hunt_source_ids,
+        name: created.name, hunt_period_days: created.hunt_period_days, hunt_source_ids: created.hunt_source_ids,
       }),
     }) as unknown as BasicStoreEntityHuntRun;
   } catch (err) {
@@ -487,7 +484,7 @@ export const launchHunt = async (context: AuthContext, user: AuthUser, input: Hu
     throw err;
   }
   await refreshLatestRun(context, run.hunt_id);
-  addHuntLaunchTelemetry(input.entry_point, trigger, { sigma: rules.some(({ kind }) => kind === 'sigma'), native: rules.some(({ kind }) => isNativeLanguage(kind)) });
+  addHuntLaunchTelemetry(input.entry_point, { sigma: rules.some(({ kind }) => kind === 'sigma'), native: rules.some(({ kind }) => isNativeLanguage(kind)) });
   await withRun(context, run.internal_id, async (state) => {
     if (state.run.hunt_status === HuntStatus.Preparing) {
       await dispatch(context, state, HuntExecutionMode.Prepare, {});
@@ -615,7 +612,6 @@ const toItemResult = (item: HuntItem, reported: HuntItemReportInput): HuntItemRe
     events_count: countOf(reported.events_count),
     hosts_count: Math.max(countOf(reported.hosts_count), hosts.length),
     hosts: hosts.slice(0, MAX_HOSTS),
-    host_events: (reported.host_events ?? []).slice(0, MAX_HOST_EVENTS),
     first_seen: isoOf(reported.first_seen),
     last_seen: isoOf(reported.last_seen),
     examples: (reported.examples ?? []).slice(0, huntLimits().examplesPerItem).map((example) => ({

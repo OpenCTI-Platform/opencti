@@ -3,7 +3,7 @@ import { type ModuleDefinition, registerDefinition } from '../../../schema/modul
 import { ABSTRACT_INTERNAL_OBJECT } from '../../../schema/general';
 import { objectMarking, objectOrganization } from '../../../schema/stixRefRelationship';
 import { THREAT_HUNTING_FEATURE_FLAG } from '../../../config/conf';
-import { ENTITY_TYPE_HUNT_RUN, HUNT_STATUSES, HUNT_TRIGGERS, HUNT_VERDICTS, type StixHuntRun, type StoreEntityHuntRun } from './huntRun-types';
+import { ENTITY_TYPE_HUNT_RUN, HUNT_STATUSES, HUNT_VERDICTS, type StixHuntRun, type StoreEntityHuntRun } from './huntRun-types';
 import convertHuntRunToStix from './huntRun-converter';
 
 const featureFlag = THREAT_HUNTING_FEATURE_FLAG;
@@ -24,7 +24,6 @@ const HUNT_RUN_DEFINITION: ModuleDefinition<StoreEntityHuntRun, StixHuntRun> = {
     { name: 'name', label: 'Name', type: 'string', format: 'short', mandatoryType: 'internal', editDefault: false, multiple: false, upsert: false, isFilterable: true, featureFlag },
     { name: 'hunt_id', label: 'Hunt', type: 'string', format: 'short', mandatoryType: 'internal', editDefault: false, multiple: false, upsert: false, isFilterable: true, featureFlag },
     { name: 'hunt_status', label: 'Hunt status', type: 'string', format: 'enum', values: HUNT_STATUSES, mandatoryType: 'internal', editDefault: false, multiple: false, upsert: false, isFilterable: true, featureFlag },
-    { name: 'hunt_trigger', label: 'Hunt trigger', type: 'string', format: 'enum', values: HUNT_TRIGGERS, mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: true, featureFlag },
     { name: 'hunt_period_days', label: 'Hunt period in days', type: 'numeric', precision: 'integer', mandatoryType: 'internal', editDefault: false, multiple: false, upsert: false, isFilterable: false, featureFlag },
     { name: 'hunt_period_start', label: 'Hunt period start', type: 'date', mandatoryType: 'internal', editDefault: false, multiple: false, upsert: false, isFilterable: false, featureFlag },
     { name: 'hunt_period_end', label: 'Hunt period end', type: 'date', mandatoryType: 'internal', editDefault: false, multiple: false, upsert: false, isFilterable: false, featureFlag },

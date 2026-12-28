@@ -157,7 +157,6 @@ const SEEN = {
   events_count: 5,
   hosts: ['host-a', 'host-b'],
   hosts_count: 2,
-  host_events: [{ host: 'host-a', count: 3 }, { host: 'host-b', count: 2 }],
   first_seen: '2026-12-01T10:00:00.000Z',
   last_seen: '2026-12-02T10:00:00.000Z',
   examples: [{ timestamp: '2026-12-01T10:00:00.000Z', host: 'host-a', index: 'logs', event_id: 'event-1', summary: 'connection to the hunted address' }],

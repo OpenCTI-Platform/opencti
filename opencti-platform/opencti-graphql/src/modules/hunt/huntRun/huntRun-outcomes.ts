@@ -61,7 +61,6 @@ const searchOf = (status: HuntStatus, details: HuntRunDetails, item: HuntItem, s
     events_count: 0,
     hosts_count: 0,
     hosts: [],
-    host_events: [],
     first_seen: null,
     last_seen: null,
     examples: [],

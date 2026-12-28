@@ -22,7 +22,7 @@ export const huntLimits = () => ({
   querySeconds: limitOf('query_seconds', 600),
   runSeconds: limitOf('run_seconds', 3600),
   eventsPerQuery: limitOf('events_per_query', 10000),
-  examplesPerItem: limitOf('examples_per_item', 10),
+  examplesPerItem: limitOf('examples_per_item', 3),
   detailsRetentionDays: limitOf('details_retention_days', 90),
 });
 

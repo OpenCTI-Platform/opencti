@@ -861,7 +861,7 @@ export class TelemetryMeterManager {
     this.registerGauge('hunt_native_launch_count', 'number of hunts launched with at least one native query', 'huntNativeLaunchCount');
     this.registerGauge('hunt_verdict_count', 'number of verdicts given on hunt results', 'huntVerdictCount');
     this.registerGauge('hunt_active_users_count', 'number of users who launched a hunt in the last 30 days', 'huntActiveUsersCount');
-    this.registerDimensionalGauge('hunt_launch_by_origin_count', 'Hunts launched broken down by entry point and trigger', 'huntLaunchByOriginItems');
+    this.registerDimensionalGauge('hunt_launch_by_origin_count', 'Hunts launched broken down by entry point', 'huntLaunchByOriginItems');
     this.registerGauge('active_workbenches_count', 'number of active workbenches', 'workbenchCount');
     this.registerGauge('workbench_upload_count', 'number of workbench upload - creation and updates', 'workbenchUploadCount');
     this.registerGauge('workbench_draft_convertion_count', 'number of workbench to draft convertion', 'workbenchDraftConvertionCount');

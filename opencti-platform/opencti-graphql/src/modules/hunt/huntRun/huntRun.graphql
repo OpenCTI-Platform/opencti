@@ -9,14 +9,6 @@ enum HuntStatus {
   cancelled
 }
 
-# What started a hunt: an analyst today; schedules, agents and other products later.
-enum HuntTrigger {
-  manual
-  schedule
-  agent
-  external
-}
-
 type HuntSource {
   id: String!
   name: String!
@@ -108,11 +100,6 @@ enum HuntItemSearchStatus {
   pending
 }
 
-type HuntHostEvents {
-  host: String!
-  count: Int!
-}
-
 type HuntExample {
   timestamp: String
   host: String
@@ -132,7 +119,6 @@ type HuntItemSearch {
   events_count: Int!
   hosts_count: Int!
   hosts: [String!]!
-  host_events: [HuntHostEvents!]!
   first_seen: DateTime
   last_seen: DateTime
   examples: [HuntExample!]!
@@ -217,7 +203,6 @@ type HuntRun implements InternalObject & BasicObject {
   hunt: Hunt
   objectMarking: [MarkingDefinition!]
   hunt_status: HuntStatus!
-  hunt_trigger: HuntTrigger!
   hunt_period_days: Int!
   hunt_period_start: DateTime!
   hunt_period_end: DateTime!
@@ -246,7 +231,6 @@ enum HuntRunsOrdering {
   name
   created_at
   hunt_status
-  hunt_trigger
   hunt_verdict
   hunt_matched_count
   _score
@@ -307,11 +291,6 @@ input HuntSourceFieldsInput {
   fields: [String!]!
 }
 
-input HuntHostEventsInput {
-  host: String!
-  count: Int!
-}
-
 input HuntExampleInput {
   timestamp: String
   host: String
@@ -332,7 +311,6 @@ input HuntItemReportInput {
   events_count: Int
   hosts_count: Int
   hosts: [String!]
-  host_events: [HuntHostEventsInput!]
   first_seen: DateTime
   last_seen: DateTime
   examples: [HuntExampleInput!]

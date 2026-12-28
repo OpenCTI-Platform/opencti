@@ -6471,16 +6471,6 @@ enum HuntExecutionReportStatus {
   failed
 }
 
-type HuntHostEvents {
-  count: Int!
-  host: String!
-}
-
-input HuntHostEventsInput {
-  count: Int!
-  host: String!
-}
-
 type HuntInput {
   entity_id: String!
   entity_type: String!
@@ -6520,7 +6510,6 @@ input HuntItemReportInput {
   events_count: Int
   examples: [HuntExampleInput!]
   first_seen: DateTime
-  host_events: [HuntHostEventsInput!]
   hosts: [String!]
   hosts_count: Int
   kind: String
@@ -6544,7 +6533,6 @@ type HuntItemSearch {
   events_count: Int!
   examples: [HuntExample!]!
   first_seen: DateTime
-  host_events: [HuntHostEvents!]!
   hosts: [String!]!
   hosts_count: Int!
   last_seen: DateTime
@@ -6633,7 +6621,6 @@ type HuntRun implements BasicObject & InternalObject {
   hunt_sighting_ids: [String!]!
   hunt_source_ids: [String!]!
   hunt_status: HuntStatus!
-  hunt_trigger: HuntTrigger!
   hunt_verdict: HuntVerdict
   id: ID!
   inputs: [HuntInput!]!
@@ -6674,7 +6661,6 @@ enum HuntRunsOrdering {
   created_at
   hunt_matched_count
   hunt_status
-  hunt_trigger
   hunt_verdict
   name
 }
@@ -6735,13 +6721,6 @@ enum HuntStatus {
   preparing
   running
   to_approve
-}
-
-enum HuntTrigger {
-  agent
-  external
-  manual
-  schedule
 }
 
 enum HuntVerdict {

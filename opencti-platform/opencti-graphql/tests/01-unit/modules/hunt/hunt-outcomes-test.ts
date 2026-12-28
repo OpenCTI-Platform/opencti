@@ -16,7 +16,7 @@ const PLATFORMS = [
 ];
 
 const answer = (item: string, overrides: Partial<HuntItemResult> = {}) => ({
-  item_id: item, status: 'searched', error: null, query: null, link: null, events_count: 0, hosts_count: 0, hosts: [], host_events: [], first_seen: null, last_seen: null, examples: [], ...overrides,
+  item_id: item, status: 'searched', error: null, query: null, link: null, events_count: 0, hosts_count: 0, hosts: [], first_seen: null, last_seen: null, examples: [], ...overrides,
 }) as HuntItemResult;
 const SEEN = { events_count: 5, hosts_count: 2, hosts: ['host-a', 'host-b'], first_seen: '2026-12-01T00:00:00.000Z', last_seen: '2026-12-02T00:00:00.000Z' };
 const execution = (id: string, items: HuntItemResult[], overrides: Partial<HuntSourceExecution> = {}) => ({
@@ -156,7 +156,7 @@ describe('Hunt: request sent to a platform', () => {
   it('should send the approved query, and only what the platform supports', () => {
     const [edr, siem] = details.sources.map((platform) => buildHuntRequest(run([]), details, platform, HuntExecutionMode.Run));
     expect(edr.rules[0].query).toBe('approved query');
-    expect(edr.limits).toEqual({ query_seconds: 600, run_seconds: 3600, events_per_query: 10000, examples_per_item: 10 });
+    expect(edr.limits).toEqual({ query_seconds: 600, run_seconds: 3600, events_per_query: 10000, examples_per_item: 3 });
     expect(siem.values).toEqual([{ kind: 'ipv4', value: '185.220.101.34' }]);
     expect(siem.rules).toEqual([]);
   });
