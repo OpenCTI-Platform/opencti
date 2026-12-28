@@ -40,7 +40,7 @@ describe('DataTable hooks without UserContext (public dashboards)', () => {
 
   it('useDataCellHelpers returns default unit helpers when UserContext is not provided', () => {
     const { result } = renderHook(
-      () => useDataCellHelpers({}, DataTableVariant.widget)({ id: 'name', label: 'Name' }),
+      () => useDataCellHelpers({}, DataTableVariant.widget)({ id: 'name', label: 'Name', percentWidth: 100, order: 0 }),
       { wrapper: intlWrapper },
     );
     expect(result.current.lengthPrimaryUnit).toBe('\'');
