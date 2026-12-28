@@ -14,7 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
-import { emptyFilterGroup, normalizeFilterGroupForFrontend } from '../../../utils/filters/filtersUtils';
+import { deserializeFilterGroupForFrontend, emptyFilterGroup } from '../../../utils/filters/filtersUtils';
 
 /**
  * The part of a PIR criterion the screens need: its id and the filters of its rules.
@@ -134,7 +134,7 @@ export const pirCriteriaToCustomCriteria = (criteria: ReadonlyArray<PirStoredCri
     rules: criterion.rules.map((rule, index) => {
       const kind = rule.kind as PirDisplayedCriterion['rules'][number]['kind'];
       const [stored] = parseRuleFilters(rule.filters);
-      const filters = stored ? normalizeFilterGroupForFrontend(stored) : emptyFilterGroup;
+      const filters = (stored && deserializeFilterGroupForFrontend(rule.filters)) || emptyFilterGroup;
 
       return {
         id: `${criterion.id}-${index}`,
