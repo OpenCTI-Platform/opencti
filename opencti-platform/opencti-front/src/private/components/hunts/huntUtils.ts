@@ -96,19 +96,6 @@ export const shortenValue = (value: string, max = 48) => {
   return `${value.slice(0, side)}…${value.slice(-side)}`;
 };
 
-export const huntDurationMs = (createdAt: string, completedAt?: string | null) => {
-  if (!completedAt) return null;
-  return Math.max(0, new Date(completedAt).getTime() - new Date(createdAt).getTime());
-};
-
-// A hunt often answers in milliseconds: rounding to seconds would always say 0.
-export const huntDurationParts = (ms: number): { amount: number; unit: 'ms' | 's' | 'min' } => {
-  if (ms < 1000) return { amount: ms, unit: 'ms' };
-  if (ms < 10_000) return { amount: Math.round(ms / 100) / 10, unit: 's' };
-  if (ms < 120_000) return { amount: Math.round(ms / 1000), unit: 's' };
-  return { amount: Math.round(ms / 60_000), unit: 'min' };
-};
-
 export type HuntOutcome = 'seen' | 'not_seen' | 'incomplete' | 'not_searched' | 'failed' | 'pending' | '%future added value';
 
 // Seen draws the eye without alarming: a match is something to look at, not yet an incident. Red is kept for failures.
@@ -279,10 +266,9 @@ export const huntVerdictSeverity = (verdict: HuntVerdictValue): ChipSeverity => 
 // Only what was seen is judged: the server refuses anything else.
 export const canJudgeHuntItem = (outcome: HuntOutcome) => outcome === 'seen';
 
-// What was not seen is inconclusive, never benign. An item still searched has no verdict yet.
+// Only what was seen gets a verdict: nobody judged the rest, so it shows none.
 export const huntItemVerdictOf = (outcome: HuntOutcome, verdict: HuntVerdictValue | null | undefined): HuntVerdictValue | null => {
-  if (outcome === 'pending') return null;
-  if (outcome !== 'seen') return 'inconclusive';
+  if (!canJudgeHuntItem(outcome)) return null;
   return verdict ?? 'to_review';
 };
 
@@ -307,7 +293,55 @@ export const huntOutcomeCounts = (items: ReadonlyArray<{ readonly outcome: HuntO
     .filter(({ count }) => count > 0);
 };
 
-interface HuntExecutionRetention {
+export interface HuntItemView {
+  readonly id: string;
+  readonly type: string;
+  readonly kind: string;
+  readonly value: string;
+  readonly sources: ReadonlyArray<{ readonly entity_id: string; readonly entity_type: string; readonly entity_name: string }>;
+  readonly outcome: HuntOutcome;
+  readonly events_count: number;
+  readonly hosts_count: number;
+  readonly last_seen?: string | null;
+  readonly verdict?: HuntVerdictValue | null;
+  readonly verdict_date?: string | null;
+  readonly verdict_comment?: string | null;
+  readonly verdict_author?: { readonly name: string } | null;
+  readonly searches: ReadonlyArray<{
+    readonly source_id: string;
+    readonly source_name: string;
+    readonly status: string;
+    readonly error?: string | null;
+    readonly events_count: number;
+    readonly hosts: ReadonlyArray<string>;
+    readonly hosts_count: number;
+    readonly first_seen?: string | null;
+    readonly last_seen?: string | null;
+    readonly link?: string | null;
+    readonly query?: string | null;
+    readonly examples: ReadonlyArray<{
+      readonly timestamp?: string | null;
+      readonly host?: string | null;
+      readonly index: string;
+      readonly event_id: string;
+      readonly summary: string;
+    }>;
+  }>;
+}
+
+// What is left to judge comes first. An item without a clear answer is never counted as not seen.
+export const huntItemGroups = <T extends { readonly outcome: HuntOutcome; readonly verdict?: HuntVerdictValue | null }>(items: ReadonlyArray<T>) => {
+  const toReview = (item: T) => huntItemVerdictOf(item.outcome, item.verdict) === 'to_review';
+  return {
+    toReview: items.filter(toReview),
+    reviewed: items.filter((item) => item.outcome === 'seen' && !toReview(item)),
+    unanswered: items.filter((item) => !['seen', 'pending', 'not_seen'].includes(item.outcome)),
+    pending: items.filter((item) => item.outcome === 'pending'),
+    notSeen: items.filter((item) => item.outcome === 'not_seen'),
+  };
+};
+
+export interface HuntExecutionRetention {
   readonly source_id: string;
   readonly retention_days?: number | null;
   readonly retention_warning: boolean;

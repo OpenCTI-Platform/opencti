@@ -156,7 +156,7 @@ const HuntRunsComponent = () => {
     verdict: node.hunt_verdict,
     // A source removed since the hunt keeps the name it had then, until the details of the hunt are deleted.
     platforms: node.hunt_source_ids
-      .map((id) => sourceNames.get(id) ?? node.sources.find((source) => source.id === id)?.name ?? t_i18n('Removed source'))
+      .map((id) => sourceNames.get(id) ?? node.sources.find((source) => source.id === id)?.name ?? t_i18n('Removed platform'))
       .join(', '),
   }));
   const total = huntRuns?.pageInfo.globalCount ?? rows.length;
@@ -214,13 +214,14 @@ const HuntRunsComponent = () => {
       accessor: (row) => row.verdict ?? '',
       width: 170,
       sortable: true,
-      cell: ({ original }) => (original.verdict
+      // Only what was seen is judged.
+      cell: ({ original }) => (original.verdict && original.matchedCount
         ? <Tag label={t_i18n(huntVerdictLabel(original.verdict))} severity={huntVerdictSeverity(original.verdict)} />
         : <span>-</span>),
     },
     {
       id: 'sources',
-      header: t_i18n('Sources'),
+      header: t_i18n('Security platforms'),
       accessor: 'platforms',
       width: 200,
       hideBelow: 'md',
@@ -228,7 +229,7 @@ const HuntRunsComponent = () => {
     },
     {
       id: 'period',
-      header: t_i18n('Window'),
+      header: t_i18n('Time range'),
       accessor: 'periodDays',
       kind: 'numeric',
       width: 130,

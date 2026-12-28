@@ -3,14 +3,13 @@ import {
   canCancelHunt,
   canJudgeHuntItem,
   huntCoverageOf,
+  huntItemGroups,
   huntItemVerdictOf,
   huntOutcomeCounts,
   huntOutcomeExplanations,
   huntRefusalOf,
   huntUnsupportedKinds,
   huntDayKey,
-  huntDurationMs,
-  huntDurationParts,
   huntOutcomeSeverity,
   huntRelativeDayLabel,
   huntResultOf,
@@ -31,15 +30,6 @@ describe('huntUtils', () => {
     const hash = 'a7f2c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b78528b91';
     expect(shortenValue(hash, 11)).toBe('a7f2c…28b91');
     expect(shortenValue('1.2.3.4')).toBe('1.2.3.4');
-  });
-
-  it('should give the duration of a completed hunt only', () => {
-    expect(huntDurationMs('2026-12-10T10:00:00Z', '2026-12-10T10:00:42Z')).toBe(42000);
-    expect(huntDurationMs('2026-12-10T10:00:00Z', null)).toBeNull();
-    expect(huntDurationParts(70)).toEqual({ amount: 70, unit: 'ms' });
-    expect(huntDurationParts(4321)).toEqual({ amount: 4.3, unit: 's' });
-    expect(huntDurationParts(42000)).toEqual({ amount: 42, unit: 's' });
-    expect(huntDurationParts(300000)).toEqual({ amount: 5, unit: 'min' });
   });
 
   it('should keep red for failures, not for values that were seen', () => {
@@ -97,6 +87,21 @@ describe('canCancelHunt', () => {
   });
 });
 
+describe('huntItemGroups', () => {
+  it('should keep apart what is left to judge, what has no answer and what was not seen', () => {
+    const groups = huntItemGroups([
+      { id: 'a', outcome: 'not_seen' as const },
+      { id: 'b', outcome: 'seen' as const, verdict: 'benign' as const },
+      { id: 'c', outcome: 'failed' as const },
+      { id: 'd', outcome: 'seen' as const },
+      { id: 'e', outcome: 'pending' as const },
+      { id: 'f', outcome: 'seen' as const, verdict: 'to_review' as const },
+    ]);
+    const ids = Object.fromEntries(Object.entries(groups).map(([name, items]) => [name, items.map(({ id }) => id)]));
+    expect(ids).toEqual({ toReview: ['d', 'f'], reviewed: ['b'], unanswered: ['c'], pending: ['e'], notSeen: ['a'] });
+  });
+});
+
 describe('verdict rules', () => {
   it('should judge only what was seen', () => {
     expect(canJudgeHuntItem('seen')).toBe(true);
@@ -104,8 +109,8 @@ describe('verdict rules', () => {
   });
 
   it('should never read what was not seen as benign', () => {
-    expect(huntItemVerdictOf('not_seen', 'benign')).toBe('inconclusive');
-    expect(huntItemVerdictOf('failed', null)).toBe('inconclusive');
+    expect(huntItemVerdictOf('not_seen', 'benign')).toBeNull();
+    expect(huntItemVerdictOf('failed', null)).toBeNull();
     expect(huntItemVerdictOf('seen', null)).toBe('to_review');
     expect(huntItemVerdictOf('seen', 'benign')).toBe('benign');
     expect(huntItemVerdictOf('pending', null)).toBeNull();

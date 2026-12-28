@@ -42,10 +42,22 @@ describe('HuntRuns', () => {
   });
 
   it('should only say nothing was seen of runs that ended their search', () => {
-    expect(huntRunsFiltersOf({ status: 'any', result: 'any', verdict: 'any' })).toBeNull();
-    expect(huntRunsFiltersOf({ status: 'any', result: 'nothing_seen', verdict: 'any' })?.filters.map(({ key, values }) => [key[0], values])).toEqual([
+    expect(huntRunsFiltersOf({ status: 'any', result: 'nothing_seen', verdict: 'any' }).filters.map(({ key, values }) => [key[0], values])).toEqual([
+      ['hunt_latest', ['true']],
       ['hunt_status', ['completed', 'partial']],
       ['hunt_matched_count', ['0']],
+    ]);
+  });
+
+  it('should list each hunt once, by its latest run', () => {
+    expect(huntRunsFiltersOf({ status: 'any', result: 'any', verdict: 'any' }).filters).toMatchObject([{ key: ['hunt_latest'], values: ['true'] }]);
+  });
+
+  it('should only look for a verdict on hunts that saw something', () => {
+    expect(huntRunsFiltersOf({ status: 'any', result: 'any', verdict: 'inconclusive' }).filters).toMatchObject([
+      { key: ['hunt_latest'] },
+      { key: ['hunt_verdict'], values: ['inconclusive'] },
+      { key: ['hunt_matched_count'], values: ['0'], operator: 'gt' },
     ]);
   });
 });

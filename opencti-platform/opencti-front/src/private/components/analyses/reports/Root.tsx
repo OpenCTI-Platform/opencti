@@ -3,6 +3,7 @@ import { graphql, useSubscription } from 'react-relay';
 import { useLocation, useParams } from 'react-router';
 import { GraphQLSubscriptionConfig } from 'relay-runtime';
 import StixCoreObjectContentRoot from '@components/common/stix_core_objects/StixCoreObjectContentRoot';
+import HuntButton from '@components/hunts/HuntButton';
 import StixDomainObjectMain from '@components/common/stix_domain_objects/StixDomainObjectMain';
 import Security from 'src/utils/Security';
 import StixCoreObjectSecurityCoverage from '@components/common/stix_core_objects/StixCoreObjectSecurityCoverage';
@@ -126,7 +127,6 @@ const RootReport = () => {
                   />
                   <ContainerHeader
                     container={report}
-                    enableHunt
                     EditComponent={(
                       <Security needs={[KNOWLEDGE_KNUPDATE]} hasAccess={currentAccessRight.canEdit}>
                         <ReportEdition reportId={report.id} />
@@ -193,6 +193,7 @@ const RootReport = () => {
                     }}
                     extraActions={!isKnowledgeOrContent && (
                       <>
+                        <HuntButton entityId={report.id} />
                         <AIInsights id={report.id} tabs={['containers']} defaultTab="containers" isContainer={true} />
                         <StixCoreObjectSecurityCoverage id={report.id} coverage={report.securityCoverage} />
                       </>

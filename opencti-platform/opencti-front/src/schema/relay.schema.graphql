@@ -6646,6 +6646,7 @@ type HuntRun implements BasicObject & InternalObject {
   queries: [HuntRuleQuery!]!
   refreshed_at: DateTime
   representative: Representative!
+  saw(entity_id: ID!): Boolean!
   skipped: [HuntSkippedItem!]!
   skipped_count: Int!
   sources: [HuntRunSource!]!

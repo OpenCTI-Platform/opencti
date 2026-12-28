@@ -23,7 +23,6 @@ import useGranted, {
 } from '../../../../utils/hooks/useGranted';
 import StixCoreObjectSharingList from '../../common/stix_core_objects/StixCoreObjectSharingList';
 import StixCyberObservableEdition from './StixCyberObservableEdition';
-import HuntButton from '../../hunts/HuntButton';
 
 const StixCyberObservableHeaderComponent = ({ stixCyberObservable, DeleteComponent, enableEnrollPlaybook }) => {
   const [openSharing, setOpenSharing] = useState(false);
@@ -58,7 +57,6 @@ const StixCyberObservableHeaderComponent = ({ stixCyberObservable, DeleteCompone
       title={stixCyberObservable.observable_value}
       rightActions={(
         <>
-          <HuntButton entityId={stixCyberObservable.id} />
           {isKnowledgeUpdater && (
             <StixCoreObjectContainer elementId={stixCyberObservable.id} />
           )}

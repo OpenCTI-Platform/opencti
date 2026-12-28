@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, screen } from '@testing-library/react';
-import { Route, Routes } from 'react-router';
+import { Route, Routes, useParams } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import testRender, { createMockUserContext } from '../../../utils/tests/test-render';
 import Hunt from './Hunt';
@@ -20,11 +20,14 @@ const hunt = {
   huntScope: [],
 };
 
+const RunPage = () => <>{`Page of ${useParams().runId}`}</>;
+
 const renderHunt = async (capabilities: string[], data: Record<string, unknown>) => {
   const userContext = createMockUserContext({ me: { id: 'me', name: 'reader', capabilities: capabilities.map((name) => ({ name })) } });
   const rendered = testRender(
     <Routes>
       <Route path="/dashboard/hunts/:huntId" element={<Hunt />} />
+      <Route path="/dashboard/hunts/:huntId/runs/:runId" element={<RunPage />} />
     </Routes>,
     { route: '/dashboard/hunts/hunt-1', userContext },
   );
@@ -40,13 +43,18 @@ describe('Hunt', () => {
     const { variables } = await renderHunt(['KNOWLEDGE'], hunt);
     expect(variables.canSeeRuns).toBe(false);
     expect(screen.getAllByText('Suspicious domains').length).toBeGreaterThan(0);
-    expect(screen.queryByRole('heading', { name: 'Runs' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Threat hunting' })).not.toBeInTheDocument();
   });
 
-  it('should list the runs to a user who can hunt', async () => {
-    const { variables } = await renderHunt(['KNOWLEDGE', 'KNOWLEDGE_KNHUNT'], { ...hunt, runs: { pageInfo: { globalCount: 0 }, edges: [] } });
+  it('should show a hunt without any run, and hide the empty fields', async () => {
+    const { variables } = await renderHunt(['KNOWLEDGE', 'KNOWLEDGE_KNHUNT'], { ...hunt, runs: { edges: [] } });
     expect(variables.canSeeRuns).toBe(true);
-    expect(screen.getByRole('heading', { name: /Runs/ })).toBeInTheDocument();
+    expect(screen.getByText('Time range')).toBeInTheDocument();
+    expect(screen.queryByText('Hypothesis')).not.toBeInTheDocument();
+  });
+
+  it('should open the latest run', async () => {
+    await renderHunt(['KNOWLEDGE', 'KNOWLEDGE_KNHUNT'], { ...hunt, runs: { edges: [{ node: { id: 'run-2' } }] } });
+    expect(screen.getByText('Page of run-2')).toBeInTheDocument();
   });
 });

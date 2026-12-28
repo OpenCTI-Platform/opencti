@@ -12331,11 +12331,17 @@ export type HuntRun = BasicObject & InternalObject & {
   queries: Array<HuntRuleQuery>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   representative: Representative;
+  saw: Scalars['Boolean']['output'];
   skipped: Array<HuntSkippedItem>;
   skipped_count: Scalars['Int']['output'];
   sources: Array<HuntRunSource>;
   standard_id: Scalars['String']['output'];
   updated_at: Scalars['DateTime']['output'];
+};
+
+
+export type HuntRunSawArgs = {
+  entity_id: Scalars['ID']['input'];
 };
 
 export type HuntRunConnection = {
@@ -50140,6 +50146,7 @@ export type HuntRunResolvers<ContextType = any, ParentType extends ResolversPare
   queries?: Resolver<Array<ResolversTypes['HuntRuleQuery']>, ParentType, ContextType>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
+  saw?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<HuntRunSawArgs, 'entity_id'>>;
   skipped?: Resolver<Array<ResolversTypes['HuntSkippedItem']>, ParentType, ContextType>;
   skipped_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   sources?: Resolver<Array<ResolversTypes['HuntRunSource']>, ParentType, ContextType>;

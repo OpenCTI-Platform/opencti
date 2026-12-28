@@ -239,6 +239,7 @@ type HuntRun implements InternalObject & BasicObject {
   executions: [HuntSourceExecution!]!
   inputs: [HuntInput!]!
   hunt_sighting_ids: [String!]!
+  saw(entity_id: ID!): Boolean! # whether something taken from this object was seen
 }
 
 enum HuntRunsOrdering {

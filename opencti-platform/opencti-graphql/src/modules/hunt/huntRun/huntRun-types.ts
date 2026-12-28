@@ -150,6 +150,9 @@ export interface BasicStoreEntityHuntRun extends BasicStoreEntity {
   hunt_period_start: Date;
   hunt_period_end: Date;
   hunt_input_ids: string[];
+  hunt_searched_ids?: string[]; // every object its values and rules come from
+  hunt_seen_ids?: string[]; // those that were seen
+  hunt_latest?: boolean; // the latest run of its hunt: the one that answers for it
   hunt_source_ids: string[];
   hunt_details?: string | null; // JSON: HuntRunDetails, absent once deleted
   hunt_details_deleted_at?: Date | null;

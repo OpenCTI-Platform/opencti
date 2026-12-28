@@ -15,33 +15,33 @@ import { useFormatter } from '../../../components/i18n';
 import type { Theme } from '../../../components/Theme';
 import useQueryLoading from '../../../utils/hooks/useQueryLoading';
 import useApiMutation from '../../../utils/hooks/useApiMutation';
+import Drawer from '@components/common/drawer/Drawer';
 import Security from '../../../utils/Security';
-import { INVESTIGATION_INUPDATE, KNOWLEDGE_KNHUNT } from '../../../utils/hooks/capabilities';
+import { INVESTIGATION_INUPDATE } from '../../../utils/hooks/capabilities';
 import { FIVE_SECONDS } from '../../../utils/Time';
-import HuntMatchDrawer, { HuntMatchView } from './HuntMatchDrawer';
-import HuntValues from './HuntValues';
+import { handleError } from '../../../relay/environment';
+import HuntTriage from './HuntTriage';
+import HuntDetails from './HuntDetails';
+import HuntLaunchDialog from './HuntLaunchDialog';
+import HuntResultCell from './HuntResultCell';
 import HuntSources from './HuntSources';
 import HuntApproval, { HuntPreparing } from './HuntApproval';
 import HuntSkippedList from './HuntSkippedList';
+import useHuntRerun from './useHuntRerun';
+import { investigatedEntityIds, seenEntityIds, withLinksBetween } from './huntInvestigation';
 import {
   canCancelHunt,
   huntCoverageOf,
-  huntDurationMs,
-  huntDurationParts,
   huntOutcomeCounts,
-  huntOutcomeLabel,
   huntPeriodLabel,
   huntPeriodPhrase,
   huntRefusalOf,
   huntStatusLabel,
   huntStatusSeverity,
-  huntVerdictLabel,
-  huntVerdictSeverity,
   isHuntOpen,
   isHuntWorking,
 } from './huntUtils';
 import { HuntRunQuery } from './__generated__/HuntRunQuery.graphql';
-import { HuntRunRerunMutation } from './__generated__/HuntRunRerunMutation.graphql';
 import { HuntRunDeleteMutation } from './__generated__/HuntRunDeleteMutation.graphql';
 import { HuntRunInvestigationMutation } from './__generated__/HuntRunInvestigationMutation.graphql';
 import { HuntRunSightingsMutation } from './__generated__/HuntRunSightingsMutation.graphql';
@@ -54,6 +54,31 @@ const huntRunQuery = graphql`
       id
       name
       hunt_id
+      hunt {
+        id
+        ...HuntDetails_hunt
+        huntStartsFrom {
+          id
+        }
+        huntLooksFor {
+          id
+        }
+        huntScope {
+          id
+        }
+        # Older runs are still in the list of hunts.
+        runs(first: 50) {
+          edges {
+            node {
+              id
+              created_at
+              hunt_status
+              hunt_matched_count
+              hunt_hosts_count
+            }
+          }
+        }
+      }
       created_at
       hunt_status
       hunt_period_days
@@ -135,10 +160,6 @@ const huntRunQuery = graphql`
           events_count
           hosts_count
           hosts
-          host_events {
-            host
-            count
-          }
           first_seen
           last_seen
           examples {
@@ -150,15 +171,6 @@ const huntRunQuery = graphql`
           }
         }
       }
-    }
-  }
-`;
-
-const huntRunRerunMutation = graphql`
-  mutation HuntRunRerunMutation($id: ID!) {
-    huntRunRerun(id: $id) {
-      id
-      hunt_id
     }
   }
 `;
@@ -217,7 +229,7 @@ const Fact = ({ icon, tone, children }: { icon: IconName; tone?: keyof typeof FA
 );
 
 // The answer to "was any of this seen here?", in one sentence, then what that answer rests on.
-const HuntSummary = ({ hunt }: { hunt: HuntData }) => {
+const HuntSummary = ({ hunt, children }: { hunt: HuntData; children?: React.ReactNode }) => {
   const { t_i18n } = useFormatter();
   const running = isHuntOpen(hunt.hunt_status);
   // From the summary: the details of an old hunt are deleted.
@@ -230,8 +242,6 @@ const HuntSummary = ({ hunt }: { hunt: HuntData }) => {
   const outcomes = huntOutcomeCounts(hunt.items);
   const allNotSeen = detailed && outcomes.length === 1 && outcomes[0].outcome === 'not_seen';
   const sourcesCount = hunt.hunt_source_ids.length;
-  const durationMs = huntDurationMs(hunt.created_at, hunt.hunt_completed_at);
-  const duration = durationMs === null ? null : huntDurationParts(durationMs);
 
   let headline: string;
   let detail: string;
@@ -243,7 +253,7 @@ const HuntSummary = ({ hunt }: { hunt: HuntData }) => {
     detail = t_i18n('Nothing is searched yet.');
   } else if (running) {
     headline = t_i18n('Searching {count, plural, one {# item} other {# items}}…', { values: { count: total } });
-    detail = t_i18n('{count, plural, one {in # source} other {in # sources}}, {period}.', { values: { count: sourcesCount, period } });
+    detail = t_i18n('{count, plural, one {on # platform} other {on # platforms}}, {period}.', { values: { count: sourcesCount, period } });
   } else if (hunt.hunt_status === 'failed') {
     headline = t_i18n('The search failed');
     detail = t_i18n('Nothing could be searched: this is not a negative result.');
@@ -264,19 +274,14 @@ const HuntSummary = ({ hunt }: { hunt: HuntData }) => {
 
   const searchedAll = coverage.searched === coverage.requested;
   return (
-    <Box sx={{ px: 3, py: 2.5, borderRadius: '4px', border: '1px solid var(--border-elevation-subtle-soft-layer-1-transparency-15)', background: 'var(--bg-elevation-default-layer-1)' }}>
+    <Box>
       <Text variant="title-md" as="p">
         {headline}
         <span className="text-default-secondary">{` ${detail}`}</span>
       </Text>
-      {!running && outcomes.length > 0 && !allNotSeen && (
-        <Text variant="content-compact" as="p" className="mt-1">
-          {outcomes.map(({ outcome, count }) => `${t_i18n(huntOutcomeLabel(outcome))}: ${count}`).join(' · ')}
-        </Text>
-      )}
-      <Stack direction="row" spacing={3} useFlexGap sx={{ flexWrap: 'wrap', mt: 1.5 }}>
+      <Stack direction="row" spacing={3} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', mt: 1 }}>
         {!running && coverage.requested > 0 && searchedAll && (
-          <Fact icon="circle-check" tone="success">
+          <Fact icon="circle-check">
             {t_i18n('All {count, plural, one {# search} other {# searches}} done', { values: { count: coverage.requested } })}
           </Fact>
         )}
@@ -295,19 +300,21 @@ const HuntSummary = ({ hunt }: { hunt: HuntData }) => {
             {t_i18n('{source} keeps fewer days than this hunt covers: older events were not searched', { values: { source: execution.source_name } })}
           </Fact>
         ))}
-        {!running && duration !== null && (
-          <Fact icon="clock">
-            {{
-              ms: t_i18n('Took {count} ms', { values: { count: duration.amount } }),
-              s: t_i18n('Took {seconds} s', { values: { seconds: duration.amount } }),
-              min: t_i18n('Took {count} min', { values: { count: duration.amount } }),
-            }[duration.unit]}
+        {hunt.skipped_count > 0 && (
+          <Fact icon="triangle-alert" tone="warning">
+            {t_i18n('{count, plural, one {# object is} other {# objects are}} not searched', { values: { count: hunt.skipped_count } })}
           </Fact>
         )}
+        {hunt.hunt_sighting_ids.length > 0 && (
+          <Fact icon="eye">
+            {t_i18n('{count, plural, one {# sighting recorded} other {# sightings recorded}}', { values: { count: hunt.hunt_sighting_ids.length } })}
+          </Fact>
+        )}
+        {children}
       </Stack>
       {!running && seen === 0 && (hunt.hunt_status === 'completed' || hunt.hunt_status === 'partial') && (
         <Text variant="content-caption" as="p" className="text-default-secondary mt-2">
-          {t_i18n('Not seen is not proof of absence: only the sources and the period of this hunt were searched.')}
+          {t_i18n('Not seen is not proof of absence: only the platforms and the period of this hunt were searched.')}
         </Text>
       )}
     </Box>
@@ -320,13 +327,15 @@ const HuntRunComponent = ({ queryRef, runId }: { queryRef: PreloadedQuery<HuntRu
   const navigate = useNavigate();
   const environment = useRelayEnvironment();
   const { huntRun: hunt } = usePreloadedQuery(huntRunQuery, queryRef);
-  const [selectedMatch, setSelectedMatch] = useState<HuntMatchView | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [refusal, setRefusal] = useState<{ action: 'approve' | 'rerun'; message: string; retryAt: string | null } | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [launchOpen, setLaunchOpen] = useState(false);
+  const [loadingLinks, setLoadingLinks] = useState(false);
+  const [approveRefusal, setApproveRefusal] = useState<string | null>(null);
+  const { rerun, rerunning, refusal: rerunRefusal } = useHuntRerun();
   const [commitApprove, approving] = useApiMutation<HuntRunApproveMutation>(huntRunApproveMutation);
   const [commitCancel, cancelling] = useApiMutation<HuntRunCancelMutation>(huntRunCancelMutation);
-  const [commitRerun, rerunning] = useApiMutation<HuntRunRerunMutation>(huntRunRerunMutation);
   const [commitDelete, deleting] = useApiMutation<HuntRunDeleteMutation>(huntRunDeleteMutation);
   const [commitInvestigation, creatingInvestigation] = useApiMutation<HuntRunInvestigationMutation>(huntRunInvestigationMutation);
   const [commitSightings, creatingSightings] = useApiMutation<HuntRunSightingsMutation>(huntRunSightingsMutation, undefined, {
@@ -347,28 +356,16 @@ const HuntRunComponent = ({ queryRef, runId }: { queryRef: PreloadedQuery<HuntRu
 
   if (!hunt) return <ErrorNotFound />;
 
-  const matchedEntityIds = Array.from(new Set(hunt.items.filter((item) => item.outcome === 'seen').flatMap((item) => item.sources.map(({ entity_id }) => entity_id))));
+  const matchedEntityIds = seenEntityIds(hunt);
   const sourceNames = hunt.sources.map(({ name }) => name);
   const [firstInput, ...otherInputs] = hunt.inputs;
 
-  const rerun = () => {
-    setRefusal(null);
-    commitRerun({
-      variables: { id: hunt.id },
-      onError: (error) => setRefusal({ action: 'rerun', ...huntRefusalOf(error) }),
-      onCompleted: (response) => {
-        const run = response.huntRunRerun;
-        if (run) navigate(`/dashboard/hunts/${run.hunt_id}/runs/${run.id}`);
-      },
-    });
-  };
-
   const approve = () => {
-    setRefusal(null);
+    setApproveRefusal(null);
     commitApprove({
       variables: { id: hunt.id },
       onError: (error) => {
-        setRefusal({ action: 'approve', ...huntRefusalOf(error) });
+        setApproveRefusal(huntRefusalOf(error).message);
         refresh();
       },
       onCompleted: refresh,
@@ -390,26 +387,37 @@ const HuntRunComponent = ({ queryRef, runId }: { queryRef: PreloadedQuery<HuntRu
   const remove = () => commitDelete({
     variables: { id: hunt.id },
     onCompleted: () => {
-      navigate('/dashboard/hunts');
+      navigate(otherRun ? `/dashboard/hunts/${hunt.hunt_id}/runs/${otherRun.id}` : '/dashboard/hunts');
     },
   });
 
-  const createInvestigation = () => commitInvestigation({
-    variables: {
-      input: {
-        type: 'investigation',
-        name: `${t_i18n('entity_Hunt')}: ${hunt.name}`,
-        investigated_entities_ids: matchedEntityIds,
-      },
-    },
-    onCompleted: (response) => {
-      if (response.workspaceAdd?.id) navigate(`/dashboard/workspaces/investigations/${response.workspaceAdd.id}`);
-    },
-  });
+  const createInvestigation = async () => {
+    setLoadingLinks(true);
+    try {
+      const investigatedIds = await withLinksBetween(investigatedEntityIds(hunt));
+      commitInvestigation({
+        variables: {
+          input: {
+            type: 'investigation',
+            name: `${t_i18n('entity_Hunt')}: ${hunt.name}`,
+            investigated_entities_ids: investigatedIds,
+          },
+        },
+        onCompleted: (response) => {
+          if (response.workspaceAdd?.id) navigate(`/dashboard/workspaces/investigations/${response.workspaceAdd.id}`);
+        },
+      });
+    } catch (error) {
+      handleError(error);
+    } finally {
+      setLoadingLinks(false);
+    }
+  };
 
   const recordSightings = () => commitSightings({ variables: { id: hunt.id } });
 
-  const sightingsCount = hunt.hunt_sighting_ids.length;
+  const runs = (hunt.hunt?.runs?.edges ?? []).map(({ node }) => node);
+  const otherRun = runs.find((run) => run.id !== hunt.id);
   const detailsDeleted = !!hunt.hunt_details_deleted_at;
   const waiting = hunt.hunt_status === 'preparing' || hunt.hunt_status === 'to_approve';
 
@@ -417,8 +425,7 @@ const HuntRunComponent = ({ queryRef, runId }: { queryRef: PreloadedQuery<HuntRu
     <>
       <Breadcrumbs elements={[
         { label: t_i18n('Threat hunting'), link: '/dashboard/hunts' },
-        { label: hunt.name, link: `/dashboard/hunts/${hunt.hunt_id}` },
-        { label: nsdt(hunt.created_at), current: true },
+        { label: hunt.name, current: true },
       ]}
       />
       <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start', justifyContent: 'space-between', mb: 2.5 }}>
@@ -427,9 +434,6 @@ const HuntRunComponent = ({ queryRef, runId }: { queryRef: PreloadedQuery<HuntRu
             <TitleMainEntity>{hunt.name}</TitleMainEntity>
             {hunt.hunt_status !== 'completed' && (
               <Tag label={t_i18n(huntStatusLabel(hunt.hunt_status))} severity={huntStatusSeverity(hunt.hunt_status)} />
-            )}
-            {hunt.hunt_verdict && (
-              <Tag label={`${t_i18n('Verdict')}: ${t_i18n(huntVerdictLabel(hunt.hunt_verdict))}`} severity={huntVerdictSeverity(hunt.hunt_verdict)} />
             )}
           </Stack>
           <Text variant="content-compact" as="p" className="mt-1 text-default-secondary">
@@ -441,18 +445,45 @@ const HuntRunComponent = ({ queryRef, runId }: { queryRef: PreloadedQuery<HuntRu
                 {' · '}
               </>
             )}
-            {[t_i18n(huntPeriodLabel(hunt.hunt_period_days)), sourceNames.join(', '), nsdt(hunt.created_at)].filter(Boolean).join(' · ')}
+            {/* Once it is searched, the summary tells the period. */}
+            {[waiting ? t_i18n(huntPeriodLabel(hunt.hunt_period_days)) : null, sourceNames.join(', ')].filter(Boolean).join(' · ')}
           </Text>
         </Box>
         <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+          {runs.length > 1 ? (
+            <Menu>
+              <MenuTrigger asChild>
+                <Button variant="tertiary" endIcon={<Icon name="chevron-down" size={16} />} aria-label={t_i18n('Choose a run')}>{nsdt(hunt.created_at)}</Button>
+              </MenuTrigger>
+              <MenuContent align="end" style={{ maxWidth: 'none', whiteSpace: 'nowrap' }}>
+                {runs.map((run) => (
+                  <MenuItem key={run.id} selected={run.id === hunt.id} onSelect={() => navigate(`/dashboard/hunts/${hunt.hunt_id}/runs/${run.id}`)}>
+                    <Stack direction="row" spacing={3} sx={{ alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                      <span>{nsdt(run.created_at)}</span>
+                      <HuntResultCell status={run.hunt_status} matchedCount={run.hunt_matched_count} hostsCount={run.hunt_hosts_count} />
+                    </Stack>
+                  </MenuItem>
+                ))}
+              </MenuContent>
+            </Menu>
+          ) : <Text variant="content-compact" as="span" className="flex items-center px-2 text-default-secondary">{nsdt(hunt.created_at)}</Text>}
+          {hunt.hunt_status === 'running' ? (
+            <Button variant="secondary" onClick={() => setCancelOpen(true)}>{t_i18n('Cancel run')}</Button>
+          ) : (
+            <Button variant="secondary" startIcon={<Icon name="refresh-cw" size={16} />} onClick={() => rerun(hunt.id)} disabled={running || rerunning}>
+              {t_i18n('Run again')}
+            </Button>
+          )}
           <Menu>
             <MenuTrigger asChild>
               <IconButton priority="secondary" aria-label={t_i18n('More actions')} icon={<Icon name="ellipsis-vertical" size={16} />} />
             </MenuTrigger>
             <MenuContent align="end">
+              <MenuItem onSelect={() => setDetailsOpen(true)}>{t_i18n('Hunt details')}</MenuItem>
+              <MenuItem onSelect={() => setLaunchOpen(true)} disabled={running || hunt.inputs.length === 0}>{t_i18n('Run with other settings')}</MenuItem>
               {matchedEntityIds.length > 0 && (
                 <Security needs={[INVESTIGATION_INUPDATE]}>
-                  <MenuItem onSelect={createInvestigation} disabled={creatingInvestigation}>
+                  <MenuItem onSelect={createInvestigation} disabled={loadingLinks || creatingInvestigation}>
                     {t_i18n('Create investigation')}
                   </MenuItem>
                 </Security>
@@ -463,37 +494,18 @@ const HuntRunComponent = ({ queryRef, runId }: { queryRef: PreloadedQuery<HuntRu
                 style={{ color: theme.palette.error.main }}
                 onSelect={() => setDeleteOpen(true)}
               >
-                {t_i18n('Delete')}
+                {t_i18n('Delete this run')}
               </MenuItem>
             </MenuContent>
           </Menu>
-          {hunt.hunt_status === 'running' && (
-            <Button variant="secondary" onClick={() => setCancelOpen(true)}>{t_i18n('Cancel run')}</Button>
-          )}
-          <Button variant="secondary" startIcon={<Icon name="refresh-cw" size={16} />} onClick={rerun} disabled={running || rerunning}>
-            {t_i18n('Run again')}
-          </Button>
-          {sightingsCount > 0 && (
-            <Text variant="content-compact" as="span" className="flex items-center gap-1 px-2 text-default-secondary">
-              <Icon name="circle-check" size={16} className="text-feedback-success-primary" />
-              {t_i18n('{count, plural, one {# sighting recorded} other {# sightings recorded}}', { values: { count: sightingsCount } })}
-            </Text>
-          )}
-          {sightingsCount === 0 && matchedEntityIds.length > 0 && (
-            <Security needs={[KNOWLEDGE_KNHUNT]}>
-              <Button variant="secondary" onClick={recordSightings} disabled={running || creatingSightings}>
-                {t_i18n('Record sightings')}
-              </Button>
-            </Security>
-          )}
         </Stack>
       </Stack>
       <Stack spacing={3} sx={{ pb: 3 }}>
-        {refusal?.action === 'rerun' && (
+        {rerunRefusal && (
           <Alert
             severity="error"
-            title={refusal.message}
-            description={refusal.retryAt ? t_i18n('You can try again after {date}.', { values: { date: nsdt(refusal.retryAt) } }) : undefined}
+            title={rerunRefusal.message}
+            description={rerunRefusal.retryAt ? t_i18n('You can try again after {date}.', { values: { date: nsdt(rerunRefusal.retryAt) } }) : undefined}
           />
         )}
         {hunt.hunt_details_deleted_at && (
@@ -511,19 +523,34 @@ const HuntRunComponent = ({ queryRef, runId }: { queryRef: PreloadedQuery<HuntRu
             items={hunt.items}
             queries={hunt.queries}
             approving={approving}
-            refusal={refusal?.action === 'approve' ? refusal.message : null}
+            refusal={approveRefusal}
             onApprove={approve}
             onCancel={() => setCancelOpen(true)}
           />
         )}
-        {!waiting && <HuntSummary hunt={hunt} />}
-        <HuntSkippedList skipped={hunt.skipped} count={hunt.skipped_count} />
-        {!waiting && !detailsDeleted && hunt.items.length > 0 && (
-          <HuntValues runId={hunt.id} executions={hunt.executions} items={hunt.items} onOpenMatch={setSelectedMatch} />
+        {!waiting && (
+          <HuntSummary hunt={hunt}>
+            {hunt.hunt_sighting_ids.length === 0 && matchedEntityIds.length > 0 && !running && (
+              <Button variant="secondary" size="small" onClick={recordSightings} disabled={creatingSightings}>{t_i18n('Record sightings')}</Button>
+            )}
+          </HuntSummary>
         )}
-        {!detailsDeleted && <HuntSources executions={hunt.executions} />}
+        {/* Before approving, what is left out is said in full. After, it is with the details of the hunt. */}
+        {waiting && <HuntSkippedList skipped={hunt.skipped} count={hunt.skipped_count} />}
+        {!waiting && !detailsDeleted && hunt.items.length > 0 && (
+          <HuntTriage runId={hunt.id} executions={hunt.executions} items={hunt.items} />
+        )}
       </Stack>
-      <HuntMatchDrawer match={selectedMatch} onClose={() => setSelectedMatch(null)} />
+      <HuntLaunchDialog open={launchOpen} inputIds={hunt.inputs.map(({ entity_id }) => entity_id)} onClose={() => setLaunchOpen(false)} />
+      <Drawer open={detailsOpen} onClose={() => setDetailsOpen(false)} title={t_i18n('Hunt details')} size="medium">
+        <>
+          <Stack spacing={4}>
+            {hunt.hunt && <HuntDetails data={hunt.hunt} />}
+            <HuntSkippedList skipped={hunt.skipped} count={hunt.skipped_count} />
+            {!detailsDeleted && <HuntSources executions={hunt.executions} />}
+          </Stack>
+        </>
+      </Drawer>
       <Dialog open={cancelOpen && canCancelHunt(hunt.hunt_status)} onOpenChange={(isOpen) => !isOpen && setCancelOpen(false)}>
         <DialogContent size="sm">
           <DialogTitle>

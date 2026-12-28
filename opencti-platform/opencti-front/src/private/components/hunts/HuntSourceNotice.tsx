@@ -28,7 +28,7 @@ const HuntSourceNotice = () => {
         <Icon name="satellite-dish" size={20} />
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Text variant="content-base-bold" as="p">
-            {inactive ? t_i18n('Your hunt sources are not running') : t_i18n('Connect a source to start hunting')}
+            {inactive ? t_i18n('Your hunt platforms are not running') : t_i18n('Connect a platform to start hunting')}
           </Text>
           <Text variant="content-compact" as="p" className="text-default-secondary">
             {inactive

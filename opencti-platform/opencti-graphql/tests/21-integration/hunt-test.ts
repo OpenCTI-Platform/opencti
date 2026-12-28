@@ -94,8 +94,11 @@ const REGISTER_QUERY = gql`
 const LIST_QUERY = gql`
   query HuntRuns($first: Int, $search: String) { huntRuns(first: $first, search: $search) { edges { node { id name } } } }
 `;
+const LATEST_QUERY = gql`
+  query LatestHuntRuns($filters: FilterGroup) { huntRuns(first: 10, filters: $filters) { edges { node { id } } } }
+`;
 const LAST_QUERY = gql`
-  query HuntRunLast($entity_id: ID!) { huntRunLast(entity_id: $entity_id) { id } }
+  query HuntRunLast($entity_id: ID!) { huntRunLast(entity_id: $entity_id) { id saw(entity_id: $entity_id) } }
 `;
 const DELETE_QUERY = gql`
   mutation HuntRunDelete($id: ID!) { huntRunDelete(id: $id) }
@@ -203,6 +206,17 @@ describe('Threat hunting', () => {
     const run = await launchHunt(testContext, user, input);
     huntIds.add(run.hunt_id);
     return run;
+  };
+  const lastOf = async (id: string) => (await queryAsAdminWithSuccess({ query: LAST_QUERY, variables: { entity_id: id } })).data?.huntRunLast;
+  // The runs the list of hunts shows for a hunt.
+  const latestOf = async (huntId: string) => {
+    const filters = {
+      mode: 'and',
+      filters: [{ key: ['hunt_id'], values: [huntId], operator: 'eq', mode: 'or' }, { key: ['hunt_latest'], values: ['true'], operator: 'eq', mode: 'or' }],
+      filterGroups: [],
+    };
+    const { data } = await queryAsAdminWithSuccess({ query: LATEST_QUERY, variables: { filters } });
+    return data?.huntRuns.edges.map(({ node }: { node: { id: string } }) => node.id);
   };
   const readSighting = async (id: string) => (await queryAsAdminWithSuccess({ query: SIGHTING_READ, variables: { id } })).data?.stixSightingRelationship;
   // The sighting of the test indicator in the EDR.
@@ -436,8 +450,23 @@ describe('Threat hunting', () => {
       expect(run).toMatchObject({ hunt_status: 'completed', hunt_verdict: 'to_review', hunt_matched_count: 1, hunt_hosts_count: 2 });
       expect(run.hunt_completed_at).toBeTruthy();
       expect(run.executions).toHaveLength(2);
-      const last = await queryAsAdminWithSuccess({ query: LAST_QUERY, variables: { entity_id: created.report } });
-      expect(last.data?.huntRunLast.id).toEqual(runId);
+      expect((await lastOf(created.report)).id).toEqual(runId);
+    });
+
+    it('should answer for each object the report holds, seen or not', async () => {
+      expect(await lastOf(created.indicator)).toEqual({ id: runId, saw: true });
+      expect(await lastOf(created.observable)).toEqual({ id: runId, saw: false });
+      expect(await lastOf(created.sigma)).toBeNull();
+    });
+
+    it('should list a hunt once, by its latest run', async () => {
+      const { hunt_id: huntId } = await storedRun(runId);
+      const again = await rerunHuntRun(testContext, ADMIN_USER, runId);
+      expect(await latestOf(huntId)).toEqual([again.id]);
+      // Still searching: it does not answer for the indicator yet.
+      expect((await lastOf(created.indicator)).id).toBe(runId);
+      await queryAsAdminWithSuccess({ query: DELETE_QUERY, variables: { id: again.id } });
+      expect(await latestOf(huntId)).toEqual([runId]);
     });
 
     it('should record one sighting, even of an object the connector cannot read, without host names', async () => {

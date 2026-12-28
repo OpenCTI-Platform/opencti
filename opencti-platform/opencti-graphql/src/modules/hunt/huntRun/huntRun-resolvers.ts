@@ -47,6 +47,7 @@ const huntRunResolvers: Resolvers = {
       return executions.map((execution) => ({ ...execution, source_name: names.get(execution.source_id) ?? execution.source_id }));
     },
     inputs: (run, _, context) => huntInputsOf(context, context.user, storedRun(run)),
+    saw: (run, { entity_id }) => (storedRun(run).hunt_seen_ids ?? []).includes(entity_id),
     hunt_sighting_ids: (run) => storedRun(run).hunt_sighting_ids ?? [],
   },
   HuntItem: {

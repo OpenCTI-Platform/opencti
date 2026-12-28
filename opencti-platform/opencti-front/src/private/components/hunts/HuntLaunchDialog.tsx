@@ -189,9 +189,6 @@ const HuntLaunchForm = ({ inputIds, onClose }: HuntLaunchFormProps) => {
       <DialogBody>
         <Stack spacing={3}>
           <Box>
-            <Text variant="content-compact" as="p" className="mb-2">
-              {t_i18n('Search for {count, plural, one {# item} other {# items}} from the selection.', { values: { count: observablesCount + rulesCount } })}
-            </Text>
             <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
               {groupKinds(huntPreview?.kinds ?? []).map(([label, count]) => (
                 <Tag key={label} label={t_i18n(label, { values: { count } })} />
@@ -239,7 +236,7 @@ const HuntLaunchForm = ({ inputIds, onClose }: HuntLaunchFormProps) => {
           <Box>
             <Text variant="title-sm" as="p" className="mb-2">{t_i18n('Security platforms')}</Text>
             {huntSources.length === 0 && (
-              <Alert severity="info" title={t_i18n('No hunting source yet. An administrator deploys a hunt connector, such as Elastic Hunt, for each platform to search.')} />
+              <Alert severity="info" title={t_i18n('No platform to hunt on yet. An administrator deploys a hunt connector, such as Elastic Hunt, for each platform to search.')} />
             )}
             <Stack spacing={1}>
               {huntSources.map((source) => (
@@ -282,16 +279,9 @@ const HuntLaunchForm = ({ inputIds, onClose }: HuntLaunchFormProps) => {
           )}
         </Stack>
       </DialogBody>
-      <DialogFooter className="justify-between">
-        <Text variant="content-caption">
-          {t_i18n('{items, plural, one {# item} other {# items}} · {sources, plural, one {# source} other {# sources}}', {
-            values: { items: observablesCount + rulesCount, sources: selectedSources.length },
-          })}
-        </Text>
-        <Stack direction="row" spacing={1}>
-          <Button variant="secondary" onClick={onClose}>{t_i18n('Cancel')}</Button>
-          <Button onClick={launch} disabled={!canLaunch}>{t_i18n('Launch hunt')}</Button>
-        </Stack>
+      <DialogFooter>
+        <Button variant="secondary" onClick={onClose}>{t_i18n('Cancel')}</Button>
+        <Button onClick={launch} disabled={!canLaunch}>{t_i18n('Launch hunt')}</Button>
       </DialogFooter>
     </>
   );

@@ -16,6 +16,7 @@ import EntityStixSightingRelationships from '../../events/stix_sighting_relation
 import ErrorNotFound from '../../../../components/ErrorNotFound';
 import FileManager from '../../common/files/FileManager';
 import StixDomainObjectHeader from '../../common/stix_domain_objects/StixDomainObjectHeader';
+import HuntButton from '@components/hunts/HuntButton';
 import StixDomainObjectMain from '@components/common/stix_domain_objects/StixDomainObjectMain';
 import StixCoreObjectOrStixCoreRelationshipContainers from '../../common/containers/StixCoreObjectOrStixCoreRelationshipContainers';
 import { useFormatter } from '../../../../components/i18n';
@@ -100,6 +101,7 @@ const RootIndicator = ({ indicatorId, queryRef }: RootIndicatorProps) => {
   const basePath = PATH_INDICATOR(indicatorId);
   const link = `${basePath}/knowledge`;
   const paddingRight = getPaddingRight(location.pathname, basePath, false);
+  const isKnowledgeOrContent = location.pathname.includes('knowledge') || location.pathname.includes('content');
   return (
     <CreateRelationshipContextProvider>
       {indicator ? (
@@ -112,7 +114,6 @@ const RootIndicator = ({ indicatorId, queryRef }: RootIndicatorProps) => {
           />
           <StixDomainObjectHeader
             entityType="Indicator"
-            enableHunt
             stixDomainObject={indicator}
             EditComponent={(
               <Security needs={[KNOWLEDGE_KNUPDATE]}>
@@ -139,6 +140,7 @@ const RootIndicator = ({ indicatorId, queryRef }: RootIndicatorProps) => {
           <StixDomainObjectMain
             entity={indicator}
             basePath={basePath}
+            extraActions={!isKnowledgeOrContent && <HuntButton entityId={indicator.id} />}
             pages={{
               overview: <Indicator indicatorData={indicator} />,
               knowledge: (

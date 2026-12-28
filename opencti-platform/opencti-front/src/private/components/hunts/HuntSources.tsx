@@ -53,7 +53,7 @@ const HuntSources = ({ executions }: { executions: ReadonlyArray<HuntExecutionVi
                     <React.Fragment key={kind}>
                       <Text variant="content-caption" className="text-default-secondary">{t_i18n(huntKindLabel(kind))}</Text>
                       <Text variant="content-caption" style={{ fontFamily: 'monospace' }}>
-                        {fields.length > 0 ? fields.join(', ') : t_i18n('Not searchable in this source')}
+                        {fields.length > 0 ? fields.join(', ') : t_i18n('Not searchable on this platform')}
                       </Text>
                     </React.Fragment>
                   ))}

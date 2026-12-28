@@ -6,6 +6,7 @@ import { RootStixCyberObservableQuery } from '@components/observations/stix_cybe
 import { GraphQLSubscriptionConfig } from 'relay-runtime';
 import { RootStixCyberObservableSubscription } from '@components/observations/stix_cyber_observables/__generated__/RootStixCyberObservableSubscription.graphql';
 import useForceUpdate from '@components/common/bulk/useForceUpdate';
+import HuntButton from '@components/hunts/HuntButton';
 import StixDomainObjectMain from '@components/common/stix_domain_objects/StixDomainObjectMain';
 import StixCoreObjectContentRoot from '../../common/stix_core_objects/StixCoreObjectContentRoot';
 import StixCyberObservable from './StixCyberObservable';
@@ -95,6 +96,7 @@ const RootStixCyberObservable = ({ observableId, queryRef }: RootStixCyberObserv
 
   const basePath = PATH_OBSERVABLE(observableId);
   const paddingRight = getPaddingRight(location.pathname, basePath, false);
+  const isKnowledgeOrContent = location.pathname.includes('knowledge') || location.pathname.includes('content');
   const link = `${basePath}/knowledge`;
 
   return (
@@ -119,6 +121,7 @@ const RootStixCyberObservable = ({ observableId, queryRef }: RootStixCyberObserv
           <StixDomainObjectMain
             entity={stixCyberObservable}
             basePath={basePath}
+            extraActions={!isKnowledgeOrContent && <HuntButton entityId={stixCyberObservable.id} />}
             pages={{
               overview: (
                 <StixCyberObservable

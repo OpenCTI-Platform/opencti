@@ -99,10 +99,21 @@ export const findHuntRunPaginated = async (context: AuthContext, user: AuthUser,
   return pageEntitiesConnection<BasicStoreEntityHuntRun>(context, user, [ENTITY_TYPE_HUNT_RUN], args);
 };
 
-// The last hunt launched directly from an entity, for the "last hunted" line of its page.
+// The last hunt that answers for an entity: launched from it, in any state, or ended after searching it from elsewhere, such as a report.
 export const findLastHuntRunOf = async (context: AuthContext, user: AuthUser, entityId: string) => {
   enforceEnableFeatureFlag(THREAT_HUNTING_FEATURE_FLAG);
-  const filters = addFilter(undefined, 'hunt_input_ids', [entityId]);
+  const filters = {
+    mode: FilterMode.Or,
+    filters: [{ key: ['hunt_input_ids'], values: [entityId], operator: FilterOperator.Eq, mode: FilterMode.Or }],
+    filterGroups: [{
+      mode: FilterMode.And,
+      filters: [
+        { key: ['hunt_searched_ids'], values: [entityId], operator: FilterOperator.Eq, mode: FilterMode.Or },
+        { key: ['hunt_status'], values: [HuntStatus.Completed, HuntStatus.Partial], operator: FilterOperator.Eq, mode: FilterMode.Or },
+      ],
+      filterGroups: [],
+    }],
+  };
   const { edges } = await pageEntitiesConnection<BasicStoreEntityHuntRun>(context, user, [ENTITY_TYPE_HUNT_RUN], {
     first: 1, filters, orderBy: 'created_at', orderMode: OrderingMode.Desc,
   });
@@ -328,12 +339,48 @@ const carryVerdicts = async (context: AuthContext, { run, details, verdicts }: H
   });
 };
 
+const sourceIdsOf = (items: Array<Pick<HuntItem, 'sources'>>) => {
+  return Array.from(new Set(items.flatMap(({ sources }) => sources.map(({ entity_id }) => entity_id))));
+};
+
+const seenIdsOf = (items: ReturnType<typeof huntItemsOf>) => sourceIdsOf(items.filter(({ outcome }) => outcome === HuntItemOutcome.Seen));
+
+// Exactly one run answers for a hunt in the list of hunts. Recomputed when a run is added or removed, one change at a time.
+const refreshLatestRun = async (context: AuthContext, huntId: string) => {
+  const lock = await lockResources([`hunt-latest-run-${huntId}`]);
+  try {
+    const ofHunt = addFilter(undefined, 'hunt_id', [huntId]);
+    const { edges } = await pageEntitiesConnection<BasicStoreEntityHuntRun>(context, SYSTEM_USER, [ENTITY_TYPE_HUNT_RUN], {
+      first: 1, filters: ofHunt, orderBy: 'created_at', orderMode: OrderingMode.Desc,
+    });
+    const latest = edges[0]?.node;
+    if (!latest) return;
+    const marked = await fullEntitiesList<BasicStoreEntityHuntRun>(context, SYSTEM_USER, [ENTITY_TYPE_HUNT_RUN], {
+      filters: addFilter(ofHunt, 'hunt_latest', ['true']),
+    });
+    for (const run of marked.filter(({ internal_id }) => internal_id !== latest.internal_id)) {
+      await patchAttribute(context, SYSTEM_USER, run.internal_id, ENTITY_TYPE_HUNT_RUN, { hunt_latest: false });
+    }
+    if (!latest.hunt_latest) await patchAttribute(context, SYSTEM_USER, latest.internal_id, ENTITY_TYPE_HUNT_RUN, { hunt_latest: true });
+  } finally {
+    await lock.unlock();
+  }
+};
+
 const finish = async (context: AuthContext, state: HuntRunState) => {
   await carryVerdicts(context, state);
   const { run, details } = state;
   const ended = { ...run, hunt_status: HuntStatus.Completed, hunt_verdicts: JSON.stringify(state.verdicts) };
-  const { status, matched, hosts, verdict } = huntRunEndOf(huntItemsOf(ended, details));
-  await state.save({ hunt_status: status, hunt_verdict: verdict, hunt_matched_count: matched, hunt_hosts_count: hosts, hunt_completed_at: new Date() });
+  const items = huntItemsOf(ended, details);
+  const { status, matched, hosts, verdict } = huntRunEndOf(items);
+  await state.save({
+    hunt_seen_ids: seenIdsOf(items),
+    hunt_status: status,
+    hunt_verdict: verdict,
+    hunt_matched_count: matched,
+    hunt_hosts_count: hosts,
+    hunt_completed_at: new Date(),
+  });
   addHuntTelemetryCount(status === HuntStatus.Failed ? TELEMETRY_GAUGE_HUNT_FAILED : TELEMETRY_GAUGE_HUNT_COMPLETED);
   if (matched > 0) addHuntTelemetryCount(TELEMETRY_GAUGE_HUNT_WITH_MATCHES);
 };
@@ -423,6 +470,8 @@ export const launchHunt = async (context: AuthContext, user: AuthUser, input: Hu
       hunt_period_start: new Date(end.getTime() - periodDays * DAY_MS),
       hunt_period_end: end,
       hunt_input_ids: inputs.map((entity) => entity.id),
+      hunt_searched_ids: sourceIdsOf(items),
+      hunt_latest: true,
       hunt_source_ids: sources.map(({ id }) => id),
       hunt_details: JSON.stringify(details),
       hunt_observables_count: values.length,
@@ -437,6 +486,7 @@ export const launchHunt = async (context: AuthContext, user: AuthUser, input: Hu
     await release();
     throw err;
   }
+  await refreshLatestRun(context, run.hunt_id);
   addHuntLaunchTelemetry(input.entry_point, trigger, { sigma: rules.some(({ kind }) => kind === 'sigma'), native: rules.some(({ kind }) => isNativeLanguage(kind)) });
   await withRun(context, run.internal_id, async (state) => {
     if (state.run.hunt_status === HuntStatus.Preparing) {
@@ -498,8 +548,16 @@ export const cancelHuntRun = async (context: AuthContext, user: AuthUser, id: st
     if (!isHuntRunActive(run.hunt_status)) throw FunctionalError('This hunt is already finished', { id, status: run.hunt_status });
     await deleteRunWorks(context, details);
     // What was already reported stays, with its sightings.
-    const { matched, hosts, verdict } = huntRunEndOf(huntItemsOf({ ...run, hunt_status: HuntStatus.Cancelled }, details));
-    await state.save({ hunt_status: HuntStatus.Cancelled, hunt_verdict: verdict, hunt_matched_count: matched, hunt_hosts_count: hosts, hunt_completed_at: new Date() });
+    const items = huntItemsOf({ ...run, hunt_status: HuntStatus.Cancelled }, details);
+    const { matched, hosts, verdict } = huntRunEndOf(items);
+    await state.save({
+      hunt_seen_ids: seenIdsOf(items),
+      hunt_status: HuntStatus.Cancelled,
+      hunt_verdict: verdict,
+      hunt_matched_count: matched,
+      hunt_hosts_count: hosts,
+      hunt_completed_at: new Date(),
+    });
   });
   await auditRun(user, target, 'cancels hunt');
   return loadRun(context, user, id);
@@ -513,13 +571,18 @@ export const rerunHuntRun = async (context: AuthContext, user: AuthUser, id: str
   return launchHunt(context, user, { input_ids: run.hunt_input_ids, period_days: run.hunt_period_days, source_ids: sourceIds, entry_point: HuntEntryPoint.Rerun });
 };
 
-export const deleteHuntRun = async (context: AuthContext, user: AuthUser, id: string) => {
-  const run = await loadRun(context, user, id);
+const removeRun = async (context: AuthContext, user: AuthUser, run: BasicStoreEntityHuntRun) => {
   await deleteRunWorks(context, huntDetailsOf(run));
   await deleteInternalObject(context, user, run.internal_id, ENTITY_TYPE_HUNT_RUN, {
     // The hosts, users and queries stay out of the audit log.
     auditLogContextSanitizer: (deleted) => ({ name: (deleted as unknown as BasicStoreEntityHuntRun).name }),
   });
+};
+
+export const deleteHuntRun = async (context: AuthContext, user: AuthUser, id: string) => {
+  const run = await loadRun(context, user, id);
+  await removeRun(context, user, run);
+  await refreshLatestRun(context, run.hunt_id);
   return id;
 };
 
@@ -530,7 +593,7 @@ export const deleteHunt = async (context: AuthContext, user: AuthUser, id: strin
   await stixDomainObjectDelete(context, user, hunt.internal_id, ENTITY_TYPE_HUNT);
   const runs = await fullEntitiesList<BasicStoreEntityHuntRun>(context, SYSTEM_USER, [ENTITY_TYPE_HUNT_RUN], { filters: addFilter(undefined, 'hunt_id', [hunt.internal_id]) });
   for (const run of runs) {
-    await deleteHuntRun(context, SYSTEM_USER, run.internal_id);
+    await removeRun(context, SYSTEM_USER, run);
   }
   return hunt.internal_id;
 };
