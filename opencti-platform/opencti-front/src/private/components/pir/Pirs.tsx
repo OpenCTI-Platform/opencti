@@ -21,6 +21,7 @@ import { Pirs_PirsFragment$data } from './__generated__/Pirs_PirsFragment.graphq
 import { Pirs_PirFragment$data } from './__generated__/Pirs_PirFragment.graphql';
 import PirCreation from './pir_form/PirCreation';
 import PirCriteriaDisplay from './PirCriteriaDisplay';
+import PirCriteriaNames from './PirCriteriaNames';
 import { useFormatter } from '../../../components/i18n';
 import useConnectedDocumentModifier from '../../../utils/hooks/useConnectedDocumentModifier';
 import { emptyFilterGroup, useBuildEntityTypeBasedFilterContext } from '../../../utils/filters/filtersUtils';
@@ -51,6 +52,7 @@ const pirFragment = graphql`
     }
     pir_filters
     pir_criteria {
+      name
       rules {
         filters
       }
@@ -189,7 +191,10 @@ const Pirs = () => {
       id: 'criteria',
       label: 'Criteria',
       percentWidth: 33,
-      render: ({ pir_criteria }: Pirs_PirFragment$data) => {
+      render: ({ pir_type, pir_criteria }: Pirs_PirFragment$data) => {
+        if (pir_type === 'THREAT_CUSTOM') {
+          return <PirCriteriaNames names={pir_criteria.map(({ name }) => name)} />;
+        }
         const criteria = pirCriteriaToFilterGroups(pir_criteria);
         return <PirCriteriaDisplay criteria={criteria} size="small" />;
       },

@@ -27,7 +27,8 @@ import { minutesBetweenDates, streamEventIdToDate, stringFormatMinutes } from '.
 import PirCriteriaDisplay from '../PirCriteriaDisplay';
 import type { Theme } from '../../../../components/Theme';
 import CardAccordion from '../../../../components/common/card/CardAccordion';
-import { pirCriteriaToFilterGroups } from '../pir-criteria-utils';
+import { pirCriteriaToCustomCriteria, pirCriteriaToFilterGroups } from '../pir-criteria-utils';
+import PirCriteriaList from '../PirCriteriaList';
 import Tag from '@common/tag/Tag';
 import Label from '../../../../components/common/label/Label';
 import PirOverviewRescan from './PirOverviewRescan';
@@ -44,8 +45,15 @@ const detailsFragment = graphql`
       name
     }
     pir_filters
+    pir_type
     pir_criteria {
+      id
+      name
+      mode
+      entity_types_to_flag
       rules {
+        kind
+        relationship_side
         filters
       }
     }
@@ -150,7 +158,9 @@ const PirOverviewDetails = ({ data, dataStream }: PirOverviewDetailsProps) => {
           </div>
           <div>
             <Label>{t_i18n('Criteria')}</Label>
-            <PirCriteriaDisplay criteria={criteria} full />
+            {pir.pir_type === 'THREAT_CUSTOM'
+              ? <PirCriteriaList criteria={pirCriteriaToCustomCriteria(pir.pir_criteria)} />
+              : <PirCriteriaDisplay criteria={criteria} full />}
           </div>
         </div>
       </CardAccordion>

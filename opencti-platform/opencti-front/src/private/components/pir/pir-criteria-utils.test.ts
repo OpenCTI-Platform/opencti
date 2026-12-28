@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { pirContainerObjectsFilters, pirCriteriaToFilterGroups, pirDisplayableFilterGroups, pirExplanationsToFilterGroups } from './pir-criteria-utils';
+import {
+  pirContainerObjectsFilters,
+  pirCriteriaToCustomCriteria,
+  pirCriteriaToFilterGroups,
+  pirDisplayableFilterGroups,
+  pirExplanationsToFilterGroups,
+} from './pir-criteria-utils';
 import { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
 
 /**
@@ -171,5 +177,32 @@ describe('pirContainerObjectsFilters()', () => {
 
     expect(keys(['france'])).toEqual([['ids'], ['regardingOf']]);
     expect(keys([])).toEqual([['regardingOf']]);
+  });
+});
+
+describe('pirCriteriaToCustomCriteria()', () => {
+  it('reads stored criteria as the creation form holds them', () => {
+    const filters = JSON.stringify({
+      mode: 'and',
+      filters: [{ key: ['entity_type'], values: ['uses'], operator: 'eq', mode: 'or' }],
+      filterGroups: [],
+    });
+
+    const [criterion] = pirCriteriaToCustomCriteria([{
+      id: 'criterion-1',
+      name: 'Ransomware',
+      mode: 'or',
+      entity_types_to_flag: ['Malware'],
+      rules: [
+        { kind: 'relationship', relationship_side: 'to', filters },
+        { kind: 'entity', relationship_side: null, filters },
+      ],
+    }]);
+
+    expect(criterion).toMatchObject({ id: 'criterion-1', name: 'Ransomware', mode: 'or', entityTypesToFlag: ['Malware'] });
+    expect(criterion.rules.map(({ kind, relationship_side }) => [kind, relationship_side]))
+      .toEqual([['relationship', 'to'], ['entity', 'from']]);
+    // The relationship type is shown as such, not as an entity type.
+    expect(criterion.rules.map(({ filters: group }) => group.filters[0].key)).toEqual(['relationship_type', 'entity_type']);
   });
 });
