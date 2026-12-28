@@ -4,6 +4,7 @@ const mockRedisGet = vi.fn();
 const mockRedisSet = vi.fn();
 const mockPipeline = { zcount: vi.fn(), zrange: vi.fn(), exec: vi.fn() };
 const mockRedisPipeline = vi.fn(() => mockPipeline);
+const mockRedisTx = vi.fn();
 
 vi.mock('../../../../src/database/redis', () => ({
   getClientBase: () => ({
@@ -11,10 +12,15 @@ vi.mock('../../../../src/database/redis', () => ({
     set: mockRedisSet,
     pipeline: mockRedisPipeline,
   }),
-  redisTx: vi.fn(),
+  redisTx: (...args: unknown[]) => mockRedisTx(...args),
 }));
 
-import { redisGetConnectorsStarts, redisGetManagedConnectorAutoUpgradeStatus, redisSetManagedConnectorAutoUpgradeStatus } from '../../../../src/modules/connector/connector-redis';
+import {
+  redisAddConnectorStart,
+  redisGetConnectorsStarts,
+  redisGetManagedConnectorAutoUpgradeStatus,
+  redisSetManagedConnectorAutoUpgradeStatus,
+} from '../../../../src/modules/connector/connector-redis';
 
 describe('connector Redis', () => {
   beforeEach(() => {
@@ -53,6 +59,18 @@ describe('connector Redis', () => {
 
   // The sorted set semantics (window, trim, expiry) are covered on a real Redis by the integration tests
   describe('connectors starts', () => {
+    it('should fail when a command of the recording transaction fails', async () => {
+      const startedAt = '2026-12-25T09:55:00.000Z';
+      mockRedisTx.mockResolvedValueOnce([[null, 1], [null, 0], [null, 0], [null, 1]]);
+      await expect(redisAddConnectorStart('looping', startedAt)).resolves.toBeUndefined();
+
+      mockRedisTx.mockResolvedValueOnce([[new Error('WRONGTYPE'), undefined], [null, 0], [null, 0], [null, 1]]);
+      await expect(redisAddConnectorStart('looping', startedAt)).rejects.toThrow('WRONGTYPE');
+
+      mockRedisTx.mockResolvedValueOnce(null);
+      await expect(redisAddConnectorStart('looping', startedAt)).rejects.toThrow('No result');
+    });
+
     it('should read the starts of all the connectors in one pipeline', async () => {
       mockPipeline.exec.mockResolvedValue([[null, 12], [null, ['member', '1766656500000']], [null, 0], [null, []]]);
 

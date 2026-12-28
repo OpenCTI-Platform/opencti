@@ -241,6 +241,9 @@ const BUILT_IN_CN_COUNT = BACKGROUND_TASK_QUEUES + 2;
 
 describe('Connector resolver standard behaviour', () => {
   let workId: string;
+  it('should record a start on registration', async () => {
+    expect(await getClientBase().zcard(connectorStartsKey(TEST_CN_ID))).toBeGreaterThan(0);
+  });
   it('should list all connectors', async () => {
     const queryResult = await queryAsUserWithSuccess(USER_CONNECTOR, { query: LIST_CONNECTORS_QUERY, variables: {} });
     expect(queryResult.data.connectors).toBeDefined();
@@ -879,6 +882,7 @@ describe('Capability checks', () => {
 });
 
 afterAll(async () => {
+  const startsKeyBeforeDeletion = await getClientBase().exists(connectorStartsKey(TEST_CN_ID));
   await Promise.all([
     queryAsAdminWithSuccess({ query: DELETE_CONNECTOR_QUERY, variables: { id: TEST_CN_ID } }),
     queryAsAdminWithSuccess({ query: DELETE_CONNECTOR_QUERY, variables: { id: TEST_IMPORT_CN_ID } }),
@@ -888,5 +892,6 @@ afterAll(async () => {
   expect(queryResult.data?.connector).toBeNull();
   // Its heartbeat and its starts are cleaned up as well
   expect(await redisGetConnectorHeartbeat(TEST_CN_ID)).toBeNull();
+  expect(startsKeyBeforeDeletion).toBe(1);
   expect(await getClientBase().exists(connectorStartsKey(TEST_CN_ID))).toBe(0);
 });

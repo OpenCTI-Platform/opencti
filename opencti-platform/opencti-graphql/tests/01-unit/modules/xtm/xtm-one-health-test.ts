@@ -26,12 +26,13 @@ vi.mock('../../../../src/database/raw-file-storage', () => ({ isStorageAlive: vi
 vi.mock('../../../../src/config/tracing', () => ({ meterManager: {} }));
 
 vi.mock('../../../../src/modules/connector/connector-domain', () => ({
-  connectors: vi.fn(),
+  connectorsForCache: vi.fn(),
   findRegularlyPingingConnectors: vi.fn(),
   isConnectorStopped: (connector: any) => connector.manager_requested_status === 'stopped',
 }));
 
 vi.mock('../../../../src/modules/connector/connector-redis', () => ({
+  redisGetConnectorsHeartbeats: vi.fn(async () => new Map()),
   redisGetConnectorsStarts: vi.fn(async () => new Map()),
 }));
 
@@ -39,8 +40,8 @@ vi.mock('../../../../src/modules/connector/connector-redis', () => ({
 
 import { getCachedRabbitmqMetrics } from '../../../../src/database/rabbitmq';
 import { getEngineHealth } from '../../../../src/database/engine';
-import { connectors, findRegularlyPingingConnectors } from '../../../../src/modules/connector/connector-domain';
-import { redisGetConnectorsStarts } from '../../../../src/modules/connector/connector-redis';
+import { connectorsForCache, findRegularlyPingingConnectors } from '../../../../src/modules/connector/connector-domain';
+import { redisGetConnectorsHeartbeats, redisGetConnectorsStarts } from '../../../../src/modules/connector/connector-redis';
 import { buildConnectorsHealth, buildRabbitmqHealth, buildSearchEngineHealth, buildXtmOneHealthSnapshot } from '../../../../src/modules/xtm/one/xtm-one-health';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
 
@@ -74,12 +75,12 @@ describe('XTM One health snapshot', () => {
 
   it('should describe each connector with its liveness, last heartbeat and queued messages', () => {
     const registered = [
-      { id: 'c1', internal_id: 'c1', name: 'MITRE', title: 'MITRE ATT&CK', last_seen_at: '2026-11-20T00:00:00.000Z' },
-      { id: 'c2', internal_id: 'c2', name: 'Stopped', manager_requested_status: 'stopped', catalog_id: 'x', last_seen_at: null },
+      { id: 'c1', internal_id: 'c1', name: 'MITRE', title: 'MITRE ATT&CK' },
+      { id: 'c2', internal_id: 'c2', name: 'Stopped', manager_requested_status: 'stopped', catalog_id: 'x' },
       { id: 'c3', internal_id: 'c3', name: 'Run and terminate' },
       { id: 'built', internal_id: 'built', name: 'Built-in', built_in: true },
     ];
-    const health = buildConnectorsHealth(registered, new Set(['c1', 'c2']), queues);
+    const health = buildConnectorsHealth(registered, new Set(['c1', 'c2']), queues, new Map([['c1', '2026-11-20T00:00:00.000Z']]));
     expect(health).toEqual([
       { id: 'c1', name: 'MITRE ATT&CK', active: true, updated_at: '2026-11-20T00:00:00.000Z', queue_messages: 42 },
       { id: 'c2', name: 'Stopped', active: false, queue_messages: 5 },
@@ -95,7 +96,7 @@ describe('XTM One health snapshot', () => {
 
   it('should leave out a part that cannot be read and still return the others', async () => {
     vi.mocked(getCachedRabbitmqMetrics).mockRejectedValue(new Error('broker unreachable'));
-    vi.mocked(connectors).mockResolvedValue([{ id: 'c1', internal_id: 'c1', name: 'MITRE' }] as any);
+    vi.mocked(connectorsForCache).mockResolvedValue([{ id: 'c1', internal_id: 'c1', name: 'MITRE' }] as any);
     vi.mocked(findRegularlyPingingConnectors).mockResolvedValue([{ internal_id: 'c1' }] as any);
     vi.mocked(getEngineHealth).mockResolvedValue({ status: 'green', allocation: [{ 'disk.percent': '12' }] });
 
@@ -121,7 +122,7 @@ describe('XTM One health snapshot', () => {
     beforeEach(() => {
       vi.mocked(getCachedRabbitmqMetrics).mockRejectedValue(new Error('broker unreachable'));
       vi.mocked(getEngineHealth).mockRejectedValue(new Error('down'));
-      vi.mocked(connectors).mockResolvedValue(registered as any);
+      vi.mocked(connectorsForCache).mockResolvedValue(registered as any);
       vi.mocked(findRegularlyPingingConnectors).mockResolvedValue([{ internal_id: 'looping' }, { internal_id: 'stable' }] as any);
     });
 
@@ -157,8 +158,18 @@ describe('XTM One health snapshot', () => {
       });
     });
 
-    it('should still send the connectors when the starts do not answer in time', async () => {
+    it('should send the last heartbeats even when the starts cannot be read', async () => {
+      vi.mocked(redisGetConnectorsHeartbeats).mockResolvedValueOnce(new Map([['looping', '2026-12-25T09:55:00.000Z']]));
+      vi.mocked(redisGetConnectorsStarts).mockRejectedValueOnce(new Error('redis unreachable'));
+
+      const { connectors: sent } = await buildXtmOneHealthSnapshot(context, user);
+
+      expect(sent?.[0]).toEqual({ id: 'looping', name: 'Looping', active: true, updated_at: '2026-12-25T09:55:00.000Z', queue_messages: 0 });
+    });
+
+    it('should still send the connectors when Redis answers neither the heartbeats nor the starts in time', async () => {
       vi.useFakeTimers();
+      vi.mocked(redisGetConnectorsHeartbeats).mockReturnValueOnce(new Promise(() => {}));
       vi.mocked(redisGetConnectorsStarts).mockReturnValueOnce(new Promise(() => {}));
 
       const pending = buildXtmOneHealthSnapshot(context, user);
@@ -166,14 +177,14 @@ describe('XTM One health snapshot', () => {
 
       const { connectors: sent } = await pending;
       expect(sent).toHaveLength(5);
-      expect(sent?.[0]).not.toHaveProperty('starts_last_hour');
+      expect(sent?.[0]).toEqual({ id: 'looping', name: 'Looping', active: true, queue_messages: 0 });
     });
   });
 
   it('should leave out a part that does not answer in time and still return the others', async () => {
     vi.useFakeTimers();
     vi.mocked(getCachedRabbitmqMetrics).mockResolvedValue({ consumers: 3, queues } as any);
-    vi.mocked(connectors).mockResolvedValue([]);
+    vi.mocked(connectorsForCache).mockResolvedValue([]);
     vi.mocked(findRegularlyPingingConnectors).mockResolvedValue([]);
     vi.mocked(getEngineHealth).mockReturnValue(new Promise(() => {}));
 
@@ -185,7 +196,7 @@ describe('XTM One health snapshot', () => {
 
   it('should return the bare format when nothing can be read', async () => {
     vi.mocked(getCachedRabbitmqMetrics).mockRejectedValue(new Error('down'));
-    vi.mocked(connectors).mockRejectedValue(new Error('down'));
+    vi.mocked(connectorsForCache).mockRejectedValue(new Error('down'));
     vi.mocked(findRegularlyPingingConnectors).mockResolvedValue([]);
     vi.mocked(getEngineHealth).mockRejectedValue(new Error('down'));
 

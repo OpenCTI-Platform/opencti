@@ -2,8 +2,8 @@ import { logApp } from '../../../config/conf';
 import { RABBIT_QUEUE_PREFIX } from '../../../database/utils';
 import { getCachedRabbitmqMetrics } from '../../../database/rabbitmq';
 import { getEngineHealth } from '../../../database/engine';
-import { connectors, findRegularlyPingingConnectors, isConnectorStopped } from '../../connector/connector-domain';
-import { type ConnectorStarts, redisGetConnectorsStarts } from '../../connector/connector-redis';
+import { connectorsForCache, findRegularlyPingingConnectors, isConnectorStopped } from '../../connector/connector-domain';
+import { type ConnectorStarts, redisGetConnectorsHeartbeats, redisGetConnectorsStarts } from '../../connector/connector-redis';
 import { withTimeout } from '../../../telemetry/platformHealthMetrics';
 import type { AuthContext, AuthUser } from '../../../types/user';
 
@@ -60,15 +60,18 @@ export const buildRabbitmqHealth = (stats: { consumers?: number; queues?: Rabbit
   };
 };
 
+const selectReportedConnectors = (registeredConnectors: any[]) => registeredConnectors
+  .filter((connector) => connector && !connector.built_in && connector.id)
+  .slice(0, MAX_CONNECTORS);
+
 export const buildConnectorsHealth = (
   registeredConnectors: any[],
   pingingIds: Set<string>,
   queues: RabbitmqQueue[],
+  heartbeats: Map<string, string>,
 ): XtmOneHealthConnector[] => {
   const messagesByQueue = new Map(queues.map((queue) => [queue.name, toCount(queue.messages)]));
-  return registeredConnectors
-    .filter((connector) => connector && !connector.built_in && connector.id)
-    .slice(0, MAX_CONNECTORS)
+  return selectReportedConnectors(registeredConnectors)
     .map((connector) => {
       const entry: XtmOneHealthConnector = {
         id: connector.id,
@@ -77,8 +80,9 @@ export const buildConnectorsHealth = (
         queue_messages: (messagesByQueue.get(`${RABBIT_QUEUE_PREFIX}push_${connector.id}`) ?? 0)
           + (messagesByQueue.get(`${RABBIT_QUEUE_PREFIX}listen_${connector.id}`) ?? 0),
       };
-      if (connector.last_seen_at) {
-        entry.updated_at = new Date(connector.last_seen_at).toISOString();
+      const lastSeenAt = heartbeats.get(connector.internal_id);
+      if (lastSeenAt) {
+        entry.updated_at = lastSeenAt;
       }
       return entry;
     });
@@ -88,9 +92,9 @@ export const buildConnectorsHealth = (
  * The connectors whose starts are sent: neither stopped on purpose nor declared run and terminate, which start at each run.
  * Unlike `active`, no ping is required: a connector crashing before its first ping has no connector_info.
  */
-export const findStartsReportingIds = (registeredConnectors: any[]): Set<string> => new Set(registeredConnectors
-  .filter((connector) => connector && !connector.built_in && !isConnectorStopped(connector) && connector.connector_info?.run_and_terminate !== true)
-  .map((connector) => connector.id));
+export const findStartsReportingIds = (registeredConnectors: any[]): string[] => selectReportedConnectors(registeredConnectors)
+  .filter((connector) => !isConnectorStopped(connector) && connector.connector_info?.run_and_terminate !== true)
+  .map((connector) => connector.id);
 
 export const addConnectorsStarts = (connectorsHealth: XtmOneHealthConnector[], starts: Map<string, ConnectorStarts>): XtmOneHealthConnector[] => {
   return connectorsHealth.map((connector) => {
@@ -131,20 +135,20 @@ export const buildXtmOneHealthSnapshot = async (context: AuthContext, user: Auth
   if (stats) {
     snapshot.rabbitmq = buildRabbitmqHealth(stats);
   }
-  let startsReportingIds = new Set<string>();
-  const connectorsHealth = await collect('connectors', async () => {
-    const [registeredConnectors, pingingConnectors] = await Promise.all([
-      connectors(context, user),
-      findRegularlyPingingConnectors(context, user),
+  // connectorsForCache reads the stored connectors without their heartbeats: nothing here waits for the Redis reads below
+  const registry = await collect('connectors', () => Promise.all([
+    connectorsForCache(context, user),
+    findRegularlyPingingConnectors(context, user),
+  ]));
+  if (registry) {
+    const [registeredConnectors, pingingConnectors] = registry;
+    // Collected on their own: the connectors are still sent when Redis cannot be read or does not answer in time
+    const [heartbeats, starts] = await Promise.all([
+      collect('connectors_heartbeats', redisGetConnectorsHeartbeats),
+      collect('connectors_starts', () => redisGetConnectorsStarts(findStartsReportingIds(registeredConnectors))),
     ]);
-    startsReportingIds = findStartsReportingIds(registeredConnectors);
     const pingingIds = new Set(pingingConnectors.map((connector) => connector.internal_id));
-    return buildConnectorsHealth(registeredConnectors, pingingIds, stats?.queues ?? []);
-  });
-  if (connectorsHealth) {
-    // Collected on their own: the connectors are still sent when their starts cannot be read
-    const reportingIds = connectorsHealth.map((connector) => connector.id).filter((id) => startsReportingIds.has(id));
-    const starts = await collect('connectors_starts', () => redisGetConnectorsStarts(reportingIds));
+    const connectorsHealth = buildConnectorsHealth(registeredConnectors, pingingIds, stats?.queues ?? [], heartbeats ?? new Map());
     snapshot.connectors = starts ? addConnectorsStarts(connectorsHealth, starts) : connectorsHealth;
   }
   const engineHealth = await collect('search_engine', getEngineHealth);

@@ -102,13 +102,21 @@ export interface ConnectorStarts {
 export const redisAddConnectorStart = async (connectorId: string, startedAt: string) => {
   const key = connectorStartsKey(connectorId);
   const time = new Date(startedAt).getTime();
-  await redisTx(getClientBase(), (tx) => {
+  const results = await redisTx(getClientBase(), (tx) => {
     // Unique member: two replicas can register in the same millisecond
     tx.zadd(key, time, `${time}-${uuidv4()}`);
     tx.zremrangebyscore(key, '-inf', time - CONNECTOR_STARTS_WINDOW_MS);
     tx.zremrangebyrank(key, 0, -(CONNECTOR_STARTS_MAX + 1));
     tx.expire(key, CONNECTOR_STARTS_TTL_SECONDS);
   });
+  // A command failing inside the transaction does not reject it: its error is only in the results
+  if (!results) {
+    throw new Error('No result recording connector start');
+  }
+  const failure = results.find(([error]) => error);
+  if (failure) {
+    throw failure[0];
+  }
 };
 
 // All or nothing: throws when a connector cannot be read, a missing count must never be taken for zero start.
