@@ -14681,13 +14681,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"html-react-parser@npm:6.1.13":
-  version: 6.1.13
-  resolution: "html-react-parser@npm:6.1.13"
+"html-react-parser@npm:6.1.14":
+  version: 6.1.14
+  resolution: "html-react-parser@npm:6.1.14"
   dependencies:
     domhandler: "npm:6.0.1"
     html-dom-parser: "npm:8.1.0"
-    react-property: "npm:2.0.2"
+    react-property: "npm:2.1.1"
     style-to-js: "npm:2.0.2"
   peerDependencies:
     "@types/react": 0.14 || 15 || 16 || 17 || 18 || 19
@@ -14695,7 +14695,7 @@ __metadata:
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/2153f1941cbd1b04635f6b042fe65f8b1e5732d9c895a1e8574f26d5ae266715dfaaf044870002a6c37f4aa9d653e84bdf4e95818f3186e33455cd30606d6be0
+  checksum: 10c0/a5849facbfe2cd6ccc904f476d334c3b53b77a73795754fe5bed05dff20bbe95ff35bf5f6ba9bf595df118644c6bbb198f5399f650a86184bb50ecf50e7da1cf
   languageName: node
   linkType: hard
 
@@ -18682,7 +18682,7 @@ __metadata:
     graphiql: "npm:6.1.2"
     graphql: "npm:17.1.0"
     graphql-ws: "npm:6.5.0"
-    html-react-parser: "npm:6.1.13"
+    html-react-parser: "npm:6.1.14"
     html-to-image: "npm:1.11.13"
     html-to-pdfmake: "npm:2.6.2"
     i18n-auto-translation: "npm:2.2.3"
@@ -20580,10 +20580,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-property@npm:2.0.2":
-  version: 2.0.2
-  resolution: "react-property@npm:2.0.2"
-  checksum: 10c0/27a3dfa68d29d45fc3582552715203291d26c6f1b228fdb6775e7ca19b10753141dbe98a0aa3a4da745b39fcd7427dc2d623055e63742062231ee18692a6f0fa
+"react-property@npm:2.1.1":
+  version: 2.1.1
+  resolution: "react-property@npm:2.1.1"
+  checksum: 10c0/98c0bda17b742007b679b05245701be70a7ab45fb38ed9517fcddbd8816e96a7e50175dae18e6a4ceefe1bfafb1bc47603a70008467339e47564043a936c6207
   languageName: node
   linkType: hard
 
