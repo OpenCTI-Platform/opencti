@@ -1,6 +1,6 @@
 import Box from '@mui/material/Box';
 import { FormikHelpers } from 'formik/dist/types';
-import { Suspense, useEffect, useState } from 'react';
+import { ReactNode, Suspense, useEffect, useMemo, useState } from 'react';
 import { graphql, PreloadedQuery, usePreloadedQuery, useQueryLoader } from 'react-relay';
 import { GraphLink, GraphNode } from '../../../../components/graph/graph.types';
 import { useFormatter } from '../../../../components/i18n';
@@ -77,22 +77,27 @@ export type InvestigationExpandDialogContentProps = {
   onReset: () => void;
 };
 
+export type InvestigationExpandTypeOptionsProps = {
+  links: GraphLink[];
+  selectedIds: string[];
+  children: (targets: FieldOption[], relationships: FieldOption[]) => ReactNode;
+};
+
 // Refs of queries instantiated by the wrapper (bottom of the file).
-type InvestigationExpandDialogContentComponentProps = InvestigationExpandDialogContentProps & {
+type InvestigationExpandTypeOptionsComponentProps = InvestigationExpandTypeOptionsProps & {
   distributionRelQueryRef: PreloadedQuery<InvestigationExpandFormRelDistributionQuery>;
   distributionFromQueryRef: PreloadedQuery<InvestigationExpandFormTargetsDistributionFromQuery>;
   distributionToQueryRef: PreloadedQuery<InvestigationExpandFormTargetsDistributionToQuery>;
 };
 
-const InvestigationExpandDialogContentComponent = ({
+const InvestigationExpandTypeOptionsComponent = ({
   links,
-  selectedNodes,
-  onSubmit,
-  onReset,
+  selectedIds,
+  children,
   distributionRelQueryRef,
   distributionFromQueryRef,
   distributionToQueryRef,
-}: InvestigationExpandDialogContentComponentProps) => {
+}: InvestigationExpandTypeOptionsComponentProps) => {
   const { t_i18n } = useFormatter();
   const { schema } = useAuth();
 
@@ -208,8 +213,8 @@ const InvestigationExpandDialogContentComponent = ({
     // Used to compute the difference between total count returned by
     // the query and what is already displayed in the graph.
     const existingRelsSelected = new Map<string, Set<string>>();
-    selectedNodes.forEach((node) => {
-      const nodeRels = existingRels.get(node.id);
+    selectedIds.forEach((id) => {
+      const nodeRels = existingRels.get(id);
       if (nodeRels) {
         nodeRels.forEach((value, key) => {
           const current = existingRelsSelected.get(key);
@@ -259,7 +264,7 @@ const InvestigationExpandDialogContentComponent = ({
         value: label,
       })),
     );
-  }, [distributionRel, selectedNodes, existingRels, setRelationships]);
+  }, [distributionRel, selectedIds, existingRels, setRelationships]);
 
   useEffect(() => {
     // A map where each key of the Map is a target type and
@@ -269,8 +274,8 @@ const InvestigationExpandDialogContentComponent = ({
     // Used to compute the difference between total count returned by
     // the query and what is already displayed in the graph.
     const existingTargetsSelected = new Map<string, number>();
-    selectedNodes.forEach((node) => {
-      const nodeTargets = existingTargets.get(node.id);
+    selectedIds.forEach((id) => {
+      const nodeTargets = existingTargets.get(id);
       if (nodeTargets) {
         nodeTargets.forEach((value, key) => {
           const current = existingTargetsSelected.get(key);
@@ -337,23 +342,16 @@ const InvestigationExpandDialogContentComponent = ({
   }, [
     distributionFrom,
     distributionTo,
-    selectedNodes,
+    selectedIds,
     existingTargets,
     setTargets,
   ]);
 
-  return (
-    <InvestigationExpandForm
-      onReset={onReset}
-      onSubmit={onSubmit}
-      targets={targets}
-      relationships={relationships}
-    />
-  );
+  return children(targets, relationships);
 };
 
-// Wrapper component that prepares queries.
-const InvestigationExpandDialogContent = (props: InvestigationExpandDialogContentProps) => {
+// Wrapper component that prepares queries: the types of target and of relationship around the given ids, with their counts.
+export const InvestigationExpandTypeOptions = (props: InvestigationExpandTypeOptionsProps) => {
   // Number of relations grouped by type of relation.
   const [distributionRelQueryRef, loadDistributionRelQuery] = useQueryLoader<InvestigationExpandFormRelDistributionQuery>(
     investigationExpandFormRelDistributionQuery,
@@ -370,11 +368,11 @@ const InvestigationExpandDialogContent = (props: InvestigationExpandDialogConten
   );
 
   useEffect(() => {
-    const ids = Array.from(props.selectedNodes).map((node) => node.id);
+    const ids = props.selectedIds;
     loadDistributionRelQuery({ ids });
     loadDistributionFromQuery({ ids });
     loadDistributionToQuery({ ids });
-  }, [props.selectedNodes]);
+  }, [props.selectedIds]);
 
   const Fallback = (
     <Box
@@ -393,7 +391,7 @@ const InvestigationExpandDialogContent = (props: InvestigationExpandDialogConten
     && distributionFromQueryRef
     && distributionToQueryRef ? (
         <Suspense fallback={Fallback}>
-          <InvestigationExpandDialogContentComponent
+          <InvestigationExpandTypeOptionsComponent
             {...props}
             distributionRelQueryRef={distributionRelQueryRef}
             distributionFromQueryRef={distributionFromQueryRef}
@@ -403,6 +401,22 @@ const InvestigationExpandDialogContent = (props: InvestigationExpandDialogConten
       ) : (
         Fallback
       );
+};
+
+const InvestigationExpandDialogContent = ({ links, selectedNodes, onSubmit, onReset }: InvestigationExpandDialogContentProps) => {
+  const selectedIds = useMemo(() => selectedNodes.map((node) => node.id), [selectedNodes]);
+  return (
+    <InvestigationExpandTypeOptions links={links} selectedIds={selectedIds}>
+      {(targets, relationships) => (
+        <InvestigationExpandForm
+          onReset={onReset}
+          onSubmit={onSubmit}
+          targets={targets}
+          relationships={relationships}
+        />
+      )}
+    </InvestigationExpandTypeOptions>
+  );
 };
 
 export default InvestigationExpandDialogContent;

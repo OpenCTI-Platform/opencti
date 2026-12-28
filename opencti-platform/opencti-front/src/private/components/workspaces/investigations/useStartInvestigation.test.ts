@@ -74,6 +74,21 @@ describe('useStartInvestigation', () => {
     expect(mocks.notifyError).not.toHaveBeenCalled();
   });
 
+  it('passes the neighbors to add to the investigation it opens', () => {
+    const { result } = renderHook(() => useStartInvestigation());
+    const expandNeighbors = { entityTypes: ['Malware'], relationshipTypes: ['uses'] };
+    result.current.startInvestigation?.('Emotet review', ['malware--1'], undefined, undefined, expandNeighbors);
+    mocks.commit.mock.calls[0][0].onCompleted({ workspaceAdd: { id: 'workspace-1' } }, null);
+    expect(mocks.navigate).toHaveBeenCalledWith('/dashboard/workspaces/investigations/workspace-1', { state: { expandNeighbors } });
+  });
+
+  it('does not navigate with pending neighbors if creation returns no workspace', () => {
+    const { result } = renderHook(() => useStartInvestigation());
+    result.current.startInvestigation?.('Review', ['malware--1'], undefined, undefined, { entityTypes: ['Indicator'], relationshipTypes: [] });
+    mocks.commit.mock.calls[0][0].onCompleted({ workspaceAdd: null }, null);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
   it('tells the user why the investigation was not created and stays on the page', () => {
     const config = start();
     config.onCompleted({ workspaceAdd: null }, [{ message: 'You are not allowed to do this.' }]);

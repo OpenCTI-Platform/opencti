@@ -146,7 +146,7 @@ const StartInvestigationFromSelection = ({
   const draftContext = useDraftContext();
   const { startInvestigation, creating } = useStartInvestigation();
   const [fetching, setFetching] = useState(false);
-  const [pending, setPending] = useState<{ name: string; entityIds: string[] } | null>(null);
+  const [pending, setPending] = useState<{ name: string; entityIds: string[]; selectedCount: number } | null>(null);
   const [creationError, setCreationError] = useState<string>();
   const request = useRef<Subscription | null>(null);
 
@@ -169,6 +169,7 @@ const StartInvestigationFromSelection = ({
     const fallbackName = t_i18n('entity_Investigation');
     const firstName = getMainRepresentative(firstElement, fallbackName) || fallbackName;
     setPending({
+      selectedCount: elements.length,
       name: investigationDefaultName(firstName, elements.length, smhd(new Date())),
       entityIds: investigationEntityIds([...elements, ...linkIds.map((id) => ({ id }))], knowledgeEntityId),
     });
@@ -277,9 +278,11 @@ const StartInvestigationFromSelection = ({
           defaultName={pending.name}
           creating={creating}
           error={creationError}
-          onAdd={(name, description) => {
+          neighborSourceIds={pending.entityIds}
+          selectedCount={pending.selectedCount}
+          onAdd={(name, description, neighbors) => {
             setCreationError(undefined);
-            startInvestigation(name, pending.entityIds, description, setCreationError);
+            startInvestigation(name, pending.entityIds, description, setCreationError, neighbors);
           }}
           onClose={() => {
             setPending(null);

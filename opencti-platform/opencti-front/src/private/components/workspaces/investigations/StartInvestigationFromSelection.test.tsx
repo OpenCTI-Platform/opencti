@@ -3,12 +3,22 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender, { createMockUserContext } from '../../../../utils/tests/test-render';
 import StartInvestigationFromSelection from './StartInvestigationFromSelection';
+import type { InvestigationExpandTypeOptionsProps } from './InvestigationExpandDialogContent';
 
 const mocks = vi.hoisted(() => ({
   startInvestigation: vi.fn(),
   creating: false,
   fetchQuery: vi.fn(),
   handleError: vi.fn(),
+  countedIds: [] as string[],
+}));
+
+// The neighbor counts come from the platform: one type of target here.
+vi.mock('./InvestigationExpandDialogContent', () => ({
+  InvestigationExpandTypeOptions: ({ selectedIds, children }: InvestigationExpandTypeOptionsProps) => {
+    mocks.countedIds = selectedIds;
+    return children([{ label: 'Malware (3)', value: 'Malware' }], []);
+  },
 }));
 
 // Like the real hook: nothing to start in a draft
@@ -284,7 +294,30 @@ describe('StartInvestigationFromSelection', () => {
     fireEvent.change(screen.getByRole('textbox', { name: /Description/ }), { target: { value: 'Seen in **two** campaigns' } });
     await addInDialog();
 
-    expect(mocks.startInvestigation).toHaveBeenCalledWith('Cobalt Strike review', ['tool-1', 'rel-1', 'malware-1'], 'Seen in **two** campaigns', expect.any(Function));
+    expect(mocks.startInvestigation).toHaveBeenCalledWith('Cobalt Strike review', ['tool-1', 'rel-1', 'malware-1'], 'Seen in **two** campaigns', expect.any(Function), undefined);
+  });
+
+  it('counts the neighbors around what the investigation will hold, and passes the chosen types', async () => {
+    fireEvent.click(button().startButton);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Include first neighbors' }));
+    const malware = screen.getByRole('checkbox', { name: 'Malware (3)' });
+    fireEvent.click(malware);
+    fireEvent.change(screen.getByRole('textbox', { name: /Name/ }), { target: { value: 'New investigation' } });
+    expect(malware).toBeChecked();
+    fireEvent.click(malware);
+    expect(malware).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+    fireEvent.click(malware);
+    await addInDialog();
+
+    expect(mocks.countedIds).toEqual(['tool-1', 'rel-1', 'malware-1']);
+    expect(mocks.startInvestigation).toHaveBeenCalledWith(
+      expect.any(String),
+      ['tool-1', 'rel-1', 'malware-1'],
+      '',
+      expect.any(Function),
+      { entityTypes: ['Malware'], relationshipTypes: [] },
+    );
   });
 
   it('creates nothing when the dialog is cancelled, and proposes the default name again when started again', async () => {

@@ -8,6 +8,7 @@ import type { RelayError } from '../../../../relay/relayTypes';
 import { useFormatter } from '../../../../components/i18n';
 import { investigationNameLength } from './investigationFromSelection';
 import type { useStartInvestigationMutation } from './__generated__/useStartInvestigationMutation.graphql';
+import type { InvestigationExpandNeighbors, InvestigationLocationState } from './InvestigationExpandOnOpen';
 
 const startInvestigationMutation = graphql`
   mutation useStartInvestigationMutation($input: WorkspaceAddInput!) {
@@ -21,9 +22,16 @@ const startInvestigationMutation = graphql`
  * Starts an investigation seeded with entities and opens it, the way containers start one from their header.
  * `startInvestigation` is `null` when the user may not create investigations or works in a draft.
  * `onError` gets the reason of a failed creation, which is also notified.
+ * `expandNeighbors` is passed to the investigation, which adds these neighbors once opened.
  */
 const useStartInvestigation = (): {
-  startInvestigation: ((name: string, entityIds: string[], description?: string, onError?: (reason: string) => void) => void) | null;
+  startInvestigation: ((
+    name: string,
+    entityIds: string[],
+    description?: string,
+    onError?: (reason: string) => void,
+    expandNeighbors?: InvestigationExpandNeighbors,
+  ) => void) | null;
   creating: boolean;
 } => {
   const navigate = useNavigate();
@@ -32,7 +40,13 @@ const useStartInvestigation = (): {
   const draftContext = useDraftContext();
   const [commit, creating] = useApiMutation<useStartInvestigationMutation>(startInvestigationMutation);
   if (!canInvestigate || draftContext) return { startInvestigation: null, creating };
-  const startInvestigation = (name: string, entityIds: string[], description?: string, onError?: (reason: string) => void) => {
+  const startInvestigation = (
+    name: string,
+    entityIds: string[],
+    description?: string,
+    onError?: (reason: string) => void,
+    expandNeighbors?: InvestigationExpandNeighbors,
+  ) => {
     // The platform takes an investigation name of two characters at least: a shorter one is prefixed with the type.
     const trimmed = name.trim();
     const investigationName = investigationNameLength(trimmed) >= 2 ? trimmed : `${t_i18n('entity_Investigation')} ${trimmed}`.trim();
@@ -52,7 +66,14 @@ const useStartInvestigation = (): {
           return;
         }
         const id = response.workspaceAdd?.id;
-        if (id) navigate(`/dashboard/workspaces/investigations/${id}`);
+        if (!id) return;
+        const url = `/dashboard/workspaces/investigations/${id}`;
+        if (expandNeighbors) {
+          const state: InvestigationLocationState = { expandNeighbors };
+          navigate(url, { state });
+        } else {
+          navigate(url);
+        }
       },
       // Only when asked for: the graph keeps the default error handling of useApiMutation
       ...(onError ? {

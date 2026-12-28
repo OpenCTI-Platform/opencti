@@ -1,14 +1,41 @@
 import React, { ComponentProps } from 'react';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender from '../../../../utils/tests/test-render';
 import StartInvestigationDialog from './StartInvestigationDialog';
+import type { InvestigationExpandTypeOptionsProps } from './InvestigationExpandDialogContent';
 
 const onAdd = vi.fn();
 const onClose = vi.fn();
 
+const mocks = vi.hoisted(() => ({
+  countedIds: [] as string[],
+  targets: [{ label: 'Malware (3)', value: 'Malware' }, { label: 'Indicator (12)', value: 'Indicator' }],
+  relationships: [{ label: 'uses (4)', value: 'uses' }],
+}));
+
+// The counts come from the platform: the lists get fixed options here.
+vi.mock('./InvestigationExpandDialogContent', () => ({
+  InvestigationExpandTypeOptions: ({ selectedIds, children }: InvestigationExpandTypeOptionsProps) => {
+    mocks.countedIds = selectedIds;
+    return children(mocks.targets, mocks.relationships);
+  },
+}));
+
+const sourceIds = (count: number) => Array.from({ length: count }, (_, i) => `entity-${i}`);
+
 const dialog = (props: Partial<ComponentProps<typeof StartInvestigationDialog>> = {}) => {
-  testRender(<StartInvestigationDialog defaultName="APT28 +2 (17/12/2026 11:32)" creating={false} onAdd={onAdd} onClose={onClose} {...props} />);
+  testRender(
+    <StartInvestigationDialog
+      defaultName="APT28 +2 (17/12/2026 11:32)"
+      creating={false}
+      neighborSourceIds={['malware-1', 'tool-1']}
+      selectedCount={2}
+      onAdd={onAdd}
+      onClose={onClose}
+      {...props}
+    />,
+  );
   return {
     name: screen.getByRole('textbox', { name: /Name/ }),
     description: screen.getByRole('textbox', { name: /Description/ }),
@@ -32,13 +59,13 @@ describe('StartInvestigationDialog', () => {
     fireEvent.change(description, { target: { value: 'For the **heatmap**' } });
     fireEvent.click(add);
 
-    expect(onAdd).toHaveBeenCalledWith('APT28 techniques', 'For the **heatmap**');
+    expect(onAdd).toHaveBeenCalledWith('APT28 techniques', 'For the **heatmap**', undefined);
   });
 
   it('adds the investigation on Enter in the name', () => {
     const { name } = dialog();
     fireEvent.keyDown(name, { key: 'Enter' });
-    expect(onAdd).toHaveBeenCalledWith('APT28 +2 (17/12/2026 11:32)', '');
+    expect(onAdd).toHaveBeenCalledWith('APT28 +2 (17/12/2026 11:32)', '', undefined);
   });
 
   it('refuses a name shorter than two characters, as the platform does, and says why', () => {
@@ -95,5 +122,100 @@ describe('StartInvestigationDialog', () => {
 
     expect(screen.getByText('See the report')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'the report' })).not.toBeInTheDocument();
+  });
+
+  describe('first neighbors', () => {
+    const includeNeighbors = () => fireEvent.click(screen.getByRole('checkbox', { name: 'Include first neighbors' }));
+    const targetList = () => within(screen.getByRole('group', { name: 'All types of target' }));
+    const relationshipList = () => within(screen.getByRole('group', { name: 'All types of relationship' }));
+    const warning = /it may slow down the investigation/;
+
+    it('shows the types of target and of relationship with their counts only once ticked', () => {
+      dialog();
+      expect(screen.queryByRole('group', { name: 'All types of target' })).not.toBeInTheDocument();
+
+      includeNeighbors();
+      expect(targetList().getByRole('checkbox', { name: 'Malware (3)' })).toBeInTheDocument();
+      expect(targetList().getByRole('checkbox', { name: 'Indicator (12)' })).toBeInTheDocument();
+      expect(relationshipList().getByRole('checkbox', { name: 'uses (4)' })).toBeInTheDocument();
+      expect(mocks.countedIds).toEqual(['malware-1', 'tool-1']);
+
+      includeNeighbors();
+      expect(screen.queryByRole('group', { name: 'All types of target' })).not.toBeInTheDocument();
+    });
+
+    it('adds the investigation with the chosen types', () => {
+      const { add } = dialog();
+      includeNeighbors();
+      expect(add).toBeDisabled();
+
+      fireEvent.click(targetList().getByRole('checkbox', { name: 'Indicator (12)' }));
+      fireEvent.click(relationshipList().getByRole('button', { name: 'All' }));
+      fireEvent.click(add);
+
+      expect(onAdd).toHaveBeenCalledWith('APT28 +2 (17/12/2026 11:32)', '', { entityTypes: ['Indicator'], relationshipTypes: ['uses'] });
+    });
+
+    it('ticks every type with All and none with None', () => {
+      const { add } = dialog();
+      includeNeighbors();
+      fireEvent.click(targetList().getByRole('button', { name: 'All' }));
+      expect(targetList().getByRole('checkbox', { name: 'Malware (3)' })).toBeChecked();
+      expect(targetList().getByRole('checkbox', { name: 'Indicator (12)' })).toBeChecked();
+
+      fireEvent.click(targetList().getByRole('button', { name: 'None' }));
+      expect(targetList().getByRole('checkbox', { name: 'Malware (3)' })).not.toBeChecked();
+      expect(add).toBeDisabled();
+    });
+
+    it('forgets the chosen types when unticked', () => {
+      const { add } = dialog();
+      includeNeighbors();
+      fireEvent.click(targetList().getByRole('checkbox', { name: 'Malware (3)' }));
+      includeNeighbors();
+      fireEvent.click(add);
+      expect(onAdd).toHaveBeenCalledWith('APT28 +2 (17/12/2026 11:32)', '', undefined);
+
+      includeNeighbors();
+      expect(targetList().getByRole('checkbox', { name: 'Malware (3)' })).not.toBeChecked();
+    });
+
+    it('warns about the data volume from 100 entities with every type of target, and still adds', () => {
+      const { add } = dialog({ neighborSourceIds: sourceIds(100), selectedCount: 100 });
+      includeNeighbors();
+      expect(screen.queryByText(warning)).not.toBeInTheDocument();
+
+      fireEvent.click(targetList().getByRole('button', { name: 'All' }));
+      expect(screen.getByText(warning)).toHaveTextContent('100 entities');
+
+      fireEvent.click(add);
+      expect(onAdd).toHaveBeenCalledWith('APT28 +2 (17/12/2026 11:32)', '', { entityTypes: ['Malware', 'Indicator'], relationshipTypes: [] });
+    });
+
+    it('warns too when only relationship types are ticked, which keeps every type of target', () => {
+      dialog({ neighborSourceIds: sourceIds(100), selectedCount: 100 });
+      includeNeighbors();
+      fireEvent.click(relationshipList().getByRole('checkbox', { name: 'uses (4)' }));
+      expect(screen.getByText(warning)).toBeInTheDocument();
+    });
+
+    it('does not count automatically included links towards the 100 selected entities', () => {
+      dialog({ neighborSourceIds: [...sourceIds(99), 'link-1'], selectedCount: 99 });
+      includeNeighbors();
+      fireEvent.click(targetList().getByRole('button', { name: 'All' }));
+      expect(screen.queryByText(warning)).not.toBeInTheDocument();
+    });
+
+    it('does not warn when a type of target is left out', () => {
+      dialog({ neighborSourceIds: sourceIds(150), selectedCount: 150 });
+      includeNeighbors();
+      fireEvent.click(targetList().getByRole('checkbox', { name: 'Malware (3)' }));
+      expect(screen.queryByText(warning)).not.toBeInTheDocument();
+    });
+
+    it('cannot change the neighbors while the investigation is being created', () => {
+      dialog({ creating: true });
+      expect(screen.getByRole('checkbox', { name: 'Include first neighbors' })).toBeDisabled();
+    });
   });
 });

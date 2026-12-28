@@ -42,13 +42,16 @@ test.describe('Start an investigation from a selection', { tag: ['@ce', '@groupf
     return data.workspaces.edges.length;
   });
 
-  // Starts the investigation from its dialog, then returns the id of the investigation opened and the ids drawn in its graph.
+  const submitInvestigation = async (page: Page) => {
+    await dialog(page).getByRole('button', { name: 'Add', exact: true }).click();
+    await page.waitForURL(/\/dashboard\/workspaces\/investigations\/[0-9a-f-]{36}$/);
+    return new URL(page.url()).pathname.split('/').pop() ?? '';
+  };
+
   const startInvestigation = async (page: Page, minNodes: number, name?: string) => {
     await startButton(page).click();
     if (name) await dialog(page).getByRole('textbox', { name: /Name/ }).fill(name);
-    await dialog(page).getByRole('button', { name: 'Add', exact: true }).click();
-    await page.waitForURL(/\/dashboard\/workspaces\/investigations\/[0-9a-f-]{36}$/);
-    const investigationId = new URL(page.url()).pathname.split('/').pop() ?? '';
+    const investigationId = await submitInvestigation(page);
     const graph = new GraphPage(page);
     await graph.waitForGraph(minNodes);
     const { nodes, links } = await graph.snapshot();
@@ -81,6 +84,24 @@ test.describe('Start an investigation from a selection', { tag: ['@ce', '@groupf
     try {
       expect(nodeIds).toEqual(expect.arrayContaining([fixture.malware.id, fixture.attackPattern.id, fixture.intrusionSet.id]));
       await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    } finally {
+      await withApiRequest(playwright, (request) => deleteInvestigation(request, investigationId));
+    }
+  });
+
+  test('adds only first neighbors of the chosen target type', async ({ page, playwright }) => {
+    await searchEntities(page, fixture.suffix);
+    await row(page, fixture.malware.name).getByRole('checkbox').click();
+    await startButton(page).click();
+    await dialog(page).getByRole('checkbox', { name: 'Include first neighbors' }).click();
+    await dialog(page).getByRole('checkbox', { name: /^Attack pattern \(1\)$/i }).click();
+
+    const investigationId = await submitInvestigation(page);
+    try {
+      const graph = new GraphPage(page);
+      await graph.waitForGraph(2);
+      const { nodes } = await graph.snapshot();
+      expect(nodes.map((node) => node.id).sort()).toEqual([fixture.malware.id, fixture.attackPattern.id].sort());
     } finally {
       await withApiRequest(playwright, (request) => deleteInvestigation(request, investigationId));
     }
