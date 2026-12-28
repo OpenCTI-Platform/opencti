@@ -204,10 +204,11 @@ const DataTableHeader: FunctionComponent<DataTableHeaderProps> = ({
   );
 
   // Opened by the whole header, because the menu button takes the place of a part of the title on hover.
+  // Aligned with the start of the header, where the title is: a column can be much wider than its title.
   return (
     <Tooltip>
       <TooltipTrigger asChild>{header}</TooltipTrigger>
-      <TooltipContent>{t_i18n(column.label)}</TooltipContent>
+      <TooltipContent align="start">{t_i18n(column.label)}</TooltipContent>
     </Tooltip>
   );
 };

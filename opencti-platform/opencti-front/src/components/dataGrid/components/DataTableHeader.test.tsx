@@ -46,6 +46,13 @@ describe('DataTableHeader', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(TITLE);
   });
 
+  it('aligns the tooltip with the start of the header, where the title is', async () => {
+    const { user } = renderHeader();
+    await user.hover(screen.getByText(TITLE));
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.closest('[data-align]')).toHaveAttribute('data-align', 'start');
+  });
+
   it('gives the full title when the pointer is on the menu button, which covers a part of the title', async () => {
     const { user } = renderHeader();
     await user.hover(screen.getByLabelText('View more'));
