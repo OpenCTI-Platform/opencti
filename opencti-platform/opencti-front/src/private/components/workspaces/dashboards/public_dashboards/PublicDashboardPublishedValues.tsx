@@ -231,5 +231,6 @@ const PublicDashboardPublishedValuesFetcher = ({ dashboardId }: { dashboardId: s
 export const PublicDashboardPublishedValuesLoader = ({ dashboardId }: { dashboardId: string | null | undefined }) => {
   // Without a dashboard the section resets its fields through the component itself.
   if (!dashboardId) return <PublicDashboardPublishedValues dashboard={undefined} />;
-  return <PublicDashboardPublishedValuesFetcher dashboardId={dashboardId} />;
+  // Keyed: another dashboard remounts the fetcher, so the previous section is dropped while the next one loads.
+  return <PublicDashboardPublishedValuesFetcher key={dashboardId} dashboardId={dashboardId} />;
 };
