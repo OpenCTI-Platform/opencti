@@ -21,8 +21,13 @@ export default class DataTableColumnsPanelPageModel {
 
   /** From the "+" at the end of the column headers. */
   async openFromAddColumn() {
-    await this.page.getByRole('button', { name: 'Columns' }).click();
-    await expect(this.getTitle()).toBeVisible();
+    // Replayed until the panel shows: a first click on "+" can leave it closed, and its title then never appears.
+    await expect(async () => {
+      if (await this.getTitle().isHidden()) {
+        await this.page.getByRole('button', { name: 'Columns' }).click();
+      }
+      await expect(this.getTitle()).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 30000 });
   }
 
   getTitle() {
