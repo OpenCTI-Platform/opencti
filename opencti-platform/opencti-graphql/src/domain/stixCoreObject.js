@@ -1282,9 +1282,9 @@ export const aiHistory = async (context, user, args) => {
   // Logs only hold user ids: give the model the names, and no other identifier it could quote
   const activities = await Promise.all(logs.map(async (log) => {
     const author = await loadAuthor(log.applicant_id || log.user_id);
-    // Same message as the History tab: recent logs only store the changes it is built from
-    const { message, commit } = await context.batch.logContextDataBatchLoader.load({ log, args: {} });
-    return { timestamp: log.timestamp, action: log.event_scope ?? log.event_type, user: author.name, message, commit };
+    // The message is the shortened one of the History tab: changes hold the complete content
+    const { message, changes, commit } = await context.batch.logContextDataBatchLoader.load({ log, args: {} });
+    return { timestamp: log.timestamp, action: log.event_scope ?? log.event_type, user: author.name, message, changes, commit };
   }));
   const userPrompt = `
   # Instructions

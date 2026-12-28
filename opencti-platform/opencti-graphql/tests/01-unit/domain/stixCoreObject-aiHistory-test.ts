@@ -53,6 +53,17 @@ describe('aiHistory', () => {
     expect(sentPrompt(0)).not.toContain('applicant-uuid');
   });
 
+  it('gives the model the changes left out of the shortened message', async () => {
+    load.mockResolvedValueOnce({
+      message: 'replaces `new` in `Description` and 1 more operation',
+      changes: [{ field: 'Confidence', changes_added: ['85'], changes_removed: ['20'] }],
+    });
+
+    await aiHistory(context, viewer, { id: 'intrusion-set-id', forceRefresh: true });
+
+    expect(sentPrompt(0)).toContain('"field":"Confidence","changes_added":["85"],"changes_removed":["20"]');
+  });
+
   it('resolves each author only once, however many activities they have', async () => {
     const log = (userId: string) => ({ timestamp: '2026-01-01T00:00:00.000Z', event_type: 'mutation', user_id: userId });
     vi.mocked(getHistory).mockResolvedValueOnce([log('first-author'), log('second-author'), log('first-author')] as never);
