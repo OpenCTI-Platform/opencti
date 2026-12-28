@@ -124,14 +124,14 @@ describe('HuntRun', () => {
 
   it('should ask for a verdict only on what was seen, and say what benign does', async () => {
     const { user } = await renderRun(run({ items: [item('found', 'seen', 3), item('broken', 'failed')] }));
-    await user.click(screen.getByRole('button', { name: /found.example.org/ }));
+    await user.click(screen.getByRole('button', { name: /found\.example\.org/ }));
     expect(screen.getByRole('button', { name: 'Benign' })).toBeInTheDocument();
     expect(screen.getByText(/Benign marks the sighting as a false positive/)).toBeInTheDocument();
   });
 
   it('should ask for no verdict on what has no answer', async () => {
     const { user } = await renderRun(run({ items: [item('broken', 'failed')] }));
-    await user.click(screen.getByRole('button', { name: /broken.example.org/ }));
+    await user.click(screen.getByRole('button', { name: /broken\.example\.org/ }));
     expect(screen.getByText(/whether it is present is unknown/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Benign' })).not.toBeInTheDocument();
   });
@@ -172,7 +172,7 @@ describe('HuntRun', () => {
     narrowScreen();
     const { user } = await renderRun(run({ items: [item('found', 'seen', 3)] }));
     expect(screen.queryByRole('button', { name: 'Benign' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /found.example.org/ }));
+    await user.click(screen.getByRole('button', { name: /found\.example\.org/ }));
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Benign' })).toBeInTheDocument();
   });
 
