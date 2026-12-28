@@ -15,10 +15,10 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import React, { Fragment } from 'react';
 import { Paper, Text } from '@filigran/design-system';
-import FilterIconButton from '../../../components/FilterIconButton';
 import { useFormatter } from '../../../components/i18n';
 import { PirDisplayedCriterion } from './pir-criteria-utils';
 import { getPirRuleEntityTypes } from './pir_form/pir-rule-targets';
+import PirRuleContent from './PirRuleContent';
 
 interface PirCriteriaListProps {
   criteria: PirDisplayedCriterion[];
@@ -81,7 +81,7 @@ const PirCriteriaList = ({ criteria }: PirCriteriaListProps) => {
                       {ruleTarget(rule)}
                     </Text>
                   )}
-                  <FilterIconButton
+                  <PirRuleContent
                     filters={rule.filters}
                     entityTypes={getPirRuleEntityTypes(rule.kind, criterion.entityTypesToFlag)}
                   />
