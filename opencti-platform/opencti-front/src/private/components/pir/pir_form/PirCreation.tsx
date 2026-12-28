@@ -23,6 +23,8 @@ import { RecordSourceSelectorProxy } from 'relay-runtime';
 import { useFormatter } from '../../../../components/i18n';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import { insertNode } from '../../../../utils/store';
+import useDraftContext from '../../../../utils/hooks/useDraftContext';
+import { useGetCurrentUserAccessRight } from '../../../../utils/authorizedMembers';
 import { PirsListQuery$variables } from '../__generated__/PirsListQuery.graphql';
 import { PirCreationMutation } from './__generated__/PirCreationMutation.graphql';
 import { PirCreationFormData, pirFormDataToMutationInput } from './pir-form-utils';
@@ -55,6 +57,9 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
   // filter editor behind the drawer: this drawer goes just under them.
   const drawerZIndex = useTheme().zIndex.modal - 1;
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // In a draft, creating needs the right to edit it.
+  const draftContext = useDraftContext();
+  const { canEdit } = useGetCurrentUserAccessRight(draftContext?.currentUserAccessRight);
   const [createMutation, creating] = useApiMutation<PirCreationMutation>(
     pirCreateMutation,
     undefined,
@@ -79,6 +84,8 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
       ),
     });
   };
+
+  if (draftContext && !canEdit) return null;
 
   // FDS-WORKAROUND #71: a modal drawer blocks the MUI popups of the filter editor.
   return (

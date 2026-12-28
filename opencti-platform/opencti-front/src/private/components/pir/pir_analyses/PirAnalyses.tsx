@@ -30,7 +30,7 @@ import { PirAnalysesFragment$key } from './__generated__/PirAnalysesFragment.gra
 import { useFormatter } from '../../../../components/i18n';
 import type { Theme } from '../../../../components/Theme';
 import { itemColor } from '../../../../utils/Colors';
-import { pirCriteriaToFilterGroups } from '../pir-criteria-utils';
+import { pirContainerObjectsFilters, pirCriteriaToFilterGroups } from '../pir-criteria-utils';
 
 const pirAnalysesContainerFragment = graphql`
   fragment PirAnalyses_ContainerFragment on Container
@@ -193,20 +193,7 @@ const PirAnalyses = ({ data }: PirAnalysesProps) => {
     id,
     count: 100,
     filters: normalizeFilterGroupForBackend(filters),
-    objectsFilters: {
-      mode: 'or',
-      filterGroups: [],
-      filters: [
-        { key: ['ids'], values: pirToIdFilterIds },
-        {
-          key: ['regardingOf'],
-          values: [
-            { key: 'relationship_type', values: ['in-pir'] },
-            { key: 'id', values: [id] },
-          ],
-        },
-      ],
-    },
+    objectsFilters: pirContainerObjectsFilters(pirToIdFilterIds, id),
   };
 
   const queryRef = useQueryLoading<PirAnalysesContainersListQuery>(

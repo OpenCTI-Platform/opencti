@@ -22,7 +22,7 @@ import FiltersWithIconButton from '../../../../../components/filters/FiltersWith
 import { useFormatter } from '../../../../../components/i18n';
 import useFiltersState from '../../../../../utils/filters/useFiltersState';
 import { useAvailableFilterKeysForEntityTypes } from '../../../../../utils/filters/filtersUtils';
-import { PirCreationFormData, PirCustomRuleFormData } from '../pir-form-utils';
+import { getPirRuleError, PirCreationFormData, PirCustomRuleFormData } from '../pir-form-utils';
 import { getPirRuleEntityTypes } from '../pir-rule-targets';
 
 interface PirRuleFiltersProps {
@@ -56,6 +56,8 @@ const PirRuleFilters = ({
   const availableFilterKeys = rule.kind === 'relationship'
     ? keys.filter((key) => key !== 'entity_type' && !END_FILTER_KEYS[rule.relationship_side].includes(key))
     : keys;
+
+  const error = getPirRuleError(filters);
 
   useEffect(() => {
     setFieldValue(`${name}.filters`, filters);
@@ -109,6 +111,15 @@ const PirRuleFilters = ({
           searchContext={{ entityTypes }}
           disableNestedFilterGroup
         />
+        {error && (
+          <Text
+            variant="content-compact"
+            className="text-default-secondary mt-2 block"
+            role="alert"
+          >
+            {t_i18n(error)}
+          </Text>
+        )}
       </div>
       {onRemove && (
         <IconButton

@@ -16,7 +16,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import * as Yup from 'yup';
 import { isFilterGroupNotEmpty } from '../../../../utils/filters/filtersUtils';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
-import { PirCreationFormData } from './pir-form-utils';
+import { getPirRuleError, PirCreationFormData } from './pir-form-utils';
 
 /** Tell if a filter group, or one of its groups, names a relationship type. */
 const hasRelationshipType = (filterGroup: FilterGroup): boolean => (
@@ -55,6 +55,11 @@ const pirCreationValidation = (t_i18n: (message: string) => string) => {
               'has-condition',
               required,
               (filters) => isFilterGroupNotEmpty(filters),
+            )
+            .test(
+              'can-be-created',
+              required,
+              (filters) => !filters || getPirRuleError(filters) === null,
             )
             .test(
               'has-relationship-type',

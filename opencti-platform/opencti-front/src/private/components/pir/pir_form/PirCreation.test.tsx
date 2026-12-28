@@ -17,7 +17,7 @@ import React, { ComponentProps } from 'react';
 import { act, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createTheme } from '@mui/material/styles';
-import testRender from '../../../../utils/tests/test-render';
+import testRender, { createMockUserContext } from '../../../../utils/tests/test-render';
 import PirCreation from './PirCreation';
 import { PirCreationFormData } from './pir-form-utils';
 
@@ -90,6 +90,18 @@ describe('Component: PirCreation', () => {
       popup.remove();
     },
   );
+
+  it.each([
+    ['view', 0],
+    ['edit', 1],
+  ])('in a draft the user has the "%s" right on, shows %i creation button', (currentUserAccessRight, count) => {
+    testRender(
+      <PirCreation paginationOptions={{ count: 25 }} />,
+      { userContext: createMockUserContext({ me: { draftContext: { currentUserAccessRight } } }) },
+    );
+
+    expect(screen.queryAllByTestId('create-pir-button')).toHaveLength(count);
+  });
 
   it('keeps the drawer and what was typed when the API rejects the PIR', async () => {
     const { user, relayEnv } = testRender(

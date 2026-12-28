@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pirCriteriaToFilterGroups, pirDisplayableFilterGroups, pirExplanationsToFilterGroups } from './pir-criteria-utils';
+import { pirContainerObjectsFilters, pirCriteriaToFilterGroups, pirDisplayableFilterGroups, pirExplanationsToFilterGroups } from './pir-criteria-utils';
 import { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
 
 /**
@@ -162,5 +162,14 @@ describe('PIR criteria utils', () => {
     it('should return nothing when no group holds a relationship type and a target', () => {
       expect(pirDisplayableFilterGroups(asParsedFilterGroups([malwareEntityRule]))).toEqual([]);
     });
+  });
+});
+
+describe('pirContainerObjectsFilters()', () => {
+  it('filters on the ids of the criteria only when there are some', () => {
+    const keys = (ids: string[]) => pirContainerObjectsFilters(ids, 'pir-id').filters.map(({ key }) => key);
+
+    expect(keys(['france'])).toEqual([['ids'], ['regardingOf']]);
+    expect(keys([])).toEqual([['regardingOf']]);
   });
 });

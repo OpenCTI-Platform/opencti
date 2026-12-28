@@ -98,3 +98,26 @@ export const pirDisplayableFilterGroups = (groups: FilterGroup[]): FilterGroup[]
     return hasRelationshipType && hasTarget;
   });
 };
+
+/**
+ * The filters selecting the objects of a container to show for a PIR: the entities its criteria name, and the ones it
+ * flags. The API refuses a filter without value, so the criteria that name no entity add none.
+ *
+ * @param referencedIds The ids named by the criteria of the PIR.
+ * @param pirId The id of the PIR.
+ * @returns The filter group.
+ */
+export const pirContainerObjectsFilters = (referencedIds: string[], pirId: string) => ({
+  mode: 'or' as const,
+  filterGroups: [],
+  filters: [
+    ...(referencedIds.length > 0 ? [{ key: ['ids'], values: referencedIds }] : []),
+    {
+      key: ['regardingOf'],
+      values: [
+        { key: 'relationship_type', values: ['in-pir'] },
+        { key: 'id', values: [pirId] },
+      ],
+    },
+  ],
+});

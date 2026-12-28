@@ -89,3 +89,36 @@ describe('PIR creation validation', () => {
     expect(await isValid({ ...landscape, sectors: [{ label: 'Energy', value: 'energy' }] })).toBe(true);
   });
 });
+
+describe('PIR creation validation: filters the API would change or refuse', () => {
+  const condition = { mode: 'and', filters: [{ key: 'name', values: ['x'], operator: 'eq' }], filterGroups: [] };
+
+  /** A custom PIR whose only rule holds one usable filter and the given one. */
+  const withFilter = (filter: { key: string; values: unknown[]; operator?: string }) => ({
+    ...custom,
+    criteria: [{ ...criterion, rules: [{ ...rule, filters: { ...rule.filters, filters: [...rule.filters.filters, filter] } }] }],
+  });
+
+  it('refuses a filter left without a value, which would be dropped', async () => {
+    expect(await isValid(withFilter({ key: 'name', values: [], operator: 'eq' }))).toBe(false);
+    expect(await isValid(withFilter({
+      key: 'dynamicTo',
+      values: [{ ...condition, filters: [{ key: 'name', values: [] }] }],
+    }))).toBe(false);
+  });
+
+  it('accepts an operator that needs no value', async () => {
+    expect(await isValid(withFilter({ key: 'description', values: [], operator: 'nil' }))).toBe(true);
+  });
+
+  it('refuses a dynamic "in regards of" with a condition, and a dynamic filter inside another', async () => {
+    expect(await isValid(withFilter({
+      key: 'dynamicRegardingOf',
+      values: [{ key: 'relationship_type', values: ['uses'] }, { key: 'dynamic', values: [condition] }],
+    }))).toBe(false);
+    expect(await isValid(withFilter({
+      key: 'dynamicTo',
+      values: [{ ...condition, filters: [{ key: 'dynamicTo', values: [condition] }] }],
+    }))).toBe(false);
+  });
+});
