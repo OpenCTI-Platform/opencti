@@ -2,7 +2,7 @@ import moment from 'moment';
 import type { IntlShape } from 'react-intl';
 import { EMPTY_VALUE } from './String';
 import type { ColumnMonth, DateDisplay, DatePlace } from './dateDisplay';
-import { formatDisplayDate, formatDisplayTime } from './dateDisplayFormat';
+import { formatCalendarDate, formatDisplayDate, formatDisplayTime } from './dateDisplayFormat';
 
 // Any value the language can write as a date (string, timestamp, Date, Moment...), as callers pass untyped values.
 type DateValue = unknown;
@@ -52,6 +52,8 @@ export interface DateFormatters {
   nsd: (date: DateValue) => string;
   /** Numeric date, never with a time, even when the date display forces one: a date picked without a time. */
   nnd: (date: DateValue) => string;
+  /** Calendar date stored in UTC, never shifted by the viewer's time zone or time format. */
+  calendarDate: (date: DateValue) => string;
   /** Short date with seconds: "Feb 6, 2024, 11:54:07 AM". */
   nsdt: (date: DateValue) => string;
   /** Numeric date with seconds: "2/6/2024, 11:54:07 AM". */
@@ -113,6 +115,7 @@ export const buildDateFormatters = (intl: IntlShape, dateDisplay: DateDisplay): 
     fsd: place('none', 'short'),
     nsd: place('none', 'numeric'),
     nnd: displayed((date) => formatDisplayDate(intl, date, { ...dateDisplay, timeFormat: 'auto' }, { time: 'none', month: 'numeric' })),
+    calendarDate: displayed((date) => formatCalendarDate(intl, date, dateDisplay)),
     nsdt: place('seconds', 'short'),
     fndt: place('seconds', 'numeric'),
     fd: displayed((date) => {

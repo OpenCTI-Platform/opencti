@@ -3,7 +3,6 @@ import { createIntl, IntlShape } from 'react-intl';
 import { buildDateFormatters, DateFormatters } from './dateFormatters';
 import { DEFAULT_DATE_DISPLAY } from './dateDisplay';
 import { EMPTY_VALUE } from './String';
-import { buildCalendarDate } from './Time';
 
 const intl = createIntl({ locale: 'en-us', messages: {} });
 // Built in local time, as dates are displayed in the time zone of the browser.
@@ -64,11 +63,17 @@ describe('dateFormatters', () => {
     expect(buildDateFormatters(intl, { dateFormat: 'iso', timeFormat: 'seconds' }).nnd(date)).toEqual('2024-02-06');
   });
 
-  it('should display a stored UTC calendar date unchanged in the local time zone', () => {
-    const storedDate = buildCalendarDate('1980-11-24T00:00:00.000Z');
+  it('should display a stored UTC calendar date in the chosen format without applying the local time zone', () => {
     const dateOnly = buildDateFormatters(intl, { dateFormat: 'mdy_slash', timeFormat: 'minutes' });
 
-    expect(dateOnly.nnd(storedDate)).toBe('11/24/1980');
+    expect(dateOnly.calendarDate('2021-12-15T00:00:00.000Z')).toBe('12/15/2021');
+  });
+
+  it('should display calendar dates without a time in automatic and ISO formats', () => {
+    expect(buildDateFormatters(intl, { dateFormat: 'auto', timeFormat: 'minutes' })
+      .calendarDate('2021-12-15T00:00:00.000Z')).toBe('12/15/2021');
+    expect(buildDateFormatters(intl, { dateFormat: 'iso', timeFormat: 'seconds' })
+      .calendarDate('2021-12-15T00:00:00.000Z')).toBe('2021-12-15');
   });
 
   it('should write the time alone with the chosen time format', () => {
