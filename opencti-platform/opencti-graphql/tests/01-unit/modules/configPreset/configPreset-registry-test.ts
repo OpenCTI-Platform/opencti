@@ -79,6 +79,7 @@ import { FINTEL_DESIGN_LOGO_MAX_SIZE } from '../../../../src/modules/fintelDesig
 import { incidentForm, reportForm } from './configPreset-formIntakes-fixtures';
 import { executiveCustomView, malwareCustomView } from './configPreset-customViews-fixtures';
 import { allowListDecayExclusionRule, IP_DECAY_FILTERS, ipDecayRule } from './configPreset-decayRules-fixtures';
+import { OIDC_API_TOKEN, OIDC_CLIENT_SECRET, SAML_IDP_CERTIFICATE, SAML_PRIVATE_KEY } from './configPreset-authentications-fixtures';
 
 const context = { source: 'test' } as AuthContext;
 const user = { id: 'admin-id', capabilities: [{ name: 'BYPASS' }] } as AuthUser;
@@ -181,6 +182,15 @@ describe('Config preset registry', () => {
         itemIds: [administratorsGroup.standard_id, analystsGroup.standard_id],
       },
       { id: 'policies', label: 'Policies', description: 'Password policy, users visibility and main organization', group: 'securityAccess', itemIds: ['policies'] },
+      { id: 'authenticationSettings', label: 'Authentication settings', description: 'Local, client certificate and headers authentications', group: 'securityAccess', itemIds: ['authenticationSettings'] },
+      // The authentication providers by name, by their identifier
+      {
+        id: 'authenticationProviders',
+        label: 'Authentications',
+        description: 'Single sign-on providers without their credentials, imported disabled',
+        group: 'securityAccess',
+        itemIds: ['acme-sso', 'legacy'],
+      },
       // The email templates by name
       {
         id: 'emailTemplates',
@@ -316,7 +326,7 @@ describe('Config preset registry', () => {
   });
 
   it('marks as requiring the Enterprise Edition the families of an Enterprise Edition setting only', () => {
-    expect(CONFIG_PRESET_FAMILIES.filter((family) => family.requiresEnterpriseEdition).map((family) => family.id)).toEqual(['whitemark', 'emailTemplates', 'disseminationLists', 'connectors', 'playbooks', 'fintelDesigns', 'fintelTemplates']);
+    expect(CONFIG_PRESET_FAMILIES.filter((family) => family.requiresEnterpriseEdition).map((family) => family.id)).toEqual(['whitemark', 'authenticationProviders', 'emailTemplates', 'disseminationLists', 'connectors', 'playbooks', 'fintelDesigns', 'fintelTemplates']);
   });
 
   it('translates the static labels only, never a theme name, a label value, an exclusion list name, a phase name, a vocabulary entry, a status template, a case template or a fintel design name', async () => {
@@ -339,6 +349,9 @@ describe('Config preset registry', () => {
       ['Administrators', false],
       ['Analysts', false],
       ['Policies', true],
+      ['Authentication settings', true],
+      ['Acme SSO', false],
+      ['Legacy SAML', false],
       ['Built-In Template For Onboarding', false],
       ['Welcome analyst', false],
       ['Executive board', false],
@@ -404,6 +417,9 @@ describe('Config preset registry', () => {
       `security_access/groups/${administratorsGroup.standard_id}.json`,
       `security_access/groups/${analystsGroup.standard_id}.json`,
       'security_access/policies.json',
+      'security_access/authenticationSettings.json',
+      'security_access/authentications/acme-sso.json',
+      'security_access/authentications/legacy.json',
       `security_access/email_templates/${otherEmailTemplate.standard_id}.json`,
       `security_access/email_templates/${customEmailTemplate.standard_id}.json`,
       `security_access/dissemination_lists/${boardDisseminationList.standard_id}.json`,
@@ -451,6 +467,162 @@ describe('Config preset registry', () => {
     const family = findFamily('platform');
     const item = await findItem('platform', 'platform');
     expect(configPresetItemFilePath(family, { ...item, fileName: 'custom-name.json' })).toBe('platform_settings/custom-name.json');
+  });
+
+  describe('authentications', () => {
+    const settings = findFamily('authenticationSettings');
+    const providers = findFamily('authenticationProviders');
+    const pageIds = async (args: Parameters<typeof providers.listItems>[2]) => (await providers.listItems(context, user, args)).edges.map(({ node }) => node.id);
+    const exportProvider = async (id: string) => exportConfigPresetItem(context, user, providers, await findItem('authenticationProviders', id));
+    const exportSettings = async () => exportConfigPresetItem(context, user, settings, await findItem('authenticationSettings', 'authenticationSettings'));
+    const emptyOrganizations = {
+      default_organizations: [],
+      organizations_expr: [],
+      organizations_splitter: null,
+      organizations_mapping: [],
+      auto_create_organizations: false,
+    };
+
+    it('exports into the Security & Access folders, the providers with the Enterprise Edition only', () => {
+      expect(settings.directory).toBe('security_access');
+      expect(providers.directory).toBe('security_access/authentications');
+      expect(settings.requiresEnterpriseEdition).toBeFalsy();
+      expect(providers.requiresEnterpriseEdition).toBe(true);
+      expect(providers.importModes).toEqual(['OVERWRITE', 'COPY']);
+    });
+
+    it('exports an OpenID Connect provider without its secrets, which are asked at import', async () => {
+      const file = await exportProvider('acme-sso');
+      expect(file).toEqual({
+        openCTI_version: PLATFORM_VERSION,
+        type: 'securityAccess.authenticationProviders',
+        id: 'acme-sso',
+        configuration: {
+          name: 'Acme SSO',
+          description: 'Single sign-on of Acme',
+          type: 'OIDC',
+          enabled: true,
+          button_label_override: null,
+          identifier_override: null,
+          configuration: {
+            issuer: 'https://sso.acme.com',
+            client_id: 'opencti',
+            scopes: ['openid', 'email'],
+            audience: null,
+            callback_url: 'https://opencti.acme.com/auth/acme-sso/callback',
+            logout_remote: false,
+            logout_callback_url: null,
+            use_proxy: false,
+            user_info_mapping: { email_expr: 'user_info.email', name_expr: 'user_info.name', firstname_expr: null, lastname_expr: null },
+            groups_mapping: {
+              default_groups: [],
+              groups_expr: ['tokens.id_token.groups'],
+              group_splitter: null,
+              groups_mapping: [{ provider: 'soc-admins', platform: 'Administrators' }],
+              auto_create_groups: false,
+              prevent_default_groups: false,
+              extend_platform_groups: false,
+            },
+            organizations_mapping: emptyOrganizations,
+            extra_conf: [{ type: 'String', key: 'api_token', value: '' }, { type: 'String', key: 'prompt', value: 'login' }],
+          },
+          required_at_import: ['client_secret', 'extra_conf:api_token'],
+        },
+      });
+      const json = JSON.stringify(file);
+      expect(json).not.toContain(OIDC_CLIENT_SECRET);
+      expect(json).not.toContain(OIDC_API_TOKEN);
+      expect(json).not.toMatch(/_encrypted|creator-secret-id|created_at|acme-provider-id|authenticationprovider--/);
+    });
+
+    it('exports a SAML provider without its certificate nor its private key', async () => {
+      const file = await exportProvider('legacy');
+      expect(file).toEqual({
+        openCTI_version: PLATFORM_VERSION,
+        type: 'securityAccess.authenticationProviders',
+        id: 'legacy',
+        configuration: {
+          name: 'Legacy SAML',
+          description: null,
+          type: 'SAML',
+          enabled: false,
+          button_label_override: null,
+          identifier_override: 'legacy',
+          configuration: {
+            issuer: 'opencti',
+            entry_point: 'https://idp.acme.com/sso',
+            callback_url: null,
+            logout_remote: false,
+            want_assertions_signed: true,
+            want_authn_response_signed: true,
+            sso_binding_type: null,
+            force_reauthentication: null,
+            identifier_format: null,
+            signature_algorithm: null,
+            digest_algorithm: null,
+            authn_context: null,
+            disable_requested_authn_context: null,
+            disable_request_acs_url: null,
+            skip_request_compression: null,
+            user_info_mapping: { email_expr: 'mail', name_expr: 'cn', firstname_expr: null, lastname_expr: null },
+            groups_mapping: {
+              default_groups: [],
+              groups_expr: [],
+              group_splitter: null,
+              groups_mapping: [],
+              auto_create_groups: false,
+              prevent_default_groups: false,
+              extend_platform_groups: false,
+            },
+            organizations_mapping: emptyOrganizations,
+            extra_conf: [],
+          },
+          required_at_import: ['idp_certificate', 'private_key'],
+        },
+      });
+      const json = JSON.stringify(file);
+      expect(json).not.toContain(SAML_PRIVATE_KEY);
+      expect(json).not.toContain('BEGIN CERTIFICATE');
+      expect(json).not.toMatch(/_encrypted|creator-secret-id|created_at|legacy-provider-id|authenticationprovider--/);
+    });
+
+    it('names the file of a provider by its identifier, and tells whether it is enabled and which groups it needs', async () => {
+      const items = await providers.resolveItems(context, user, null, []);
+      expect(items.map((item) => [item.fileName, item.isEnabled, item.dependsOn])).toEqual([
+        ['acme-sso.json', true, [{ type: 'groups', id: administratorsGroup.standard_id }]],
+        ['legacy.json', false, []],
+      ]);
+    });
+
+    it('applies search, ids and excluded ids to the providers', async () => {
+      expect(await pageIds({ search: 'LEGACY' })).toEqual(['legacy']);
+      expect(await pageIds({ ids: ['acme-sso'] })).toEqual(['acme-sso']);
+      expect(await pageIds({ excludedIds: ['acme-sso'] })).toEqual(['legacy']);
+      expect(await pageIds({ ids: [] })).toEqual([]);
+    });
+
+    it('exports the login methods of the settings, with the lockout of the local authentication', async () => {
+      withSettings({
+        local_auth: { enabled: true },
+        local_auth_lockout_enabled: true,
+        local_auth_lockout_max_attempts: 5,
+        cert_auth: { enabled: true, button_label_override: 'Certificate', groups_mapping: { default_groups: ['Administrators'] } },
+        headers_auth: { enabled: false, logout_uri: 'https://sso.acme.com/logout', headers_audit: ['x-user'] },
+      });
+      const file = await exportSettings();
+      expect(file).toMatchObject({ type: 'securityAccess.authenticationSettings', id: 'authenticationSettings' });
+      expect(file.configuration).toMatchObject({
+        local_auth: { enabled: true, local_auth_lockout_enabled: true, local_auth_lockout_max_attempts: 5, local_auth_lockout_admin_max_attempts: 3 },
+        cert_auth: { enabled: true, description: null, button_label_override: 'Certificate', groups_mapping: { default_groups: ['Administrators'] } },
+        headers_auth: { enabled: false, logout_uri: 'https://sso.acme.com/logout', headers_audit: ['x-user'] },
+      });
+      expect((await findItem('authenticationSettings', 'authenticationSettings')).dependsOn).toEqual([{ type: 'groups', id: administratorsGroup.standard_id }]);
+    });
+
+    it('exports null for the client certificate and headers authentications the platform does not have', async () => {
+      withSettings({ cert_auth: undefined, headers_auth: undefined });
+      expect((await exportSettings()).configuration).toMatchObject({ cert_auth: null, headers_auth: null });
+    });
   });
 
   describe('dashboards', () => {
@@ -1859,10 +2031,19 @@ describe('Config preset registry', () => {
   it('never exports secret or license values', async () => {
     const files = await Promise.all(CONFIG_PRESET_FAMILIES.map(async (family) => {
       const items = await family.resolveItems(context, user, null, []);
-      return Promise.all(items.map((item) => exportConfigPresetItem(context, user, family, item)));
+      const serialized = JSON.stringify(await Promise.all(items.map((item) => exportConfigPresetItem(context, user, family, item))));
+      // The authentication files name the login methods and the credentials to give at import: these keys only are set aside
+      const allowedKeys: Record<string, RegExp> = {
+        authenticationSettings: /"(local_auth(_lockout_[a-z_]+)?|cert_auth)"/g,
+        authenticationProviders: /"client_secret"/g,
+      };
+      return allowedKeys[family.id] ? serialized.replace(allowedKeys[family.id], '""') : serialized;
     }));
-    const serialized = JSON.stringify(files);
-    ['secret', 'enterprise_license', 'admin@example.com', 'cert_auth', 'local_auth', 'otp_mandatory', 'platform_theme', 'creator_id'].forEach((forbidden) => {
+    const serialized = files.join();
+    [
+      'secret', 'enterprise_license', 'admin@example.com', 'cert_auth', 'local_auth', 'otp_mandatory', 'platform_theme', 'creator_id',
+      OIDC_CLIENT_SECRET, OIDC_API_TOKEN, SAML_PRIVATE_KEY, 'BEGIN CERTIFICATE', SAML_IDP_CERTIFICATE.split('\n')[1], '_encrypted',
+    ].forEach((forbidden) => {
       expect(serialized).not.toContain(forbidden);
     });
   });

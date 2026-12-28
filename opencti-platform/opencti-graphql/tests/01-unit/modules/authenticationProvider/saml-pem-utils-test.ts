@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { firstSamlCertificate, joinSamlIdpCertificates, normalizeSamlPemValue, splitSamlIdpCertificates } from '../../../../src/modules/authenticationProvider/saml-pem-utils';
+import {
+  firstSamlCertificate,
+  joinSamlIdpCertificates,
+  normalizeSamlPemValue,
+  restoreSamlPemLines,
+  splitSamlIdpCertificates,
+} from '../../../../src/modules/authenticationProvider/saml-pem-utils';
 
 const PEM = '-----BEGIN PRIVATE KEY-----\nMIIBVQIBADANBgkqhkiG9w0BAQEFAASCAT8wggE7AgEAAkEA\n-----END PRIVATE KEY-----';
 // Same pattern as node-saml keyInfoToPem: strict RFC 7468 framing, at most one trailing newline
@@ -119,5 +125,23 @@ describe('firstSamlCertificate', () => {
   it('returns undefined for a list without certificate', () => {
     expect(firstSamlCertificate([])).toBeUndefined();
     expect(firstSamlCertificate(['', null])).toBeUndefined();
+  });
+});
+
+describe('restoreSamlPemLines', () => {
+  it('puts back the lines of a value pasted in a single line', () => {
+    const restored = restoreSamlPemLines(PEM.replace(/\n/g, ' '));
+    expect(restored).toBe(PEM);
+    expect(restoreSamlPemLines(PEM.replace(/\n/g, ''))).toBe(PEM);
+  });
+
+  it('cuts a long body in lines of 64 characters and keeps the blocks of a chain apart', () => {
+    const block = `-----BEGIN CERTIFICATE-----${'A'.repeat(100)}-----END CERTIFICATE-----`;
+    const restored = restoreSamlPemLines(`${block} ${block}`);
+    expect(restored.split('\n').map((line) => line.length)).toEqual([27, 64, 36, 25, 27, 64, 36, 25]);
+  });
+
+  it('keeps a value without framing', () => {
+    expect(restoreSamlPemLines('MIIB')).toBe('MIIB');
   });
 });

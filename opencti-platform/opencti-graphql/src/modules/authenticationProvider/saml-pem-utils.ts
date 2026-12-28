@@ -66,3 +66,14 @@ export const splitSamlIdpCertificates = (value: string | unknown[]): string | st
 export const firstSamlCertificate = (value: string | unknown[] | null | undefined): string | undefined => {
   return (Array.isArray(value) ? cleanSamlCertificates(value)[0] : value) ?? undefined;
 };
+
+const PEM_BLOCK_REGEX = /-----BEGIN ([A-Z0-9 ]+)-----([\sA-Za-z0-9+/=]*)-----END \1-----/g;
+
+// A PEM value pasted in a single-line field loses its line breaks, which node-saml refuses: they are put back
+export const restoreSamlPemLines = (value: string): string => {
+  const restored = value.replace(PEM_BLOCK_REGEX, (_block, label: string, body: string) => {
+    const lines = body.replace(/\s+/g, '').match(/.{1,64}/g) ?? [];
+    return `\n${[`-----BEGIN ${label}-----`, ...lines, `-----END ${label}-----`].join('\n')}\n`;
+  });
+  return restored.replace(/\s*\n\s*/g, '\n').trim();
+};

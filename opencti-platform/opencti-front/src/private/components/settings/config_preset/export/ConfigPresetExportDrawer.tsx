@@ -62,6 +62,10 @@ type ExportableTypes = ConfigPresetExportDrawerQuery['response']['configPresetEx
 
 // The types whose items the import always writes inactive, whatever their state here: the export says so when one of them is selected
 export const CONFIG_PRESET_IMPORTED_INACTIVE_TYPES = ['decayRules', 'decayExclusionRules'];
+export const CONFIG_PRESET_AUTHENTICATION_TYPES = ['authenticationSettings', 'authenticationProviders'];
+
+// How users log in to a platform is rarely what another one needs: the authentications are only exported when the user checks them
+const isCheckedByDefault = ({ key }: { readonly key: string }) => !CONFIG_PRESET_AUTHENTICATION_TYPES.includes(key);
 
 interface ConfigPresetExportContentProps {
   types: ExportableTypes;
@@ -73,10 +77,10 @@ const ConfigPresetExportContent: FunctionComponent<ConfigPresetExportContentProp
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const { about } = useAuth();
-  // The selection starts with every item checked. The catalog is first the cached one, then the network one, and a license activated while
+  // The selection starts with every item checked but the authentications. The catalog is first the cached one, then the network one, and a license activated while
   // the drawer is open adds the types that need it: they come checked, the rest of the selection is kept
-  const [selection, setSelection] = useState<ConfigPresetSelection>(() => selectAllConfigPresetItems(types));
-  useConfigPresetLockedTypes(types, onReload, (usable) => setSelection((current) => toggleConfigPresetTypes(current, usable, true)));
+  const [selection, setSelection] = useState<ConfigPresetSelection>(() => selectAllConfigPresetItems(types.filter(isCheckedByDefault)));
+  useConfigPresetLockedTypes(types, onReload, (usable) => setSelection((current) => toggleConfigPresetTypes(current, usable.filter(isCheckedByDefault), true)));
   // The drawer content is mounted on open: the field starts with the name the platform would give the file, which the user can replace
   const [bundleName, setBundleName] = useState(() => buildConfigPresetDefaultBundleName(new Date(), about?.version));
   // The type whose items are managed in the sub-view, when it has more items than its first page
@@ -88,6 +92,7 @@ const ConfigPresetExportContent: FunctionComponent<ConfigPresetExportContentProp
   const [commitExport, exporting] = useApiMutation<ConfigPresetExportDrawerMutation>(configPresetExportDrawerMutation);
   const selections = buildConfigPresetSelections(types, selection);
   const hasImportedInactiveItems = selections.some(({ type }) => CONFIG_PRESET_IMPORTED_INACTIVE_TYPES.includes(type));
+  const hasAuthenticationProviders = selections.some(({ type }) => type === 'authenticationProviders');
 
   const handleExport = () => {
     commitExport({
@@ -132,6 +137,13 @@ const ConfigPresetExportContent: FunctionComponent<ConfigPresetExportContentProp
             severity="warning"
             title={t_i18n('Decay rules are imported inactive')}
             description={t_i18n('The selected decay rules and decay exclusion rules will be deactivated when they are imported. Enable them manually on the target platform.')}
+          />
+        )}
+        {hasAuthenticationProviders && (
+          <Alert
+            severity="warning"
+            title={t_i18n('Authentications are imported disabled')}
+            description={t_i18n('The secrets and certificates are not exported: they are asked at import. Enable each authentication on the target platform after a login test.')}
           />
         )}
         <Input

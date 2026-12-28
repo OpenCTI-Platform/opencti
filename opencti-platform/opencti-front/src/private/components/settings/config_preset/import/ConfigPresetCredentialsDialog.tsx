@@ -30,6 +30,31 @@ const inputType = (secret: boolean, type: string) => {
   return type === 'integer' || type === 'number' ? 'number' : 'text';
 };
 
+type Translate = ReturnType<typeof useFormatter>['t_i18n'];
+
+// The sentences of the backend, matched here to be translated; any other one (the schema of a connector) is shown as is
+export const translateCredentialDescription = (t_i18n: Translate, description: string): string => {
+  switch (description) {
+    case 'Client secret of the OpenID Connect provider': return t_i18n('Client secret of the OpenID Connect provider');
+    case 'Private key of the platform, in PEM format': return t_i18n('Private key of the platform, in PEM format');
+    case 'Private key to decrypt the assertions, in PEM format': return t_i18n('Private key to decrypt the assertions, in PEM format');
+    case 'Password of the LDAP bind user': return t_i18n('Password of the LDAP bind user');
+    case 'Certificate of the identity provider, in PEM format': return t_i18n('Certificate of the identity provider, in PEM format');
+    case 'Signing certificate of the platform, in PEM format': return t_i18n('Signing certificate of the platform, in PEM format');
+    case 'Decryption certificate of the platform, in PEM format': return t_i18n('Decryption certificate of the platform, in PEM format');
+    default: break;
+  }
+  const externalSecret = description.match(/^External secret not defined on this platform: (.+)$/)?.[1];
+  if (externalSecret) {
+    return t_i18n('External secret not defined on this platform: {name}', { values: { name: externalSecret } });
+  }
+  const additionalParameter = description.match(/^Value of the additional parameter (.+)$/)?.[1];
+  if (additionalParameter) {
+    return t_i18n('Value of the additional parameter {name}', { values: { name: additionalParameter } });
+  }
+  return description;
+};
+
 // The values are held in memory and sent with each import, never saved
 const ConfigPresetCredentialsDialog: FunctionComponent<ConfigPresetCredentialsDialogProps> = ({ open, itemLabel, credentials, values, onClose, onSubmit }) => {
   const { t_i18n } = useFormatter();
@@ -52,7 +77,7 @@ const ConfigPresetCredentialsDialog: FunctionComponent<ConfigPresetCredentialsDi
             autoComplete="off"
             label={key}
             required={required}
-            helperText={description || undefined}
+            helperText={translateCredentialDescription(t_i18n, description) || undefined}
             value={draft[key] ?? ''}
             onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.value }))}
           />
