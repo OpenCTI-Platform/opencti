@@ -3124,6 +3124,7 @@
   "Highlight": "ハイライト",
   "Highlight shortest path between the two selected nodes": "選択した 2 つのノード間の最短経路を強調表示",
   "Highlight shortest path from the selection": "選択項目からの最短経路を強調表示",
+  "Historic look back": "過去データの遡及期間",
   "History": "履歴",
   "History logs of knowledge entities": "知識エンティティの履歴ログ",
   "HISTORY_MANAGER": "ヒストリーマネージャ",

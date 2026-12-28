@@ -14,12 +14,14 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import React from 'react';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { Formik, FormikProps } from 'formik';
 import { describe, expect, it } from 'vitest';
 import testRender, { createMockUserContext } from '../../../../utils/tests/test-render';
 import PirCreationFormGeneralSettings from './PirCreationFormGeneralSettings';
 import { PirCreationFormData } from './pir-form-utils';
+import pirCreationValidation from './pir-form-validation';
+import { emptyFilterGroup } from '../../../../utils/filters/filtersUtils';
 
 const FLAGGED_TYPES = 'Flagged types';
 
@@ -27,9 +29,13 @@ const FLAGGED_TYPES = 'Flagged types';
  * Render the general settings of a PIR of a type, in a form.
  *
  * @param pirType The type of the PIR.
- * @returns The user to interact with, and a getter of the form state.
+ * @param criteria The criteria already in the form.
+ * @returns The user to interact with, and getters of the form values and errors.
  */
-const renderGeneralSettings = (pirType: PirCreationFormData['pir_type']) => {
+const renderGeneralSettings = (
+  pirType: PirCreationFormData['pir_type'],
+  criteria: PirCreationFormData['criteria'] = [],
+) => {
   let formik: FormikProps<PirCreationFormData> | undefined;
   const initialValues: PirCreationFormData = {
     pir_type: pirType,
@@ -40,11 +46,12 @@ const renderGeneralSettings = (pirType: PirCreationFormData['pir_type']) => {
     locations: [],
     sectors: [],
     entity_types_to_flag: [],
-    criteria: [],
+    criteria,
   };
   const { user } = testRender(
     <Formik<PirCreationFormData>
       initialValues={initialValues}
+      validationSchema={pirCreationValidation((message) => message)}
       onSubmit={() => {}}
     >
       {(props) => {
@@ -70,6 +77,7 @@ const renderGeneralSettings = (pirType: PirCreationFormData['pir_type']) => {
   return {
     user,
     getValues: () => formik?.values,
+    getErrors: () => formik?.errors,
   };
 };
 
@@ -81,6 +89,46 @@ describe('Component: PirCreationFormGeneralSettings', () => {
     await user.click(await screen.findByRole('option', { name: 'Report' }));
 
     expect(getValues()?.entity_types_to_flag).toEqual(['Report']);
+  });
+
+  it('empties the filters chosen for the previous flagged types, not the container ones', async () => {
+    const filters = {
+      mode: 'and',
+      filters: [{ key: 'name', values: ['a'] }],
+      filterGroups: [],
+    };
+    const rules = (['entity', 'relationship', 'container'] as const).map((kind) => ({
+      id: kind,
+      kind,
+      relationship_side: 'from' as const,
+      filters,
+    }));
+    const { user, getValues } = renderGeneralSettings('THREAT_CUSTOM', [
+      { id: 'criterion', name: 'Kept', mode: 'and', rules },
+    ]);
+
+    await user.click(screen.getByRole('combobox', { name: FLAGGED_TYPES }));
+    await user.click(await screen.findByRole('option', { name: 'Report' }));
+
+    const criterion = getValues()?.criteria[0];
+    expect(criterion?.name).toEqual('Kept');
+    expect(criterion?.rules.map((rule) => rule.filters)).toEqual([emptyFilterGroup, emptyFilterGroup, filters]);
+  });
+
+  it('accepts the flagged types once chosen', async () => {
+    const { user, getErrors } = renderGeneralSettings('THREAT_CUSTOM');
+
+    await user.click(screen.getByRole('combobox', { name: FLAGGED_TYPES }));
+    await user.click(await screen.findByRole('option', { name: 'Report' }));
+
+    await waitFor(() => expect(getErrors()?.name).toBeDefined());
+    expect(getErrors()?.entity_types_to_flag).toBeUndefined();
+  });
+
+  it('asks how far back the historic data is scanned', () => {
+    renderGeneralSettings('THREAT_LANDSCAPE');
+
+    expect(screen.getByRole('combobox', { name: /Historic look back/ })).toBeInTheDocument();
   });
 
   it('does not ask flagged types for a threat landscape PIR', () => {

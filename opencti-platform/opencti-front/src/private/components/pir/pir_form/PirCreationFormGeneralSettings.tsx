@@ -24,6 +24,7 @@ import SelectFieldFds, { SelectItem } from '../../../../components/fields/Select
 import { Stack } from '@mui/material';
 import useAuth from '../../../../utils/hooks/useAuth';
 import { PirCreationFormData } from './pir-form-utils';
+import { emptyFilterGroup } from '../../../../utils/filters/filtersUtils';
 
 /**
  * General settings step of the PIR creation form: name, description and rescan period,
@@ -31,9 +32,27 @@ import { PirCreationFormData } from './pir-form-utils';
  */
 const PirCreationFormGeneralSettings = () => {
   const { t_i18n } = useFormatter();
-  const { values } = useFormikContext<PirCreationFormData>();
+  const { values, setValues } = useFormikContext<PirCreationFormData>();
   const { schema } = useAuth();
   const entityTypes = [...schema.sdos, ...schema.scos].map((type) => type.id);
+
+  /**
+   * Sets the flagged types and empties the filters of the entity and relationship rules:
+   * the ones offered, and accepted by the API, depend on those types.
+   * Both are set at once, so the form is not validated against the previous types.
+   */
+  const changeFlaggedTypes = (_: string, types: string[]) => {
+    setValues({
+      ...values,
+      entity_types_to_flag: types,
+      criteria: values.criteria.map((criterion) => ({
+        ...criterion,
+        rules: criterion.rules.map((rule) => (
+          rule.kind === 'container' ? rule : { ...rule, filters: emptyFilterGroup }
+        )),
+      })),
+    });
+  };
 
   return (
     <>
@@ -51,7 +70,7 @@ const PirCreationFormGeneralSettings = () => {
             required
             variant="outlined"
             name="pir_rescan_days"
-            label={t_i18n('Historic loop back')}
+            label={t_i18n('Historic look back')}
             fullWidth={true}
             numeric
             className="w-80"
@@ -77,6 +96,7 @@ const PirCreationFormGeneralSettings = () => {
           multiple
           required
           label={t_i18n('Flagged types')}
+          onInternalChange={changeFlaggedTypes}
           options={entityTypes}
           getOptionLabel={(type: string) => t_i18n(`entity_${type}`)}
           isOptionEqualToValue={(option: string, value: string) => option === value}

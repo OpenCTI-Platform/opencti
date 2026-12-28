@@ -3124,6 +3124,7 @@
   "Highlight": "강조 표시",
   "Highlight shortest path between the two selected nodes": "선택한 두 노드 사이의 최단 경로 강조",
   "Highlight shortest path from the selection": "선택 항목에서의 최단 경로 강조",
+  "Historic look back": "과거 데이터 조회 기간",
   "History": "기록",
   "History logs of knowledge entities": "지식 엔티티의 히스토리 로그",
   "HISTORY_MANAGER": "기록 관리자",

@@ -3124,6 +3124,7 @@
   "Highlight": "Выделение цветом",
   "Highlight shortest path between the two selected nodes": "Выделить кратчайший путь между двумя выбранными узлами",
   "Highlight shortest path from the selection": "Выделить кратчайший путь от выделения",
+  "Historic look back": "Период анализа истории",
   "History": "История",
   "History logs of knowledge entities": "Журналы истории объектов знаний",
   "HISTORY_MANAGER": "Менеджер истории",

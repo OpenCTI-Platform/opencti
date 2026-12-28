@@ -3124,6 +3124,7 @@
   "Highlight": "突出显示",
   "Highlight shortest path between the two selected nodes": "突出显示两个所选节点之间的最短路径",
   "Highlight shortest path from the selection": "突出显示从所选内容出发的最短路径",
+  "Historic look back": "历史回溯期",
   "History": "历史",
   "History logs of knowledge entities": "知识实体的历史日志",
   "HISTORY_MANAGER": "历史管理器",

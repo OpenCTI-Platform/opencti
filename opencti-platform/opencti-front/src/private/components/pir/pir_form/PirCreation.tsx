@@ -39,6 +39,9 @@ const pirCreateMutation = graphql`
 // FDS-WORKAROUND #71: the library types leave `modal` out, the component forwards it to Radix.
 const NonModalDrawer = Drawer as ComponentType<ComponentProps<typeof Drawer> & { modal: false }>;
 
+// The popups of the filter editor that close themselves on Escape, the date pickers included.
+const MUI_POPUPS = '.MuiPopover-root, .MuiPopper-root, .MuiDialog-root';
+
 interface PirCreationProps {
   paginationOptions: PirsListQuery$variables;
 }
@@ -66,9 +69,6 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
     createMutation({
       variables: { input },
       onCompleted: () => {
-        setDrawerOpen(false);
-      },
-      onError: () => {
         setDrawerOpen(false);
       },
       updater: (store: RecordSourceSelectorProxy) => insertNode(
@@ -107,7 +107,7 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
         onInteractOutside={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => {
           const target = event.target as HTMLElement;
-          if (target.closest('.MuiPopover-root') || target.getAttribute('aria-expanded') === 'true') {
+          if (target.closest(MUI_POPUPS) || target.getAttribute('aria-expanded') === 'true') {
             event.preventDefault();
           }
         }}

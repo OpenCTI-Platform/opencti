@@ -31,16 +31,20 @@ test('Pir CRUD', { tag: ['@pir', '@mutation', '@ee'] }, async ({ page, request }
 
   await pirPage.openCreateForm();
   await expect(pirForm.getCreateTitle()).toBeVisible();
-  // Step 1
+  // Step 1: type
+  await expect(pirForm.getNextButton()).toBeDisabled();
+  await pirForm.getTypeRadio('Threat landscape').click();
+  await pirForm.getNextButton().click();
+  // Step 2: general settings
   const pirName = `PIR - ${uuid()}`;
   await pirForm.nameField.fill('');
   await expect(pirForm.getNextButton()).toBeDisabled();
   await pirForm.nameField.fill(pirName);
   await expect(pirForm.getNextButton()).toBeEnabled();
   await pirForm.descriptionField.fill('e2e PIR description');
-  await pirForm.rescanPeriodField.selectOption('No rescan');
+  await pirForm.historicPeriodField.selectOption('No rescan');
   await pirForm.getNextButton().click();
-  // Step 2
+  // Step 3: targets
   await expect(pirForm.getCreateButton()).toBeDisabled();
   await pirForm.locationsField.selectOption('France');
   await expect(pirForm.getCreateButton()).toBeEnabled();
