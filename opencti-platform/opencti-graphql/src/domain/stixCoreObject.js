@@ -1,4 +1,5 @@
 import * as R from 'ramda';
+import { loadCreator } from '../database/members';
 import {
   buildRestrictedEntity,
   createEntity,
@@ -1260,13 +1261,22 @@ export const aiHistory = async (context, user, args) => {
   const { id, language = 'English', forceRefresh = false } = args;
   // Resolve in cache
   const identifier = `${id}-history`;
-  if (!forceRefresh && aiResponseCache[identifier] && utcDate(aiResponseCache[identifier].updatedAt).isAfter(minutesAgo(AI_INSIGHTS_REFRESH_TIMEOUT))) {
-    return aiResponseCache[identifier];
+  // The summary names the authors of the activities, which not every user can see: it is cached per user
+  const cacheKey = `${identifier}-${user.id}`;
+  if (!forceRefresh && aiResponseCache[cacheKey] && utcDate(aiResponseCache[cacheKey].updatedAt).isAfter(minutesAgo(AI_INSIGHTS_REFRESH_TIMEOUT))) {
+    return aiResponseCache[cacheKey];
   }
   // Resolve the entity
   const stixCoreObject = await storeLoadById(context, user, id, ABSTRACT_STIX_CORE_OBJECT);
   // Resolve logs
   const logs = await getHistory(context, user, stixCoreObject.id);
+  // Logs only hold user ids: give the model the names, and no other identifier it could quote
+  const activities = await Promise.all(logs.map(async (log) => {
+    const author = await loadCreator(context, user, log.applicant_id || log.user_id);
+    // Same message as the History tab: recent logs only store the changes it is built from
+    const { message, commit } = await context.batch.logContextDataBatchLoader.load({ log, args: {} });
+    return { timestamp: log.timestamp, action: log.event_scope ?? log.event_type, user: author.name, message, commit };
+  }));
   const userPrompt = `
   # Instructions
 
@@ -1287,7 +1297,7 @@ export const aiHistory = async (context, user, args) => {
   
   ## Logs
   This is the latest 200 logs entries of this entity.
-  ${JSON.stringify(logs)}
+  ${JSON.stringify(activities)}
   `;
   // Get results
   const result = await queryAi(identifier, systemPrompt, userPrompt, user);
@@ -1296,7 +1306,7 @@ export const aiHistory = async (context, user, args) => {
   const finalResult = cleanHtmlTags(result);
 
   const history = { result: finalResult, updated_at: now() };
-  aiResponseCache[identifier] = history;
+  aiResponseCache[cacheKey] = history;
   return history;
 };
 
