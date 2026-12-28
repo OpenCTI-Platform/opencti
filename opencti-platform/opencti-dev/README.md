@@ -10,7 +10,7 @@ podman compose up -d
 Will start:
 - elasticsearch + Kibana (`opencti-dev-elasticsearch` & `opencti-dev-kibana`)
 - rabbitMq (`opencti-dev-rabbitmq`)
-- Silo, S3 object storage (`opencti-dev-minio`)
+- RustFS, S3 object storage (`opencti-dev-rustfs`), console on http://localhost:9001/rustfs/console/. When moving from Silo, the files already uploaded in the dev stack are not carried over, and the former anonymous volume of `opencti-dev-minio` is no longer used: note its name before the upgrade with `docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' opencti-dev-minio`. The former storage container keeps its ports and its volume. Remove it with `docker compose up -d --remove-orphans` (or `docker compose down --remove-orphans`) before removing its volume with `docker volume rm <name>`: `docker volume rm` fails while a container uses it.
 - Redis + redis insight (`opencti-dev-redis` & `opencti-dev-redis-insight`)
 - [Fake smtp server](#fake-smtp-server) (`opencti-dev-smtp`)
 
@@ -30,13 +30,13 @@ In `development.json` configuration:
   "smtp": {
     "hostname": "localhost",
     "use_ssl": false,
-    "rejectUnauthorized": false,
+    "reject_unauthorized": false,
     "port": 1025
   }
 }
 ```
 
-- You can see email at [http://localhost:1025](http://localhost:1025)
+- SMTP is on port 1025, you can see the emails at [http://localhost:1080](http://localhost:1080)
 
 ### Opensearch + opensearch dashboard instead of elasticsearch + kibana
 

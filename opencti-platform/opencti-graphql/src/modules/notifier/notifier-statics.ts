@@ -64,7 +64,7 @@ export interface NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE {
 export const NOTIFIER_CONNECTOR_WEBHOOK_CONFIG: JSONSchemaType<NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE> = {
   type: 'object',
   properties: {
-    verb: { type: 'string', enum: ['GET', 'POST', 'PUT', ' DELETE'] },
+    verb: { type: 'string', enum: ['GET', 'POST', 'PUT', 'DELETE'] },
     url: { type: 'string' },
     template: { type: 'string' },
     params: {

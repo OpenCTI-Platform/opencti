@@ -73,6 +73,36 @@ describe('resolvePdfMakeEmbeddedImages', () => {
     );
   });
 
+  it('does not double-encode a file name the markdown upload already encoded', async () => {
+    mockGetBase64ImageFromURL.mockResolvedValue('data:image/png;base64,xyz');
+
+    await resolvePdfMakeEmbeddedImages({ img: 'embedded/capture%20%C3%A9cran.png' }, BASE_URL);
+
+    expect(mockGetBase64ImageFromURL).toHaveBeenCalledWith(
+      'https://example.com/embedded/capture%20%C3%A9cran.png',
+    );
+  });
+
+  it('keeps a literal percent sequence of the stored name encoded once', async () => {
+    mockGetBase64ImageFromURL.mockResolvedValue('data:image/png;base64,xyz');
+
+    await resolvePdfMakeEmbeddedImages({ img: 'embedded/a%2522b.png' }, BASE_URL);
+
+    expect(mockGetBase64ImageFromURL).toHaveBeenCalledWith(
+      'https://example.com/embedded/a%2522b.png',
+    );
+  });
+
+  it('encodes a file name that is not valid percent-encoding', async () => {
+    mockGetBase64ImageFromURL.mockResolvedValue('data:image/png;base64,xyz');
+
+    await resolvePdfMakeEmbeddedImages({ img: 'embedded/100%.png' }, BASE_URL);
+
+    expect(mockGetBase64ImageFromURL).toHaveBeenCalledWith(
+      'https://example.com/embedded/100%25.png',
+    );
+  });
+
   it('handles a mix of embedded and non-embedded images', async () => {
     mockGetBase64ImageFromURL.mockResolvedValue('data:image/jpeg;base64,resolvedJpeg');
 

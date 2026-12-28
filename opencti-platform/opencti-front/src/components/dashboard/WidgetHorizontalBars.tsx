@@ -6,7 +6,12 @@ import { ApexOptions } from 'apexcharts';
 import { horizontalBarsChartOptions } from '../../utils/Charts';
 import { simpleNumberFormat } from '../../utils/Number';
 import type { Theme } from '../Theme';
-import { dateFormat, timestamp } from '../../utils/Time';
+import { useFormatter } from '../i18n';
+import { EMPTY_VALUE } from '../../utils/String';
+
+// A distribution on a date attribute labels its bars with ISO dates; some labels are epoch milliseconds.
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T/;
+const EPOCH_MILLISECONDS = /^\d{11,}$/;
 
 interface WidgetHorizontalBarsProps {
   series: ApexAxisChartSeries;
@@ -36,19 +41,19 @@ const WidgetHorizontalBars = ({
 }: WidgetHorizontalBarsProps) => {
   const theme = useTheme<Theme>();
   const navigate = useNavigate();
+  const { idd } = useFormatter();
 
   const options: ApexOptions = useMemo(() => {
     const getFormattedValue = (value: string | number) => {
       if (typeof value === 'number') {
         return simpleNumberFormat(value);
       }
-      const newTimestamp = parseInt(value, 10);
-      if (!Number.isNaN(newTimestamp)) {
-        const convertedDate = timestamp(newTimestamp);
-        const date = dateFormat(convertedDate);
-        if (date) return date;
-      }
-      return value;
+      let date: string | number | undefined;
+      if (ISO_DATE_TIME.test(value)) date = value;
+      else if (EPOCH_MILLISECONDS.test(value)) date = Number(value);
+      if (date === undefined) return value;
+      const formatted = idd(date);
+      return formatted === EMPTY_VALUE ? value : formatted;
     };
 
     return horizontalBarsChartOptions(
@@ -67,6 +72,7 @@ const WidgetHorizontalBars = ({
     ) as ApexOptions;
   }, [
     theme,
+    idd,
     categories,
     distributed,
     legend,

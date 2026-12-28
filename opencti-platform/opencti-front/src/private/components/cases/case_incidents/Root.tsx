@@ -181,6 +181,7 @@ const RootCaseIncidentComponent = ({ queryRef, caseId }: RootCaseIncidentCompone
           relationships: (
             <ContainerStixCoreRelationships
               containerId={caseData.id}
+              containerName={caseData.name}
             />
           ),
           files: (

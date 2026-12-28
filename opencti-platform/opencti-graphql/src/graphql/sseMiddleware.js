@@ -3,6 +3,7 @@ import * as jsonpatch from 'fast-json-patch';
 import { LRUCache } from 'lru-cache';
 import { now } from 'moment';
 import conf, { basePath, logApp } from '../config/conf';
+import { getRequestId, isUserFacingError, safeErrorMessage } from '../http/httpUtils';
 import { createStreamProcessor } from '../database/stream/stream-handler';
 import { generateInternalId } from '../schema/identifier';
 import { stixLoadById, storeLoadByIdsWithRefs } from '../database/middleware';
@@ -26,7 +27,6 @@ import {
 } from '../database/utils';
 import {
   BYPASS,
-  checkOTPValidationStatus,
   checkUserCanAccessStixElement,
   computeUserMemberAccessIds,
   isUserCanAccessStixElement,
@@ -37,14 +37,13 @@ import {
   isUserAccountActive,
   isUserInPlatformOrganization,
   KNOWLEDGE_ORGANIZATION_RESTRICT,
-  OTPValidationStatus,
   SYSTEM_USER,
   TAXIIAPI,
 } from '../utils/access';
 import { FROM_START_STR, streamEventId, utcDate } from '../utils/format';
 import { stixRefsExtractor } from '../schema/stixEmbeddedRelationship';
 import { ABSTRACT_STIX_CORE_RELATIONSHIP, ABSTRACT_STIX_OBJECT, buildRefRelationKey, ENTITY_TYPE_CONTAINER, STIX_TYPE_RELATION, STIX_TYPE_SIGHTING } from '../schema/general';
-import { isClientAbort, UnsupportedError } from '../config/errors';
+import { FORBIDDEN_ACCESS, isClientAbort, UnsupportedError } from '../config/errors';
 import { MARKING_FILTER } from '../utils/filtering/filtering-constants';
 import { findFiltersFromKey, isFilterGroupNotEmpty } from '../utils/filtering/filtering-utils';
 import { convertFiltersToQueryOptions } from '../utils/filtering/filtering-resolution';
@@ -65,7 +64,7 @@ import { STIX_CORE_RELATIONSHIPS } from '../schema/stixCoreRelationship';
 import { resolvePublicUser } from '../modules/dataSharing/dataSharing-utils';
 import { createAuthenticatedContext } from '../http/httpAuthenticatedContext';
 import { checkDraftInContext } from '../http/httpServer-draft';
-import { resolveUserByIdFromCache } from '../modules/user/user-domain';
+import { endStreamSessionOverMaxLifetime, resolveUserByIdFromCache } from '../modules/user/user-domain';
 import { EVENT_CURRENT_VERSION, sanitizeStreamEventOrigin } from '../database/stream/stream-utils';
 import { convertStoreToStix_2_1 } from '../database/stix-2-1-converter';
 import { extractStixRepresentative } from '../database/stix-representative';
@@ -165,6 +164,10 @@ export const refreshStreamUser = async (req, { isPublicUser = false } = {}) => {
   if (!isPublicUser && !isUserAccountActive(cachedUser)) {
     return { error: 'the account of the user is no longer active' };
   }
+  // A stream authenticated by a session ends with it, when the session reaches its maximum lifetime
+  if (!isPublicUser && await endStreamSessionOverMaxLifetime(context, req)) {
+    return { error: 'the session of the user reached its maximum lifetime' };
+  }
   const settings = await getEntityFromCache(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
   const isInsidePlatformOrganization = isUserInPlatformOrganization(cachedUser, settings);
   // The users cache gives a new object for a user whenever it changes: comparing them catches any change
@@ -207,22 +210,6 @@ export const authenticate = async (req, res, next) => {
   try {
     const context = await createAuthenticatedContext(req, res, 'stream');
     if (context.user) {
-      const otpStatus = checkOTPValidationStatus(context);
-      if (otpStatus !== OTPValidationStatus.VALID) {
-        switch (otpStatus) {
-          case OTPValidationStatus.ACTIVATION_REQUIRED:
-            res.statusMessage = 'You must activate your two-factor authentication to access this resource';
-            break;
-          case OTPValidationStatus.VALIDATION_REQUIRED:
-            res.statusMessage = 'You must validate your two-factor authentication to access this resource';
-            break;
-          default:
-            res.statusMessage = 'You are not authenticated, please check your credentials';
-            break;
-        }
-        sendErrorStatus(req, res, 401);
-        return;
-      }
       // This route doesn't go through the GraphQL `checkDraftInContext` middleware,
       // so validate the draft context explicitly before it is used by the stream processor.
       await checkDraftInContext(context);
@@ -238,7 +225,9 @@ export const authenticate = async (req, res, next) => {
       sendErrorStatus(req, res, 401);
     }
   } catch (err) {
-    res.statusMessage = `Error in stream: ${err.message}`;
+    // The status text reaches the client: the error itself stays in the log (NIST SP 800-53 SI-11).
+    logApp.error('Error in stream authentication', { cause: err, request_id: getRequestId(res) });
+    res.statusMessage = 'Error in stream';
     sendErrorStatus(req, res, 500);
   }
 };
@@ -315,22 +304,8 @@ export const authenticateForPublic = async (req, res, next) => {
     user: context.user ?? SYSTEM_USER,
     id: req.params.id,
   });
-  const otpValidationStatus = checkOTPValidationStatus(context);
   if (error || (!collection?.stream_public && !context.user)) {
     res.statusMessage = 'You are not authenticated, please check your credentials';
-    sendErrorStatus(req, res, 401);
-  } else if (!collection?.stream_public && otpValidationStatus !== OTPValidationStatus.VALID) {
-    switch (otpValidationStatus) {
-      case OTPValidationStatus.ACTIVATION_REQUIRED:
-        res.statusMessage = 'You must activate your two-factor authentication to access this resource';
-        break;
-      case OTPValidationStatus.VALIDATION_REQUIRED:
-        res.statusMessage = 'You must validate your two-factor authentication to access this resource';
-        break;
-      default:
-        res.statusMessage = 'You are not authenticated, please check your credentials';
-        break;
-    }
     sendErrorStatus(req, res, 401);
   } else {
     try {
@@ -338,7 +313,7 @@ export const authenticateForPublic = async (req, res, next) => {
       // so validate the draft context explicitly before it is used by the stream processor.
       await checkDraftInContext(context);
       const user = collection?.stream_public
-        ? await resolvePublicUser(context, collection.stream_public_user_id)
+        ? await resolvePublicUser(context, collection)
         : context.user;
       req.user = user;
       req.userId = user.id;
@@ -349,7 +324,18 @@ export const authenticateForPublic = async (req, res, next) => {
         context.user_inside_platform_organization = isUserInPlatformOrganization(user, settings);
       }
     } catch (e) {
-      res.statusMessage = e.message ?? 'Public stream configuration error';
+      // A caller error (public stream refused, public user misconfigured) is answered with its own status, like TAXII and CSV feeds
+      if (isUserFacingError(e)) {
+        // The refusal of a stream without public user is already logged once per stream; any other error is a misconfiguration to trace
+        if (e.extensions?.code !== FORBIDDEN_ACCESS) {
+          logApp.warn('Public stream refused', { cause: e, request_id: getRequestId(res) });
+        }
+        res.statusMessage = e.message;
+        sendErrorStatus(req, res, e.extensions?.data?.http_status ?? 500);
+        return;
+      }
+      logApp.error('Error in public stream configuration', { cause: e, request_id: getRequestId(res) });
+      res.statusMessage = 'Public stream configuration error';
       sendErrorStatus(req, res, 500);
       return;
     }
@@ -727,7 +713,8 @@ const createSseMiddleware = () => {
       await initBroadcasting(req, res, client, processor);
       await processor.start(startStreamId);
     } catch (err) {
-      res.statusMessage = `Error in stream: ${err.message}`;
+      logApp.error('Error in stream', { cause: err, request_id: getRequestId(res) });
+      res.statusMessage = 'Error in stream';
       sendErrorStatus(req, res, 500);
     }
   };
@@ -748,7 +735,8 @@ const createSseMiddleware = () => {
         sendErrorStatus(req, res, 401);
       }
     } catch (err) {
-      res.statusMessage = `Error in connection management: ${err.message}`;
+      logApp.error('Error in stream connection management', { cause: err, request_id: getRequestId(res) });
+      res.statusMessage = 'Error in connection management';
       sendErrorStatus(req, res, 500);
     }
   };
@@ -1198,9 +1186,10 @@ const createSseMiddleware = () => {
           logApp.info('[STREAM] Client disconnected during processing', { cause: err, id, type: 'live' });
           return;
         }
-        logApp.error('[STREAM] Processing error', { cause: err, id, type: 'live' });
+        const requestId = getRequestId(res);
+        logApp.error('[STREAM] Processing error', { cause: err, id, type: 'live', request_id: requestId });
         if (channel.connected()) {
-          await channel.sendEvent(undefined, 'error', { stream: id, message: err.message });
+          await channel.sendEvent(undefined, 'error', { stream: id, message: safeErrorMessage(err), request_id: requestId });
         }
       }
     } catch (e) {

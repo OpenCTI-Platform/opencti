@@ -16,7 +16,7 @@ const Submitting = ({ on }: { on: boolean }) => {
   return null;
 };
 
-const renderField = (props: Record<string, unknown> = {}, initial = false, isSubmitting = false) => testRender(
+const renderField = (props: Record<string, unknown> = {}, initial: boolean | string = false, isSubmitting = false) => testRender(
   <Formik initialValues={{ flag: initial }} onSubmit={() => {}}>
     <Form>
       <Submitting on={isSubmitting} />
@@ -34,6 +34,17 @@ describe('SwitchField pivot', () => {
   it('reflects the Formik value when no checked prop is given', () => {
     renderField({}, true);
     expect(screen.getByRole('switch', { name: /flag/i })).toBeChecked();
+  });
+
+  it('reads the string form of a Formik value', () => {
+    // The objectMarking default value reaches the field as 'true' (#20873).
+    renderField({}, 'true');
+    expect(screen.getByRole('switch', { name: /flag/i })).toBeChecked();
+  });
+
+  it('keeps the string false off', () => {
+    renderField({}, 'false');
+    expect(screen.getByRole('switch', { name: /flag/i })).not.toBeChecked();
   });
 
   it('lets a caller-supplied checked win over the Formik value', () => {

@@ -11,7 +11,7 @@ import * as M from './stixMetaObject';
 import { isStixMetaObject } from './stixMetaObject';
 import * as C from './stixCyberObservable';
 import { isStixCyberObservable, isStixCyberObservableHashedObservable } from './stixCyberObservable';
-import { BASE_TYPE_RELATION, OASIS_NAMESPACE, OPENCTI_NAMESPACE, OPENCTI_PLATFORM_UUID, STIX_TYPE_SIGHTING } from './general';
+import { BASE_TYPE_RELATION, OASIS_NAMESPACE, OPENCTI_NAMESPACE, OPENCTI_PLATFORM_UUID, STIX_TYPE_RELATION, STIX_TYPE_SIGHTING } from './general';
 import { isInternalRelationship } from './internalRelationship';
 import { isStixCoreRelationship } from './stixCoreRelationship';
 import { isStixSightingRelationship } from './stixSightingRelationship';
@@ -533,6 +533,16 @@ export const generateStandardId = (type, data) => {
   if (isStixSightingRelationship(type)) return generateStixId('sighting', data);
   // Unknown
   throw UnsupportedError(`${type} is not supported by the platform`);
+};
+export const getInferredStandardIdPrefix = (type) => {
+  if (isStixCoreRelationship(type)) return STIX_TYPE_RELATION;
+  if (isStixSightingRelationship(type)) return STIX_TYPE_SIGHTING;
+  return undefined;
+};
+// Built from the internal_id (uuid v4) so an inferred relationship never shares the standard_id of a direct one
+export const generateInferredStandardId = (type, internalId) => {
+  const prefix = getInferredStandardIdPrefix(type);
+  return prefix ? `${prefix}--${internalId}` : undefined;
 };
 export const generateAliasesId = (rawAliases, instance) => {
   if (isEmptyField(instance.entity_type)) {

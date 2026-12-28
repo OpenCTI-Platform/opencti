@@ -4,7 +4,7 @@ import { pageEntitiesConnection, storeLoadById } from '../../database/middleware
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { FeedAddInput, MemberAccessInput, QueryFeedsArgs } from '../../generated/graphql';
 import type { StoreEntity } from '../../types/store.d';
-import { booleanTrueFilter } from '../../utils/filtering/filtering-utils';
+import { booleanTrueFilter, checkApiFilterGroupString } from '../../utils/filtering/filtering-utils';
 import { elReplace } from '../../database/engine';
 import { FunctionalError, UnsupportedError, ValidationError } from '../../config/errors';
 import { isStixCyberObservable } from '../../schema/stixCyberObservable';
@@ -63,6 +63,7 @@ const checkFeedIntegrity = (input: FeedAddInput) => {
 };
 
 export const createFeed = async (context: AuthContext, user: AuthUser, input: FeedAddInput): Promise<BasicStoreEntityFeed> => {
+  checkApiFilterGroupString(user, input.filters);
   checkFeedIntegrity(input);
   if (input.feed_public && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)) {
     throw FunctionalError('You must have the SETTINGS_SETACCESSES capability to create a public feed');
@@ -91,6 +92,7 @@ export const findById: DomainFindById<BasicStoreEntityFeed> = async (context: Au
   return storeLoadById<BasicStoreEntityFeed>(context, user, feedId, ENTITY_TYPE_FEED);
 };
 export const editFeed = async (context: AuthContext, user: AuthUser, id: string, input: FeedAddInput): Promise<BasicStoreEntityFeed> => {
+  checkApiFilterGroupString(user, input.filters);
   checkFeedIntegrity(input);
   const feed = await findById(context, user, id);
   if (!feed) {
@@ -101,8 +103,15 @@ export const editFeed = async (context: AuthContext, user: AuthUser, id: string,
   if (publicFieldsChanged && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)) {
     throw FunctionalError('You must have the SETTINGS_SETACCESSES capability to modify public feed settings');
   }
-  if (input.feed_public && !input.feed_public_user_id) {
-    throw FunctionalError('A user must be configured when the feed is public');
+  // A public feed needs a public user: when it is made public, and when its public user is cleared.
+  // The stored document is replaced key by key: an absent key keeps its stored value
+  const touchesPublicUser = input.feed_public_user_id !== undefined;
+  if (input.feed_public || touchesPublicUser) {
+    const isPublic = input.feed_public !== undefined ? input.feed_public : feed.feed_public;
+    const publicUserId = touchesPublicUser ? input.feed_public_user_id : feed.feed_public_user_id;
+    if (isPublic && !publicUserId) {
+      throw FunctionalError('A user must be configured when the feed is public');
+    }
   }
   if (input.feed_public_user_id) {
     await validatePublicUserId(context, input.feed_public_user_id);

@@ -27,6 +27,7 @@ import { PaginationOptions } from '../../../../components/list_lines';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import { FormikConfig, FormikHelpers } from 'formik/dist/types';
 import { SyncCreationCheckMutation$data } from '@components/data/sync/__generated__/SyncCreationCheckMutation.graphql';
+import type { SyncCreationMutation$data } from '@components/data/sync/__generated__/SyncCreationMutation.graphql';
 import { SyncCreationStreamCollectionQuery$data } from '@components/data/sync/__generated__/SyncCreationStreamCollectionQuery.graphql';
 import { RelayError } from '../../../../relay/relayTypes';
 import FormButtonContainer from '@common/form/FormButtonContainer';
@@ -37,6 +38,7 @@ import { RemoteStreamOption } from './remoteStreamOptions';
 const syncCreationMutation = graphql`
   mutation SyncCreationMutation($input: SynchronizerAddInput!) {
     synchronizerAdd(input: $input) {
+      id
       ...SyncLine_node
     }
   }
@@ -108,6 +110,8 @@ const CreateSynchronizerControlledDial = (props: DrawerControlledDialProps) => (
 interface SyncCreationProps {
   paginationOptions?: PaginationOptions;
   handleClose?: () => void;
+  // Called with the id of the created feed, once the creation drawer has closed.
+  onCreated?: (id: string) => void;
   ingestionSynchronizerData?: SyncImportQuery$data['synchronizerAddInputFromImport'];
   triggerButton?: boolean;
   open?: boolean;
@@ -120,6 +124,7 @@ interface SyncCreationProps {
 const SyncCreation: FunctionComponent<SyncCreationProps> = ({
   paginationOptions,
   handleClose,
+  onCreated,
   ingestionSynchronizerData,
   triggerButton = false,
   open = false,
@@ -184,11 +189,13 @@ const SyncCreation: FunctionComponent<SyncCreationProps> = ({
         handleErrorInForm(error, setErrors);
         setSubmitting(false);
       },
-      onCompleted: () => {
+      onCompleted: (response) => {
         setSubmitting(false);
         setVerified(false);
         setStreams([]);
         resetForm();
+        const createdId = (response as SyncCreationMutation$data).synchronizerAdd?.id;
+        if (createdId) onCreated?.(createdId);
       },
     });
   };

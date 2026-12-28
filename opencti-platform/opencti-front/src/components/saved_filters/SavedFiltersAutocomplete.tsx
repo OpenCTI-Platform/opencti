@@ -9,6 +9,7 @@ import { SavedFiltersAutocompleteOptionType, SavedFiltersSelectionData } from 's
 import { useFormatter } from 'src/components/i18n';
 
 import SavedFilterEditDialog from './SavedFilterEditDialog';
+import { isSavedFilterSharedOutsideUsers, SavedFilterExportButton, useSavedFilterConfigPresetAccess } from './SavedFilterConfigPresetActions';
 
 import useGranted from '../../utils/hooks/useGranted';
 
@@ -35,6 +36,7 @@ const SavedFiltersAutocomplete = ({
   onRefetch,
 }: SavedFiltersAutocompleteProps) => {
   const hasSharingSavedFiltersCapability = useGranted(['KNOWLEDGE_KNSHAREFILTERS']);
+  const { canExport } = useSavedFilterConfigPresetAccess();
 
   const { t_i18n } = useFormatter();
   const [savedFilterToEdit, setSavedFilterToEdit] = useState<SavedFiltersSelectionData | undefined>();
@@ -73,6 +75,9 @@ const SavedFiltersAutocomplete = ({
             // buttons, so it stacked with their own padding and left the glyph
             // 20px short against 18px for the label. Cancelled here only.
             <div style={{ display: 'flex', flexShrink: 0, alignItems: 'center', marginRight: -8 }}>
+              {canExport && isSavedFilterSharedOutsideUsers(option.value.authorizedMembers) && (
+                <SavedFilterExportButton standardId={option.value.standard_id} />
+              )}
               <Tooltip title={t_i18n('Edit this saved filter')}>
                 <IconButton
                   color="primary"

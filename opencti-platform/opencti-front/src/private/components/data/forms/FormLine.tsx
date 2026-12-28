@@ -69,7 +69,7 @@ export const FormLineComponent: FunctionComponent<FormLineComponentProps> = ({
       <ListItemButton
         sx={{ paddingLeft: '10px', height: 50 }}
         component={Link}
-        to={`/dashboard/integrations/feeds/form/${data.id}`}
+        to={`/dashboard/data/forms/${data.id}`}
       >
         <ListItemIcon sx={{ color: 'primary.main' }}>
           <ItemIcon type={mainEntityType} />

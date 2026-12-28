@@ -34,7 +34,8 @@ const postMultipart = (parts: { name: string; value: string; filename?: string }
   return send(`${API_URI}/graphql`, {
     method: 'POST',
     body: multipartBody(parts),
-    headers: { 'Content-Type': `multipart/form-data; boundary=${BOUNDARY}`, ...headers },
+    // apollo-require-preflight: a multipart request without it is refused once app:graphql:csrf_prevention:enabled is on
+    headers: { 'Content-Type': `multipart/form-data; boundary=${BOUNDARY}`, 'apollo-require-preflight': 'true', ...headers },
   });
 };
 

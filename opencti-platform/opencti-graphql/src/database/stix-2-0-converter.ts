@@ -731,6 +731,11 @@ export const convertRelationToStix = (instance: StoreRelation): SRO.StixRelation
     target_ref: resolvedTo.standard_id,
     start_time: convertToStixDate(instance.start_time),
     stop_time: convertToStixDate(instance.stop_time),
+    // Scores of a has-covered relationship, prefixed with x_ as STIX 2.0 has no extensions
+    ...(instance.coverage_information ? {
+      x_opencti_coverage: instance.coverage_information
+        .map(({ coverage_name, coverage_score }) => ({ name: coverage_name, score: coverage_score })),
+    } : {}),
   };
 };
 

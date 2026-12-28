@@ -7,7 +7,7 @@ import type { Theme } from '../../Theme';
 /** Why nothing is drawn: no data yet, every entity filtered out, or every entity hidden. */
 export type GraphEmptyKind = 'empty' | 'filtered' | 'hidden';
 
-const GRAPHS_DOCUMENTATION = 'https://docs.opencti.io/latest/usage/graphs/';
+const GRAPHS_DOCUMENTATION = 'https://filigran.io/docs/opencti/use/analyze/graphs/';
 
 export interface GraphEmptyStateProps {
   kind: GraphEmptyKind;

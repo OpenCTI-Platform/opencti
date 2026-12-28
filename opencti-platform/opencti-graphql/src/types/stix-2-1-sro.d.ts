@@ -19,7 +19,6 @@ export interface RelationExtension extends StixOpenctiExtension {
   target_ref_granted_refs: Array<string>;
   target_ref_pir_refs?: Array<string>;
   kill_chain_phases: Array<StixKillChainPhase>;
-  coverage: Array<StixCoverage>;
   pir_score?: number;
 }
 export interface StixRelation extends StixRelationshipObject {
@@ -29,6 +28,7 @@ export interface StixRelation extends StixRelationshipObject {
   target_ref: StixId;
   start_time: StixDate;
   stop_time: StixDate;
+  x_opencti_coverage?: Array<StixCoverage>;
   extensions: {
     [STIX_EXT_OCTI]: RelationExtension;
   };

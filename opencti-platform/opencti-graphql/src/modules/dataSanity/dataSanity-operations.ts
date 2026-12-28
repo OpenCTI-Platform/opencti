@@ -1,4 +1,5 @@
 import { caseSensitiveDuplicatedId, caseSensitiveDuplicatedIdDryRun } from './operations/caseSensitiveDuplicatedId';
+import { INFERRED_STANDARD_ID_TYPES, inferredRelationshipStandardId, inferredRelationshipStandardIdDryRun } from './operations/inferredRelationshipStandardId';
 import type { AuthContext } from '../../types/user';
 import { ENTITY_TYPE_ATTACK_PATTERN, ENTITY_TYPE_COURSE_OF_ACTION } from '../../schema/stixDomainObject';
 
@@ -44,6 +45,15 @@ const SANITY_OPERATIONS: SanityOperation[] = [
     description: 'Find attack pattern or course of action that are duplicated when ignoring case and merge duplicates.',
     display_name: 'Case sensitive Duplicated ID',
     eligibleEntityTypes: CASE_SENSITIVE_DUPLICATED_ID_ENTITY_TYPES,
+  },
+  {
+    identifier: 'inferredRelationshipStandardId',
+    dryRun: inferredRelationshipStandardIdDryRun,
+    operationRun: inferredRelationshipStandardId,
+    execution_type: 'run_once',
+    description: 'Rewrite the standard_id of inferred relationships and sightings from their internal_id, so that they never share the STIX ID of a direct relationship.',
+    display_name: 'Inferred relationship standard ID',
+    eligibleEntityTypes: INFERRED_STANDARD_ID_TYPES,
   },
 ];
 

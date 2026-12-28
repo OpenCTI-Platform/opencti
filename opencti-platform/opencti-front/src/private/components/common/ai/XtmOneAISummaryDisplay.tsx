@@ -33,7 +33,7 @@ const XtmOneAISummaryDisplay: FunctionComponent<XtmOneAISummaryDisplayProps> = (
   generatedAt,
   onRetry,
 }) => {
-  const { t_i18n } = useFormatter();
+  const { t_i18n, fldt } = useFormatter();
 
   return (
     <>
@@ -63,7 +63,7 @@ const XtmOneAISummaryDisplay: FunctionComponent<XtmOneAISummaryDisplayProps> = (
               <div style={{ float: 'right', marginTop: 20, display: 'flex', alignItems: 'center', gap: '5px' }}>
                 {generatedAt && (
                   <Typography variant="caption">
-                    {t_i18n('Generated on')} {new Date(generatedAt).toLocaleString()}.
+                    {t_i18n('Generated on')} {fldt(generatedAt)}.
                   </Typography>
                 )}
                 <Tooltip title={t_i18n('Copy to clipboard')}>

@@ -170,6 +170,7 @@ export interface UserModificationAction extends BasicUserAction {
   context_data: {
     id: string;
     entity_type: string;
+    entity_name?: string;
     input: unknown;
   };
 }
@@ -214,7 +215,7 @@ export interface UserLogoutAction extends BasicUserAction {
   event_type: 'authentication';
   event_scope: 'logout';
   // Only set for automatic logouts, an explicit logout carries no context
-  context_data: { reason: 'last_tab_closed' } | undefined;
+  context_data: { reason: 'last_tab_closed' | 'max_lifetime' } | undefined;
 }
 
 export interface UserForgotPasswordAction extends BasicUserAction {

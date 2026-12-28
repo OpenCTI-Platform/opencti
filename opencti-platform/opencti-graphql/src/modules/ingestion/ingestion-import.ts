@@ -59,6 +59,9 @@ export interface FeedImportOptions extends ConfigImportOptions {
   serviceAccountId?: string;
   // In a dry run, the markings the same import creates, by standard id
   plannedMarkings?: Map<string, unknown>;
+  // The feeds of the type, read once by the caller for all the items of an import: without it, each feed reads them all.
+  // A feed this import creates is added to it, so that the next items see its name
+  existingFeeds?: StoredFeed[];
 }
 
 export type FeedImportCode = 'invalid' | 'exists' | 'ambiguous' | 'name_conflict' | 'markings_not_found' | 'credentials_required'
@@ -487,7 +490,7 @@ export const importConfigPresetFeed = async <C extends FeedImportConfiguration, 
   configuration: unknown,
   options: FeedImportOptions,
 ): Promise<FeedImportResult> => {
-  const { mode, dryRun = false, reservedNames, credentials = {}, ingestionGroupPlanned = false, serviceAccountId, plannedMarkings } = options;
+  const { mode, dryRun = false, reservedNames, credentials = {}, ingestionGroupPlanned = false, serviceAccountId, plannedMarkings, existingFeeds } = options;
   if (isTooDeep(configuration)) {
     return refused('invalid', 'configuration: too deeply nested', false);
   }
@@ -496,7 +499,7 @@ export const importConfigPresetFeed = async <C extends FeedImportConfiguration, 
     return refused('invalid', configImportValidationReason(parsed.error), false);
   }
   const bundleFeed = parsed.data;
-  const feeds = await adapter.list(context, user);
+  const feeds = (existingFeeds as F[] | undefined) ?? await adapter.list(context, user);
   const sameName = feeds.filter(({ name }) => name === bundleFeed.name);
   const exists = sameName.length > 0;
   // The credentials told back, whatever the mode and even on a refusal: stored is what the feed an overwrite targets holds,
@@ -590,7 +593,11 @@ export const importConfigPresetFeed = async <C extends FeedImportConfiguration, 
     return result;
   }
   try {
-    return await writeFeed(context, user, adapter, { fields, result, target, authenticationValue, serviceAccountId, confidence });
+    const written = await writeFeed(context, user, adapter, { fields, result, target, authenticationValue, serviceAccountId, confidence });
+    if (!target && written.feed) {
+      existingFeeds?.push(written.feed as StoredFeed);
+    }
+    return written;
   } catch (error) {
     try {
       await rollback?.();

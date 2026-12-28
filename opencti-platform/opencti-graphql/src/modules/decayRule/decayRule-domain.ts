@@ -1,6 +1,6 @@
 import moment, { type Moment } from 'moment/moment';
 import type { AuthContext, AuthUser } from '../../types/user';
-import { countAllThings, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
+import { countAllThings, type EntityOptions, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
 import type { DecayRuleAddInput, EditInput, Label, MarkingDefinition, QueryDecayRulesArgs } from '../../generated/graphql';
 import { FilterMode } from '../../generated/graphql';
 import { booleanTrueFilter } from '../../utils/filtering/filtering-utils';
@@ -28,7 +28,7 @@ import { unshiftAll } from '../../utils/arrayUtil';
 import { STIX_EXT_OCTI } from '../../types/stix-2-1-extensions';
 import { flattenCustomFieldValuesForStix } from '../customField/custom-field-stix-utils';
 import { convertTypeToStixType } from '../../database/stix-2-1-converter';
-import { isStixMatchFilterGroup } from '../../utils/filtering/filtering-stix/stix-filtering';
+import { isStixMatchFilterGroup, validateFilterGroupForStixMatch } from '../../utils/filtering/filtering-stix/stix-filtering';
 import { addDecayRuleCreationCount } from '../../manager/telemetryManager';
 
 const DECAY_FACTOR: number = 3.0;
@@ -40,7 +40,7 @@ export interface DecayChartData {
 export interface DecayModel {
   decay_lifetime: number; // in days
   decay_pound: number; // can be changed in other model when feature is ready.
-  decay_points: number[]; // reactions points
+  decay_points?: number[]; // reactions points, optional in the schema
   decay_revoke_score: number; // revoked when score is <= 20
 }
 
@@ -90,7 +90,36 @@ export const findDecayRulePaginated = (context: AuthContext, user: AuthUser, arg
   return pageEntitiesConnection<BasicStoreEntityDecayRule>(context, user, [ENTITY_TYPE_DECAY_RULE], args);
 };
 
+export const findAllDecayRules = (context: AuthContext, user: AuthUser, args: EntityOptions<BasicStoreEntityDecayRule> = {}) => {
+  return fullEntitiesList<BasicStoreEntityDecayRule>(context, user, [ENTITY_TYPE_DECAY_RULE], args);
+};
+
+// The name is not unique on the platform: every rule, built-in or not, that has exactly this name.
+// The engine matches a name without its case, but two names that differ by their case are two rules.
+export const findDecayRulesByName = async (context: AuthContext, user: AuthUser, name: string) => {
+  const rules = await findAllDecayRules(context, user, {
+    filters: { mode: FilterMode.And, filters: [{ key: ['name'], values: [name] }], filterGroups: [] },
+  });
+  return rules.filter((rule) => rule.name === name);
+};
+
+/**
+ * The decay rules and their exclusions select an indicator with stix filtering, at its creation (checkDecayRules):
+ * their filters are validated as such when saved, a key stix filtering does not support would make the creation fail.
+ */
+export const validateDecayFilters = async (context: AuthContext, user: AuthUser, filters?: string | null) => {
+  if (!filters) return; // no filters: the rule applies to every indicator
+  const filterGroup = JSON.parse(filters);
+  // An empty group is validated too: its format is checked when matching, as the format of any other group
+  if (filterGroup) {
+    await validateFilterGroupForStixMatch(context, user, filterGroup);
+  }
+};
+
 export const addDecayRule = async (context: AuthContext, user: AuthUser, input: DecayRuleAddInput, builtIn?: boolean) => {
+  if (!builtIn) {
+    await validateDecayFilters(context, user, input.decay_filters);
+  }
   const defaultOps = {
     created_at: now(),
     updated_at: now(),
@@ -125,6 +154,12 @@ export const fieldPatchDecayRule = async (context: AuthContext, user: AuthUser, 
   }
   if (decayRule.built_in) {
     throw FunctionalError(`Cannot update built-in decay rule ${id}`);
+  }
+
+  // When the key is repeated, the last decay_filters edit is the one stored: it is the one validated
+  const decayFiltersInput = finalInput.findLast((editInput) => editInput.key === 'decay_filters');
+  if (decayFiltersInput) {
+    await validateDecayFilters(context, user, decayFiltersInput.value[0]);
   }
 
   const decayPointsInput = finalInput.find((editInput) => editInput.key === 'decay_points');
@@ -236,11 +271,14 @@ export const computeChartDecayAlgoSerie = (computeChartInput: ComputeDecayChartI
 
       let i = 0;
       const scoreInThePast: DecayHistoryChart[] = [];
-      while ((orderedDecayHistoryAsc[i].updated_at < computeChartInput.decayBaseScoreDate) && i < orderedDecayHistoryAsc.length) {
+      while (i < orderedDecayHistoryAsc.length && orderedDecayHistoryAsc[i].updated_at < computeChartInput.decayBaseScoreDate) {
         const historyPointToProcess = orderedDecayHistoryAsc[i];
         scoreInThePast.push({ updated_at: historyPointToProcess.updated_at, score: historyPointToProcess.score });
         if (i + 1 < orderedDecayHistoryAsc.length) {
           scoreInThePast.push({ updated_at: orderedDecayHistoryAsc[i + 1].updated_at, score: historyPointToProcess.score });
+        } else {
+          // If this is the last history point, add a transition point at decayBaseScoreDate with the same score
+          scoreInThePast.push({ updated_at: computeChartInput.decayBaseScoreDate, score: historyPointToProcess.score });
         }
         i += 1;
       }

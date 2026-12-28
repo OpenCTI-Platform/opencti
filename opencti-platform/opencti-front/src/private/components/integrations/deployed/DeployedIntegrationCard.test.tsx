@@ -46,6 +46,17 @@ describe('DeployedIntegrationCard', () => {
     expect(screen.queryByText('Last seen')).not.toBeInTheDocument();
   });
 
+  it('shows the error observability of a connector only when its manifest says it is supported', () => {
+    const { unmount } = renderCard({ errorObservability: true });
+    expect(screen.getByTestId('error-observability-indicator')).toBeInTheDocument();
+    unmount();
+    const { unmount: unmountFalse } = renderCard({ errorObservability: false });
+    expect(screen.queryByTestId('error-observability-indicator')).not.toBeInTheDocument();
+    unmountFalse();
+    renderCard({ errorObservability: null });
+    expect(screen.queryByTestId('error-observability-indicator')).not.toBeInTheDocument();
+  });
+
   it('shows no activity date without heartbeat nor modification date', () => {
     renderCard({ lastSeenAt: null, updatedAt: null });
     expect(screen.queryByText('Last seen')).not.toBeInTheDocument();

@@ -1,4 +1,3 @@
-import * as R from 'ramda';
 import { delEditContext, notify, setEditContext } from '../database/redis';
 import {
   createEntity,
@@ -16,9 +15,11 @@ import { ENTITY_TYPE_EXTERNAL_REFERENCE } from '../schema/stixMetaObject';
 import { ABSTRACT_STIX_REF_RELATIONSHIP, BASE_TYPE_ENTITY, buildRefRelationKey } from '../schema/general';
 import { isStixRefRelationship, RELATION_EXTERNAL_REFERENCE } from '../schema/stixRefRelationship';
 import { isEmptyField } from '../database/utils';
-import { BYPASS, KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE } from '../utils/access';
+import { isPublicDashboardUser, isUserHasCapabilityInContext, KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE } from '../utils/access';
 import { stixCoreObjectImportDelete, stixCoreObjectImportPush, stixCoreObjectImportPushRef } from './stixCoreObject';
 import { addFilter } from '../utils/filtering/filtering-utils';
+import { loadFile } from '../database/file-storage';
+import { paginatedForPathWithEnrichment } from '../modules/internal/document/document-domain';
 
 export const findById = (context, user, externalReferenceId) => {
   return storeLoadById(context, user, externalReferenceId, ENTITY_TYPE_EXTERNAL_REFERENCE);
@@ -59,10 +60,23 @@ export const externalReferenceImportPushRef = async (context, user, externalRefe
   return stixCoreObjectImportPushRef(context, user, externalReferenceId, fileRef, entitiesReferences);
 };
 
+export const externalReferenceImportFiles = async (context, user, externalReference, { first }) => {
+  const opts = { first, entity_type: externalReference.entity_type };
+  const listing = await paginatedForPathWithEnrichment(context, user, `import/${externalReference.entity_type}/${externalReference.id}`, externalReference.id, opts);
+  if (externalReference.fileId && !isPublicDashboardUser(user)) {
+    try {
+      const refFile = await loadFile(context, user, externalReference.fileId);
+      listing.edges.unshift({ node: refFile, cursor: '' });
+    } catch {
+      // FileId is no longer available
+    }
+  }
+  return listing;
+};
+
 export const addExternalReference = async (context, user, externalReference) => {
   const referenceAttachment = conf.get('app:reference_attachment');
-  const userCapabilities = R.flatten(user.capabilities.map((c) => c.name.split('_')));
-  const isAllowedToByPass = userCapabilities.includes(BYPASS) || userCapabilities.includes(KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE);
+  const isAllowedToByPass = isUserHasCapabilityInContext(context, user, KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE);
   if (!isAllowedToByPass && referenceAttachment && isEmptyField(externalReference.file)) {
     throw ValidationError('You must provide an attachment to create a new external reference', 'file');
   }

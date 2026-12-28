@@ -5,7 +5,7 @@ import { graphql, useLazyLoadQuery } from 'react-relay';
 import Alert from '../../../../components/Alert';
 import ChangesTable, { Change } from '../../../../components/common/table/ChangesTable';
 import Loader from '../../../../components/Loader';
-import useAuth from '../../../../utils/hooks/useAuth';
+import useHistoryFormatting from '../../../../utils/hooks/useHistoryFormatting';
 import { HistoryDrawerQuery } from './__generated__/HistoryDrawerQuery.graphql';
 import MarkdownDisplay from '../../../../components/markdownDisplay/MarkdownDisplay';
 import { toPlainHistoryValue, toSingleLineHistoryMessage } from '../history/historyMessage';
@@ -18,13 +18,13 @@ interface HistoryDrawerProps {
 }
 
 const historyDrawerQuery = graphql`
-  query HistoryDrawerQuery($id: ID!, $tz: String, $locale: String, $unit_system: String) {
+  query HistoryDrawerQuery($id: ID!, $tz: String, $locale: String, $unit_system: String, $date_format: DateFormat, $time_format: TimeFormat) {
     log(id: $id) {
       id
       user {
         name
       }
-      context_data(tz: $tz, locale: $locale, unit_system: $unit_system) {
+      context_data(tz: $tz, locale: $locale, unit_system: $unit_system, date_format: $date_format, time_format: $time_format) {
         entity_type
         message
         changes {
@@ -42,8 +42,7 @@ interface HistoryDrawerContentProps {
 }
 
 const HistoryDrawerContent: FunctionComponent<HistoryDrawerContentProps> = ({ logId }) => {
-  const { locale, tz, unitSystem } = useAuth();
-  const variables = { id: logId, tz, locale: locale, unit_system: unitSystem };
+  const variables = { id: logId, ...useHistoryFormatting() };
   const data = useLazyLoadQuery<HistoryDrawerQuery>(historyDrawerQuery, variables);
 
   const changes = data?.log?.context_data?.changes;

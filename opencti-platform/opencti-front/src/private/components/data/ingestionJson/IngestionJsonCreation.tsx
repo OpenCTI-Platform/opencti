@@ -16,7 +16,7 @@ import { ingestionJsonEditionFragment } from '@components/data/ingestionJson/Ing
 import { IngestionJsonLinesPaginationQuery$variables } from '@components/data/ingestionJson/__generated__/IngestionJsonLinesPaginationQuery.graphql';
 import { IngestionJsonEditionFragment_ingestionJson$key } from '@components/data/ingestionJson/__generated__/IngestionJsonEditionFragment_ingestionJson.graphql';
 import { IngestionJsonEditionContainerQuery } from '@components/data/ingestionJson/__generated__/IngestionJsonEditionContainerQuery.graphql';
-import { IngestionAuthType } from '@components/data/ingestionJson/__generated__/IngestionJsonCreationMutation.graphql';
+import { IngestionAuthType, IngestionJsonCreationMutation$data } from '@components/data/ingestionJson/__generated__/IngestionJsonCreationMutation.graphql';
 import { JsonMapperFieldSearchQuery } from '@components/common/form/__generated__/JsonMapperFieldSearchQuery.graphql';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Switch from '@mui/material/Switch';
@@ -46,6 +46,7 @@ import SwitchField from '../../../../components/fields/SwitchField';
 const ingestionJsonCreationMutation = graphql`
   mutation IngestionJsonCreationMutation($input: IngestionJsonAddInput!) {
     ingestionJsonAdd(input: $input) {
+      id
       ...IngestionJsonLine_node
     }
   }
@@ -54,6 +55,8 @@ const ingestionJsonCreationMutation = graphql`
 interface IngestionJsonCreationContainerProps {
   queryRef?: PreloadedQuery<IngestionJsonEditionContainerQuery>;
   handleClose: () => void;
+  // Called with the id of the created feed, once the creation drawer has closed.
+  onCreated?: (id: string) => void;
   open: boolean;
   paginationOptions?: IngestionJsonLinesPaginationQuery$variables | null | undefined;
   isDuplicated: boolean;
@@ -139,6 +142,8 @@ interface IngestionJsonCreationProps {
   paginationOptions?: IngestionJsonLinesPaginationQuery$variables | null | undefined;
   isDuplicated: boolean;
   handleClose: () => void;
+  // Called with the id of the created feed, once the creation drawer has closed.
+  onCreated?: (id: string) => void;
   ingestionJson?: IngestionJsonEditionFragment_ingestionJson$key | null;
   importedInput?: IngestionJsonImportedInput | null;
   drawerSettings?: {
@@ -159,7 +164,15 @@ const resolveHasUserChoiceJsonMapper = (option: FieldOption & {
   );
 };
 
-const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({ paginationOptions, isDuplicated, handleClose, ingestionJson, importedInput, drawerSettings }) => {
+const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({
+  paginationOptions,
+  isDuplicated,
+  handleClose,
+  onCreated,
+  ingestionJson,
+  importedInput,
+  drawerSettings,
+}) => {
   const { t_i18n } = useFormatter();
   const [open, setOpen] = useState(false);
   const ingestionJsonData = useFragment(ingestionJsonEditionFragment, ingestionJson);
@@ -253,10 +266,12 @@ const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({ 
           'ingestionJsonAdd',
         );
       },
-      onCompleted: () => {
+      onCompleted: (response) => {
         setSubmitting(false);
         setIsCreateDisabled(true);
         resetForm();
+        const createdId = (response as IngestionJsonCreationMutation$data).ingestionJsonAdd?.id;
+        if (createdId) onCreated?.(createdId);
       },
       onError: () => {
         setSubmitting(false);
@@ -667,6 +682,7 @@ const CreateIngestionJsonControlledDial = (props: DrawerControlledDialProps) => 
 export const IngestionJsonCreationContainer: FunctionComponent<IngestionJsonCreationContainerProps> = ({
   queryRef,
   handleClose,
+  onCreated,
   open,
   paginationOptions,
   isDuplicated,
@@ -690,6 +706,7 @@ export const IngestionJsonCreationContainer: FunctionComponent<IngestionJsonCrea
         <IngestionJsonCreation
           ingestionJson={ingestionJson}
           handleClose={onClose}
+          onCreated={onCreated}
           paginationOptions={paginationOptions}
           isDuplicated={isDuplicated}
           importedInput={importedInput}

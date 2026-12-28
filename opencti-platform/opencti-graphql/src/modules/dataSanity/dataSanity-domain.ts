@@ -9,29 +9,15 @@ import { utcDate } from '../../utils/format';
 import conf, { logApp } from '../../config/conf';
 import { FunctionalError } from '../../config/errors';
 import { type SanityOperation, sanityOperationList, type SanityOperationRunOutput } from './dataSanity-operations';
+import { resolvePositiveNumberConf } from './dataSanity-utils';
 
 // If an operation stays marked as "running" longer than this, it is considered stale
 // (e.g. the node running it crashed/restarted before it could complete) and is allowed to run again.
 const DEFAULT_STALE_RUNNING_THRESHOLD_MS = 86400000; // 24 hours
 
-/**
- * Configuration values can be provided as strings (yaml, env vars...).
- * Coerce them to a strictly positive finite number, otherwise the staleness comparison
- * would evaluate to NaN and running locks would never expire.
- */
+// A non numeric threshold would make the staleness comparison evaluate to NaN and running locks would never expire.
 export const resolveStaleRunningThresholdMs = (configuredValue: unknown): number => {
-  if (configuredValue === undefined || configuredValue === null || configuredValue === '') {
-    return DEFAULT_STALE_RUNNING_THRESHOLD_MS;
-  }
-  const thresholdMs = Number(configuredValue);
-  if (!Number.isFinite(thresholdMs) || thresholdMs <= 0) {
-    logApp.warn('[DATA_SANITY_MANAGER] Invalid data_sanity_manager:stale_running_threshold configuration, falling back to default', {
-      configured_value: configuredValue,
-      default_value: DEFAULT_STALE_RUNNING_THRESHOLD_MS,
-    });
-    return DEFAULT_STALE_RUNNING_THRESHOLD_MS;
-  }
-  return thresholdMs;
+  return resolvePositiveNumberConf('data_sanity_manager:stale_running_threshold', configuredValue, DEFAULT_STALE_RUNNING_THRESHOLD_MS);
 };
 
 const STALE_RUNNING_THRESHOLD_MS = resolveStaleRunningThresholdMs(conf.get('data_sanity_manager:stale_running_threshold'));

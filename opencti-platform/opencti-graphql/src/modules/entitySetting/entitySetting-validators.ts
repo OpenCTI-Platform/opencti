@@ -97,8 +97,6 @@ const attributesConfigurationValidation = async (targetType: string, input: Basi
           if (relationRefDefinition.name === INPUT_MARKINGS) {
             if (getDefaultValues(attr, false) !== 'false' && getDefaultValues(attr, false) !== 'true') {
               throw ValidationError('This field is not supported to declare a default value. You can only activate/deactivate the possibility to have a default value.', attr.name, { entityType: targetType });
-            } else {
-              return;
             }
           }
         }

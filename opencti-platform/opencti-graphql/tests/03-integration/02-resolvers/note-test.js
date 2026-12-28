@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
-import { ADMIN_USER, testContext } from '../../utils/testQuery';
-import { queryAsAdmin } from '../../utils/testQueryHelper';
+import { ADMIN_USER, getAuthUser, testContext, USER_EDITOR, USER_PARTICIPATE } from '../../utils/testQuery';
+import { queryAsAdmin, queryAsAuthUser, queryAsUser, queryAsUserIsExpectedForbidden } from '../../utils/testQueryHelper';
+import { storeLoadById } from '../../../src/database/middleware-loader';
+import { deleteElementById } from '../../../src/database/middleware';
+import { ENTITY_TYPE_CONTAINER_NOTE } from '../../../src/schema/stixDomainObject';
 import { elLoadById } from '../../../src/database/engine';
 
 const LIST_QUERY = gql`
@@ -261,6 +264,124 @@ describe('Note resolver standard behavior', () => {
     // Verify is no longer found
     const queryResult = await queryAsAdmin({ query: READ_QUERY, variables: { id: noteStixId } });
     expect(queryResult).not.toBeNull();
+    expect(queryResult.data.note).toBeNull();
+  });
+});
+
+describe('Note resolver behavior with Participant and Editor users', () => {
+  const participantNoteStixId = 'note--1f0f3c1e-5b4f-4b52-9c1a-7c3d2a9e6b01';
+  const editorNoteStixId = 'note--8a2d6e44-3c1b-4f0e-a6d5-2b9e7f1c4d02';
+  const UPDATE_QUERY = gql`
+    mutation NoteEdit($id: ID!, $input: [EditInput]!) {
+      noteEdit(id: $id) {
+        fieldPatch(input: $input) {
+          id
+          content
+        }
+      }
+    }
+  `;
+  const DELETE_QUERY = gql`
+    mutation noteDelete($id: ID!) {
+      noteEdit(id: $id) {
+        delete
+      }
+    }
+  `;
+  afterAll(async () => {
+    for (const stixId of [participantNoteStixId, editorNoteStixId]) {
+      const note = await storeLoadById(testContext, ADMIN_USER, stixId, ENTITY_TYPE_CONTAINER_NOTE);
+      if (note) {
+        await deleteElementById(testContext, ADMIN_USER, note.id, ENTITY_TYPE_CONTAINER_NOTE);
+      }
+    }
+  });
+
+  it('Participant should create note', async () => {
+    const CREATE_QUERY = gql`
+      mutation NoteAdd($input: NoteUserAddInput!) {
+        userNoteAdd(input: $input) {
+          id
+          content
+        }
+      }
+    `;
+    const queryResult = await queryAsUser(USER_PARTICIPATE, {
+      query: CREATE_QUERY,
+      variables: { input: { stix_id: participantNoteStixId, content: 'Participant note' } },
+    });
+    expect(queryResult.data.userNoteAdd.content).toEqual('Participant note');
+  });
+
+  it('Participant should update his own note', async () => {
+    const queryResult = await queryAsUser(USER_PARTICIPATE, {
+      query: UPDATE_QUERY,
+      variables: { id: participantNoteStixId, input: { key: 'content', value: ['Participant note updated'] } },
+    });
+    expect(queryResult.data.noteEdit.fieldPatch.content).toEqual('Participant note updated');
+  });
+
+  it('Editor should create note', async () => {
+    const CREATE_QUERY = gql`
+      mutation NoteAdd($input: NoteAddInput!) {
+        noteAdd(input: $input) {
+          id
+          content
+        }
+      }
+    `;
+    const queryResult = await queryAsUser(USER_EDITOR, {
+      query: CREATE_QUERY,
+      variables: { input: { stix_id: editorNoteStixId, content: 'Editor note', createdBy: 'identity--7b82b010-b1c0-4dae-981f-7756374a17df' } },
+    });
+    expect(queryResult.data.noteAdd.content).toEqual('Editor note');
+  });
+
+  it('Participant should not update Editor note', async () => {
+    await queryAsUserIsExpectedForbidden(USER_PARTICIPATE, {
+      query: UPDATE_QUERY,
+      variables: { id: editorNoteStixId, input: { key: 'content', value: ['Participant change'] } },
+    });
+  });
+
+  it('Participant should not delete Editor note', async () => {
+    await queryAsUserIsExpectedForbidden(USER_PARTICIPATE, {
+      query: DELETE_QUERY,
+      variables: { id: editorNoteStixId },
+    });
+  });
+
+  it('Participant with Update only in draft should not update Editor note outside the draft', async () => {
+    const participant = await getAuthUser(USER_PARTICIPATE.id);
+    const participantInStoredDraft = {
+      ...participant,
+      draft_context: 'draft-stored-on-the-user',
+      capabilitiesInDraft: [{ name: 'KNOWLEDGE_KNUPDATE' }],
+    };
+    const queryResult = await queryAsAuthUser(participantInStoredDraft, {
+      query: UPDATE_QUERY,
+      variables: { id: editorNoteStixId, input: { key: 'content', value: ['Participant change'] } },
+    }, '');
+    expect(queryResult.errors?.[0].extensions?.code).toEqual('FORBIDDEN_ACCESS');
+  });
+
+  it('Editor should update Participant note', async () => {
+    const queryResult = await queryAsUser(USER_EDITOR, {
+      query: UPDATE_QUERY,
+      variables: { id: participantNoteStixId, input: { key: 'content', value: ['Editor change'] } },
+    });
+    expect(queryResult.data.noteEdit.fieldPatch.content).toEqual('Editor change');
+  });
+
+  it('Participant should delete his own note', async () => {
+    await queryAsUser(USER_PARTICIPATE, { query: DELETE_QUERY, variables: { id: participantNoteStixId } });
+    const queryResult = await queryAsAdmin({ query: READ_QUERY, variables: { id: participantNoteStixId } });
+    expect(queryResult.data.note).toBeNull();
+  });
+
+  it('Editor should delete a note created by someone else', async () => {
+    await queryAsUser(USER_EDITOR, { query: DELETE_QUERY, variables: { id: editorNoteStixId } });
+    const queryResult = await queryAsAdmin({ query: READ_QUERY, variables: { id: editorNoteStixId } });
     expect(queryResult.data.note).toBeNull();
   });
 });

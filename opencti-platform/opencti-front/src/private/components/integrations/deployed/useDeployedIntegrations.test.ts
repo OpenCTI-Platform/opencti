@@ -95,6 +95,16 @@ describe('useDeployedIntegrations', () => {
       expect(item.connector?.active).toBe(true);
     });
 
+    it('takes the error observability of a connector from its contract, null without one', () => {
+      const { result } = renderIntegrations({
+        connectors: [
+          makeConnector({ id: 'with-key', manager_contract_excerpt: { slug: 'a', title: 'A', error_observability: false } }),
+          makeConnector({ id: 'without-contract' }),
+        ],
+      });
+      expect(result.current.map((item) => item.errorObservability)).toEqual([false, null]);
+    });
+
     it('prefers the connector title over its technical name', () => {
       const { result } = renderIntegrations({
         connectors: [makeConnector({ title: 'Nice title' })],
@@ -306,7 +316,7 @@ describe('useDeployedIntegrations', () => {
       expect(item.status).toBe('active');
       expect(item.running).toBe(true);
       expect(item.updatedAt).toBe('2026-03-01T00:00:00.000Z');
-      expect(item.detailUrl).toBe('/dashboard/integrations/feeds/form/form-1');
+      expect(item.detailUrl).toBe('/dashboard/data/forms/form-1');
     });
   });
 });

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Worker as ThreadWorker } from 'node:worker_threads';
 import htmlToPdfmake from 'html-to-pdfmake';
 import pdfMake from 'pdfmake/build/pdfmake';
+import type { Content } from 'pdfmake/interfaces';
 import fonts from 'pdfmake/build/vfs_fonts';
 // Deliberately not declared: this must stay the copy react-pdf resolves, since pdf.js throws
 // when the API and the worker differ in version. The legacy build is the one that runs on Node.
@@ -295,6 +296,21 @@ describe('PDF table layout', () => {
     }
   });
 
+  it.each([4, 8, 12])('shows the markings and the page number in the footer of Fintel exports with %i columns', async (columnCount) => {
+    const html = `<table><thead><tr>${'<th>Header</th>'.repeat(columnCount)}</tr></thead><tbody><tr>${'<td>Value</td>'.repeat(columnCount)}</tr></tbody></table>`;
+    const pdf = await htmlToPdfReport('Report', html, 'Template', ['TLP:RED'], null, { includeCoverPage: false, includeBackPage: false });
+    const document = await getDocument({ data: new Uint8Array(await pdf.getBuffer()) }).promise;
+    try {
+      expect(document.numPages).toBe(1);
+      const page = await document.getPage(1);
+      const texts = (await page.getTextContent()).items.filter((item) => 'str' in item).map((item) => item.str);
+      expect(texts).toContain('TLP:RED');
+      expect(texts).toContain('1 / 1');
+    } finally {
+      await document.loadingTask.destroy();
+    }
+  });
+
   it('reduces row height by allocating more width to descriptive content', async () => {
     const description = 'The investigation identified suspicious activity affecting several systems across the organization. '.repeat(3);
     const html = `<table><thead><tr><th>ID</th><th>Description</th><th>Status</th></tr></thead><tbody><tr><td>42</td><td>${description}</td><td>Open</td></tr></tbody></table><p>EndMarker</p>`;
@@ -308,7 +324,7 @@ describe('PDF table layout', () => {
     pdfMake.setTableLayouts(defaultTableLayout);
     const bottomPositions: number[] = [];
     for (const content of [equalWidthContainer.innerHTML, prepared]) {
-      const pdf = pdfMake.createPdf({ content: htmlToPdfmake(content), pageMargins: [40, 40, 40, 40] });
+      const pdf = pdfMake.createPdf({ content: htmlToPdfmake(content) as Content, pageMargins: [40, 40, 40, 40] });
       const document = await getDocument({ data: new Uint8Array(await pdf.getBuffer()) }).promise;
       try {
         expect(document.numPages).toBe(1);
@@ -354,7 +370,7 @@ describe('PDF table layout', () => {
       ? `# Table\n\n${html}`
       : `| ${headers.join(' | ')} |\n| ${Array(columnCount).fill('---').join(' | ')} |\n${rows.map((row) => `| ${row.join(' | ')} |`).join('\n')}`;
     const pdf = exportType === 'table helper'
-      ? pdfMake.createPdf({ content: htmlToPdfmake(setTableFullWidth(html)), pageMargins: [40, 40, 40, 40] })
+      ? pdfMake.createPdf({ content: htmlToPdfmake(setTableFullWidth(html)) as Content, pageMargins: [40, 40, 40, 40] })
       : exportType === 'Fintel'
         ? await htmlToPdfReport('Report', html, 'Template', [], null, { includeCoverPage: false, includeBackPage: false })
         : htmlToPdf(exportType === 'Markdown' ? 'report.md' : 'report.html', exportType === 'Markdown' ? markdown : html);

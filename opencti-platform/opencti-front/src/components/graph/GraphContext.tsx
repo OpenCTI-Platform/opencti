@@ -46,10 +46,15 @@ interface GraphContextValue {
   // --- view state never saved
   isFullscreen: boolean;
   setIsFullscreen: Setter<boolean>;
+  /** How far along the running expansion is, in percent. */
+  expandProgress?: number;
+  setExpandProgress: Setter<number | undefined>;
   // --- misc
   context?: string;
   /** Name of what the graph shows, for the exported image. */
   title?: string;
+  /** The user cannot change what the graph holds: the tools adding, expanding and removing are hidden. */
+  readOnly?: boolean;
 }
 
 const GraphContext = createContext<GraphContextValue | undefined>(undefined);
@@ -61,6 +66,7 @@ interface GraphProviderProps {
   context?: string;
   positions?: OctiGraphPositions;
   title?: string;
+  readOnly?: boolean;
 }
 
 const GraphStateProvider = ({
@@ -70,6 +76,7 @@ const GraphStateProvider = ({
   objects,
   positions,
   title,
+  readOnly,
 }: GraphProviderProps) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -121,6 +128,7 @@ const GraphStateProvider = ({
     };
   });
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [expandProgress, setExpandProgress] = useState<number>();
 
   useEffect(() => {
     if (localStorageKey) {
@@ -245,8 +253,11 @@ const GraphStateProvider = ({
     timeRange,
     context,
     title,
+    readOnly,
     isFullscreen,
     setIsFullscreen,
+    expandProgress,
+    setExpandProgress,
     rawPositions,
     rawObjects,
     setRawObjects,
@@ -258,7 +269,9 @@ const GraphStateProvider = ({
     graphState,
     rawPositions,
     isFullscreen,
+    expandProgress,
     title,
+    readOnly,
   ]);
 
   return (

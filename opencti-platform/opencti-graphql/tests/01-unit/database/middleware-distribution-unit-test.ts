@@ -238,3 +238,23 @@ describe('distributionHistory (field=name) — safe entity?.name access', () => 
     expect((result as any[])[0].label).toBe('History Actor');
   });
 });
+
+describe('distributionHistory raw input fields', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    grantAll();
+  });
+
+  it('refuses the raw input of the history events', async () => {
+    for (const field of ['context_data.input', 'context_data.input.name']) {
+      await expect(distributionHistory(mockContext, accessModule.SYSTEM_USER, { field, limit: 10, order: 'desc' } as any))
+        .rejects.toThrow('Distribution entities does not support this aggregation field');
+    }
+    expect(engine.elAggregationCount).not.toHaveBeenCalled();
+  });
+
+  it('keeps the other context data fields', async () => {
+    vi.mocked(engine.elAggregationCount).mockResolvedValue([] as any);
+    await expect(distributionHistory(mockContext, accessModule.SYSTEM_USER, { field: 'context_data.id', limit: 10, order: 'desc' } as any)).resolves.toEqual([]);
+  });
+});

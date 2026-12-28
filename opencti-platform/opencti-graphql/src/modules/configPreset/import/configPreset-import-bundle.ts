@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { PLATFORM_VERSION } from '../../../config/conf';
 import { FunctionalError } from '../../../config/errors';
 import { CONFIG_PRESET_DEPENDENCIES_FILE, CONFIG_PRESET_METADATA_FILE } from '../configPreset-utils';
-import { CONFIG_PRESET_FAMILIES, configPresetFamilyType } from '../configPreset-registry';
+import { configPresetFamilyType, getConfigPresetFamilies } from '../configPreset-registry';
+import type { ConfigPresetFamilyDefinition } from '../configPreset-types';
 import {
   CONFIG_PRESET_REASON_BUNDLE_REFUSED,
   type ConfigPresetBundle,
@@ -60,7 +61,13 @@ const metadataSchema = z.object({
   bundle_name: z.string().nullish().transform((name) => name ?? null),
 });
 const dependenciesSchema = z.record(z.string(), z.record(z.string(), z.record(z.string(), z.string())));
-const itemFileSchema = z.object({ type: z.string(), id: z.string(), configuration: z.record(z.string(), z.unknown()), attachment: z.string().optional() });
+const itemFileSchema = z.object({
+  openCTI_version: z.string().optional(),
+  type: z.string(),
+  id: z.string(),
+  configuration: z.record(z.string(), z.unknown()),
+  attachment: z.string().optional(),
+});
 
 // A bundle from a more recent platform is refused; a -dev or -rc suffix is ignored and an unreadable version is refused.
 // Not isCompatibleVersionWithMinimal: it has no coerce and throws on a non-semver string.
@@ -84,10 +91,10 @@ const parseJson = (path: string, content: Buffer) => {
 };
 
 // `<group id>.<family id>` -> the family, looked up by its bare id and checked against its group
-const findItemFamily = (type: string) => {
+const findItemFamily = (families: ConfigPresetFamilyDefinition[], type: string) => {
   const dot = type.indexOf('.');
   const familyId = dot >= 0 ? type.slice(dot + 1) : type;
-  const family = CONFIG_PRESET_FAMILIES.find(({ id }) => id === familyId);
+  const family = families.find(({ id }) => id === familyId);
   return family && configPresetFamilyType(family) === type ? family : undefined;
 };
 
@@ -122,8 +129,9 @@ const toBundleAttachment = (path: string, entry: { stream: () => AsyncIterable<B
   };
 };
 
-// Reads a zip in memory, nothing is written to disk and entry names are never used as paths
-export const readConfigPresetBundle = async (zip: Buffer): Promise<ConfigPresetBundle> => {
+// Reads a zip in memory, nothing is written to disk and entry names are never used as paths.
+// extractedSize: what the JSON files of the zip counted against the limit of the extracted size, the attachments not yet
+const parseConfigPresetBundle = async (zip: Buffer): Promise<{ bundle: ConfigPresetBundle; extractedSize: number }> => {
   let directory;
   try {
     directory = await unzipper.Open.buffer(zip);
@@ -133,11 +141,14 @@ export const readConfigPresetBundle = async (zip: Buffer): Promise<ConfigPresetB
   let metadata: ConfigPresetBundleMetadata | undefined;
   let dependencies: ConfigPresetBundle['dependencies'] = {};
   const items: ConfigPresetBundleItem[] = [];
+  const itemKeys = new Set<string>();
   const ignored: string[] = [];
   // The entries that are not JSON, by path: the attachment an item points to is read when its importer asks for it
   const otherEntries = new Map<string, { stream: () => AsyncIterable<Buffer | string>; uncompressedSize: number }>();
   const attachmentPaths = new Map<string, string>();
   const extracted = { size: 0 };
+  // The families this platform knows, read once: a file of a family it does not know (a newer platform, a family behind a flag that is off) is ignored
+  const families = getConfigPresetFamilies();
   for (let i = 0; i < directory.files.length; i += 1) {
     const entry = directory.files[i];
     if (entry.type !== 'Directory') {
@@ -166,17 +177,26 @@ export const readConfigPresetBundle = async (zip: Buffer): Promise<ConfigPresetB
           dependencies = parsed.data;
         } else {
           const parsed = itemFileSchema.safeParse(json);
-          const family = parsed.success ? findItemFamily(parsed.data.type) : undefined;
+          const family = parsed.success ? findItemFamily(families, parsed.data.type) : undefined;
           if (!parsed.success || !family) {
             ignored.push(entry.path);
           } else if (!family.importer) {
             // A family without importer is reported as not importable
             ignored.push(entry.path);
           } else {
-            if (items.some((item) => item.type === family.id && item.id === parsed.data.id)) {
+            // A set, not a search of the items read so far: for tens of thousands of items that search is most of the time of the read
+            const itemKey = configPresetPlanKey(family.id, parsed.data.id);
+            if (itemKeys.has(itemKey)) {
               throw bundleRefused('The configuration bundle holds the same item twice', { type: parsed.data.type, id: parsed.data.id });
             }
-            items.push({ type: family.id, id: parsed.data.id, path: entry.path, configuration: parsed.data.configuration });
+            itemKeys.add(itemKey);
+            items.push({
+              type: family.id,
+              id: parsed.data.id,
+              path: entry.path,
+              openCTI_version: parsed.data.openCTI_version,
+              configuration: parsed.data.configuration,
+            });
             if (parsed.data.attachment) {
               attachmentPaths.set(entry.path, parsed.data.attachment);
             }
@@ -189,6 +209,12 @@ export const readConfigPresetBundle = async (zip: Buffer): Promise<ConfigPresetB
     throw bundleRefused(`The configuration bundle has no valid ${CONFIG_PRESET_METADATA_FILE}`);
   }
   checkBundleVersion(metadata.openCTI_version);
+  const bundleVersion = metadata.openCTI_version;
+  items.forEach((item) => {
+    if (!item.openCTI_version?.trim()) {
+      item.openCTI_version = bundleVersion;
+    }
+  });
   // The attachment of an item is the entry of the zip at the path its JSON gives, never a path of the disk. A path that is no entry gives no
   // attachment, and an entry serves one item only.
   const claimed = new Set<string>();
@@ -212,7 +238,67 @@ export const readConfigPresetBundle = async (zip: Buffer): Promise<ConfigPresetB
       ignored.push(path);
     }
   });
-  return { metadata, items, dependencies, ignored };
+  return { bundle: { metadata, items, dependencies, ignored }, extractedSize: extracted.size };
+};
+
+export const readConfigPresetBundle = async (zip: Buffer): Promise<ConfigPresetBundle> => (await parseConfigPresetBundle(zip)).bundle;
+
+// What is kept of a bundle that was read: its items, its dependencies and what it ignored, as one JSON text. Reading a zip of tens of
+// thousands of files costs seconds (almost all of it in the zip, parsing the JSON of the files costs milliseconds), and a parsed bundle
+// takes about six times the size of its JSON in the heap. The text is a Buffer, out of the heap, that gives the bundle back in a few milliseconds.
+interface ConfigPresetBundleSnapshot extends Omit<ConfigPresetBundle, 'items'> {
+  // The attachment of an item is its path in the zip: it is read from the zip when an importer asks for it, as for a bundle read from a zip
+  items: (Omit<ConfigPresetBundleItem, 'attachment'> & { attachment?: string })[];
+  extracted_size: number;
+}
+
+// zip -> snapshot: the slow half, it reads the whole zip. Run once per upload, then the snapshot is restored on each request.
+export const createConfigPresetBundleSnapshot = async (zip: Buffer): Promise<Buffer> => {
+  const { bundle, extractedSize } = await parseConfigPresetBundle(zip);
+  const snapshot: ConfigPresetBundleSnapshot = {
+    metadata: bundle.metadata,
+    items: bundle.items.map(({ attachment, ...item }) => (attachment ? { ...item, attachment: attachment.path } : item)),
+    dependencies: bundle.dependencies,
+    ignored: bundle.ignored,
+    extracted_size: extractedSize,
+  };
+  return Buffer.from(JSON.stringify(snapshot), 'utf8');
+};
+
+type ZipEntry = { stream: () => AsyncIterable<Buffer | string> };
+
+// snapshot -> bundle: the fast half. A new bundle on each call, with objects that nobody else holds. openZip is called when an attachment is read first, never before: a
+// bundle without attachments (labels, themes) never needs its zip again. The size read counts against the same limit as when the zip was read.
+export const restoreConfigPresetBundle = (snapshot: Buffer, openZip: () => Promise<Buffer>): ConfigPresetBundle => {
+  const { items, extracted_size: extractedSize, ...rest } = JSON.parse(snapshot.toString('utf8')) as ConfigPresetBundleSnapshot;
+  const extracted = { size: extractedSize };
+  let entries: Promise<Map<string, ZipEntry>> | undefined;
+  const openEntries = () => {
+    entries ??= (async () => {
+      let directory;
+      try {
+        directory = await unzipper.Open.buffer(await openZip());
+      } catch (err) {
+        entries = undefined;
+        throw err;
+      }
+      return new Map<string, ZipEntry>(directory.files.map((entry: ZipEntry & { path: string }) => [entry.path, entry]));
+    })();
+    return entries;
+  };
+  const toLazyEntry = (path: string): ZipEntry => ({
+    stream: () => (async function* readEntry() {
+      const entry = (await openEntries()).get(path);
+      if (!entry) {
+        throw bundleRefused('An attachment of the configuration bundle cannot be read', { path });
+      }
+      yield* entry.stream();
+    }()),
+  });
+  return {
+    ...rest,
+    items: items.map(({ attachment, ...item }) => (attachment ? { ...item, attachment: toBundleAttachment(attachment, toLazyEntry(attachment), extracted) } : item)),
+  };
 };
 
 export interface ConfigPresetItemKey {
@@ -227,12 +313,13 @@ export const resolveBundleDependencies = (bundle: ConfigPresetBundle, selection:
   const byPath = new Map(bundle.items.map((item) => [item.path, item]));
   const ordered: ConfigPresetBundleItem[] = [];
   const visited = new Set<string>();
+  const families = getConfigPresetFamilies();
   const visit = (key: ConfigPresetItemKey) => {
     const planKey = configPresetPlanKey(key.type, key.id);
     const item = byKey.get(planKey);
     if (item && !visited.has(planKey)) {
       visited.add(planKey);
-      const family = CONFIG_PRESET_FAMILIES.find(({ id }) => id === item.type);
+      const family = families.find(({ id }) => id === item.type);
       const paths = Object.values(bundle.dependencies[family ? configPresetFamilyType(family) : item.type]?.[item.id] ?? {});
       paths.forEach((path) => {
         const dependency = byPath.get(path);

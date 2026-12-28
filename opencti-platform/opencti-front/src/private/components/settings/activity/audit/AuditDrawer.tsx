@@ -9,7 +9,7 @@ import Label from '../../../../../components/common/label/Label';
 import ChangesTable, { Change } from '../../../../../components/common/table/ChangesTable';
 import { useFormatter } from '../../../../../components/i18n';
 import { useGenerateAuditMessage } from '../../../../../utils/history';
-import useAuth from '../../../../../utils/hooks/useAuth';
+import useHistoryFormatting from '../../../../../utils/hooks/useHistoryFormatting';
 import useGranted, { BYPASS } from '../../../../../utils/hooks/useGranted';
 import { APP_BASE_PATH } from '../../../../../relay/environment';
 import { AuditDrawerQuery } from './__generated__/AuditDrawerQuery.graphql';
@@ -25,7 +25,7 @@ interface AuditDrawerProps {
 const CONFIG_PRESET_HISTORY_PATH = 'config_preset/history/';
 
 const auditDrawerQuery = graphql`
-  query AuditDrawerQuery($id: ID!, $tz: String, $locale: String, $unit_system: String) {
+  query AuditDrawerQuery($id: ID!, $tz: String, $locale: String, $unit_system: String, $date_format: DateFormat, $time_format: TimeFormat) {
     audit(id: $id) {
       id
       entity_type
@@ -39,7 +39,7 @@ const auditDrawerQuery = graphql`
         name
       }
       raw_data
-      context_data(tz: $tz, locale: $locale, unit_system: $unit_system) {
+      context_data(tz: $tz, locale: $locale, unit_system: $unit_system, date_format: $date_format, time_format: $time_format) {
         file_id
         entity_id
         entity_type
@@ -59,9 +59,8 @@ const auditDrawerQuery = graphql`
 
 const AuditDrawerContent: FunctionComponent<{ logId: string }> = ({ logId }) => {
   const { t_i18n } = useFormatter();
-  const { tz, locale, unitSystem } = useAuth();
   const isBypass = useGranted([BYPASS]);
-  const variables = { id: logId, tz, locale, unit_system: unitSystem };
+  const variables = { id: logId, ...useHistoryFormatting() };
   const data = useLazyLoadQuery<AuditDrawerQuery>(auditDrawerQuery, variables);
   const log = data.audit;
 

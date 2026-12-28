@@ -1,4 +1,4 @@
-import React, { ReactNode } from 'react';
+import React, { ReactNode, useContext } from 'react';
 import { useSettingsMessagesBannerHeight } from '@components/settings/settings_messages/SettingsMessagesBanner';
 import DataTableToolBar from '@components/data/DataTableToolBar';
 import { OperationType } from 'relay-runtime';
@@ -6,8 +6,8 @@ import { GraphQLTaggedNode } from 'react-relay';
 import { useTheme } from '@mui/material/styles';
 import DataTableFilters, { DataTableDisplayFilters } from './DataTableFilters';
 import SearchInput from '../SearchInput';
-import { DataTableProps } from './dataTableTypes';
-import { useLineData } from './dataTableHooks';
+import { DataTableProps, DataTableVariant, LocalStorageColumns } from './dataTableTypes';
+import { useDataTableLocalStorage, useLineData } from './dataTableHooks';
 import DataTableComponent from './components/DataTableComponent';
 import { UsePreloadedPaginationFragment } from '../../utils/hooks/usePreloadedPaginationFragment';
 import { FilterIconButtonProps } from '../FilterIconButton';
@@ -17,6 +17,13 @@ import { useDataTableContext } from './components/DataTableContext';
 import { FilterSearchContext, useAvailableFilterKeysForEntityTypes } from '../../utils/filters/filtersUtils';
 import useDraftContext from '../../utils/hooks/useDraftContext';
 import { useGetCurrentUserAccessRight } from '../../utils/authorizedMembers';
+import useDataTableAvailableColumns from './useDataTableAvailableColumns';
+import { browserListColumnConfig, isWaitingForColumns } from './dataTableColumnsConfig';
+import { DataTableLinesPlaceholder } from './components/DataTableLine';
+import useDataTableColumnsEnabled from './useDataTableColumnsEnabled';
+import useDefaultView from './defaultView/useDefaultView';
+import { UserContext } from '../../utils/hooks/useAuth';
+import { useFormatter } from '../i18n';
 
 type DataTableInternalFiltersProps = Pick<DataTableProps,
   | 'contextFilters'
@@ -135,10 +142,12 @@ type DataTableInternalToolbarProps = Pick<DataTableProps,
   | 'disableBulkEnroll'
   | 'deleteDisable'
   | 'container'
+  | 'knowledgeEntityId'
 > & {
   taskScope?: string;
   globalSearch?: string;
   displayEditButtons?: boolean;
+  toolbarWarningMessage?: string;
 };
 
 const DataTableInternalToolbar = ({
@@ -155,6 +164,8 @@ const DataTableInternalToolbar = ({
   disableBulkEnroll,
   deleteDisable,
   container,
+  knowledgeEntityId,
+  toolbarWarningMessage,
 }: DataTableInternalToolbarProps) => {
   const theme = useTheme<Theme>();
 
@@ -198,6 +209,9 @@ const DataTableInternalToolbar = ({
         disableBulkEnroll={disableBulkEnroll}
         deleteDisable={deleteDisable}
         container={container}
+        knowledgeEntityId={knowledgeEntityId}
+        warning={!!toolbarWarningMessage}
+        warningMessage={toolbarWarningMessage}
       />
     </div>
   );
@@ -267,6 +281,8 @@ const DataTable = (props: OCTIDataTableProps) => {
     disableBulkEnroll,
     deleteDisable,
     container,
+    knowledgeEntityId,
+    toolbarWarningMessage,
   } = props;
 
   const settingsMessagesBannerHeight = useSettingsMessagesBannerHeight();
@@ -288,10 +304,42 @@ const DataTable = (props: OCTIDataTableProps) => {
   const currentAccessRight = useGetCurrentUserAccessRight(draftContext?.currentUserAccessRight);
   const hasAuthorizedMembersCanEdit = !draftContext || currentAccessRight.canEdit;
 
+  // A default list of one type of entity offers to add any attribute of the type as a column.
+  const { t_i18n } = useFormatter();
+  const { schema } = useContext(UserContext);
+  const listEntityType = computedEntityTypes.length === 1 ? computedEntityTypes[0] : undefined;
+  const isEntityList = React.useMemo(() => (props.variant ?? DataTableVariant.default) === DataTableVariant.default
+    && !!listEntityType
+    && ((schema?.sdos ?? []).some(({ id }) => id === listEntityType) || (schema?.scos ?? []).some(({ id }) => id === listEntityType)),
+  [props.variant, listEntityType, schema]);
+  // Every default list has the panel of the columns, a list of one entity type also offers the attributes of the type.
+  const isColumnsList = (props.variant ?? DataTableVariant.default) === DataTableVariant.default;
+  const { availableColumns, isLoading } = useDataTableAvailableColumns(isEntityList ? listEntityType : undefined, props.dataColumns, isColumnsList);
+  // The columns and the sort of the list are kept in a private view of the user.
+  const columnsScopeLabel = isEntityList ? t_i18n(`entity_${listEntityType}`) : undefined;
+  const isColumnsEnabled = useDataTableColumnsEnabled();
+  const defaultView = useDefaultView(props.storageKey, { label: columnsScopeLabel, enabled: isColumnsEnabled && isColumnsList });
+  // The list only shows its columns once it knows them: before the attributes of its type are known, it would drop
+  // the added ones it kept. The default columns need nothing: the list is displayed at once, as without the feature.
+  const [keptColumns] = useDataTableLocalStorage<LocalStorageColumns>(`${props.storageKey}_columns`, {}, true);
+  const openColumns = defaultView.columns ?? browserListColumnConfig(keptColumns);
+  if (isWaitingForColumns({
+    isViewLoading: defaultView.isLoading,
+    areAttributesLoading: isLoading,
+    hasSavedView: !!defaultView.columns,
+    keptColumns: openColumns,
+    defaultColumnIds: Object.keys(props.dataColumns),
+  })) {
+    return <DataTableLinesPlaceholder />;
+  }
+
   return (
     <>
       <DataTableComponent
         {...props}
+        availableColumns={availableColumns}
+        columnsScopeLabel={columnsScopeLabel}
+        defaultView={isColumnsEnabled && isColumnsList ? defaultView : undefined}
         availableFilterKeys={availableFilterKeys}
         dataQueryArgs={{ ...dataQueryArgs }}
         useLineData={useLineData(lineFragment)}
@@ -329,6 +377,8 @@ const DataTable = (props: OCTIDataTableProps) => {
             trashOperationsEnabled={trashOperationsEnabled}
             disableBulkEnroll={disableBulkEnroll}
             deleteDisable={deleteDisable}
+            knowledgeEntityId={knowledgeEntityId}
+            toolbarWarningMessage={toolbarWarningMessage}
           />
         )}
       />

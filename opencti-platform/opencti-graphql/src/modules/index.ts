@@ -76,6 +76,7 @@ import './draftWorkspace/draftWorkspace';
 import './fintelTemplate/fintelTemplate';
 import './disseminationList/disseminationList';
 import './savedFilter/savedFilter';
+import './dataTableView/dataTableView';
 import './pir/pir';
 import './fintelDesign/fintelDesign';
 import './securityPlatform/securityPlatform';
@@ -89,6 +90,7 @@ import './retentionRules/retentionRules';
 import './dataSanity/dataSanity';
 import './xtm/hub/news-feed/news-feed';
 import './user/user';
+import './session/session-presence';
 
 // incomplete modules
 import './report/report';
@@ -160,6 +162,7 @@ import './draftWorkspace/draftWorkspace-graphql';
 import './fintelTemplate/fintelTemplate-graphql';
 import './disseminationList/disseminationList-graphql';
 import './savedFilter/savedFilter-graphql';
+import './dataTableView/dataTableView-graphql';
 import './requestAccess/requestAccess-graphql';
 import './pir/pir-graphql';
 import './fintelDesign/fintelDesign-graphql';
@@ -171,6 +174,12 @@ import './emailTemplate/emailTemplate-graphql';
 import './form/form-graphql';
 import './xtm/hub/xtm-hub-graphql';
 import './xtm/hub/news-feed/news-feed-graphql';
+import './xtm/counterpart/core/counterpart-graphql';
+// Each XTM product registers its counterpart provider; the order is the order of the answers
+// and of the emblems (Contract v3: XTM One, OpenAEV, OpenCRQ).
+import './xtm/counterpart/xtmone/xtmone-provider';
+import './xtm/counterpart/openaev/openaev-provider';
+import './xtm/counterpart/opencrq/opencrq-provider';
 import './metrics/metrics-graphql';
 import './authenticationProvider/authenticationProvider-graphql';
 import './customView/customView-graphql';
@@ -184,6 +193,7 @@ import './userMerge/userMerge-graphql';
 import './workflow/api/workflow-graphql';
 import './customField/custom-field-graphql';
 import './configPreset/configPreset-graphql';
+import './session/session-presence-graphql';
 // endregion
 
 // region modules static init

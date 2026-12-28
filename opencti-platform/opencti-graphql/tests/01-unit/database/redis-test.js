@@ -8,6 +8,7 @@ const redisConfig = vi.hoisted(() => ({
   tlsServername: undefined,
   // undefined means "not overridden": booleanConf falls through to its real default (true).
   tlsClusterNodeMode: undefined,
+  sentinelRole: undefined,
 }));
 
 vi.mock('../../../src/config/conf', async (importOriginal) => {
@@ -21,6 +22,8 @@ vi.mock('../../../src/config/conf', async (importOriginal) => {
     'redis:database': 0,
     'redis:port': 6379,
     'redis:nat_map': [],
+    'redis:sentinel_master_name': 'mymaster',
+    'redis:sentinel_role': redisConfig.sentinelRole,
   });
   return {
     ...actual,
@@ -53,7 +56,7 @@ vi.mock('../../../src/schema/schema-relationsRef', () => ({
 }));
 
 import { logApp } from '../../../src/config/conf';
-import { createRedisClient, generateClusterNodes, generateNatMap, readPasswordChangeLimit, removeResolvedRefs } from '../../../src/database/redis';
+import { createRedisClient, generateClusterNodes, generateNatMap, readPasswordChangeLimit, reconnectOnReadOnly, removeResolvedRefs } from '../../../src/database/redis';
 
 describe('Redis client creation', () => {
   let client;
@@ -64,6 +67,7 @@ describe('Redis client creation', () => {
     redisConfig.hostnames = ['node-1.example.test:6379', 'node-2.example.test:6379'];
     redisConfig.tlsServername = undefined;
     redisConfig.tlsClusterNodeMode = undefined;
+    redisConfig.sentinelRole = undefined;
     vi.clearAllMocks();
   });
 
@@ -135,6 +139,36 @@ describe('Redis client creation', () => {
       ca: ['test-ca'],
       servername: 'redis-service.example.test',
     });
+  });
+
+  it('should reconnect on READONLY in sentinel mode', async () => {
+    redisConfig.mode = 'sentinel';
+
+    client = await createRedisClient('test');
+
+    expect(client).toBeInstanceOf(Redis);
+    expect(client.options.reconnectOnError).toBe(reconnectOnReadOnly);
+  });
+
+  it('should not reconnect on READONLY in sentinel mode with the slave role', async () => {
+    redisConfig.mode = 'sentinel';
+    redisConfig.sentinelRole = 'slave';
+
+    client = await createRedisClient('test');
+
+    expect(client).toBeInstanceOf(Redis);
+    expect(client.options.reconnectOnError).toBeNull();
+  });
+});
+
+describe('reconnectOnReadOnly', () => {
+  it('should reconnect and resend the command on a READONLY error', () => {
+    expect(reconnectOnReadOnly(new Error('READONLY You can\'t write against a read only replica.'))).toBe(2);
+  });
+
+  it('should not reconnect on other errors', () => {
+    expect(reconnectOnReadOnly(new Error('WRONGTYPE Operation against a key holding the wrong kind of value'))).toBe(false);
+    expect(reconnectOnReadOnly(new Error('Connection is closed.'))).toBe(false);
   });
 });
 

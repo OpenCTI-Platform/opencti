@@ -13,7 +13,15 @@ import {
   timeSeriesEntities,
   updateAttribute,
 } from '../../database/middleware';
-import { type EntityOptions, fullEntitiesList, fullRelationsList, pageEntitiesConnection, pageRelationsConnection, storeLoadById } from '../../database/middleware-loader';
+import {
+  type EntityOptions,
+  fullEntitiesList,
+  fullRelationsList,
+  internalLoadById,
+  pageEntitiesConnection,
+  pageRelationsConnection,
+  storeLoadById,
+} from '../../database/middleware-loader';
 import { pushBundleToWorker } from '../../database/rabbitmq';
 import { notify, setEditContext } from '../../database/redis';
 import { buildStixBundle } from '../../database/stix-2-1-converter';
@@ -37,7 +45,8 @@ import { publishUserAction } from '../../listener/UserActionListener';
 import { addDraftCreationCount, addDraftValidationCount } from '../../manager/telemetryManager';
 import { authorizedMembers } from '../../schema/attribute-definition';
 import { ABSTRACT_INTERNAL_RELATIONSHIP, ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP } from '../../schema/general';
-import { ENTITY_TYPE_BACKGROUND_TASK, ENTITY_TYPE_INTERNAL_FILE, ENTITY_TYPE_STATUS_TEMPLATE, ENTITY_TYPE_USER, ENTITY_TYPE_WORK } from '../../schema/internalObject';
+import { ENTITY_TYPE_BACKGROUND_TASK, ENTITY_TYPE_INTERNAL_FILE, ENTITY_TYPE_STATUS, ENTITY_TYPE_USER, ENTITY_TYPE_WORK } from '../../schema/internalObject';
+import { X_WORKFLOW_ID } from '../../schema/identifier';
 import { RELATION_OBJECT_ASSIGNEE, RELATION_OBJECT_PARTICIPANT } from '../../schema/stixRefRelationship';
 import { getEntitiesListFromCache } from '../../database/cache';
 import { isStixCoreObject } from '../../schema/stixCoreObject';
@@ -50,7 +59,7 @@ import { isStixCoreRelationship } from '../../schema/stixCoreRelationship';
 import { deleteAllDraftFiles } from '../../database/file-storage';
 import { resolveEmbeddedImagesInDescriptionFieldsForExport } from '../../database/middlewareEmbeddedImages';
 import { STIX_EXT_OCTI } from '../../types/stix-2-1-extensions';
-import type { BasicStoreCommon, BasicStoreEntity, BasicStoreRelation, StoreEntity } from '../../types/store';
+import type { BasicStoreCommon, BasicStoreEntity, BasicStoreRelation, BasicWorkflowStatus, StoreEntity } from '../../types/store';
 import type { AuthContext, AuthUser } from '../../types/user';
 import {
   getUserAccessRight,
@@ -64,15 +73,12 @@ import {
 import { editAuthorizedMembers, sanitizeAuthorizedMembers } from '../../utils/authorizedMembers';
 import { bypassDraftContext, getDraftContext } from '../../utils/draftContext';
 import { addFilter } from '../../utils/filtering/filtering-utils';
-import { resolveWorkflowStatusFilter } from '../../utils/filtering/workflow-status-filter';
-import { getWorkflowDefaultState } from '../workflow/domain/workflow-domain';
-import { ENTITY_TYPE_WORKFLOW_INSTANCE } from '../workflow/types/workflow-types';
+import { hasPublishedWorkflowDefinition } from '../workflow/domain/workflow-domain';
 import { now } from '../../utils/format';
 import { DRAFT_OPERATION_CREATE, DRAFT_OPERATION_DELETE, DRAFT_OPERATION_UPDATE } from './draftOperations';
 import { DRAFT_STATUS_OPEN, DRAFT_STATUS_VALIDATED } from './draftStatuses';
 import { DRAFT_VALIDATION_CONNECTOR } from './draftWorkspace-connector';
 import { type BasicStoreEntityDraftWorkspace, ENTITY_TYPE_DRAFT_WORKSPACE, type StoreEntityDraftWorkspace } from './draftWorkspace-types';
-import { checkEnterpriseEdition } from '../../enterprise-edition/ee';
 import { extractEntityRepresentativeName } from '../../database/entity-representative';
 
 export const checkAndReturnDraft = async (context: AuthContext, user: AuthUser, draftId: string) => {
@@ -85,86 +91,6 @@ export const checkAndReturnDraft = async (context: AuthContext, user: AuthUser, 
 
 export const findById = (context: AuthContext, user: AuthUser, id: string) => {
   return storeLoadById<BasicStoreEntityDraftWorkspace>(context, user, id, ENTITY_TYPE_DRAFT_WORKSPACE);
-};
-
-// Helper: each draft's workflow state (a StatusTemplate id) as getWorkflowInstance shows it: a draft
-// without a WorkflowInstance (or without a currentState) is in the published workflow's initial state,
-// and no draft has a state when DraftWorkspace has no published workflow.
-const loadDraftWorkflowStates = async (executionCtx: AuthContext) => {
-  const statusNameMap = new Map<string, string>();
-  const defaultState = await getWorkflowDefaultState(executionCtx, executionCtx.user!, ENTITY_TYPE_DRAFT_WORKSPACE);
-  if (!defaultState) {
-    return { stateOf: (_draftId: string): string | undefined => undefined, statusNameMap };
-  }
-
-  // 1. Load all WorkflowInstances → map entity_id → StatusTemplate ID (currentState)
-  const allWorkflowInstances: any[] = await fullEntitiesList(executionCtx, executionCtx.user!, [ENTITY_TYPE_WORKFLOW_INSTANCE], { first: 5000 });
-  const draftToStatusTemplateId = new Map<string, string>();
-  for (const wi of allWorkflowInstances) {
-    if (wi.entity_id && wi.currentState) {
-      draftToStatusTemplateId.set(wi.entity_id as string, wi.currentState as string);
-    }
-  }
-  const stateOf = (draftId: string) => draftToStatusTemplateId.get(draftId) ?? defaultState.initialState ?? undefined;
-
-  // 2. Load StatusTemplates → map id → name
-  const statusTemplateIds = [...new Set([...draftToStatusTemplateId.values(), ...(defaultState.initialState ? [defaultState.initialState] : [])])];
-  if (statusTemplateIds.length > 0) {
-    const statusTemplates = await elFindByIds(executionCtx, executionCtx.user!, statusTemplateIds, { type: ENTITY_TYPE_STATUS_TEMPLATE }) as any[];
-    for (const st of statusTemplates) {
-      statusNameMap.set(st.id as string, st.name as string);
-    }
-  }
-  return { stateOf, statusNameMap };
-};
-
-// Helper: application-level sort by workflow instance current status name.
-// Required because workflowInstance.currentState is stored on a separate WorkflowInstance
-// document, not on the DraftWorkspace document itself, making native ES sorting impossible.
-const resolveSortByWorkflowInstance = async (context: AuthContext, user: AuthUser, args: QueryDraftWorkspacesArgs) => {
-  if ((args.orderBy as string) !== 'workflowInstance') return null;
-
-  const first = args.first ?? 10;
-  const asc = (args.orderMode ?? 'asc') === 'asc';
-  const executionCtx = bypassDraftContext(context);
-
-  // 1-2. Each draft's workflow state and the status names
-  const { stateOf, statusNameMap } = await loadDraftWorkflowStates(executionCtx);
-
-  // 3. Load all DraftWorkspaces with filters applied (no sort, no pagination limit)
-  const resolvedArgs = await resolveWorkflowStatusFilter(context, args, ENTITY_TYPE_DRAFT_WORKSPACE);
-  const allDrafts: BasicStoreEntityDraftWorkspace[] = await fullEntitiesList(context, user, [ENTITY_TYPE_DRAFT_WORKSPACE], {
-    ...resolvedArgs,
-    first: 5000,
-    orderBy: 'created_at',
-  });
-
-  // 4. Sort in memory by status name (nulls last)
-  const sorted = [...allDrafts].sort((a, b) => {
-    const aName = statusNameMap.get(stateOf(a.id) ?? '') ?? '';
-    const bName = statusNameMap.get(stateOf(b.id) ?? '') ?? '';
-    if (!aName && !bName) return 0;
-    if (!aName) return 1;
-    if (!bName) return -1;
-    const cmp = aName.localeCompare(bName);
-    return asc ? cmp : -cmp;
-  });
-
-  // 5. Cursor-based pagination: cursor encodes the last-seen array index
-  let startIndex = 0;
-  if (args.after) {
-    const sortResults = cursorToOffset(args.after);
-    const lastIndex = Array.isArray(sortResults) ? (sortResults[0] as number) : 0;
-    startIndex = lastIndex + 1;
-  }
-  const page = sorted.slice(startIndex, startIndex + first);
-
-  const instances = page.map((node, idx) => ({
-    node,
-    sort: [startIndex + idx] as [number],
-  }));
-
-  return buildPagination<BasicStoreEntityDraftWorkspace>(first, args.after ?? null, instances, sorted.length);
 };
 
 // Helper: application-level sort by objectAssignee or objectParticipant user name.
@@ -189,9 +115,8 @@ const resolveSortByRefUsers = async (
   }
 
   // 2. Load all DraftWorkspaces with filters applied
-  const resolvedArgs = await resolveWorkflowStatusFilter(context, args, ENTITY_TYPE_DRAFT_WORKSPACE);
   const allDrafts: BasicStoreEntityDraftWorkspace[] = await fullEntitiesList(context, user, [ENTITY_TYPE_DRAFT_WORKSPACE], {
-    ...resolvedArgs,
+    ...args,
     first: 5000,
     orderBy: 'created_at',
   });
@@ -240,8 +165,8 @@ const resolveSortByRefUsers = async (
 export const findDraftWorkspacePaginated = async (context: AuthContext, user: AuthUser, args: QueryDraftWorkspacesArgs) => {
   const orderBy = args.orderBy as string;
   if (orderBy === 'workflowInstance') {
-    const sortedConnection = await resolveSortByWorkflowInstance(context, user, args);
-    if (sortedConnection) return sortedConnection;
+    // The workflow status is projected onto the draft, as on any entity with a workflow
+    return pageEntitiesConnection<BasicStoreEntityDraftWorkspace>(context, user, [ENTITY_TYPE_DRAFT_WORKSPACE], { ...args, orderBy: X_WORKFLOW_ID });
   }
   if (orderBy === 'objectAssignee') {
     return resolveSortByRefUsers(context, user, args, RELATION_OBJECT_ASSIGNEE);
@@ -249,15 +174,13 @@ export const findDraftWorkspacePaginated = async (context: AuthContext, user: Au
   if (orderBy === 'objectParticipant') {
     return resolveSortByRefUsers(context, user, args, RELATION_OBJECT_PARTICIPANT);
   }
-  const resolvedArgs = await resolveWorkflowStatusFilter(context, args, ENTITY_TYPE_DRAFT_WORKSPACE);
-  return pageEntitiesConnection<BasicStoreEntityDraftWorkspace>(context, user, [ENTITY_TYPE_DRAFT_WORKSPACE], resolvedArgs);
+  return pageEntitiesConnection<BasicStoreEntityDraftWorkspace>(context, user, [ENTITY_TYPE_DRAFT_WORKSPACE], args);
 };
 
 export const draftWorkspacesNumber = async (context: AuthContext, user: AuthUser, args: any) => {
-  const resolvedArgs = await resolveWorkflowStatusFilter(context, args, ENTITY_TYPE_DRAFT_WORKSPACE);
   const [count, total] = await Promise.all([
-    elCount(context, user, READ_INDEX_INTERNAL_OBJECTS, { ...resolvedArgs, types: [ENTITY_TYPE_DRAFT_WORKSPACE] }),
-    elCount(context, user, READ_INDEX_INTERNAL_OBJECTS, { ...resolvedArgs, endDate: undefined, types: [ENTITY_TYPE_DRAFT_WORKSPACE] }),
+    elCount(context, user, READ_INDEX_INTERNAL_OBJECTS, { ...args, types: [ENTITY_TYPE_DRAFT_WORKSPACE] }),
+    elCount(context, user, READ_INDEX_INTERNAL_OBJECTS, { ...args, endDate: undefined, types: [ENTITY_TYPE_DRAFT_WORKSPACE] }),
   ]);
 
   return {
@@ -267,42 +190,31 @@ export const draftWorkspacesNumber = async (context: AuthContext, user: AuthUser
 };
 
 export const draftWorkspacesTimeSeries = async (context: AuthContext, user: AuthUser, args: any) => {
-  const resolvedArgs = await resolveWorkflowStatusFilter(context, args, ENTITY_TYPE_DRAFT_WORKSPACE);
-  return timeSeriesEntities(context, user, [ENTITY_TYPE_DRAFT_WORKSPACE], resolvedArgs);
+  return timeSeriesEntities(context, user, [ENTITY_TYPE_DRAFT_WORKSPACE], args);
 };
 
-// Helper: application-level distribution by workflow instance current status name.
-// Required because workflowInstance.currentState is stored on a separate WorkflowInstance
-// document, not on the DraftWorkspace document itself, making native ES aggregation impossible.
+// Distribution by workflow status name, aggregated on the status projected onto each draft.
+// Drafts without a status (no published workflow) count as Unknown.
 const resolveWorkflowInstanceDistribution = async (context: AuthContext, user: AuthUser, args: any): Promise<{ label: string; value: number; entity: null }[]> => {
-  const executionCtx = bypassDraftContext(context);
   const order: string = args.order ?? 'desc';
   const limit: number = args.limit ?? 10;
-
-  // 1-2. Each draft's workflow state and the status names
-  const { stateOf, statusNameMap } = await loadDraftWorkflowStates(executionCtx);
-
-  // 3. Load all DraftWorkspaces matching the filters (only pass list-relevant args)
-  const resolvedArgs = await resolveWorkflowStatusFilter(context, args, ENTITY_TYPE_DRAFT_WORKSPACE);
-  const allDrafts: BasicStoreEntityDraftWorkspace[] = await fullEntitiesList(context, user, [ENTITY_TYPE_DRAFT_WORKSPACE], {
-    filters: resolvedArgs.filters,
-    search: resolvedArgs.search,
-    first: 5000,
+  const statusCounts = await elAggregationCount(context, user, READ_INDEX_INTERNAL_OBJECTS, {
+    field: X_WORKFLOW_ID,
+    types: [ENTITY_TYPE_DRAFT_WORKSPACE],
+    filters: args.filters,
+    search: args.search,
+    normalizeLabel: false,
   });
-
-  // 4. Group by status name → count
+  const statuses = await getEntitiesListFromCache<BasicWorkflowStatus & { name?: string }>(bypassDraftContext(context), user, ENTITY_TYPE_STATUS);
+  const statusNameOf = new Map(statuses.map((status) => [status.id, status.name]));
   const counts = new Map<string, number>();
-  for (const draft of allDrafts) {
-    const statusTemplateId = stateOf(draft.id);
-    const statusName = statusTemplateId ? (statusNameMap.get(statusTemplateId) ?? statusTemplateId) : 'Unknown';
-    counts.set(statusName, (counts.get(statusName) ?? 0) + 1);
+  for (const { label, count } of statusCounts) {
+    const statusName = statusNameOf.get(label) ?? 'Unknown';
+    counts.set(statusName, (counts.get(statusName) ?? 0) + count);
   }
-
-  // 5. Sort by count and limit
   const entries = [...counts.entries()]
-    .sort((a, b) => (order === 'asc' ? a[1] - b[1] : b[1] - a[1]))
+    .sort((x, y) => (order === 'asc' ? x[1] - y[1] : y[1] - x[1]))
     .slice(0, limit);
-
   return entries.map(([label, value]) => ({ label, value, entity: null }));
 };
 
@@ -310,8 +222,7 @@ export const draftWorkspacesDistribution = async (context: AuthContext, user: Au
   if (args.field === 'workflowInstance') {
     return resolveWorkflowInstanceDistribution(context, user, args);
   }
-  const resolvedArgs = await resolveWorkflowStatusFilter(context, args, ENTITY_TYPE_DRAFT_WORKSPACE);
-  return distributionEntities(context, user, [ENTITY_TYPE_DRAFT_WORKSPACE], resolvedArgs);
+  return distributionEntities(context, user, [ENTITY_TYPE_DRAFT_WORKSPACE], args);
 };
 
 export const findDraftWorkspaceRestrictedPaginated = (context: AuthContext, user: AuthUser, args: QueryDraftWorkspacesArgs) => {
@@ -411,7 +322,8 @@ export const getProcessingCount = async (context: AuthContext, user: AuthUser, d
     types: [ENTITY_TYPE_BACKGROUND_TASK],
     filters: draftTasksFilter,
   };
-  const draftIncompleteTasksCount = await elCount(context, user, READ_INDEX_INTERNAL_OBJECTS, tasksOpts);
+  // Every task of the draft counts, whoever started it: tasks are restricted to their initiator
+  const draftIncompleteTasksCount = await elCount(context, SYSTEM_USER, READ_INDEX_INTERNAL_OBJECTS, tasksOpts);
   return draftIncompleteTasksCount + draftIncompleteWorksCount;
 };
 
@@ -565,9 +477,24 @@ export const draftWorkspaceDeleteRelation = async (context: AuthContext, user: A
   return notify(BUS_TOPICS[ENTITY_TYPE_DRAFT_WORKSPACE].EDIT_TOPIC, draftUpdated, executionUser);
 };
 
+// Only publishDraftWorkspace writes them
+const DRAFT_VALIDATION_KEYS = ['draft_status', 'validation_work_id'];
+// Managing access needs a dedicated capability, checked by draftWorkspaceEditAuthorizedMembers only
+const DRAFT_ACCESS_KEYS = ['restricted_members', 'authorized_authorities'];
+
 export const draftWorkspaceEditField = async (context: AuthContext, user: AuthUser, draftId: string, input: EditInput[]) => {
+  if (input.some((i) => DRAFT_VALIDATION_KEYS.includes(i.key))) {
+    throw ForbiddenAccess('The draft status can only change by validating the draft');
+  }
+  if (input.some((i) => DRAFT_ACCESS_KEYS.includes(i.key))) {
+    throw ForbiddenAccess('The draft members can only change through the authorized members edition');
+  }
   const executionContext = bypassDraftContext(context);
   const executionUser = executionContext.user ?? user;
+  // The status of a draft is owned by its workflow: a written status would diverge from the instance
+  if (input.some((i) => i.key === X_WORKFLOW_ID)) {
+    throw FunctionalError('The workflow status of a draft can only be changed through a workflow transition', { draftId });
+  }
   await checkAndReturnDraft(executionContext, executionUser, draftId);
 
   const { element } = await updateAttribute<StoreEntity>(executionContext, executionUser, draftId, ENTITY_TYPE_DRAFT_WORKSPACE, input);
@@ -634,13 +561,16 @@ const deleteDraftContextFromWorks = async (context: AuthContext, user: AuthUser,
   }
 };
 
+// Edit or manage access on the draft. Every user has it on a draft without authorized members.
+const hasDraftEditAccess = (user: AuthUser, draft: BasicStoreEntityDraftWorkspace) => {
+  const userAccessRight = getUserAccessRight(user, draft);
+  return userAccessRight === MEMBER_ACCESS_RIGHT_EDIT || userAccessRight === MEMBER_ACCESS_RIGHT_ADMIN;
+};
+
 export const deleteDraftWorkspace = async (context: AuthContext, user: AuthUser, id: string) => {
   if (getDraftContext(context, user)) throw UnsupportedError('Cannot delete draft while in draft context');
   const draft = await checkAndReturnDraft(context, user, id);
-  const userAccessRight = getUserAccessRight(user, draft);
-  const hasEditOrManage = userAccessRight === MEMBER_ACCESS_RIGHT_EDIT || userAccessRight === MEMBER_ACCESS_RIGHT_ADMIN;
-  const hasDeleteCapability = isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNDELETE);
-  if (!hasEditOrManage || !hasDeleteCapability) {
+  if (!hasDraftEditAccess(user, draft) || !isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNDELETE)) {
     throw ForbiddenAccess();
   }
   await deleteAllDraftFiles(context, user, id);
@@ -683,7 +613,7 @@ export const buildDraftVersion = (object: BasicStoreCommon) => {
 };
 
 export const buildDraftValidationBundle = async (context: AuthContext, user: AuthUser, draft_id: string) => {
-  const contextInDraft = { ...context, draft_context: draft_id };
+  const contextInDraft = { ...context, user, draft_context: draft_id };
   const includeDeleteOption = { includeDeletedInDraft: true };
   // We start by listing all elements currently in this draft context
   const draftEntities = await elList(contextInDraft, user, READ_INDEX_DRAFT_OBJECTS, includeDeleteOption);
@@ -715,7 +645,7 @@ export const buildDraftValidationBundle = async (context: AuthContext, user: Aut
     let stixPayloadReadyForExport = d;
     if (draftEntity) {
       // Resolve embedded markdown image URLs in the object payload.
-      stixPayloadReadyForExport = await resolveEmbeddedImagesInDescriptionFieldsForExport(contextInDraft, d, {
+      stixPayloadReadyForExport = await resolveEmbeddedImagesInDescriptionFieldsForExport(contextInDraft, user, d, {
         entityType: draftEntity.entity_type,
         entityId: draftEntity.internal_id,
       });
@@ -738,8 +668,11 @@ export const buildDraftValidationBundle = async (context: AuthContext, user: Aut
   return buildStixBundle([...createStixEntities, ...deleteStixEntitiesModified, ...updateStixEntitiesWithPatch]);
 };
 
-export const validateDraftWorkspace = async (context: AuthContext, user: AuthUser, draft_id: string) => {
+const publishDraftWorkspace = async (context: AuthContext, user: AuthUser, draft_id: string) => {
   const draftWorkspace = await checkAndReturnDraft(context, user, draft_id);
+  if (!hasDraftEditAccess(user, draftWorkspace) || !isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNDELETE)) {
+    throw ForbiddenAccess();
+  }
   if (draftWorkspace.draft_status !== DRAFT_STATUS_OPEN) {
     throw FunctionalError('Draft workspace cannot be validated in this state', { draftId: draft_id, status: draftWorkspace.draft_status });
   }
@@ -766,6 +699,19 @@ export const validateDraftWorkspace = async (context: AuthContext, user: AuthUse
 
   return work;
 };
+
+// Validation asked by a user (draftWorkspaceValidate). While a draft workflow is published, only its transition
+// carrying the validateDraft action publishes a draft. Checked as SYSTEM_USER: the caller's read rights never
+// turn a published workflow into "no workflow".
+export const validateDraftWorkspace = async (context: AuthContext, user: AuthUser, draftId: string) => {
+  if (await hasPublishedWorkflowDefinition(context, SYSTEM_USER, ENTITY_TYPE_DRAFT_WORKSPACE)) {
+    throw FunctionalError('This draft must be approved through the draft workflow', { draftId });
+  }
+  return publishDraftWorkspace(context, user, draftId);
+};
+
+// For the workflow validateDraft action only: the published workflow already decided the validation
+export const publishDraftWorkspaceFromWorkflow = publishDraftWorkspace;
 
 export const listDraftContainerObjects = async (context: AuthContext, user: AuthUser, args: { draftId: string; containerId: string }) => {
   const { draftId, containerId } = args;
@@ -806,7 +752,6 @@ export const listDraftContainerObjects = async (context: AuthContext, user: Auth
 };
 
 export const draftWorkspaceEditContext = async (context: AuthContext, user: AuthUser, draftId: string, input?: EditContext) => {
-  await checkEnterpriseEdition(context);
   await checkAndReturnDraft(context, user, draftId);
   if (input) {
     await setEditContext(user, draftId, input);
@@ -974,7 +919,7 @@ const EXCLUDED_ENTITY_FIELDS = new Set([
   '_index', '_score', 'internal_id', 'standard_id', 'id',
   'parent_types', 'base_type', 'entity_type', 'i_aliases_ids',
   'i_attributes_computed', 'sort', 'draft_ids', 'draft_change', 'draft_context',
-  'hashes', 'created_at', 'updated_at', 'spec_version',
+  'hashes', 'created_at', 'updated_at', 'spec_version', 'object',
   'x_opencti_stix_ids', 'creator_id', 'x_opencti_id', 'x_opencti_workflow_id', 'x_opencti_organization_id', 'x_opencti_tags_ids',
 ]);
 
@@ -986,9 +931,8 @@ export const getEntityFields = async (
   const { draftId, entityId } = args;
   await checkAndReturnDraft(context, user, draftId);
   const draftContext = { ...context, draft_context: draftId };
-  const entities = await elFindByIds<BasicStoreCommon>(draftContext, user, [entityId], { includeDeletedInDraft: true }) as BasicStoreCommon[];
-  const entity = entities[0];
-  if (!entity) return [];
+  const entity = await internalLoadById<BasicStoreCommon>(draftContext, user, entityId, { includeDeletedInDraft: true, indices: [READ_INDEX_DRAFT_OBJECTS] });
+  if (!entity || !entity.draft_ids?.includes(draftId)) return [];
 
   return Object.entries(entity)
     .filter(([key, value]) => {

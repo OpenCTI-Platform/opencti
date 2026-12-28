@@ -77,6 +77,8 @@ class TestWorkerSideSplitWarning:
         assert extra["connector_id"] == "connector-under-test"
         assert extra["work_id"] == "work-1"
         assert extra["object_count"] == 2
+        # The split bundle is requeued, its parts are counted when processed
+        handler.bundles_global_counter.add.assert_not_called()
 
     def test_does_not_warn_when_bundle_is_pre_split(self):
         handler = make_push_handler()

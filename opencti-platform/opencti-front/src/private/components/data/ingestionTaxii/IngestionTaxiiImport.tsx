@@ -37,10 +37,12 @@ interface IngestionTaxiiImportProps {
   hideTrigger?: boolean;
   // Called when the prefilled creation drawer closes (creation or cancel).
   onClose?: () => void;
+  // Called with the id of the created feed.
+  onCreated?: (id: string) => void;
   // Called after feeds are imported from a configuration bundle.
   onBundleImported?: () => void;
 }
-const IngestionTaxiiImport: FunctionComponent<IngestionTaxiiImportProps> = ({ paginationOptions, hideTrigger, onClose, onBundleImported }) => {
+const IngestionTaxiiImport: FunctionComponent<IngestionTaxiiImportProps> = ({ paginationOptions, hideTrigger, onClose, onCreated, onBundleImported }) => {
   const { fileId, serviceInstanceId } = useParams();
   const navigate = useNavigate();
   const inputFileRef = useRef<HTMLInputElement>(null);
@@ -127,6 +129,7 @@ const IngestionTaxiiImport: FunctionComponent<IngestionTaxiiImportProps> = ({ pa
       )}
       <IngestionTaxiiCreation
         open={open}
+        onCreated={onCreated}
         handleClose={() => {
           setOpen(false);
           onClose?.();

@@ -8,7 +8,7 @@ import { useTheme } from '@mui/material/styles';
 import { useFormatter } from '../../../../components/i18n';
 import type { Theme } from '../../../../components/Theme';
 
-export const NOTIFIER_TITLE_VARIABLES_DOC = 'https://docs.opencti.io/latest/administration/tips-to-create-a-custom-notifier/#title-variables';
+export const NOTIFIER_TITLE_VARIABLES_DOC = 'https://filigran.io/docs/opencti/configure/notifiers/#title-variables';
 
 // Variable helpers a connector ui schema can set as 'ui:FieldTemplate', and the title input as 'ui:widget'
 // (the Platform mailer sets them on its title and template)

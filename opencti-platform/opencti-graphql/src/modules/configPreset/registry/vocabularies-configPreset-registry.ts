@@ -55,6 +55,7 @@ const filterItems = (items: ConfigPresetItemDefinition[], args: ConfigPresetList
 // imported by adding the entries the platform does not have: the ones it has are skipped, never changed or deleted. There is no mode to choose.
 export const vocabulariesFamily: ConfigPresetFamilyDefinition = {
   importer: vocabulariesImporter,
+  importPaged: true,
   id: VOCABULARIES_FAMILY_ID,
   label: 'Vocabularies',
   description: 'Vocabulary categories and their entries',

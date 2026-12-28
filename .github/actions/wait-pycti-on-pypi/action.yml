@@ -1,0 +1,37 @@
+name: wait-pycti-on-pypi
+description: Wait until the PyPI simple index, as seen from this runner, lists the pycti wheel of a version
+
+inputs:
+  version:
+    description: "pycti version to wait for"
+    required: true
+  timeout_seconds:
+    description: "How long to wait before failing"
+    required: false
+    default: "900"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Wait for pycti on the PyPI index
+      shell: bash
+      env:
+        PYCTI_VERSION: ${{ inputs.version }}
+        TIMEOUT_SECONDS: ${{ inputs.timeout_seconds }}
+      run: |
+        set -euo pipefail
+        WHEEL="pycti-${PYCTI_VERSION}-py3-none-any.whl"
+        DEADLINE=$((SECONDS + TIMEOUT_SECONDS))
+        # Same headers as pip: the CDN caches the index per Accept value, and its copy can differ from one runner to another
+        until curl --connect-timeout 10 --max-time 30 -fsS \
+          -H 'Accept: application/vnd.pypi.simple.v1+json, application/vnd.pypi.simple.v1+html; q=0.1, text/html; q=0.01' \
+          -H 'Cache-Control: max-age=0' \
+          https://pypi.org/simple/pycti/ | jq -e --arg wheel "${WHEEL}" 'any(.files[]; .filename == $wheel)' > /dev/null; do
+          if [ "${SECONDS}" -ge "${DEADLINE}" ]; then
+            echo "::error::${WHEEL} is still not on the PyPI index after ${TIMEOUT_SECONDS} seconds"
+            exit 1
+          fi
+          echo "${WHEEL} is not on the PyPI index yet"
+          sleep 15
+        done
+        echo "${WHEEL} is on the PyPI index"

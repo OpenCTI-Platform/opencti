@@ -38,6 +38,8 @@ interface FormCreationContainerProps {
   queryRef?: PreloadedQuery<FormEditionContainerQuery>;
   open?: boolean;
   handleClose?: () => void;
+  // Called with the id of the created form, once the creation drawer has closed.
+  onCreated?: (id: string) => void;
   onOpen?: () => void;
   paginationOptions?: FormLinesPaginationQuery$variables;
   triggerButton?: boolean;
@@ -113,6 +115,7 @@ const CreateFormControlledDial = (props: CreateFormControlledDialProps) => {
 export const FormCreationContainer: FunctionComponent<FormCreationContainerProps> = ({
   queryRef,
   handleClose,
+  onCreated,
   open = false,
   paginationOptions,
   drawerSettings,
@@ -153,6 +156,7 @@ export const FormCreationContainer: FunctionComponent<FormCreationContainerProps
             <FormCreation
               queryRef={creationQueryRef}
               handleClose={onClose}
+              onCreated={onCreated}
               paginationOptions={paginationOptions || {}}
               formData={duplicateFormData}
             />

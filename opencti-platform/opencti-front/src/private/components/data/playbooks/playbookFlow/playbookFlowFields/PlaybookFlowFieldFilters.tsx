@@ -13,11 +13,10 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import { Box, FormControl, FormLabel } from '@mui/material';
-import FilterIconButton from '../../../../../../components/FilterIconButton';
-import Filters from '../../../../common/lists/Filters';
+import { FormControl, FormLabel } from '@mui/material';
+import FiltersWithIconButton from '../../../../../../components/filters/FiltersWithIconButton';
 import useFiltersState from '../../../../../../utils/filters/useFiltersState';
-import { getStixFiltersDisplayedKeys, useAvailableFilterKeysForEntityTypes, useStixFilters } from '../../../../../../utils/filters/filtersUtils';
+import { useAvailableFilterKeysForEntityTypes, useStixFilters } from '../../../../../../utils/filters/filtersUtils';
 import { useTheme } from '@mui/material/styles';
 
 interface PlaybookFlowFieldFiltersProps {
@@ -66,23 +65,11 @@ const PlaybookFlowFieldFilters = ({
           {label}
         </FormLabel>
       )}
-      <Box sx={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: theme.spacing(1),
-        marginBottom: theme.spacing(1),
-      }}
-      >
-        <Filters
-          helpers={helpers}
-          availableFilterKeys={availableFilterKeys}
-          searchContext={searchContext}
-        />
-      </Box>
-      <FilterIconButton
+      <FiltersWithIconButton
         filters={filters}
         helpers={helpers}
-        availableFilterKeys={getStixFiltersDisplayedKeys(availableFilterKeys, filters)}
+        availableFilterKeys={availableFilterKeys}
+        keepDeletedCustomFieldFilters
         entityTypes={entityTypes}
         searchContext={searchContext}
         redirection

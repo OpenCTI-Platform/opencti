@@ -1,7 +1,7 @@
 import { APIRequestContext, PlaywrightWorkerArgs } from '@playwright/test';
 import { expect } from '../fixtures/baseFixtures';
 import { executeGraphql } from './query-utils';
-import { authenticateAdminApi } from './session.data';
+import { authenticateAdminApi, newApiContext } from './session.data';
 
 type Playwright = PlaywrightWorkerArgs['playwright'];
 
@@ -31,7 +31,7 @@ const TRANSITIONS: { persona: Persona; event: string; status: DraftStatus }[] = 
  * The login mutation is rate limited to one call per second (`@rateLimit(limit: 1, duration: 1)`),
  * platform-wide: a login that lands within a second of another one is refused, so retry it.
  */
-const withLoginRateLimit = (login: () => Promise<unknown>) => expect(async () => {
+export const withLoginRateLimit = (login: () => Promise<unknown>) => expect(async () => {
   await login();
 }).toPass({ timeout: 60000, intervals: [1100] });
 
@@ -40,8 +40,8 @@ const withLoginRateLimit = (login: () => Promise<unknown>) => expect(async () =>
  * context sticks to the user, so a persona a previous UI session left inside a draft is taken out of
  * it first (like the UI does after login): creating or moving drafts from inside one fails.
  */
-const loginApi = async (playwright: Playwright, baseURL: string, persona: Persona): Promise<APIRequestContext> => {
-  const api = await playwright.request.newContext({ baseURL, ignoreHTTPSErrors: true });
+export const loginApi = async (playwright: Playwright, baseURL: string, persona: Persona): Promise<APIRequestContext> => {
+  const api = await newApiContext(playwright, baseURL);
   await withLoginRateLimit(() => executeGraphql(
     api,
     `Log in ${persona.email}`,
@@ -97,7 +97,7 @@ const readDraft = async (api: APIRequestContext, draftId: string): Promise<Draft
  * a draft, with the form's own defaults for the author and the authorized members.
  */
 export const submitThreatAdvisoryDraftViaApi = async (playwright: Playwright, baseURL: string, reportName: string): Promise<string> => {
-  const admin = await playwright.request.newContext({ baseURL, ignoreHTTPSErrors: true });
+  const admin = await newApiContext(playwright, baseURL);
   const analyst = await loginApi(playwright, baseURL, PERSONAS.analystOrgA);
   try {
     await withLoginRateLimit(() => authenticateAdminApi(admin));
@@ -200,7 +200,7 @@ const isStreamIdAtOrAfter = (id: string | null, target: string) => {
  * not catch up, instead of a silent 120 s wait on the Report access afterwards.
  */
 export const waitForPlaybookManagerReady = async (playwright: Playwright, baseURL: string, playbookName: string) => {
-  const admin = await playwright.request.newContext({ baseURL, ignoreHTTPSErrors: true });
+  const admin = await newApiContext(playwright, baseURL);
   try {
     await withLoginRateLimit(() => authenticateAdminApi(admin));
     const { playbooks, playbookManagerInfo } = await executeGraphql<{
@@ -246,7 +246,7 @@ export const waitForPlaybookManagerReady = async (playwright: Playwright, baseUR
  * manages) on the validated Report, so the per-persona access checks never race it. Returns nothing.
  */
 export const waitForReportAccessApplied = async (playwright: Playwright, baseURL: string, reportName: string) => {
-  const admin = await playwright.request.newContext({ baseURL, ignoreHTTPSErrors: true });
+  const admin = await newApiContext(playwright, baseURL);
   try {
     await withLoginRateLimit(() => authenticateAdminApi(admin));
     await expect.poll(async () => {

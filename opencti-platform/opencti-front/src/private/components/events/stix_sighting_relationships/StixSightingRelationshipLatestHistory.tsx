@@ -1,6 +1,7 @@
 import React from 'react';
 import StixSightingRelationshipHistoryLines, { stixCoreObjectHistoryLinesQuery } from './StixSightingRelationshipHistoryLines';
 import useQueryLoading from 'src/utils/hooks/useQueryLoading';
+import useHistoryFormatting from 'src/utils/hooks/useHistoryFormatting';
 import { StixSightingRelationshipHistoryLinesQuery, StixSightingRelationshipHistoryLinesQuery$variables } from './__generated__/StixSightingRelationshipHistoryLinesQuery.graphql';
 
 interface StixSightingRelationshipLatestHistoryProps {
@@ -8,6 +9,7 @@ interface StixSightingRelationshipLatestHistoryProps {
 }
 
 const StixSightingRelationshipLatestHistory = ({ stixSightingRelationshipId }: StixSightingRelationshipLatestHistoryProps) => {
+  const historyFormatting = useHistoryFormatting();
   const paginationOptions = {
     filters: {
       mode: 'and',
@@ -20,6 +22,7 @@ const StixSightingRelationshipLatestHistory = ({ stixSightingRelationshipId }: S
     first: 6,
     orderBy: 'timestamp',
     orderMode: 'desc',
+    ...historyFormatting,
   } as unknown as StixSightingRelationshipHistoryLinesQuery$variables;
   const queryRef = useQueryLoading<StixSightingRelationshipHistoryLinesQuery>(
     stixCoreObjectHistoryLinesQuery,

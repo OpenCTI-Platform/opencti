@@ -13,15 +13,14 @@ import ObjectMembersField from '../../common/form/ObjectMembersField';
 import { useFormatter } from '../../../../components/i18n';
 import { commitMutation } from '../../../../relay/environment';
 import TextField from '../../../../components/TextField';
-import Filters from '../../common/lists/Filters';
 import { deserializeFilterGroupForFrontend, serializeFilterGroupForBackend, useAvailableFilterKeysForEntityTypes } from '../../../../utils/filters/filtersUtils';
-import FilterIconButton from '../../../../components/FilterIconButton';
+import FiltersWithIconButton from '../../../../components/filters/FiltersWithIconButton';
 import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field';
 import { convertAuthorizedMembers, convertUser } from '../../../../utils/edition';
 import useFiltersState from '../../../../utils/filters/useFiltersState';
 import useGranted, { SETTINGS_SETACCESSES } from '../../../../utils/hooks/useGranted';
-import { useTheme } from '@mui/material/styles';
 import CreatorField from '../../common/form/CreatorField';
+import PublicSharingUserMissingAlert from '../PublicSharingUserMissingAlert';
 
 interface TaxiiCollectionCreationForm {
   restricted_members: FieldOption[] | null;
@@ -56,7 +55,6 @@ const taxiiCollectionValidation = (requiredSentence: string) => Yup.object().sha
 
 const TaxiiCollectionEditionContainer: FunctionComponent<{ taxiiCollection: TaxiiCollectionEdition_taxiiCollection$data }> = ({ taxiiCollection }) => {
   const { t_i18n } = useFormatter();
-  const theme = useTheme();
   const isGrantedToSetAccesses = useGranted([SETTINGS_SETACCESSES]);
   const initialValues = {
     name: taxiiCollection.name ?? '',
@@ -217,6 +215,9 @@ const TaxiiCollectionEditionContainer: FunctionComponent<{ taxiiCollection: Taxi
                       optimisticUpdater: undefined,
                       updater: undefined,
                     });
+                  } else if (!userId) {
+                    // A public collection keeps its public user: the backend refuses to clear it, so the stored one is shown back
+                    setFieldValue('taxii_public_user_id', initialValues.taxii_public_user_id);
                   } else {
                     handleSubmitField('taxii_public_user_id', userId);
                   }
@@ -224,6 +225,7 @@ const TaxiiCollectionEditionContainer: FunctionComponent<{ taxiiCollection: Taxi
               />
             )}
           </Alert>
+          {taxiiCollection.taxii_public && !taxiiCollection.taxii_public_user_id && <PublicSharingUserMissingAlert />}
           <Box sx={{ display: 'flex', alignItems: 'center', marginTop: '20px' }}>
             <FormControlLabel
               control={<Switch defaultChecked={!!initialValues.include_inferences} />}
@@ -240,26 +242,13 @@ const TaxiiCollectionEditionContainer: FunctionComponent<{ taxiiCollection: Taxi
               label={t_i18n('Copy OpenCTI scores to confidence level for indicators')}
             />
           </Box>
-          <Box sx={{
-            paddingTop: 4,
-            display: 'flex',
-            alignItems: 'center',
-            gap: theme.spacing(1),
-            marginBottom: theme.spacing(1),
-          }}
-          >
-            <Filters
-              availableFilterKeys={availableFilterKeys}
-              helpers={helpers}
-              searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship'] }}
-            />
-          </Box>
-          <FilterIconButton
+          <FiltersWithIconButton
             filters={filters}
             helpers={helpers}
             availableFilterKeys={availableFilterKeys}
             redirection
             searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship'] }}
+            sx={{ paddingTop: 4 }}
           />
         </Form>
       )}
@@ -277,6 +266,7 @@ const TaxiiCollectionEditionFragment = createFragmentContainer(
         description
         filters
         taxii_public
+        taxii_public_user_id
         taxii_public_user {
           id
           entity_type

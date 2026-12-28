@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { changePassword, verifyMfa, verifyOtp } from '../../../../src/modules/auth/auth-domain';
 import { redisGetForgotPasswordOtp } from '../../../../src/database/redis';
 import { findById, userEditField } from '../../../../src/modules/user/user-domain';
+import { loadLocalAuthLockout } from '../../../../src/domain/local-auth-lockout';
 import { testContext } from '../../../utils/testQuery';
 
 vi.mock('../../../../src/database/redis', () => ({
@@ -18,6 +19,11 @@ vi.mock('../../../../src/modules/user/user-domain', () => ({
   findById: vi.fn(),
   getUserByEmail: vi.fn(),
   userEditField: vi.fn(),
+}));
+
+vi.mock('../../../../src/domain/local-auth-lockout', () => ({
+  loadLocalAuthLockout: vi.fn(),
+  clearLocalAuthLockout: vi.fn(),
 }));
 
 vi.mock('../../../../src/database/cache', () => ({
@@ -64,5 +70,27 @@ describe('forgot password with an unknown transaction', () => {
     await expect(changePassword(testContext, { transactionId: 'unknown', otp: INHERITED_OTP, newPassword: 'new-password' }))
       .rejects.toThrow('Password reset code expired or not found. Please request a new one.');
     expect(userEditField).not.toHaveBeenCalled();
+  });
+});
+
+describe('forgot password for a user deleted after the code was sent', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(redisGetForgotPasswordOtp).mockResolvedValue({
+      hashedOtp: bcrypt.hashSync('12345678', 4),
+      email: 'deleted@test.com',
+      mfa_activated: true,
+      mfa_validated: false,
+      userId: 'deleted-user-id',
+      ttl: 600,
+    });
+    vi.mocked(findById).mockResolvedValue(undefined);
+  });
+
+  it('should refuse to verify the MFA code', async () => {
+    await expect(verifyMfa(testContext, { transactionId: 'known', code: '000000' }))
+      .rejects.toThrow('Bad login or password');
+    expect(findById).toHaveBeenCalledWith(testContext, expect.anything(), 'deleted-user-id');
+    expect(loadLocalAuthLockout).not.toHaveBeenCalled();
   });
 });

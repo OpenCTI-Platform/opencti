@@ -37,7 +37,7 @@ interface InvestigationEnrichmentDrawerProps {
   isSending: boolean;
   onLaunched: () => void;
   askRefresh: () => void;
-  onExpand?: (newObjects: ObjectToParse[]) => void;
+  onExpand?: (newObjects: ObjectToParse[], signal?: AbortSignal) => Promise<void>;
 }
 
 const InvestigationEnrichmentDrawer = ({
@@ -158,6 +158,7 @@ const InvestigationEnrichmentDrawer = ({
             onDimiss={dismissReview}
             onReview={(work) => setWorksToReview([work])}
             onAddAll={setWorkToAddAll}
+            onClose={onClose}
             onEnrichment={() => {
               askRefresh();
               onTabChange('ongoing');

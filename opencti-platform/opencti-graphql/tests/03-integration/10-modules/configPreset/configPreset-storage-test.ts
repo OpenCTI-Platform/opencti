@@ -88,15 +88,16 @@ describe('Config preset bundle storage round trip', () => {
     }
   });
 
-  it('stores the bundle in its own folder under config_preset/export', () => {
-    expect(fileId).toMatch(/^config_preset\/export\/[0-9a-f-]{36}\/opencti-config-\d{8}-\d{6}-.+\.zip$/);
-    expect(fileId.endsWith(`/${fileName}`)).toBe(true);
+  it('stores the bundle in its own folder under config_preset/export under a lowercased file name', () => {
+    expect(fileId).toMatch(/^config_preset\/export\/[0-9a-f-]{36}\/integration bundle\.zip$/);
+    expect(fileName).toBe('Integration bundle.zip');
+    expect(fileId.endsWith(`/${fileName.toLowerCase()}`)).toBe(true);
   });
 
   it('serves the zip to an admin through /storage/get', async () => {
     const res = await storageGet(fileId, generateBasicAuth());
     expect(res.status).toBe(200);
-    expect(res.headers.get('content-disposition')).toContain(fileName);
+    expect(res.headers.get('content-disposition')).toContain(fileName.toLowerCase());
     const directory = await unzipper.Open.buffer(Buffer.from(await res.arrayBuffer()));
     const paths = directory.files.map((file: { path: string }) => file.path).sort();
     expect(paths).toEqual([
@@ -117,7 +118,7 @@ describe('Config preset bundle storage round trip', () => {
 
   it('refuses the bundle to a knowledge user without BYPASS', async () => {
     const res = await storageGet(fileId, editorAuthorization);
-    expect(res.status).not.toBe(200);
+    expect(res.status).toBe(404);
     expect(((await res.json()) as { error: string }).error).toBe('File not found or restricted');
   });
 
@@ -128,7 +129,7 @@ describe('Config preset bundle storage round trip', () => {
     expect(adminRes.status).toBe(200);
     await adminRes.arrayBuffer();
     const res = await storageGet(variant, editorAuthorization);
-    expect(res.status).not.toBe(200);
+    expect(res.status).toBe(404);
     expect(((await res.json()) as { error: string }).error).toBe('File not found or restricted');
   });
 

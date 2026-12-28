@@ -2,7 +2,7 @@ import { graphql, loadQuery, useFragment, usePreloadedQuery } from 'react-relay'
 import ListItemText from '@mui/material/ListItemText';
 import React from 'react';
 import { styled } from '@mui/material/styles';
-import Chip from '@mui/material/Chip';
+import Tag from '@common/tag/Tag';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItem from '@mui/material/ListItem';
 import { Tooltip } from '@mui/material';
@@ -19,9 +19,10 @@ import { DataColumns } from '../../../../components/list_lines';
 import { useFormatter } from '../../../../components/i18n';
 import { copyToClipboard } from '../../../../utils/utils';
 import ItemIcon from '../../../../components/ItemIcon';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
+import ListLineText from '../../../../components/list_lines/ListLineText';
+import { selfClippedBodyItemStyle } from '../../../../components/list_lines/listLineStyles';
 
-const BodyItem = styled('div')(bodyItemStyle);
+const BodyItem = styled('div')(selfClippedBodyItemStyle);
 
 const publicTaxiiLinesFragment = graphql`
   fragment PublicTaxiiLines_node on TaxiiCollection {
@@ -61,28 +62,22 @@ const dataColumns: DataColumns = {
     label: 'Name',
     width: '25%',
     isSortable: false,
-    render: (node) => node.name,
+    render: (node) => <ListLineText text={node.name} />,
   },
   description: {
     label: 'Description',
     width: '35%',
     isSortable: false,
-    render: (node) => node.description,
+    render: (node) => <ListLineText text={node.description} />,
   },
   taxii_live: {
     label: 'Status',
     width: '20%',
     isSortable: false,
     render: (node, { t }) => (
-      <Chip
-        sx={{
-          fontSize: 12,
-          height: 20,
-          maxWidth: 120,
-          display: 'table-cell',
-        }}
-        color="success"
-        variant="outlined"
+      <Tag
+        maxWidth={120}
+        severity="low"
         label={t('Started')}
       />
     ),
@@ -164,7 +159,7 @@ const PublicTaxiiLines = () => {
       <Typography variant="h2" gutterBottom={true}>
         {t_i18n('Public Taxii collections')}
       </Typography>
-      <ListLines dataColumns={dataColumns} secondaryAction={true}>
+      <ListLines dataColumns={dataColumns} secondaryAction={true} iconExtension={true}>
         <ListLinesContent
           isLoading={() => {}}
           hasNext={() => {}}

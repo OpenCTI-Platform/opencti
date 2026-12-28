@@ -8,6 +8,7 @@ import {
   toEnrichmentSelection,
   toEnrichmentTaskActions,
   toExpandElements,
+  toRunOutcome,
 } from './investigation-enrichment.utils';
 
 const malware: ExpandElement = { id: 'malware-1', entity_type: 'Malware' };
@@ -118,5 +119,32 @@ describe('Function: toEnrichmentTaskActions', () => {
         options: { investigationId: 'investigation-1' },
       },
     }]);
+  });
+});
+
+describe('Function: toRunOutcome', () => {
+  const run = (fields: Record<string, unknown>) => ({
+    eventSource: { id: 'ip-1' },
+    completed_time: '2026-12-01T10:10:00.000Z',
+    touchedElements: [],
+    ...fields,
+  }) as unknown as InvestigationEnrichmentWork;
+
+  it('tells that the run updated the enriched entity when it touched it', () => {
+    expect(toRunOutcome(run({ touchedElements: [{ id: 'rel-1' }, { id: 'ip-1' }] })))
+      .toEqual({ timestamp: '2026-12-01T10:10:00.000Z', entityUpdated: true });
+  });
+
+  it('tells that the run did not change the enriched entity when it touched only other elements, or nothing', () => {
+    expect(toRunOutcome(run({ touchedElements: [{ id: 'rel-1' }, null] }))?.entityUpdated).toBe(false);
+    expect(toRunOutcome(run({ touchedElements: [] }))?.entityUpdated).toBe(false);
+  });
+
+  it('tells nothing for a run whose touched elements were never recorded', () => {
+    expect(toRunOutcome(run({ touchedElements: null }))).toBeUndefined();
+  });
+
+  it('tells nothing when the enriched entity cannot be read', () => {
+    expect(toRunOutcome(run({ eventSource: null, touchedElements: [{ id: 'ip-1' }] }))).toBeUndefined();
   });
 });

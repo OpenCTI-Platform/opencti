@@ -7,6 +7,7 @@ import {
   findById,
   groupAddRelation,
   groupAllowedMarkings,
+  groupAutoIntegrationAssignation,
   groupCleanContext,
   groupMaxShareableMarkings,
   groupDelete,
@@ -28,6 +29,7 @@ const groupResolvers = {
     groups: (_, args, context) => findGroupPaginated(context, context.user, args),
   },
   Group: {
+    auto_integration_assignation: (group) => groupAutoIntegrationAssignation(group),
     default_marking: (group, _, context) => defaultMarkingDefinitions(context, group),
     allowed_marking: (group, _, context) => groupAllowedMarkings(context, context.user, group.id),
     not_shareable_marking_types: (group) => groupNotShareableMarkingTypes(group),

@@ -10,6 +10,7 @@ import { getEntitiesMapFromCache, getEntityFromCache } from '../database/cache';
 import { extractIdsFromStoreObject, isNotEmptyField, READ_INDEX_INTERNAL_RELATIONSHIPS, REDACTED_INFORMATION, RESTRICTED_INFORMATION } from '../database/utils';
 import { type Creator, type FilterGroup, FilterMode, FilterOperator, type Participant } from '../generated/graphql';
 import type { BasicStoreEntityDraftWorkspace } from '../modules/draftWorkspace/draftWorkspace-types';
+import { getDraftContext } from './draftContext';
 import { OPENCTI_SYSTEM_UUID } from '../schema/general';
 import { ENTITY_TYPE_GROUP, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_USER, isInternalObject } from '../schema/internalObject';
 import { RELATION_PARTICIPATE_TO } from '../schema/internalRelationship';
@@ -37,6 +38,7 @@ export const DEFAULT_INVALID_CONF_VALUE = 'ChangeMe';
 
 // Used in publicDashboard-utils.ts to construct a fake user to be able to call private API
 export const PUBLIC_DASHBOARD_REFERER = 'public-dashboard';
+export const isPublicDashboardUser = (user: AuthUser): boolean => user.origin?.referer === PUBLIC_DASHBOARD_REFERER;
 
 export const MEMBERS_ENTITY_TYPES = [ENTITY_TYPE_USER, ENTITY_TYPE_IDENTITY_ORGANIZATION, ENTITY_TYPE_GROUP];
 
@@ -681,31 +683,40 @@ export enum OTPValidationStatus {
   AUTHENTICATION_REQUIRED,
   ACTIVATION_REQUIRED,
   VALIDATION_REQUIRED,
+  PASSWORD_CHANGE_REQUIRED,
 }
-export const checkOTPValidationStatus = (context: AuthContext, allowUnprotectedOTP?: boolean): OTPValidationStatus => {
+// What the user of the context can access: the 2FA step first, then the change of an expired password.
+// - allowUnprotectedOTP: the operation is open before the 2FA step (the 2FA operations themselves, logout)
+// - allowExpiredPassword: the operation is open to a session that must change its expired password (meEdit, logout)
+export const checkOTPValidationStatus = (
+  context: AuthContext,
+  { allowUnprotectedOTP = false, allowExpiredPassword = false }: { allowUnprotectedOTP?: boolean; allowExpiredPassword?: boolean } = {},
+): OTPValidationStatus => {
   // Get user from the session
   const { user, otp_mandatory, user_otp_validated } = context;
   // User must be authenticated.
   if (!user) {
     return OTPValidationStatus.AUTHENTICATION_REQUIRED;
   }
-  if (!allowUnprotectedOTP) {
-    // If the platform enforce OTP
-    if (otp_mandatory) {
-      // If user have not validated is OTP in session
-      // by default user_otp_validated is true for direct api usage
-      if (!user_otp_validated) {
-        // If OTP is not setup, return a specific error
-        if (!user.otp_activated) {
-          return OTPValidationStatus.ACTIVATION_REQUIRED;
-        }
-        // If already setup but not validated, return the validation screen
-        return OTPValidationStatus.VALIDATION_REQUIRED;
-      }
-    } else if (user.otp_activated && !user_otp_validated) {
-      // If user self activate OTP, session must be validated
-      return OTPValidationStatus.VALIDATION_REQUIRED;
+  // 2FA status, computed even when the operation is open before the step, so it is known below
+  let otpStatus = OTPValidationStatus.VALID;
+  if (otp_mandatory) {
+    // by default user_otp_validated is true for direct api usage
+    if (!user_otp_validated) {
+      // ACTIVATION when OTP is not setup yet, VALIDATION when setup but not validated in session
+      otpStatus = user.otp_activated ? OTPValidationStatus.VALIDATION_REQUIRED : OTPValidationStatus.ACTIVATION_REQUIRED;
     }
+  } else if (user.otp_activated && !user_otp_validated) {
+    // If user self activate OTP, session must be validated
+    otpStatus = OTPValidationStatus.VALIDATION_REQUIRED;
+  }
+  const otpPending = otpStatus !== OTPValidationStatus.VALID;
+  if (!allowUnprotectedOTP && otpPending) {
+    return otpStatus;
+  }
+  // The password is changed after the 2FA step: while this step is pending on an unprotected operation, it stays open
+  if (context.password_change_required && !allowExpiredPassword && !(allowUnprotectedOTP && otpPending)) {
+    return OTPValidationStatus.PASSWORD_CHANGE_REQUIRED;
   }
   return OTPValidationStatus.VALID;
 };
@@ -732,6 +743,11 @@ export const isUserHasCapability = (user: AuthUser, capability: string, options?
 
 export const isUserHasCapabilities = (user: AuthUser, capabilities: string[] = [], options?: { forceCapabilityInDraft?: boolean }) => {
   return capabilities.every((capability) => isUserHasCapability(user, capability, options));
+};
+
+// Draft capabilities apply when the request runs in a draft, as for the @auth directive, not when the user's stored draft is set
+export const isUserHasCapabilityInContext = (context: AuthContext, user: AuthUser, capability: string): boolean => {
+  return isUserHasCapability({ ...user, draft_context: getDraftContext(context, user) }, capability);
 };
 
 export const isOnlyOrgaAdmin = (user: AuthUser) => {
@@ -858,7 +874,7 @@ export const isOrganizationAllowed = (context: AuthContext, element: BasicStoreC
   return isEntityOrganizationsAllowed(context, element.internal_id, elementOrganizations, user, hasPlatformOrg);
 };
 
-const isOrganizationUnrestrictedForEntityType = (entityType: string | undefined) => {
+export const isOrganizationUnrestrictedForEntityType = (entityType: string | undefined) => {
   // The type can be missing or unknown for raw stix coming from outside the platform (ex: a location
   // without x_opencti_location_type in a bundle returned by a connector): apply the organization check.
   if (!entityType || !(isBasicObject(entityType) || isBasicRelationship(entityType))) {

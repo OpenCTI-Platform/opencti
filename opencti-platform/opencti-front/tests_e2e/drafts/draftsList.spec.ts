@@ -6,11 +6,57 @@ import { restoreAdminSession } from '../restoreAdminSession';
 import DraftToolbarPageModel from '../model/drafts/draftToolbar.pageModel';
 import LoginFormPageModel from '../model/form/loginForm.pageModel';
 import TopMenuProfilePage from '../model/menu/topMenuProfile.pageModel';
+import DraftOverviewPageModel from '../model/drafts/draftOverview.pageModel';
+import SDOTabs from '../model/SDOTabs.pageModel';
 
 // Runs in the plain 'chromium' project, not after the Threat Advisory setup: once that workflow
 // exists, every draft gets its NEW-status authorized members (OrgA only), and the admin's drafts
 // list stops showing them, so a draft created here would never be listed.
 test.describe('Drafts list', { tag: ['@ce'] }, () => {
+  test('should use the full width for the draft overview panels', { tag: '@mutation' }, async ({ page }) => {
+    const draftName = `Draft Overview E2E - ${crypto.randomUUID()}`;
+    const drafts = new DraftsPage(page);
+    const toolbar = new DraftToolbarPageModel(page);
+    const tabs = new SDOTabs(page);
+    const overview = new DraftOverviewPageModel(page);
+
+    await restoreAdminSession(page);
+    await toolbar.exitDraftIfPresent();
+    await drafts.createDraft({ name: draftName, authorizedMembers: [] });
+
+    try {
+      await drafts.openDraft(draftName);
+      // Drafts open on the Entities tab by default.
+      await tabs.goToOverviewTab();
+      await expect(overview.getDetailsPanel()).toBeVisible();
+      await expect(overview.getBasicInformationPanel()).toBeVisible();
+
+      // With the default layout both panels are 6/12 wide, minus half of the 24px grid spacing.
+      // 0.45-0.52 of the content width rejects a 5/12 column (~0.42) while leaving room for the
+      // spacing on narrow viewports; the panels together must fill the row up to that spacing.
+      // The vertical check allows 2px of sub-pixel rounding between the two panels.
+      await expect(async () => {
+        const { details, information, contentWidth } = await overview.measurePanels();
+        expect(contentWidth).toBeGreaterThan(0);
+        expect(details.width / contentWidth).toBeGreaterThan(0.45);
+        expect(details.width / contentWidth).toBeLessThan(0.52);
+        expect(information.width / contentWidth).toBeGreaterThan(0.45);
+        expect(information.width / contentWidth).toBeLessThan(0.52);
+        expect(details.width + information.width).toBeGreaterThan(contentWidth - 40);
+        expect(details.width + information.width).toBeLessThanOrEqual(contentWidth + 1);
+        expect(details.x).toBeLessThan(information.x);
+        expect(Math.abs(details.y - information.y)).toBeLessThan(2);
+      }).toPass({ timeout: 60000, intervals: [2000, 5000, 10000] });
+    } finally {
+      try {
+        await toolbar.exitDraftIfPresent();
+      } finally {
+        await drafts.navigate();
+        await drafts.deleteDraft(draftName);
+      }
+    }
+  });
+
   test('should list, search, and delete manually-created drafts', async ({ page }) => {
     const timestamp = Date.now();
     const alphaName = `Drafts List E2E Alpha - ${timestamp}`;

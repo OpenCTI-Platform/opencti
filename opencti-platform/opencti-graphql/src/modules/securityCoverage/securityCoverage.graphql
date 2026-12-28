@@ -23,7 +23,7 @@ type SecurityCoverage implements BasicObject & StixObject & StixCoreObject & Sti
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection

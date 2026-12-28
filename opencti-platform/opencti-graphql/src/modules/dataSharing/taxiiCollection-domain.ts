@@ -8,7 +8,7 @@ import { fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../d
 import { FunctionalError } from '../../config/errors';
 import { delEditContext, notify, setEditContext } from '../../database/redis';
 import conf, { BUS_TOPICS } from '../../config/conf';
-import { addFilter } from '../../utils/filtering/filtering-utils';
+import { addFilter, checkApiFilterGroupString } from '../../utils/filtering/filtering-utils';
 import { convertFiltersToQueryOptions } from '../../utils/filtering/filtering-resolution';
 import { publishUserAction } from '../../listener/UserActionListener';
 import { isUserHasCapability, MEMBER_ACCESS_RIGHT_VIEW, SETTINGS_SET_ACCESSES, SYSTEM_USER, TAXIIAPI, TAXIIAPI_SETCOLLECTIONS } from '../../utils/access';
@@ -18,7 +18,7 @@ import { authorizedMembers } from '../../schema/attribute-definition';
 import { STIX_CORE_RELATIONSHIPS } from '../../schema/stixCoreRelationship';
 import { STIX_SIGHTING_RELATIONSHIP } from '../../schema/stixSightingRelationship';
 import { ABSTRACT_STIX_OBJECT } from '../../schema/general';
-import { validatePublicUserId } from './dataSharing-utils';
+import { assertSingleSharingInputs, isPublicUserMissingAfterEdit, validatePublicUserId } from './dataSharing-utils';
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { EditContext, EditInput, QueryTaxiiCollectionsArgs, TaxiiCollectionAddInput } from '../../generated/graphql';
 import type { BasicConnection, BasicStoreBase, BasicStoreEntity } from '../../types/store.d';
@@ -28,6 +28,7 @@ const STIX_MEDIA_TYPE = 'application/stix+json;version=2.1';
 
 // Taxii graphQL handlers
 export const createTaxiiCollection = async (context: AuthContext, user: AuthUser, input: TaxiiCollectionAddInput) => {
+  checkApiFilterGroupString(user, input.filters);
   if (input.taxii_public && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)) {
     throw FunctionalError('You must have the SETTINGS_SETACCESSES capability to create a public Taxii collection');
   }
@@ -68,21 +69,19 @@ export const findTaxiiCollectionPaginated = (context: AuthContext, user: AuthUse
   return pageEntitiesConnection<BasicStoreEntityTaxiiCollection>(context, SYSTEM_USER, [ENTITY_TYPE_TAXII_COLLECTION], publicArgs);
 };
 export const taxiiCollectionEditField = async (context: AuthContext, user: AuthUser, collectionId: string, input: EditInput[]) => {
+  input.filter((item) => item.key === 'filters').forEach((item) => item.value?.forEach((value) => checkApiFilterGroupString(user, value)));
   const publicFields = ['taxii_public', 'taxii_public_user_id'];
   if (input.some((item) => publicFields.includes(item.key)) && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)) {
     throw FunctionalError('You must have the SETTINGS_SETACCESSES capability to modify public Taxii collection settings');
   }
+  assertSingleSharingInputs(ENTITY_TYPE_TAXII_COLLECTION, input);
   const publicUserIdItem = input.find((item) => item.key === 'taxii_public_user_id');
   if (publicUserIdItem?.value?.[0]) {
     await validatePublicUserId(context, publicUserIdItem.value[0]);
   }
-  const settingPublicTrue = input.find((item) => item.key === 'taxii_public' && item.value?.[0] === 'true');
-  if (settingPublicTrue) {
-    const existingCollection = await findById(context, user, collectionId);
-    const effectiveUserId = publicUserIdItem?.value?.[0] ?? existingCollection?.taxii_public_user_id;
-    if (!effectiveUserId) {
-      throw FunctionalError('A user must be configured when the Taxii collection is public');
-    }
+  // A public collection needs a public user: when it is made public, and when its public user is cleared
+  if (await isPublicUserMissingAfterEdit(ENTITY_TYPE_TAXII_COLLECTION, input, () => findById(context, user, collectionId))) {
+    throw FunctionalError('A user must be configured when the Taxii collection is public');
   }
   const finalInput = input.map(({ key, value }) => {
     const item = { key, value };

@@ -1,9 +1,9 @@
 import * as R from 'ramda';
-import { dateFormat, jsDate } from '../../../utils/Time';
-import { isNone, useFormatter } from '../../i18n';
+import { jsDate } from '../../../utils/Time';
+import { useFormatter } from '../../i18n';
 import { defaultDate, getMainRepresentative } from '../../../utils/defaultRepresentatives';
 import { OctiGraphPositions, GraphLink, GraphNode, LibGraphProps } from '../graph.types';
-import { EMPTY_VALUE, truncate, sanitize } from '../../../utils/String';
+import { truncate, sanitize } from '../../../utils/String';
 import GRAPH_IMAGES from './graphImages';
 import { itemColor } from '../../../utils/Colors';
 
@@ -95,16 +95,16 @@ export const NO_MARKING_ID = 'abb8eb18-a02c-48e9-adae-08c92275c87e';
 export const NO_AUTHOR_ID = '0533fcc9-b9e8-4010-877c-174343cb24cd';
 
 const useGraphParser = () => {
-  const { t_i18n } = useFormatter();
+  const { t_i18n, idd } = useFormatter();
 
   const getRelationshipName = (data: ObjectToParse, forNode = false) => {
     const key = forNode ? data.relationship_type : data.entity_type;
     const relTypeStr = `<strong>${t_i18n(`relationship_${key}`)}</strong>`;
-    const createdStr = `${t_i18n('Created the')} ${dateFormat(data.created) ?? '-'}`;
+    const createdStr = `${t_i18n('Created the')} ${idd(data.created)}`;
     const start = data.start_time || data.first_seen;
-    const startStr = `${t_i18n('Start time')} ${isNone(start) ? EMPTY_VALUE : dateFormat(start)}`;
+    const startStr = `${t_i18n('Start time')} ${idd(start)}`;
     const end = data.stop_time || data.last_seen;
-    const endStr = `${t_i18n('Stop time')} ${isNone(end) ? EMPTY_VALUE : dateFormat(end)}`;
+    const endStr = `${t_i18n('Stop time')} ${idd(end)}`;
     return `${relTypeStr}<br/>${createdStr}<br/>${startStr}<br/>${endStr}`;
   };
 
@@ -184,9 +184,9 @@ const useGraphParser = () => {
             .join(', ')
         : '';
       const additionalNamesString = additionalNames ? `\n${t_i18n('Additional Names')}: ${additionalNames}` : '';
-      return `${label}: ${displayValue}${hashesList ? `\n${hashesList}` : ''}${additionalInfo}${additionalNamesString}\n${dateFormat(defaultDate(data))}`;
+      return `${label}: ${displayValue}${hashesList ? `\n${hashesList}` : ''}${additionalInfo}${additionalNamesString}\n${idd(defaultDate(data))}`;
     }
-    return `${getMainRepresentative(data)}\n${dateFormat(defaultDate(data))}`;
+    return `${getMainRepresentative(data)}\n${idd(defaultDate(data))}`;
   };
 
   const buildNode = (

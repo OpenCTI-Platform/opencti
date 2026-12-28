@@ -91,9 +91,8 @@ vi.mock('@components/chatbox/ChatbotContext', () => ({
 }));
 
 // ---------------------------------------------------------------------------
-// useImportFilesData – mock the thin wrapper around usePreloadedQuery so we
-// never need to mock 'react-relay' directly (which causes worker-startup
-// hangs via vite-plugin-relay intercepting the module in Vitest's forks pool).
+// useImportFilesData – mock the thin wrapper around usePreloadedQuery, so the
+// test does not mock 'react-relay' itself.
 // ---------------------------------------------------------------------------
 vi.mock('./useImportFilesData', () => ({
   default: mockUseImportFilesData,
@@ -140,7 +139,7 @@ vi.mock('../../../../../utils/hooks/useBulkCommit', () => ({
     bulkCommit: mockBulkCommit,
     bulkCount: 0,
     bulkCurrentCount: 0,
-    BulkResult: () => null,
+    bulkResultProps: { count: 0, currentCount: 0, inError: [], type: 'files' },
   }),
 }));
 

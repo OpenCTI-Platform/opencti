@@ -1,9 +1,8 @@
 import { Box } from '@mui/material';
-import Filters from '@components/common/lists/Filters';
-import FilterIconButton from '../../../../../components/FilterIconButton';
+import FiltersWithIconButton from '../../../../../components/filters/FiltersWithIconButton';
 import useFiltersState from '../../../../../utils/filters/useFiltersState';
 import type { FilterGroup } from '../../../../../utils/filters/filtersHelpers-types';
-import { emptyFilterGroup, getStixFiltersDisplayedKeys, useAvailableFilterKeysForEntityTypes, useStixFilters } from '../../../../../utils/filters/filtersUtils';
+import { emptyFilterGroup, useAvailableFilterKeysForEntityTypes, useStixFilters } from '../../../../../utils/filters/filtersUtils';
 import { useEffect } from 'react';
 import { FieldProps } from 'formik';
 import { WORKFLOW_FILTER_KEYS } from '../../../../../utils/filters/filterKeyGrouping';
@@ -58,21 +57,15 @@ const WorkflowConditionFilters = ({
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center' }}>
-        <Filters
-          availableFilterKeys={availableFilterKeys}
-          availableEntityTypes={availableEntityTypes}
-          helpers={helpers}
-          searchContext={searchContext}
-        />
-      </Box>
-      <FilterIconButton
+      <FiltersWithIconButton
         filters={filters}
         helpers={helpers}
-        availableFilterKeys={getStixFiltersDisplayedKeys(availableFilterKeys, filters)}
+        availableFilterKeys={availableFilterKeys}
+        keepDeletedCustomFieldFilters
         searchContext={searchContext}
         availableEntityTypes={availableEntityTypes}
         entityTypes={searchContext.entityTypes}
+        sx={{ marginBottom: 0 }}
       />
     </Box>
   );

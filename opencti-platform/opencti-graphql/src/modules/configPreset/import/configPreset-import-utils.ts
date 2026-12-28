@@ -1,15 +1,16 @@
 import { getEntityFromCache } from '../../../database/cache';
 import { ENTITY_TYPE_SETTINGS } from '../../../schema/internalObject';
 import type { BasicStoreSettings } from '../../../types/settings';
-import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../../../config/errors';
+import { ClientAbortError, ForbiddenAccess, FunctionalError, UnsupportedError } from '../../../config/errors';
 import { BYPASS, isUserHasCapability, SYSTEM_USER } from '../../../utils/access';
 import { getDraftContext } from '../../../utils/draftContext';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { logApp } from '../../../config/conf';
 import { publishUserAction, type UserConfigPresetImportActionContextData } from '../../../listener/UserActionListener';
-import type { ConfigImportMode } from '../../configImport/configImport-types';
+import type { ConfigImportMode, ConfigImportStatus } from '../../configImport/configImport-types';
+import type { ConfigPresetImportResultStatus } from './configPreset-import-session';
 import { resolveUserByIdFromCache } from '../../user/user-domain';
-import { CONFIG_PRESET_FAMILIES } from '../configPreset-registry';
+import { getConfigPresetFamilies } from '../configPreset-registry';
 import type { ConfigPresetFamilyDefinition } from '../configPreset-types';
 import type { ConfigPresetItemCredentialsInput, ConfigPresetItemServiceAccountInput } from '../../../generated/graphql';
 import {
@@ -20,9 +21,17 @@ import {
   configPresetPlanKey,
 } from './configPreset-import-types';
 
+// The status of a result, from the one an importer computes
+export const CONFIG_PRESET_RESULT_STATUSES: Record<ConfigImportStatus, ConfigPresetImportResultStatus> = {
+  created: 'CREATED',
+  overwritten: 'OVERWRITTEN',
+  skipped: 'SKIPPED',
+  failed: 'FAILED',
+};
+
 // The family of a type of a selection: the type sent by the frontend is not trusted
 export const findConfigPresetFamily = (type: string): ConfigPresetFamilyDefinition => {
-  const family = CONFIG_PRESET_FAMILIES.find(({ id }) => id === type);
+  const family = getConfigPresetFamilies().find(({ id }) => id === type);
   if (!family) {
     throw FunctionalError('Unknown configuration preset type', { type });
   }
@@ -32,6 +41,11 @@ export const findConfigPresetFamily = (type: string): ConfigPresetFamilyDefiniti
 // What an import can do with the items of the family that already exist
 export const getConfigPresetFamilyModes = (family: ConfigPresetFamilyDefinition): ConfigImportMode[] => {
   return family.importModes ?? [CONFIG_PRESET_DEFAULT_IMPORT_MODE];
+};
+
+// The mode of an item of the family in conflict that has none
+export const getConfigPresetFamilyDefaultMode = (family: ConfigPresetFamilyDefinition): ConfigImportMode => {
+  return family.defaultImportMode ?? CONFIG_PRESET_DEFAULT_IMPORT_MODE;
 };
 
 // The modes of a selection are ones the family offers, one per item: two modes for the same item are refused, the map of the modes would
@@ -88,9 +102,15 @@ export const toConfigPresetItemOptions = (
   serviceAccounts: new Map(itemServiceAccounts.map(({ type, key, user_id: userId }) => [configPresetPlanKey(type, key), userId])),
 });
 
-// The mode of an item, the default one when it has none: OVERWRITE for the wizard, COPY for a partial import of a type that offers it
-export const configPresetImportMode = (modes: Map<string, ConfigImportMode>, type: string, id: string, defaultMode: ConfigImportMode = CONFIG_PRESET_DEFAULT_IMPORT_MODE) => {
-  return modes.get(configPresetPlanKey(type, id)) ?? defaultMode;
+// The default mode of each family, by family id: read once per import, not once per item
+export const configPresetFamilyDefaultModes = () => {
+  return new Map(getConfigPresetFamilies().map((family) => [family.id, getConfigPresetFamilyDefaultMode(family)]));
+};
+
+// The mode of an item, the default one when it has none: the one of its family for the wizard (OVERWRITE unless the family says otherwise),
+// COPY for a partial import of a type that offers it. A type the platform does not know overwrites, its items are ignored anyway
+export const configPresetImportMode = (modes: Map<string, ConfigImportMode>, type: string, id: string, defaultMode?: ConfigImportMode) => {
+  return modes.get(configPresetPlanKey(type, id)) ?? defaultMode ?? CONFIG_PRESET_DEFAULT_IMPORT_MODE;
 };
 
 // The audit event of an import, the wizard or a partial one. The listeners run in a Promise.all: a failing one never fails the import
@@ -101,6 +121,18 @@ export const publishConfigPresetImportAction = async (user: AuthUser, contextDat
     logApp.warn('[CONFIG PRESET] The activity event of the import could not be published', { cause: err });
   }
 };
+
+// A preview or a dry run whose caller went away (the browser cancelled the request) stops at the next item, instead of computing for nobody.
+// A real import is detached from its request, its context has no signal: it never stops here.
+export const throwIfConfigPresetRequestAborted = (context: AuthContext) => {
+  if (context.requestAbortSignal?.aborted) {
+    throw ClientAbortError('The preview was cancelled');
+  }
+};
+
+// The context of what several requests share (the zip read for the snapshot, the index of a file): it is not tied to the request that started it.
+// A request that goes away (the browser cancelled it) must not make the request that joined the same read fail with it.
+export const detachConfigPresetImportContext = (context: AuthContext): AuthContext => ({ ...context, requestAbortSignal: undefined });
 
 // The upload, the preview and the import are BYPASS only and refused in a draft context
 export const checkConfigPresetImportAccess = (context: AuthContext, user: AuthUser) => {

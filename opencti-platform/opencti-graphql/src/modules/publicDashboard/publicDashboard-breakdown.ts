@@ -1,6 +1,6 @@
 import moment, { type DurationInputArg2, type unitOfTime } from 'moment';
-import type { GraphQLError } from 'graphql';
-import { FUNCTIONAL_ERROR, FunctionalError, UnsupportedError } from '../../config/errors';
+import { GraphQLError } from 'graphql';
+import { BAD_USER_INPUT_ERROR, FunctionalError, isFunctionalError, UnsupportedError } from '../../config/errors';
 import { TIME_SERIES_BREAKDOWN_DEFAULT_LIMIT } from '../../database/middleware';
 import { countTimeSeriesIntervals } from '../../database/utils';
 import { type FilterGroup, FilterMode, FilterOperator, type QueryPublicStixCoreObjectsTimeSeriesBreakdownArgs } from '../../generated/graphql';
@@ -50,12 +50,15 @@ export const getBreakdownEntityTypes = (filters?: FilterGroup | null, typeFilter
   return typeValues.filter((value): value is string => typeof value === 'string');
 };
 
+// A type value of a stored filter: a string, or an { id, value } object written by older or imported widgets
+const readTypeValue = (value: any) => (typeof value === 'string' ? value : (value?.value ?? value?.id));
+
 // A dataset of draft workspaces only, as the front reads it (isDraftWorkspaceFilterGroup in filtersUtils.tsx)
 const isDraftWorkspaceDataset = (filters?: FilterGroup | null) => {
   // Manifest filters can hold the key as a string or as a list
   const typeFilter = (filters?.filters ?? []).find((filter) => [filter.key].flat().includes(TYPE_FILTER));
   const types = typeFilter?.values ?? [];
-  return types.length > 0 && types.every((type) => type === ENTITY_TYPE_DRAFT_WORKSPACE);
+  return types.length > 0 && types.every((type) => readTypeValue(type) === ENTITY_TYPE_DRAFT_WORKSPACE);
 };
 
 /**
@@ -179,7 +182,8 @@ export const buildPublicBreakdownArgs = (
     return {
       ...breakdownArgs,
       filters: selection.filters,
-      // Without types, every entity (extractStixCoreObjectTypesFromArgs in stixCoreObject.js)
+      // Without types, every core object (extractStixCoreObjectTypesFromArgs in stixCoreObject.js). Types of which none
+      // is a core object are refused (restrictTypes), they do not default to it
       types: getBreakdownEntityTypes(selection.filters),
     };
   }
@@ -206,10 +210,14 @@ export const withPublicBreakdownRefusals = async <T>(breakdown: () => Promise<T>
   try {
     return await breakdown();
   } catch (error) {
-    const { message, extensions } = error as GraphQLError;
-    if (extensions?.code === FUNCTIONAL_ERROR) {
-      const { reason } = (extensions.data ?? {}) as { reason?: string };
-      throw FunctionalError(message, { reason });
+    if (isFunctionalError(error)) {
+      const { reason } = (error.extensions.data ?? {}) as { reason?: string };
+      throw FunctionalError(error.message, { reason });
+    }
+    // The types read from the stored filters of the widget are none of the family of the dataset (restrictTypes):
+    // refused without them, the manifest of a public dashboard strips its filters on purpose
+    if (error instanceof GraphQLError && error.extensions?.code === BAD_USER_INPUT_ERROR && error.message === 'Incorrect types') {
+      throw FunctionalError('Time series breakdown does not support these types');
     }
     throw error;
   }

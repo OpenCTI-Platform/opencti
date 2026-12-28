@@ -118,6 +118,23 @@ describe('useWorkflowInitialElements', () => {
     });
   });
 
+  it('should keep a state whose status template does not exist, so autosave does not drop it', () => {
+    // A draft can be saved with an id that matches no status template (STATE_NOT_FOUND)
+    const defWithUnknownState: SubTypeWorkflowQuery$data['workflowDefinition'] = {
+      ...mockWorkflowDefinition!,
+      states: [...mockWorkflowDefinition!.states, { statusId: 'not-a-template', workflowStatusId: null, order: null, requestAccessOutcome: null, onEnter: null, onExit: null }],
+    };
+
+    const { result } = renderHook(() =>
+      useWorkflowInitialElements(defWithUnknownState, mockStatusTemplates, mockMembers),
+    );
+
+    const unknownNode = result.current.initialNodes.find((n: Node) => n.id === 'not-a-template');
+    expect(unknownNode?.data.statusTemplate).toEqual({ id: 'not-a-template', name: 'not-a-template', color: '' });
+    const saved = transformToWorkflowDefinition(result.current.initialNodes, result.current.initialEdges, defWithUnknownState);
+    expect(saved.states.map((state) => state.statusId)).toContain('not-a-template');
+  });
+
   it('should transform transitions into one node and two edges', () => {
     const { result } = renderHook(() =>
       useWorkflowInitialElements(mockWorkflowDefinition, mockStatusTemplates, mockMembers),
@@ -137,6 +154,19 @@ describe('useWorkflowInitialElements', () => {
       type: MarkerType.ArrowClosed,
       color: '#00bcd4',
     });
+  });
+
+  it('should default conditions to an empty object when the API returns null (migrated transitions)', () => {
+    const migratedDefinition: SubTypeWorkflowQuery$data['workflowDefinition'] = {
+      ...mockWorkflowDefinition!,
+      transitions: [{ ...mockWorkflowDefinition!.transitions[0], conditions: null }],
+    };
+    const { result } = renderHook(() =>
+      useWorkflowInitialElements(migratedDefinition, mockStatusTemplates, mockMembers),
+    );
+
+    const transitionNode = result.current.initialNodes.find((n: Node) => n.type === WorkflowNodeType.transition);
+    expect(transitionNode?.data.conditions).toEqual({});
   });
 
   it('should enrich authorized members actions with member data', () => {

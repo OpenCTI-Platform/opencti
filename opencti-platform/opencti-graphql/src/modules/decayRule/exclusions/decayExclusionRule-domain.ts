@@ -4,17 +4,18 @@ import { FunctionalError } from '../../../config/errors';
 import { deleteElementById, updateAttribute } from '../../../database/middleware';
 import { publishUserAction } from '../../../listener/UserActionListener';
 import { BUS_TOPICS } from '../../../config/conf';
-import { pageEntitiesConnection, storeLoadById } from '../../../database/middleware-loader';
+import { type EntityOptions, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../../database/middleware-loader';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { ABSTRACT_INTERNAL_OBJECT, INPUT_CREATED_BY, INPUT_LABELS, INPUT_MARKINGS } from '../../../schema/general';
 import { notify } from '../../../database/redis';
-import type { DecayExclusionRuleAddInput, EditInput, Label, MarkingDefinition, QueryDecayExclusionRulesArgs } from '../../../generated/graphql';
+import { type DecayExclusionRuleAddInput, type EditInput, FilterMode, type Label, type MarkingDefinition, type QueryDecayExclusionRulesArgs } from '../../../generated/graphql';
 import { type BasicStoreEntityDecayExclusionRule, ENTITY_TYPE_DECAY_EXCLUSION_RULE, type StoreEntityDecayExclusionRule } from './decayExclusionRule-types';
 import { createInternalObject } from '../../../domain/internalObject';
 import { getEntitiesListFromCache } from '../../../database/cache';
 import { STIX_EXT_OCTI } from '../../../types/stix-2-1-extensions';
 import { flattenCustomFieldValuesForStix } from '../../customField/custom-field-stix-utils';
 import { convertTypeToStixType } from '../../../database/stix-2-1-converter';
+import { validateDecayFilters } from '../decayRule-domain';
 
 export type ResolvedDecayExclusionRule = Record<string, any>;
 
@@ -23,6 +24,19 @@ export const findById = (context: AuthContext, user: AuthUser, id: string) => {
 };
 export const findDecayExclusionRulePaginated = (context: AuthContext, user: AuthUser, args: QueryDecayExclusionRulesArgs) => {
   return pageEntitiesConnection<BasicStoreEntityDecayExclusionRule>(context, user, [ENTITY_TYPE_DECAY_EXCLUSION_RULE], args);
+};
+
+export const findAllDecayExclusionRules = (context: AuthContext, user: AuthUser, args: EntityOptions<BasicStoreEntityDecayExclusionRule> = {}) => {
+  return fullEntitiesList<BasicStoreEntityDecayExclusionRule>(context, user, [ENTITY_TYPE_DECAY_EXCLUSION_RULE], args);
+};
+
+// The name is not unique on the platform: every rule that has exactly this name.
+// The engine matches a name without its case, but two names that differ by their case are two rules.
+export const findDecayExclusionRulesByName = async (context: AuthContext, user: AuthUser, name: string) => {
+  const rules = await findAllDecayExclusionRules(context, user, {
+    filters: { mode: FilterMode.And, filters: [{ key: ['name'], values: [name] }], filterGroups: [] },
+  });
+  return rules.filter((rule) => rule.name === name);
 };
 
 export const getActiveDecayExclusionRules = async (context: AuthContext, user: AuthUser) => {
@@ -60,7 +74,8 @@ export const checkDecayExclusionRules = async (
   return null;
 };
 
-export const addDecayExclusionRule = (context: AuthContext, user: AuthUser, input: DecayExclusionRuleAddInput) => {
+export const addDecayExclusionRule = async (context: AuthContext, user: AuthUser, input: DecayExclusionRuleAddInput) => {
+  await validateDecayFilters(context, user, input.decay_exclusion_filters);
   const defaultOps = { created_at: now() };
   const decayExclusionRuleInput = { ...input, ...defaultOps };
   return createInternalObject<StoreEntityDecayExclusionRule>(context, user, decayExclusionRuleInput, ENTITY_TYPE_DECAY_EXCLUSION_RULE);
@@ -70,6 +85,11 @@ export const fieldPatchDecayExclusionRule = async (context: AuthContext, user: A
 
   if (!decayExclusionRule) {
     throw FunctionalError(`Decay exclusion rule ${id} cannot be found`);
+  }
+  // When the key is repeated, the last decay_exclusion_filters edit is the one stored: it is the one validated
+  const filtersInput = input.findLast((editInput) => editInput.key === 'decay_exclusion_filters');
+  if (filtersInput) {
+    await validateDecayFilters(context, user, filtersInput.value[0]);
   }
 
   const { element } = await updateAttribute<StoreEntityDecayExclusionRule>(context, user, id, ENTITY_TYPE_DECAY_EXCLUSION_RULE, input);

@@ -1,3 +1,5 @@
+directive @allowExpiredPassword on FIELD_DEFINITION | OBJECT
+
 directive @allowUnlicensedLTS on FIELD_DEFINITION | OBJECT
 
 directive @allowUnprotectedOTP on FIELD_DEFINITION | OBJECT
@@ -30,6 +32,7 @@ type AIPrompt implements BasicObject & StixCoreObject & StixCyberObservable & St
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -37,7 +40,7 @@ type AIPrompt implements BasicObject & StixCoreObject & StixCyberObservable & St
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -120,7 +123,7 @@ type AdministrativeArea implements BasicObject & Location & StixCoreObject & Sti
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -216,13 +219,18 @@ type AdministrativeAreaEdge {
 
 enum AdministrativeAreasOrdering {
   _score
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
   objectLabel
   objectMarking
   updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
@@ -325,6 +333,7 @@ type Artifact implements BasicObject & HashedObservable & StixCoreObject & StixC
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -334,7 +343,7 @@ type Artifact implements BasicObject & HashedObservable & StixCoreObject & StixC
   encryption_algorithm: String
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   hashes: [Hash]
   id: ID!
@@ -433,7 +442,7 @@ type AttackPattern implements BasicObject & StixCoreObject & StixDomainObject & 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -578,13 +587,23 @@ type AttackPatternsMatrix {
 
 enum AttackPatternsOrdering {
   _score
+  aliases
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
+  killChainPhases
   modified
   name
   objectMarking
+  revoked
   updated_at
+  x_mitre_detection
   x_mitre_id
+  x_mitre_permissions_required
+  x_mitre_platforms
   x_opencti_workflow_id
 }
 
@@ -785,6 +804,7 @@ type AutonomousSystem implements BasicObject & StixCoreObject & StixCyberObserva
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -792,7 +812,7 @@ type AutonomousSystem implements BasicObject & StixCoreObject & StixCyberObserva
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -880,10 +900,12 @@ enum BackgroundTaskActionType {
   ADD_GROUPS
   ADD_ORGANIZATIONS
   ADD_RELATED_COVERED_ENTITIES
+  CHANGE_TYPE
   COMPLETE_DELETE
   DELETE
   ENRICHMENT
   ENROLL_PLAYBOOK
+  LABEL_MERGE
   MERGE
   PROMOTE
   REMOVE
@@ -990,6 +1012,7 @@ type BankAccount implements BasicObject & StixCoreObject & StixCyberObservable &
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -997,7 +1020,7 @@ type BankAccount implements BasicObject & StixCoreObject & StixCyberObservable &
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   iban: String
   id: ID!
@@ -1107,7 +1130,7 @@ type Campaign implements BasicObject & StixCoreObject & StixDomainObject & StixO
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -1214,14 +1237,19 @@ type CampaignEditMutations {
 
 enum CampaignsOrdering {
   _score
+  aliases
   confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   first_seen
   last_seen
   modified
   name
   objectMarking
+  objective
   role_played
   updated_at
   x_opencti_workflow_id
@@ -1332,7 +1360,7 @@ interface Case implements BasicObject & Container & StixCoreObject & StixDomainO
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -1413,7 +1441,7 @@ type CaseIncident implements BasicObject & Case & Container & StixCoreObject & S
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -1526,11 +1554,14 @@ enum CaseIncidentsOrdering {
   createdBy
   created_at
   creator
+  entity_type
   modified
   name
   objectAssignee
   objectMarking
+  objectParticipant
   priority
+  response_types
   severity
   updated_at
   x_opencti_workflow_id
@@ -1558,7 +1589,7 @@ type CaseRfi implements BasicObject & Case & Container & StixCoreObject & StixDo
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -1672,10 +1703,13 @@ enum CaseRfisOrdering {
   createdBy
   created_at
   creator
+  entity_type
+  information_types
   modified
   name
   objectAssignee
   objectMarking
+  objectParticipant
   priority
   severity
   updated_at
@@ -1704,7 +1738,7 @@ type CaseRft implements BasicObject & Case & Container & StixCoreObject & StixDo
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -1815,12 +1849,15 @@ enum CaseRftsOrdering {
   createdBy
   created_at
   creator
+  entity_type
   modified
   name
   objectAssignee
   objectMarking
+  objectParticipant
   priority
   severity
+  takedown_types
   updated_at
   x_opencti_workflow_id
 }
@@ -1873,9 +1910,18 @@ enum CasesOrdering {
   createdBy
   created_at
   creator
+  entity_type
+  information_types
   modified
   name
+  objectAssignee
   objectMarking
+  objectParticipant
+  priority
+  rating
+  response_types
+  severity
+  takedown_types
   updated_at
   x_opencti_workflow_id
 }
@@ -1956,7 +2002,7 @@ type Channel implements BasicObject & StixCoreObject & StixDomainObject & StixOb
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -2047,10 +2093,14 @@ type ChannelEdge {
 
 enum ChannelsOrdering {
   _score
+  aliases
   channel_types
   confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
   objectLabel
@@ -2066,13 +2116,18 @@ type CheckXTMHubConnectivityResponse {
 enum CitiesOrdering {
   _score
   aliases
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
   objectLabel
   objectMarking
   updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
@@ -2096,7 +2151,7 @@ type City implements BasicObject & Location & StixCoreObject & StixDomainObject 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -2281,6 +2336,11 @@ type ConfigPresetExportableType {
   lockedByEnterpriseEdition: Boolean!
 }
 
+type ConfigPresetImportAbortError {
+  message: String!
+  reason: String
+}
+
 type ConfigPresetImportCounts {
   created: Int!
   failed: Int!
@@ -2297,6 +2357,12 @@ type ConfigPresetImportCredential {
   type: String!
 }
 
+type ConfigPresetImportExpected {
+  code: String
+  reason: String
+  status: ConfigPresetImportResultStatus!
+}
+
 type ConfigPresetImportField {
   key: String!
   value: String
@@ -2307,13 +2373,26 @@ type ConfigPresetImportItem {
   credentials: [ConfigPresetImportCredential!]!
   dependsOn: [ConfigPresetItemReference!]!
   exists: Boolean!
+  existsAsDefault: Boolean!
+  expected: ConfigPresetImportExpected
   fields: [ConfigPresetImportField!]!
+  incompatibility: String
   isDefault: Boolean!
   isEnabled: Boolean
   key: String!
   label: String!
   serviceAccountRequired: Boolean!
   translatable: Boolean!
+}
+
+type ConfigPresetImportItemConnection {
+  edges: [ConfigPresetImportItemEdge!]!
+  pageInfo: PageInfo!
+}
+
+type ConfigPresetImportItemEdge {
+  cursor: String!
+  node: ConfigPresetImportItem!
 }
 
 enum ConfigPresetImportOutcome {
@@ -2356,6 +2435,28 @@ enum ConfigPresetImportResultStatus {
   SKIPPED
 }
 
+type ConfigPresetImportRun {
+  error_message: String
+  error_reason: String
+  file_id: ID!
+  kind: ConfigPresetImportRunKind!
+  percent: Int!
+  run_id: ID!
+  status: ConfigPresetImportRunStatus!
+}
+
+enum ConfigPresetImportRunKind {
+  DRY_RUN
+  PREVIEW
+}
+
+enum ConfigPresetImportRunStatus {
+  DONE
+  FAILED
+  LOST
+  RUNNING
+}
+
 type ConfigPresetImportRunning {
   last_finished_at: DateTime
   running: ConfigPresetImportRunningDetails
@@ -2370,10 +2471,14 @@ type ConfigPresetImportRunningDetails {
 }
 
 type ConfigPresetImportSession {
+  abort_error: ConfigPresetImportAbortError
   available_events: [ConfigPresetImportSessionEvent!]!
   counts: ConfigPresetImportCounts
   file_id: ID!
   outcome: ConfigPresetImportOutcome
+  problems: [ConfigPresetImportResult!]!
+  processed: Int!
+  recent: [ConfigPresetImportResult!]!
   report_id: String
   results: [ConfigPresetImportResult!]!
   revision: Int!
@@ -2381,6 +2486,8 @@ type ConfigPresetImportSession {
   started_at: DateTime
   status: ConfigPresetImportSessionStatus!
   total: Int!
+  type_counts: [ConfigPresetImportTypeCounts!]!
+  type_totals: [ConfigPresetImportTypeTotal!]
 }
 
 enum ConfigPresetImportSessionEvent {
@@ -2410,13 +2517,34 @@ enum ConfigPresetImportSessionStatus {
 }
 
 type ConfigPresetImportType {
+  conflictsCount: Int!
+  defaultMode: ConfigImportMode!
   description: String!
   group: ConfigPresetExportableGroup!
+  incompatibleCount: Int!
   items: [ConfigPresetImportItem!]!
+  itemsPageInfo: PageInfo!
   key: String!
   label: String!
   lockedByEnterpriseEdition: Boolean!
   modes: [ConfigImportMode!]!
+}
+
+type ConfigPresetImportTypeCounts {
+  created: Int!
+  failed: Int!
+  group: ConfigPresetExportableGroup!
+  overwritten: Int!
+  skipped: Int!
+  type: String!
+  type_index: Int!
+  type_label: String!
+  unchanged: Int!
+}
+
+type ConfigPresetImportTypeTotal {
+  total: Int!
+  type: String!
 }
 
 input ConfigPresetItemCredentialsInput {
@@ -2664,7 +2792,7 @@ interface Container {
   currentUserAccessRight: String
   draftVersion: DraftVersion
   entity_type: String!
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -2728,15 +2856,37 @@ type ContainerEditMutations {
 
 enum ContainersOrdering {
   _score
+  attribute_abstract
+  confidence
+  context
   created
   createdBy
   created_at
   creator
+  due_date
   entity_type
+  explanation
+  first_observed
+  information_types
+  last_observed
+  likelihood
+  max_distinct_count
   modified
   name
+  note_types
+  number_observed
+  number_seen
+  objectAssignee
   objectMarking
+  objectParticipant
+  opinion
+  priority
   published
+  rating
+  report_types
+  response_types
+  severity
+  takedown_types
   updated_at
   x_opencti_workflow_id
 }
@@ -2765,11 +2915,17 @@ input ContractConfigInput {
 
 enum CountriesOrdering {
   _score
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
   updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
@@ -2791,7 +2947,7 @@ type Country implements BasicObject & Location & StixCoreObject & StixDomainObje
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -2914,7 +3070,7 @@ type CourseOfAction implements BasicObject & StixCoreObject & StixDomainObject &
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -3018,13 +3174,21 @@ type CourseOfActionEditMutations {
 
 enum CoursesOfActionOrdering {
   _score
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
   objectMarking
+  revoked
   updated_at
   x_mitre_id
+  x_opencti_aliases
+  x_opencti_log_sources
+  x_opencti_threat_hunting
   x_opencti_workflow_id
 }
 
@@ -3056,6 +3220,7 @@ type Credential implements BasicObject & StixCoreObject & StixCyberObservable & 
   containers(elementId: [String], entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -3063,7 +3228,7 @@ type Credential implements BasicObject & StixCoreObject & StixCyberObservable & 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -3117,6 +3282,7 @@ type CryptocurrencyWallet implements BasicObject & StixCoreObject & StixCyberObs
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -3124,7 +3290,7 @@ type CryptocurrencyWallet implements BasicObject & StixCoreObject & StixCyberObs
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -3178,6 +3344,7 @@ type CryptographicKey implements BasicObject & StixCoreObject & StixCyberObserva
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -3185,7 +3352,7 @@ type CryptographicKey implements BasicObject & StixCoreObject & StixCyberObserva
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -3640,7 +3807,7 @@ type DataComponent implements BasicObject & StixCoreObject & StixDomainObject & 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -3733,9 +3900,14 @@ enum DataComponentsOrdering {
   _score
   confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
+  revoked
   updated_at
   x_opencti_workflow_id
 }
@@ -3796,7 +3968,7 @@ type DataSource implements BasicObject & StixCoreObject & StixDomainObject & Sti
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -3890,18 +4062,78 @@ type DataSourceEdge {
 
 enum DataSourcesOrdering {
   _score
+  collection_layers
   confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
+  revoked
   updated_at
+  x_mitre_platforms
   x_opencti_workflow_id
+}
+
+type DataTableAttributeDefinition {
+  label: String
+  name: String!
+  sortable: Boolean!
+}
+
+type DataTableAttributeRef {
+  color: String
+  entity_type: String!
+  name: String!
+  ref_id: ID!
+}
+
+type DataTableAttributeValue {
+  name: String!
+  refs: [DataTableAttributeRef!]
+  value: JSON
+}
+
+type DataTableRowAttributes {
+  entity_id: ID!
+  values: [DataTableAttributeValue!]!
+}
+
+type DataTableView implements BasicObject & InternalObject {
+  columns: String!
+  creator_id: String
+  entity_type: String!
+  id: ID!
+  metrics: [Metric]
+  name: String!
+  order_by: String
+  order_mode: String
+  parent_types: [String!]!
+  representative: Representative!
+  scope: String!
+  standard_id: String!
+}
+
+input DataTableViewAddInput {
+  columns: String!
+
+  "*Constraints:*\n* Minimal length: `2`\n* Must match format: `not-blank`\n"
+  name: String!
+  order_by: String
+  order_mode: String
+  scope: String!
 }
 
 enum DateFormat {
   auto
+  dmy_dash
+  dmy_dot
+  dmy_slash
   iso
+  mdy_slash
 }
 
 """
@@ -4123,6 +4355,7 @@ type Directory implements BasicObject & StixCoreObject & StixCyberObservable & S
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   ctime: DateTime
@@ -4131,7 +4364,7 @@ type Directory implements BasicObject & StixCoreObject & StixCyberObservable & S
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -4264,6 +4497,7 @@ type DomainName implements BasicObject & StixCoreObject & StixCyberObservable & 
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -4271,7 +4505,7 @@ type DomainName implements BasicObject & StixCoreObject & StixCyberObservable & 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -4525,6 +4759,7 @@ type EmailAddr implements BasicObject & StixCoreObject & StixCyberObservable & S
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -4533,7 +4768,7 @@ type EmailAddr implements BasicObject & StixCoreObject & StixCyberObservable & S
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -4591,6 +4826,7 @@ type EmailMessage implements BasicObject & StixCoreObject & StixCyberObservable 
   containersNumber: Number
   content_type: String
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -4598,7 +4834,7 @@ type EmailMessage implements BasicObject & StixCoreObject & StixCyberObservable 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -4664,6 +4900,7 @@ type EmailMimePartType implements BasicObject & StixCoreObject & StixCyberObserv
   content_disposition: String
   content_type: String
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -4671,7 +4908,7 @@ type EmailMimePartType implements BasicObject & StixCoreObject & StixCyberObserv
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -4762,6 +4999,7 @@ enum EmailTemplateOrdering {
 }
 
 type EntitySetting implements BasicObject & InternalObject {
+  attributesConfigurationExport: String!
   attributesDefinitions: [TypeAttribute!]!
   attributes_configuration: String
   availableSettings: [String!]!
@@ -4788,6 +5026,12 @@ type EntitySetting implements BasicObject & InternalObject {
   workflow_configuration: Boolean
   workflow_id: String
   workflow_published_version_id: String
+}
+
+type EntitySettingAttributesConfigurationImport {
+  entitySetting: EntitySetting!
+  reason: String
+  status: String!
 }
 
 type EntitySettingConnection {
@@ -4825,7 +5069,7 @@ type Event implements BasicObject & StixCoreObject & StixDomainObject & StixObje
   entity_type: String!
   event_types: [String]
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -4921,8 +5165,13 @@ type EventEdge {
 
 enum EventsOrdering {
   _score
+  aliases
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   event_types
   modified
   name
@@ -5214,7 +5463,7 @@ type Feedback implements BasicObject & Case & Container & StixCoreObject & StixD
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -5318,8 +5567,10 @@ enum FeedbacksOrdering {
   createdBy
   created_at
   creator
+  entity_type
   modified
   name
+  objectAssignee
   objectMarking
   rating
   updated_at
@@ -5744,7 +5995,7 @@ type Grouping implements BasicObject & Container & StixCoreObject & StixDomainOb
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -5845,11 +6096,13 @@ type GroupingEdge {
 
 enum GroupingsOrdering {
   _score
+  confidence
   context
   created
   createdBy
   created_at
   creator
+  entity_type
   modified
   name
   objectMarking
@@ -5909,6 +6162,7 @@ interface HashedObservable {
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -5916,7 +6170,7 @@ interface HashedObservable {
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   hashes: [Hash]
   id: ID!
@@ -5998,6 +6252,7 @@ type Hostname implements BasicObject & StixCoreObject & StixCyberObservable & St
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6005,7 +6260,7 @@ type Hostname implements BasicObject & StixCoreObject & StixCyberObservable & St
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -6059,6 +6314,7 @@ type ICCID implements BasicObject & StixCoreObject & StixCyberObservable & StixO
   containers(elementId: [String], entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6066,7 +6322,7 @@ type ICCID implements BasicObject & StixCoreObject & StixCyberObservable & StixO
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -6114,6 +6370,7 @@ type IMEI implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   containers(elementId: [String], entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6121,7 +6378,7 @@ type IMEI implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -6169,6 +6426,7 @@ type IMSI implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   containers(elementId: [String], entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6176,7 +6434,7 @@ type IMSI implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -6225,6 +6483,7 @@ type IPv4Addr implements BasicObject & StixCoreObject & StixCyberObservable & St
   containersNumber: Number
   countries: CountryConnection
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6232,7 +6491,7 @@ type IPv4Addr implements BasicObject & StixCoreObject & StixCyberObservable & St
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -6289,6 +6548,7 @@ type IPv6Addr implements BasicObject & StixCoreObject & StixCyberObservable & St
   containersNumber: Number
   countries: CountryConnection
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6296,7 +6556,7 @@ type IPv6Addr implements BasicObject & StixCoreObject & StixCyberObservable & St
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -6346,11 +6606,28 @@ input IPv6AddrAddInput {
 
 enum IdentitiesOrdering {
   _score
+  confidence
+  contact_information
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
+  security_platform_type
   updated_at
+  x_opencti_aliases
+  x_opencti_criticality
+  x_opencti_environment
+  x_opencti_internet_facing
+  x_opencti_organization_type
+  x_opencti_owner
+  x_opencti_platform
+  x_opencti_score
+  x_opencti_system_category
+  x_opencti_system_subcategory
   x_opencti_workflow_id
 }
 
@@ -6373,7 +6650,7 @@ interface Identity {
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -6516,7 +6793,7 @@ type Incident implements BasicObject & StixCoreObject & StixDomainObject & StixO
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -6632,10 +6909,13 @@ type IncidentEditMutations {
 
 enum IncidentsOrdering {
   _score
+  aliases
   confidence
   created
+  createdBy
   created_at
   creator
+  entity_type
   first_seen
   incident_type
   last_seen
@@ -6643,6 +6923,8 @@ enum IncidentsOrdering {
   name
   objectAssignee
   objectMarking
+  objectParticipant
+  objective
   severity
   source
   updated_at
@@ -6704,7 +6986,7 @@ type Indicator implements BasicObject & StixCoreObject & StixDomainObject & Stix
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -6849,17 +7131,22 @@ enum IndicatorsOrdering {
   createdBy
   created_at
   creator
+  entity_type
   indicator_types
+  killChainPhases
   modified
   name
   objectMarking
   pattern
   pattern_type
   pattern_version
+  revoked
   updated_at
   valid_from
   valid_until
+  x_mitre_platforms
   x_opencti_detection
+  x_opencti_main_observable_type
   x_opencti_score
   x_opencti_workflow_id
 }
@@ -6883,7 +7170,7 @@ type Individual implements BasicObject & Identity & StixCoreObject & StixDomainO
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -6995,12 +7282,20 @@ type IndividualEditMutations {
 
 enum IndividualsOrdering {
   _score
+  confidence
+  contact_information
   created
+  createdBy
+  created_at
+  creator
+  entity_type
   firstname
   lastname
   modified
   name
   objectMarking
+  updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
@@ -7034,7 +7329,7 @@ type Infrastructure implements BasicObject & StixCoreObject & StixDomainObject &
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -7141,13 +7436,16 @@ type InfrastructureEditMutations {
 
 enum InfrastructuresOrdering {
   _score
+  aliases
   confidence
   created
   createdBy
   created_at
   creator
+  entity_type
   first_seen
   infrastructure_types
+  killChainPhases
   last_seen
   modified
   name
@@ -7732,7 +8030,7 @@ type IntrusionSet implements BasicObject & StixCoreObject & StixDomainObject & S
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -7848,14 +8146,22 @@ type IntrusionSetEditMutations {
 
 enum IntrusionSetsOrdering {
   _score
+  aliases
   confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
+  first_seen
+  goals
+  last_seen
   modified
   name
   objectMarking
   primary_motivation
   resource_level
+  secondary_motivations
   updated_at
   x_opencti_score
   x_opencti_workflow_id
@@ -8105,6 +8411,17 @@ type LabelEditMutations {
   fieldPatch(input: [EditInput]!): Label
 }
 
+type LabelMergePreview {
+  relabelledCount: Int!
+  sources: [LabelUsage!]!
+  target: LabelUsage!
+}
+
+type LabelUsage {
+  entitiesCount: Int!
+  label: Label!
+}
+
 enum LabelsOrdering {
   _score
   color
@@ -8133,7 +8450,7 @@ type Language implements BasicObject & StixCoreObject & StixDomainObject & StixO
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -8222,8 +8539,13 @@ type LanguageEdge {
 
 enum LanguagesOrdering {
   _score
+  aliases
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
   objectLabel
@@ -8299,6 +8621,7 @@ type ListTask implements BackgroundTask {
   task_expected_number: Int
   task_ids: [ID!]
   task_processed_number: Int
+  task_resumed_by: String
   type: BackgroundTaskType
   work: Work
 }
@@ -8315,6 +8638,7 @@ type LocalAuthConfig {
 }
 
 input LocalAuthConfigInput {
+  api_basic_auth_enabled: Boolean
   enabled: Boolean!
   local_auth_lockout_admin_max_attempts: Int
   local_auth_lockout_duration: Int
@@ -8356,7 +8680,7 @@ interface Location {
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -8460,18 +8784,26 @@ type LocationEditMutations {
 
 enum LocationsOrdering {
   _score
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   latitude
   longitude
   modified
   name
+  objectMarking
+  postal_code
+  street_address
   updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
 type Log {
-  context_data(locale: String, tz: String, unit_system: String): ContextData
+  context_data(date_format: DateFormat, locale: String, time_format: TimeFormat, tz: String, unit_system: String): ContextData
   context_uri: String
   entity_type: String
   event_scope: String
@@ -8515,6 +8847,7 @@ type MacAddr implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -8522,7 +8855,7 @@ type MacAddr implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -8591,7 +8924,7 @@ type Malware implements BasicObject & StixCoreObject & StixDomainObject & StixOb
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -8690,15 +9023,27 @@ input MalwareAddInput {
 
 enum MalwareAnalysesOrdering {
   _score
+  analysis_definition_version
+  analysis_ended
+  analysis_engine_version
+  analysis_started
   confidence
+  configuration_version
+  created
   createdBy
+  created_at
   creator
+  entity_type
+  modules
   objectLabel
   objectMarking
   operatingSystem
   product
+  result
   result_name
   submitted
+  updated_at
+  version
   x_opencti_workflow_id
 }
 
@@ -8725,7 +9070,7 @@ type MalwareAnalysis implements BasicObject & StixCoreObject & StixDomainObject 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -8857,11 +9202,19 @@ type MalwareEditMutations {
 
 enum MalwaresOrdering {
   _score
+  aliases
+  architecture_execution_envs
+  capabilities
   confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   first_seen
+  implementation_languages
   is_family
+  killChainPhases
   last_seen
   malware_types
   modified
@@ -8915,6 +9268,7 @@ type ManagerContractConfiguration {
 }
 
 type ManagerContractExcerpt {
+  error_observability: Boolean
   logo: String!
   slug: String!
   title: String!
@@ -9071,6 +9425,11 @@ type MeUser implements BasicObject & InternalObject {
   can_manage_sensitive_config: Boolean
   capabilities: [Capability!]!
   capabilitiesInDraft: [Capability!]!
+
+  """
+  The view that holds the columns of the user in each entity list, as a JSON object keyed by list.
+  """
+  datatable_view_preferences: String
   date_format: DateFormat
   default_dashboard: Workspace
   default_dashboard_preset: String
@@ -9089,6 +9448,7 @@ type MeUser implements BasicObject & InternalObject {
   individual_id: String
   language: String
   lastname: String
+  login_history: [UserLogin!]
   max_shareable_marking: [MarkingDefinition!]
   metrics: [Metric]
   monochrome_labels: Boolean
@@ -9132,6 +9492,7 @@ type MediaContent implements BasicObject & StixCoreObject & StixCyberObservable 
   containersNumber: Number
   content: String
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -9140,7 +9501,7 @@ type MediaContent implements BasicObject & StixCoreObject & StixCyberObservable 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -9379,12 +9740,15 @@ type Mutation {
   clearWorkflowPendingState(entityId: String!): WorkflowInstance!
   configPresetExport(bundle_name: String, selections: [ConfigPresetSelectionInput!]!): File!
   configPresetImport(credentials: [ConfigPresetItemCredentialsInput!], dry_run: Boolean, file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportOutput!
+  configPresetImportDryRunStart(credentials: [ConfigPresetItemCredentialsInput!], file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportRun!
+  configPresetImportPreviewStart(file_id: ID!, restart: Boolean): ConfigPresetImportRun!
   configPresetImportSessionBackToSelection: ConfigPresetImportSession!
   configPresetImportSessionClear(delete_file: Boolean): Boolean!
   configPresetImportSessionSave(file_id: ID!, revision: Int!, selections: [ConfigPresetSelectionInput!]!): ConfigPresetImportSession!
+  configPresetImportStart(credentials: [ConfigPresetItemCredentialsInput!], file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportSession
   configPresetImportUpload(file: Upload!): File!
-  configPresetPartialImport(credentials: [ConfigPresetItemCredentialsInput!], file: Upload!, item_modes: [ConfigPresetItemModeInput!], items: [ID!]!, service_accounts: [ConfigPresetItemServiceAccountInput!], type: ID!): ConfigPresetPartialImportOutput!
-  configPresetPartialImportPreview(file: Upload!, type: ID!): ConfigPresetPartialImportPreview!
+  configPresetPartialImport(credentials: [ConfigPresetItemCredentialsInput!], file: Upload!, item_modes: [ConfigPresetItemModeInput!], items: [ID!]!, scope: String, service_accounts: [ConfigPresetItemServiceAccountInput!], type: ID!): ConfigPresetPartialImportOutput!
+  configPresetPartialImportPreview(file: Upload!, scope: String, type: ID!): ConfigPresetPartialImportPreview!
   connectorJWT: String!
   connectorMigrateToManaged(input: MigrateConnectorToManagedInput!): ManagedConnector!
   contactUsXtmHub(message: String!): Success!
@@ -9428,6 +9792,9 @@ type Mutation {
   dataSourceFieldPatch(commitMessage: String, id: ID!, input: [EditInput]!, references: [String]): DataSource
   dataSourceRelationAdd(id: ID!, input: StixRefRelationshipAddInput!): StixRefRelationship
   dataSourceRelationDelete(id: ID!, relationship_type: String!, toId: StixRef!): DataSource
+  dataTableViewAdd(input: DataTableViewAddInput!): DataTableView
+  dataTableViewDelete(id: ID!): ID
+  dataTableViewFieldPatch(id: ID!, input: [EditInput!]): DataTableView
   decayExclusionRuleAdd(input: DecayExclusionRuleAddInput!): DecayExclusionRule
   decayExclusionRuleDelete(id: ID!): ID
   decayExclusionRuleFieldPatch(id: ID!, input: [EditInput!]!): DecayExclusionRule
@@ -9454,6 +9821,7 @@ type Mutation {
   emailTemplateDelete(id: ID!): ID
   emailTemplateFieldPatch(id: ID!, input: [EditInput!]!): EmailTemplate
   emailTemplateTestSend(id: ID!): Boolean
+  entitySettingAttributesConfigurationImport(file: Upload!, targetType: String!): EntitySettingAttributesConfigurationImport!
   entitySettingsFieldPatch(commitMessage: String, ids: [ID!]!, input: [EditInput!]!, references: [String]): [EntitySetting]
   eventAdd(input: EventAddInput!): Event
   eventContextClean(id: ID!): Event
@@ -9554,6 +9922,7 @@ type Mutation {
   killChainPhaseEdit(id: ID!): KillChainPhaseEditMutations
   labelAdd(input: LabelAddInput!): Label
   labelEdit(id: ID!): LabelEditMutations
+  labelsMerge(ids: [ID!]!): ListTask
   languageAdd(input: LanguageAddInput!): Language
   languageContextClean(id: ID!): Language
   languageContextPatch(id: ID!, input: EditContext!): Language
@@ -9632,13 +10001,21 @@ type Mutation {
   playbookAddNode(id: ID!, input: PlaybookAddNodeInput!): String!
   playbookDelete(id: ID!): ID
   playbookDeleteLink(id: ID!, linkId: ID!): Playbook
-  playbookDeleteNode(id: ID!, nodeId: ID!, keepChildren: Boolean): Playbook
+  playbookDeleteNode(id: ID!, keepChildren: Boolean, nodeId: ID!): Playbook
   playbookDuplicate(id: ID!): String!
   playbookExecute(entityId: String!, id: ID!): Boolean
   playbookFieldPatch(commitMessage: String, id: ID!, input: [EditInput!]!, references: [String]): Playbook
   playbookImport(file: Upload!): String!
   playbookInsertNode(childNodeId: ID!, id: ID!, input: PlaybookAddNodeInput!, parentNodeId: ID!, parentPortId: ID!): PlaybookInsertResult!
+
+  """
+  Move a node and its branch under another out port in a single write: every link reaching the node is replaced by one link from parentNodeId / parentPortId.
+  """
   playbookMoveNode(id: ID!, nodeId: ID!, parentNodeId: ID!, parentPortId: ID!): String!
+
+  """
+  Re-point one link in a single write: a new target node, and optionally a new source node and out port. Refuses a cycle and a node left without a parent.
+  """
   playbookRelink(fromNodeId: ID, fromPortId: ID, id: ID!, linkId: ID!, toNodeId: ID!): String!
   playbookReplaceNode(id: ID!, input: PlaybookAddNodeInput!, nodeId: ID!): String!
   playbookStepExecution(bundle: String!, data_instance_id: ID!, event_id: ID!, execution_id: ID!, execution_start: DateTime!, playbook_id: ID!, previous_bundle: String!, previous_step_id: ID!, step_id: ID!): Boolean
@@ -9702,6 +10079,7 @@ type Mutation {
   securityPlatformRelationDelete(id: ID!, relationship_type: String!, toId: StixRef!): SecurityPlatform
   sendUserMail(input: SendUserMailInput!): Boolean
   sessionKill(id: ID!): ID
+  sessionPresenceSettingsEdit(input: SessionPresenceSettingsInput!): SessionPresenceSettings
   setWorkflowStatus(applyTransitionActions: Boolean!, comment: String, entityId: String!, runtimeParams: JSON, targetStatusId: String!): WorkflowTriggerResult!
   settingsEdit(id: ID!): SettingsEditMutations
   setupEnterpriseLicense(input: LicenseActivationInput!): Settings
@@ -9843,6 +10221,7 @@ type Mutex implements BasicObject & StixCoreObject & StixCyberObservable & StixO
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -9850,7 +10229,7 @@ type Mutex implements BasicObject & StixCoreObject & StixCyberObservable & StixO
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -9922,7 +10301,7 @@ type Narrative implements BasicObject & StixCoreObject & StixDomainObject & Stix
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -10017,8 +10396,13 @@ type NarrativeEdge {
 
 enum NarrativesOrdering {
   _score
+  aliases
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
   narrative_types
@@ -10034,6 +10418,7 @@ type NetworkTraffic implements BasicObject & StixCoreObject & StixCyberObservabl
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -10047,7 +10432,7 @@ type NetworkTraffic implements BasicObject & StixCoreObject & StixCyberObservabl
   entity_type: String!
   exportFiles(first: Int): FileConnection
   extensions: String
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -10114,12 +10499,14 @@ input NetworkTrafficAddInput {
 
 enum NewsFeedCategory {
   BLOG_POST
+  GITHUB_RELEASE
   RESOURCE
 }
 
 type NewsFeedCount {
   blog_post_count: Int
   count: Int
+  github_release_count: Int
   resource_count: Int
   user_id: String
 }
@@ -10156,6 +10543,7 @@ type NewsFeedItemMetadata {
 }
 
 enum NewsFeedItemsOrdering {
+  _score
   creation_date
   news_feed_type
   title
@@ -10183,7 +10571,7 @@ type Note implements BasicObject & Container & StixCoreObject & StixDomainObject
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -10313,10 +10701,13 @@ input NoteUserAddInput {
 enum NotesOrdering {
   _score
   attribute_abstract
+  confidence
   created
   createdBy
   created_at
   creator
+  entity_type
+  likelihood
   modified
   note_types
   objectMarking
@@ -10476,7 +10867,7 @@ type ObservedData implements BasicObject & Container & StixCoreObject & StixDoma
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_observed: DateTime!
@@ -10587,6 +10978,8 @@ enum ObservedDatasOrdering {
   created
   createdBy
   created_at
+  creator
+  entity_type
   first_observed
   last_observed
   max_distinct_count
@@ -10666,7 +11059,7 @@ type Opinion implements BasicObject & Container & StixCoreObject & StixDomainObj
   entity_type: String!
   explanation: String
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -10801,6 +11194,8 @@ enum OpinionsOrdering {
   createdBy
   created_at
   creator
+  entity_type
+  explanation
   modified
   objectMarking
   opinion
@@ -10838,7 +11233,7 @@ type Organization implements BasicObject & Identity & StixCoreObject & StixDomai
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   grantable_groups: [Group!]
@@ -10965,11 +11360,17 @@ input OrganizationsMappingInput {
 enum OrganizationsOrdering {
   _score
   confidence
+  contact_information
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
   updated_at
+  x_opencti_aliases
   x_opencti_organization_type
   x_opencti_score
   x_opencti_workflow_id
@@ -11039,6 +11440,7 @@ type PaymentCard implements BasicObject & StixCoreObject & StixCyberObservable &
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -11048,7 +11450,7 @@ type PaymentCard implements BasicObject & StixCoreObject & StixCyberObservable &
   entity_type: String!
   expiration_date: DateTime
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   holder_name: String
   id: ID!
@@ -11105,6 +11507,7 @@ type Persona implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -11112,7 +11515,7 @@ type Persona implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -11170,6 +11573,7 @@ type PhoneNumber implements BasicObject & StixCoreObject & StixCyberObservable &
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -11177,7 +11581,7 @@ type PhoneNumber implements BasicObject & StixCoreObject & StixCyberObservable &
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -11514,10 +11918,12 @@ input PlaybookAddNodeInput {
   "*Constraints:*\n* Minimal length: `2`\n* Must match format: `not-blank`\n"
   name: String!
 
-  "Node this node is linked from: required for every node but the entry point, given with parentPortId."
+  """
+  Node this node is linked from: required for every node but the entry point, given with parentPortId.
+  """
   parentNodeId: ID
 
-  "Out port of parentNodeId the link leaves from."
+  """Out port of parentNodeId the link leaves from."""
   parentPortId: ID
   position: PositionInput!
 }
@@ -11599,7 +12005,7 @@ type Position implements BasicObject & Location & StixCoreObject & StixDomainObj
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -11713,13 +12119,20 @@ input PositionInput {
 
 enum PositionsOrdering {
   _score
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
   postal_address
   postal_code
+  street_address
   updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
@@ -11731,6 +12144,7 @@ type Process implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   created_time: DateTime
   creators: [Creator!]
@@ -11745,7 +12159,7 @@ type Process implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   environment_variables: [String]
   exportFiles(first: Int): FileConnection
   extensions: String
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   group_name: String
   groupings(first: Int): GroupingConnection
   id: ID!
@@ -12020,7 +12434,10 @@ type Query {
   city(id: String): City
   configPresetExportableItems(after: ID, excludedIds: [ID!], first: Int, ids: [ID!], search: String, type: ID!): ConfigPresetExportableItemConnection!
   configPresetExportableTypes: [ConfigPresetExportableType!]!
-  configPresetImportPreview(file_id: ID!): ConfigPresetImportPreview!
+  configPresetImportDryRunResult(file_id: ID!, run_id: ID!): [ConfigPresetImportResult!]
+  configPresetImportItems(after: ID, conflictsOnly: Boolean, excludedIds: [ID!], file_id: ID!, first: Int, ids: [ID!], search: String, type: ID!): ConfigPresetImportItemConnection!
+  configPresetImportPreviewResult(file_id: ID!, run_id: ID!): ConfigPresetImportPreview
+  configPresetImportRun(file_id: ID!, kind: ConfigPresetImportRunKind!): ConfigPresetImportRun
   configPresetImportRunning: ConfigPresetImportRunning!
   configPresetImportSession: ConfigPresetImportSession
   connector(id: String!): Connector
@@ -12066,6 +12483,9 @@ type Query {
   dataSanityOperations: [DataSanityOperation!]!
   dataSource(id: String!): DataSource
   dataSources(after: ID, filters: FilterGroup, first: Int, orderBy: DataSourcesOrdering, orderMode: OrderingMode, search: String): DataSourceConnection
+  dataTableAttributeValues(attributes: [String!]!, ids: [ID!]!): [DataTableRowAttributes!]!
+  dataTableAttributes(entityType: String!): [DataTableAttributeDefinition!]!
+  dataTableView(id: ID!): DataTableView
   decayExclusionRule(id: String!): DecayExclusionRule
   decayExclusionRules(after: ID, filters: FilterGroup, first: Int, orderBy: DecayExclusionRuleOrdering, orderMode: OrderingMode, search: String): DecayExclusionRuleConnection
   decayRule(id: String!): DecayRule
@@ -12176,6 +12596,7 @@ type Query {
   killChainPhase(id: String!): KillChainPhase
   killChainPhases(after: ID, filters: FilterGroup, first: Int, orderBy: KillChainPhasesOrdering, orderMode: OrderingMode, search: String): KillChainPhaseConnection
   label(id: String!): Label
+  labelMergePreview(ids: [ID!]!): LabelMergePreview
   labels(after: ID, filters: FilterGroup, first: Int, orderBy: LabelsOrdering, orderMode: OrderingMode, search: String): LabelConnection
   language(id: String!): Language
   languages(after: ID, filters: FilterGroup, first: Int, orderBy: LanguagesOrdering, orderMode: OrderingMode, search: String): LanguageConnection
@@ -12197,6 +12618,7 @@ type Query {
   myNotifications(after: ID, filters: FilterGroup, first: Int, orderBy: NotificationsOrdering, orderMode: OrderingMode, search: String): NotificationConnection
   myOpinion(id: String!): Opinion
   myUnreadNewsFeedsCount(category: NewsFeedCategory): Int
+  myUnreadNewsFeedsCounts: NewsFeedCount
   myUnreadNotificationsCount: Int
   narrative(id: String!): Narrative
   narratives(after: ID, filters: FilterGroup, first: Int, orderBy: NarrativesOrdering, orderMode: OrderingMode, search: String): NarrativeConnection
@@ -12270,7 +12692,7 @@ type Query {
   reportsNumber(authorId: String, endDate: DateTime, filters: FilterGroup, objectId: String, reportType: String, search: String): Number
   reportsTimeSeries(authorId: String, endDate: DateTime!, field: String!, filters: FilterGroup, interval: String!, objectId: String, operation: StatsOperation!, reportType: String, search: String, startDate: DateTime!): [TimeSeries]
   retentionRule(id: String!): RetentionRule
-  retentionRules(after: ID, first: Int, orderBy: RetentionRuleOrdering, orderMode: OrderingMode, search: String): RetentionRuleConnection
+  retentionRules(after: ID, filters: FilterGroup, first: Int, orderBy: RetentionRuleOrdering, orderMode: OrderingMode, search: String): RetentionRuleConnection
   role(id: String!): Role
   roles(after: ID, first: Int, orderBy: RolesOrdering, orderMode: OrderingMode, search: String): RoleConnection
   rule(id: String!): Rule
@@ -12292,6 +12714,7 @@ type Query {
   securityOrganizations(after: ID, filters: FilterGroup, first: Int, orderBy: OrganizationsOrdering, orderMode: OrderingMode, search: String, toStix: Boolean): OrganizationConnection
   securityPlatform(id: String!): SecurityPlatform
   securityPlatforms(after: ID, filters: FilterGroup, first: Int, orderBy: SecurityPlatformOrdering, orderMode: OrderingMode, search: String, toStix: Boolean): SecurityPlatformConnection
+  sessionPresenceSettings: SessionPresenceSettings
   sessions: [UserSession]
   settings: Settings!
   smtpConfiguration: SmtpConfiguration
@@ -12356,9 +12779,13 @@ type Query {
   stixCyberObservablesNumber(authorId: String, dateAttribute: String, endDate: DateTime, filters: FilterGroup, search: String, types: [String]): Number
   stixCyberObservablesTimeSeries(filters: FilterGroup, search: String, types: [String]): [TimeSeries]
   stixDomainObject(id: String!): StixDomainObject
+  stixDomainObjectChangeTypePreview(id: String!, newType: String!): TypeChangePreview
+  stixDomainObjectChangeTypePreviewRelations(after: ID, first: Int, id: String!, otherType: String!, relationshipType: String!, side: TypeChangePreviewSide!): StixCoreRelationshipConnection
+  stixDomainObjectChangeTypeTargets(entityType: String!): [String!]!
   stixDomainObjects(after: ID, filters: FilterGroup, first: Int, orderBy: StixDomainObjectsOrdering, orderMode: OrderingMode, pirId: ID, search: String, types: [String]): StixDomainObjectConnection
   stixDomainObjectsDistribution(dateAttribute: String, elementWithTargetTypes: [String], field: String!, filters: FilterGroup, limit: Int, objectId: [String], operation: StatsOperation!, order: String, relationship_type: [String], search: String, toTypes: [String], types: [String]): [Distribution]
   stixDomainObjectsExportFiles(exportContext: ExportContext!, first: Int): FileConnection
+  stixDomainObjectsMergePreview(sourceId: String!, survivorId: String!): TypeChangePreview
   stixDomainObjectsNumber(dateAttribute: String, endDate: DateTime, filters: FilterGroup, onlyInferred: Boolean, search: String, types: [String]): Number
   stixDomainObjectsTimeSeries(authorId: String, endDate: DateTime, field: String!, filters: FilterGroup, interval: String!, onlyInferred: Boolean, operation: StatsOperation!, search: String, startDate: DateTime!, types: [String]): [TimeSeries]
   stixMetaObject(id: String!): StixMetaObject
@@ -12480,6 +12907,8 @@ type Query {
   works(after: ID, filters: FilterGroup, first: Int, orderBy: WorksOrdering, orderMode: OrderingMode, search: String): WorkConnection
   workspace(id: String!): Workspace
   workspaces(after: ID, filters: FilterGroup, first: Int, includeAuthorities: Boolean, orderBy: WorkspacesOrdering, orderMode: OrderingMode, search: String): WorkspaceConnection
+  xtmConnections: [XtmConnection!]!
+  xtmCounterpartsOf(ids: [String!]!): [XtmCounterpartResult!]!
 }
 
 input QueryAttribute {
@@ -12584,7 +13013,7 @@ type Region implements BasicObject & Location & StixCoreObject & StixDomainObjec
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -12691,11 +13120,17 @@ type RegionEditMutations {
 
 enum RegionsOrdering {
   _score
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
   updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
@@ -12755,7 +13190,7 @@ type Report implements BasicObject & Container & StixCoreObject & StixDomainObje
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -12868,13 +13303,17 @@ type ReportEditMutations {
 
 enum ReportsOrdering {
   _score
+  confidence
   created
   createdBy
   created_at
   creator
+  entity_type
   modified
   name
+  objectAssignee
   objectMarking
+  objectParticipant
   published
   report_types
   updated_at
@@ -12951,6 +13390,11 @@ type RetentionRule {
   filters: String!
   id: ID!
   last_deleted_count: Int
+
+  """
+  Message of the last delete that failed in the last execution, empty when the last execution had no error
+  """
+  last_error: String
   last_execution_date: DateTime
   max_retention: Int!
   name: String!
@@ -13000,6 +13444,7 @@ enum RetentionRuleOrdering {
 
 enum RetentionRuleScope {
   activity
+  draft
   file
   history
   knowledge
@@ -13127,6 +13572,7 @@ type SSHKey implements BasicObject & StixCoreObject & StixCyberObservable & Stix
   containersNumber: Number
   created: DateTime
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -13135,7 +13581,7 @@ type SSHKey implements BasicObject & StixCoreObject & StixCyberObservable & Stix
   entity_type: String!
   expiration_date: DateTime
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   fingerprint_md5: String
   fingerprint_sha256: String!
   groupings(first: Int): GroupingConnection
@@ -13335,7 +13781,7 @@ type Sector implements BasicObject & Identity & StixCoreObject & StixDomainObjec
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -13444,12 +13890,18 @@ type SectorEditMutations {
 
 enum SectorsOrdering {
   _score
+  confidence
+  contact_information
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
   objectMarking
   updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
@@ -13481,7 +13933,7 @@ type SecurityCoverage implements BasicObject & StixCoreObject & StixDomainObject
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   external_uri: String
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
@@ -13601,11 +14053,18 @@ enum SecurityCoverageOrdering {
   confidence
   coverage_last_result
   created
+  createdBy
   created_at
   creator
+  duration
+  entity_type
+  external_uri
   modified
   name
   objectMarking
+  periodicity
+  platforms_affinity
+  type_affinity
   updated_at
 }
 
@@ -13632,7 +14091,7 @@ type SecurityCoverageResult implements BasicObject & StixCoreObject & StixDomain
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   external_uri: String
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
@@ -13707,6 +14166,7 @@ input SecurityCoverageResultAddInput {
   noTriggerImport: [Boolean]
   objectLabel: [String]
   objectMarking: [String]
+  objectOrganization: [String]
   resultOf: String!
   revoked: Boolean
   stix_id: StixId
@@ -13744,8 +14204,11 @@ enum SecurityCoverageResultOrdering {
   _score
   confidence
   created
+  createdBy
   created_at
   creator
+  entity_type
+  external_uri
   modified
   name
   objectMarking
@@ -13779,7 +14242,7 @@ type SecurityPlatform implements BasicObject & Identity & StixCoreObject & StixD
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -13872,10 +14335,15 @@ type SecurityPlatformEdge {
 enum SecurityPlatformOrdering {
   _score
   confidence
+  contact_information
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
   security_platform_type
   updated_at
 }
@@ -13892,9 +14360,21 @@ type SessionDetail {
   ttl: Int
 }
 
+type SessionPresenceSettings {
+  enabled: Boolean!
+  grace_period: Int!
+  manager_enabled: Boolean!
+  supported: Boolean!
+}
+
+input SessionPresenceSettingsInput {
+  enabled: Boolean
+}
+
 type Settings implements BasicObject & InternalObject & IntlSettings & ThemeSettings {
   activity_listeners: [Member!]
   analytics_google_analytics_v4: String
+  api_basic_auth_enabled: Boolean!
   caller_ip: String
   cert_auth: CertAuthConfig
   created_at: DateTime!
@@ -13950,6 +14430,7 @@ type Settings implements BasicObject & InternalObject & IntlSettings & ThemeSett
   platform_ip_whitelist_enabled: Boolean
   platform_ip_whitelist_exclusions: [Member!]
   platform_language: String
+  platform_login_history_count: Int
   platform_login_message: String
   platform_map_countries_custom_file: MapCustomFile
   platform_map_custom_file: MapCustomFile
@@ -13968,8 +14449,7 @@ type Settings implements BasicObject & InternalObject & IntlSettings & ThemeSett
   platform_reference_attachment: Boolean
   platform_session_idle_timeout: Int
   platform_session_max_concurrent: Int
-  platform_session_presence_enabled: Boolean!
-  platform_session_presence_supported: Boolean!
+  platform_session_max_lifetime: Int
   platform_session_timeout: Int
   platform_theme: Theme
   platform_time_format: TimeFormat
@@ -13992,6 +14472,7 @@ type Settings implements BasicObject & InternalObject & IntlSettings & ThemeSett
   xtm_hub_backend_is_reachable: Boolean
   xtm_hub_commercial_model: XTMHubCommercialModel
   xtm_hub_last_connectivity_check: DateTime
+  xtm_hub_organization_name: String
   xtm_hub_registration_date: DateTime
   xtm_hub_registration_status: XTMHubRegistrationStatus
   xtm_hub_registration_user_id: String
@@ -14089,6 +14570,7 @@ type Software implements BasicObject & StixCoreObject & StixCyberObservable & St
   containersNumber: Number
   cpe: String
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -14096,7 +14578,7 @@ type Software implements BasicObject & StixCoreObject & StixCyberObservable & St
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -14277,7 +14759,7 @@ interface StixCoreObject {
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -14371,31 +14853,293 @@ input StixCoreObjectsNumberParameters {
 
 enum StixCoreObjectsOrdering {
   _score
+  account_created
+  account_expires
+  account_first_login
+  account_last_login
+  account_login
+  account_number
+  account_type
+  aliases
+  analysis_definition_version
+  analysis_ended
+  analysis_engine_version
+  analysis_started
+  architecture_execution_envs
+  aslr_enabled
+  atime
+  attribute_abstract
+  attribute_date
+  attribute_key
+  authority_key_identifier
   authorized_members_activation_date
+  basic_constraints
+  bic
+  body
+  can_escalate_privs
+  capabilities
+  card_number
+  certificate_policies
+  channel_types
+  collection_layers
+  command_line
+  confidence
+  configuration_version
+  contact_information
+  content_disposition
+  content_type
+  context
+  cpe
   created
   createdBy
   created_at
+  created_time
   creator
+  credential
+  credential_last_changed
+  crl_distribution_points
+  ctime
+  cvv
+  cwd
+  data
+  data_type
+  date_of_birth
+  decryption_key
+  dep_enabled
+  descriptions
+  display_name
+  dst_byte_count
+  dst_packets
+  dst_port
+  due_date
+  duration
+  encryption_algorithm
+  end
   entity_type
+  environment_variables
+  event_types
+  expiration_date
+  explanation
+  extended_key_usage
+  extensions
+  external_uri
+  eye_color
+  fingerprint_md5
+  fingerprint_sha256
+  first_observed
   first_seen
+  gender
+  goals
+  group_name
+  hair_color
+  holder_name
+  iban
+  implementation_languages
+  incident_type
   indicator_pattern
+  indicator_types
+  information_types
+  infrastructure_types
+  inhibit_any_policy
+  integrity_level
+  is_active
+  is_disabled
+  is_family
+  is_hidden
+  is_multipart
+  is_privileged
+  is_self_signed
+  is_service_account
+  issuer
+  issuer_alternative_name
+  job_title
+  key_length
+  key_type
+  key_usage
+  killChainPhases
+  languages
+  last_observed
   last_seen
+  likelihood
+  magic_number_hex
+  malware_types
+  marital_status
+  max_distinct_count
+  media_category
+  message_id
+  mime_type
   modified
+  modified_time
+  modules
+  mtime
   name
+  name_constraints
+  name_enc
+  narrative_types
+  note_types
+  number
+  number_observed
+  number_of_subkeys
+  number_seen
+  objectAssignee
   objectMarking
+  objectParticipant
+  objective
   observable_value
+  opinion
   opinions_metrics_max
   opinions_metrics_mean
   opinions_metrics_min
   opinions_metrics_total
+  owner_sid
+  path
+  path_enc
+  pattern
+  pattern_type
+  payload_bin
+  periodicity
+  persona_name
+  persona_type
+  personal_motivations
+  pid
+  platforms_affinity
+  policy_constraints
+  policy_mappings
+  postal_code
+  primary_motivation
+  priority
+  private_key_usage_period_not_after
+  private_key_usage_period_not_before
+  product
+  protocols
+  public_key
+  publication_date
   published
+  rating
+  received_lines
+  report_types
+  resource_level
+  response_types
+  result
+  revoked
+  rir
+  roles
+  secondary_motivations
+  security_platform_type
+  serial_number
+  service_name
+  service_status
+  service_type
+  severity
+  signature_algorithm
+  size
+  sophistication
+  source
+  src_byte_count
+  src_packets
+  src_port
+  start
   start_time
+  start_type
   stop_time
+  street_address
   subject
+  subject_alternative_name
+  subject_directory_attributes
+  subject_key_identifier
+  subject_public_key_algorithm
+  subject_public_key_exponent
+  subject_public_key_modulus
+  submitted
+  swid
+  takedown_types
+  threat_actor_types
+  title
+  tool_types
+  tool_version
+  type_affinity
   updated_at
+  url
   valid_from
   valid_until
+  validity_not_after
+  validity_not_before
   value
+  vendor
+  version
+  window_title
+  x_mitre_detection
+  x_mitre_id
+  x_mitre_permissions_required
+  x_mitre_platforms
+  x_opencti_additional_names
+  x_opencti_aliases
+  x_opencti_cisa_kev
+  x_opencti_criticality
+  x_opencti_cvss_attack_complexity
+  x_opencti_cvss_attack_vector
+  x_opencti_cvss_availability_impact
+  x_opencti_cvss_base_score
+  x_opencti_cvss_base_severity
+  x_opencti_cvss_confidentiality_impact
+  x_opencti_cvss_exploit_code_maturity
+  x_opencti_cvss_integrity_impact
+  x_opencti_cvss_privileges_required
+  x_opencti_cvss_remediation_level
+  x_opencti_cvss_report_confidence
+  x_opencti_cvss_scope
+  x_opencti_cvss_temporal_score
+  x_opencti_cvss_user_interaction
+  x_opencti_cvss_v2_access_complexity
+  x_opencti_cvss_v2_access_vector
+  x_opencti_cvss_v2_authentication
+  x_opencti_cvss_v2_availability_impact
+  x_opencti_cvss_v2_base_score
+  x_opencti_cvss_v2_confidentiality_impact
+  x_opencti_cvss_v2_exploitability
+  x_opencti_cvss_v2_integrity_impact
+  x_opencti_cvss_v2_remediation_level
+  x_opencti_cvss_v2_report_confidence
+  x_opencti_cvss_v2_temporal_score
+  x_opencti_cvss_v2_vector_string
+  x_opencti_cvss_v4_attack_complexity
+  x_opencti_cvss_v4_attack_requirements
+  x_opencti_cvss_v4_attack_vector
+  x_opencti_cvss_v4_availability_impact_s
+  x_opencti_cvss_v4_availability_impact_v
+  x_opencti_cvss_v4_base_score
+  x_opencti_cvss_v4_base_severity
+  x_opencti_cvss_v4_confidentiality_impact_s
+  x_opencti_cvss_v4_confidentiality_impact_v
+  x_opencti_cvss_v4_exploit_maturity
+  x_opencti_cvss_v4_integrity_impact_s
+  x_opencti_cvss_v4_integrity_impact_v
+  x_opencti_cvss_v4_privileges_required
+  x_opencti_cvss_v4_user_interaction
+  x_opencti_cvss_v4_vector_string
+  x_opencti_cvss_vector_string
+  x_opencti_cwe
+  x_opencti_description
+  x_opencti_detection
+  x_opencti_environment
+  x_opencti_epss_percentile
+  x_opencti_epss_score
+  x_opencti_first_seen_active
+  x_opencti_internet_facing
+  x_opencti_log_sources
+  x_opencti_main_observable_type
+  x_opencti_organization_type
+  x_opencti_owner
+  x_opencti_platform
+  x_opencti_product
+  x_opencti_purl
+  x_opencti_score
+  x_opencti_ssvc_automatable
+  x_opencti_ssvc_exploitation
+  x_opencti_ssvc_technical_impact
+  x_opencti_system_category
+  x_opencti_system_subcategory
+  x_opencti_threat_hunting
   x_opencti_workflow_id
 }
 
@@ -14421,7 +15165,7 @@ type StixCoreRelationship implements BasicRelationship & StixRelationship {
   draftVersion: DraftVersion
   editContext: [EditUserContext!]
   entity_type: String!
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   from: StixObjectOrStixRelationshipOrCreator
   fromId: String!
   fromRole: String
@@ -14602,6 +15346,11 @@ interface StixCyberObservable {
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+
+  """
+  Only in the response of stixCyberObservableAdd with createIndicator: the indicator it created or upserted. Null everywhere else
+  """
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -14609,7 +15358,7 @@ interface StixCyberObservable {
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -14685,13 +15434,138 @@ input StixCyberObservablesExportAskInput {
 
 enum StixCyberObservablesOrdering {
   _score
+  account_created
+  account_expires
+  account_first_login
+  account_last_login
+  account_login
+  account_number
+  account_type
+  aslr_enabled
+  atime
+  attribute_date
+  attribute_key
+  authority_key_identifier
+  basic_constraints
+  bic
+  body
+  can_escalate_privs
+  card_number
+  certificate_policies
+  command_line
+  content_disposition
+  content_type
+  cpe
+  created
   createdBy
   created_at
+  created_time
   creator
+  credential
+  credential_last_changed
+  crl_distribution_points
+  ctime
+  cvv
+  cwd
+  data
+  data_type
+  decryption_key
+  dep_enabled
+  descriptions
+  display_name
+  dst_byte_count
+  dst_packets
+  dst_port
+  encryption_algorithm
+  end
   entity_type
+  environment_variables
+  expiration_date
+  extended_key_usage
+  extensions
+  fingerprint_md5
+  fingerprint_sha256
+  group_name
+  holder_name
+  iban
+  inhibit_any_policy
+  integrity_level
+  is_active
+  is_disabled
+  is_hidden
+  is_multipart
+  is_privileged
+  is_self_signed
+  is_service_account
+  issuer
+  issuer_alternative_name
+  key_length
+  key_type
+  key_usage
+  languages
+  magic_number_hex
+  media_category
+  message_id
+  mime_type
+  modified_time
+  mtime
+  name
+  name_constraints
+  name_enc
+  number
+  number_of_subkeys
   objectMarking
   observable_value
+  owner_sid
+  path
+  path_enc
+  payload_bin
+  persona_name
+  persona_type
+  pid
+  policy_constraints
+  policy_mappings
+  priority
+  private_key_usage_period_not_after
+  private_key_usage_period_not_before
+  protocols
+  public_key
+  publication_date
+  received_lines
+  rir
+  serial_number
+  service_name
+  service_status
+  service_type
+  signature_algorithm
+  size
+  src_byte_count
+  src_packets
+  src_port
+  start
+  start_type
+  subject
+  subject_alternative_name
+  subject_directory_attributes
+  subject_key_identifier
+  subject_public_key_algorithm
+  subject_public_key_exponent
+  subject_public_key_modulus
+  swid
+  title
   updated_at
+  url
+  validity_not_after
+  validity_not_before
+  value
+  vendor
+  version
+  window_title
+  x_opencti_additional_names
+  x_opencti_description
+  x_opencti_product
+  x_opencti_purl
+  x_opencti_score
 }
 
 interface StixDomainObject {
@@ -14711,7 +15585,7 @@ interface StixDomainObject {
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -14794,7 +15668,7 @@ type StixDomainObjectEdge {
 }
 
 type StixDomainObjectEditMutations {
-  changeType(newType: String!): StixDomainObject
+  changeType(newType: String!): ListTask
   contextClean: StixDomainObject
   contextPatch(input: EditContext): StixDomainObject
   delete: ID
@@ -14819,51 +15693,175 @@ input StixDomainObjectFileEditInput {
 
 enum StixDomainObjectsOrdering {
   _score
+  aliases
+  analysis_definition_version
+  analysis_ended
+  analysis_engine_version
+  analysis_started
+  architecture_execution_envs
   attribute_abstract
   attribute_count
+  capabilities
   channel_types
+  collection_layers
   confidence
+  configuration_version
+  contact_information
   context
   created
   createdBy
   created_at
   creator
+  date_of_birth
+  due_date
+  duration
   entity_type
   event_types
+  explanation
+  external_uri
+  eye_color
   first_observed
   first_seen
+  gender
+  goals
+  hair_color
+  implementation_languages
   incident_type
   indicator_pattern
+  indicator_types
+  information_types
+  infrastructure_types
+  is_family
+  job_title
+  killChainPhases
   last_observed
   last_pir_score_date
   last_seen
+  likelihood
+  malware_types
+  marital_status
   max_distinct_count
   modified
+  modules
   name
+  narrative_types
   note_types
   number_observed
   number_seen
+  objectAssignee
   objectMarking
+  objectParticipant
+  objective
   operatingSystem
   opinion
+  pattern
   pattern_type
+  periodicity
+  personal_motivations
   pir_score
+  platforms_affinity
+  postal_code
+  primary_motivation
   priority
   product
   published
   rating
   refreshed_at
   report_types
+  resource_level
+  response_types
+  result
   result_name
+  revoked
+  roles
+  secondary_motivations
+  security_platform_type
   severity
+  sophistication
+  source
+  start_time
+  stop_time
+  street_address
   submitted
+  takedown_types
+  threat_actor_types
+  tool_types
+  tool_version
+  type_affinity
   updated_at
   valid_from
   valid_until
+  version
+  x_mitre_detection
+  x_mitre_id
+  x_mitre_permissions_required
+  x_mitre_platforms
+  x_opencti_aliases
   x_opencti_base_severity
+  x_opencti_cisa_kev
+  x_opencti_criticality
+  x_opencti_cvss_attack_complexity
+  x_opencti_cvss_attack_vector
+  x_opencti_cvss_availability_impact
+  x_opencti_cvss_base_score
   x_opencti_cvss_base_severity
+  x_opencti_cvss_confidentiality_impact
+  x_opencti_cvss_exploit_code_maturity
+  x_opencti_cvss_integrity_impact
+  x_opencti_cvss_privileges_required
+  x_opencti_cvss_remediation_level
+  x_opencti_cvss_report_confidence
+  x_opencti_cvss_scope
+  x_opencti_cvss_temporal_score
+  x_opencti_cvss_user_interaction
+  x_opencti_cvss_v2_access_complexity
+  x_opencti_cvss_v2_access_vector
+  x_opencti_cvss_v2_authentication
+  x_opencti_cvss_v2_availability_impact
+  x_opencti_cvss_v2_base_score
+  x_opencti_cvss_v2_confidentiality_impact
+  x_opencti_cvss_v2_exploitability
+  x_opencti_cvss_v2_integrity_impact
+  x_opencti_cvss_v2_remediation_level
+  x_opencti_cvss_v2_report_confidence
+  x_opencti_cvss_v2_temporal_score
+  x_opencti_cvss_v2_vector_string
+  x_opencti_cvss_v4_attack_complexity
+  x_opencti_cvss_v4_attack_requirements
+  x_opencti_cvss_v4_attack_vector
+  x_opencti_cvss_v4_availability_impact_s
+  x_opencti_cvss_v4_availability_impact_v
+  x_opencti_cvss_v4_base_score
+  x_opencti_cvss_v4_base_severity
+  x_opencti_cvss_v4_confidentiality_impact_s
+  x_opencti_cvss_v4_confidentiality_impact_v
+  x_opencti_cvss_v4_exploit_maturity
+  x_opencti_cvss_v4_integrity_impact_s
+  x_opencti_cvss_v4_integrity_impact_v
+  x_opencti_cvss_v4_privileges_required
+  x_opencti_cvss_v4_user_interaction
+  x_opencti_cvss_v4_vector_string
+  x_opencti_cvss_vector_string
+  x_opencti_cwe
+  x_opencti_detection
+  x_opencti_environment
+  x_opencti_epss_percentile
+  x_opencti_epss_score
+  x_opencti_first_seen_active
+  x_opencti_internet_facing
+  x_opencti_log_sources
+  x_opencti_main_observable_type
   x_opencti_negative
   x_opencti_organization_type
+  x_opencti_owner
+  x_opencti_platform
+  x_opencti_score
+  x_opencti_ssvc_automatable
+  x_opencti_ssvc_exploitation
+  x_opencti_ssvc_technical_impact
+  x_opencti_system_category
+  x_opencti_system_subcategory
+  x_opencti_threat_hunting
   x_opencti_workflow_id
 }
 
@@ -14879,6 +15877,7 @@ type StixFile implements BasicObject & HashedObservable & StixCoreObject & StixC
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   ctime: DateTime
@@ -14888,7 +15887,7 @@ type StixFile implements BasicObject & HashedObservable & StixCoreObject & StixC
   entity_type: String!
   exportFiles(first: Int): FileConnection
   extensions: String
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   hashes: [Hash]
   id: ID!
@@ -15023,7 +16022,7 @@ interface StixObject {
   x_opencti_stix_ids: [StixId]
 }
 
-union StixObjectOrStixRelationship = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | Directory | DomainName | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Grouping | Hostname | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
+union StixObjectOrStixRelationship = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | DataTableView | Directory | DomainName | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Grouping | Hostname | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
 
 type StixObjectOrStixRelationshipConnection {
   edges: [StixObjectOrStixRelationshipEdge]
@@ -15035,7 +16034,7 @@ type StixObjectOrStixRelationshipEdge {
   node: StixObjectOrStixRelationship!
 }
 
-union StixObjectOrStixRelationshipOrCreator = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Creator | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | Directory | DomainName | DraftWorkspace | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Group | Grouping | Hostname | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | Status | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | Theme | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vocabulary | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
+union StixObjectOrStixRelationshipOrCreator = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Creator | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | DataTableView | Directory | DomainName | DraftWorkspace | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Group | Grouping | Hostname | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | Status | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | Theme | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vocabulary | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
 
 type StixObjectOrStixRelationshipRefConnection {
   edges: [StixObjectOrStixRelationshipRefEdge]
@@ -15290,7 +16289,7 @@ type StixSightingRelationship implements BasicRelationship & StixRelationship {
   draftVersion: DraftVersion
   editContext: [EditUserContext!]
   entity_type: String!
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   first_seen: DateTime
   from: StixObjectOrStixRelationshipOrCreator
   fromId: String!
@@ -15690,7 +16689,7 @@ type System implements BasicObject & Identity & StixCoreObject & StixDomainObjec
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -15816,11 +16815,26 @@ type SystemEditMutations {
 enum SystemsOrdering {
   _score
   confidence
+  contact_information
   created
+  createdBy
+  created_at
+  creator
+  entity_type
   firstname
   lastname
   modified
   name
+  objectMarking
+  updated_at
+  x_opencti_aliases
+  x_opencti_criticality
+  x_opencti_environment
+  x_opencti_internet_facing
+  x_opencti_owner
+  x_opencti_platform
+  x_opencti_system_category
+  x_opencti_system_subcategory
   x_opencti_workflow_id
 }
 
@@ -15846,7 +16860,7 @@ type Task implements BasicObject & Container & StixCoreObject & StixDomainObject
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -15982,9 +16996,12 @@ enum TasksOrdering {
   creator
   description
   due_date
+  entity_type
   modified
   name
   objectAssignee
+  objectMarking
+  objectParticipant
   updated_at
   x_opencti_workflow_id
 }
@@ -16062,6 +17079,7 @@ type Text implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -16069,7 +17087,7 @@ type Text implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -16206,7 +17224,7 @@ interface ThreatActor implements BasicObject & StixCoreObject & StixDomainObject
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -16293,7 +17311,7 @@ type ThreatActorGroup implements BasicObject & StixCoreObject & StixDomainObject
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -16437,7 +17455,7 @@ type ThreatActorIndividual implements BasicObject & StixCoreObject & StixDomainO
   entity_type: String!
   ethnicity: Country
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   eye_color: String
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
@@ -16567,13 +17585,31 @@ type ThreatActorIndividualEdge {
 
 enum ThreatActorsIndividualOrdering {
   _score
+  aliases
   confidence
   created
+  createdBy
   created_at
+  creator
+  date_of_birth
+  entity_type
+  eye_color
+  first_seen
+  gender
+  goals
+  hair_color
+  job_title
+  last_seen
+  marital_status
   modified
   name
   objectMarking
+  personal_motivations
+  primary_motivation
   resource_level
+  revoked
+  roles
+  secondary_motivations
   sophistication
   threat_actor_types
   updated_at
@@ -16582,13 +17618,31 @@ enum ThreatActorsIndividualOrdering {
 
 enum ThreatActorsOrdering {
   _score
+  aliases
   confidence
   created
+  createdBy
   created_at
+  creator
+  date_of_birth
+  entity_type
+  eye_color
+  first_seen
+  gender
+  goals
+  hair_color
+  job_title
+  last_seen
+  marital_status
   modified
   name
   objectMarking
+  personal_motivations
+  primary_motivation
   resource_level
+  revoked
+  roles
+  secondary_motivations
   sophistication
   threat_actor_types
   updated_at
@@ -16599,8 +17653,10 @@ enum ThreatActorsOrdering {
 enum TimeFormat {
   auto
   minutes
+  minutes_12h
   none
   seconds
+  seconds_12h
 }
 
 type TimeSeries {
@@ -16698,7 +17754,7 @@ type Tool implements BasicObject & StixCoreObject & StixDomainObject & StixObjec
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -16803,11 +17859,19 @@ type ToolEditMutations {
 
 enum ToolsOrdering {
   _score
+  aliases
   confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
+  killChainPhases
   modified
   name
+  objectMarking
+  tool_types
+  tool_version
   updated_at
   x_opencti_workflow_id
 }
@@ -16818,6 +17882,7 @@ type TrackingNumber implements BasicObject & StixCoreObject & StixCyberObservabl
   containers(elementId: [String], entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -16825,7 +17890,7 @@ type TrackingNumber implements BasicObject & StixCoreObject & StixCyberObservabl
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -16999,6 +18064,77 @@ type TypeAttribute {
   upsert: Boolean!
 }
 
+type TypeChangePreview {
+  content: [TypeChangePreviewContent!]!
+  fields: [TypeChangePreviewField!]!
+  hasHiddenContent: Boolean!
+  relationGroups: [TypeChangePreviewRelationGroup!]!
+  relationsSummary: TypeChangePreviewRelationsSummary!
+  sourceId: String!
+  sourceType: String!
+  survivorId: String
+  targetType: String!
+}
+
+type TypeChangePreviewContent {
+  count: Int!
+  entityType: String!
+}
+
+type TypeChangePreviewField {
+  kind: TypeChangePreviewFieldKind!
+  label: String!
+  name: String!
+  sourceValue: String
+  status: TypeChangePreviewFieldStatus!
+  survivorValue: String
+  value: String
+}
+
+enum TypeChangePreviewFieldKind {
+  attribute
+  custom
+  ref
+}
+
+enum TypeChangePreviewFieldStatus {
+  kept
+  merged
+  note
+  reset
+}
+
+enum TypeChangePreviewRelationAction {
+  changed
+  kept
+  related_to
+  removed
+}
+
+type TypeChangePreviewRelationGroup {
+  action: TypeChangePreviewRelationAction!
+  combined: Int!
+  count: Int!
+  newRelationshipType: String
+  otherId: String
+  otherType: String!
+  relations(after: ID, first: Int): StixCoreRelationshipConnection
+  relationshipType: String!
+  side: TypeChangePreviewSide!
+}
+
+type TypeChangePreviewRelationsSummary {
+  changed: Int!
+  kept: Int!
+  relatedTo: Int!
+  removed: Int!
+}
+
+enum TypeChangePreviewSide {
+  from
+  to
+}
+
 enum UnitSystem {
   Imperial
   Metric
@@ -17023,6 +18159,7 @@ type Url implements BasicObject & StixCoreObject & StixCyberObservable & StixObj
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -17030,7 +18167,7 @@ type Url implements BasicObject & StixCoreObject & StixCyberObservable & StixObj
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -17144,6 +18281,7 @@ type UserAccount implements BasicObject & StixCoreObject & StixCyberObservable &
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   credential: String
@@ -17155,7 +18293,7 @@ type UserAccount implements BasicObject & StixCoreObject & StixCyberObservable &
   entity_type: String!
   exportFiles(first: Int): FileConnection
   extensions: String
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -17253,6 +18391,7 @@ type UserAgent implements BasicObject & StixCoreObject & StixCyberObservable & S
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -17260,7 +18399,7 @@ type UserAgent implements BasicObject & StixCoreObject & StixCyberObservable & S
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -17341,6 +18480,12 @@ input UserInfoMappingInput {
   firstname_expr: String
   lastname_expr: String
   name_expr: String!
+}
+
+type UserLogin {
+  id: ID!
+  provider: String
+  timestamp: DateTime!
 }
 
 input UserLoginInput {
@@ -17656,14 +18801,65 @@ enum VulnerabilitiesOrdering {
   _score
   confidence
   created
+  createdBy
   created_at
   creator
+  entity_type
   modified
   name
+  objectMarking
   updated_at
+  x_opencti_cisa_kev
+  x_opencti_cvss_attack_complexity
   x_opencti_cvss_attack_vector
+  x_opencti_cvss_availability_impact
   x_opencti_cvss_base_score
   x_opencti_cvss_base_severity
+  x_opencti_cvss_confidentiality_impact
+  x_opencti_cvss_exploit_code_maturity
+  x_opencti_cvss_integrity_impact
+  x_opencti_cvss_privileges_required
+  x_opencti_cvss_remediation_level
+  x_opencti_cvss_report_confidence
+  x_opencti_cvss_scope
+  x_opencti_cvss_temporal_score
+  x_opencti_cvss_user_interaction
+  x_opencti_cvss_v2_access_complexity
+  x_opencti_cvss_v2_access_vector
+  x_opencti_cvss_v2_authentication
+  x_opencti_cvss_v2_availability_impact
+  x_opencti_cvss_v2_base_score
+  x_opencti_cvss_v2_confidentiality_impact
+  x_opencti_cvss_v2_exploitability
+  x_opencti_cvss_v2_integrity_impact
+  x_opencti_cvss_v2_remediation_level
+  x_opencti_cvss_v2_report_confidence
+  x_opencti_cvss_v2_temporal_score
+  x_opencti_cvss_v2_vector_string
+  x_opencti_cvss_v4_attack_complexity
+  x_opencti_cvss_v4_attack_requirements
+  x_opencti_cvss_v4_attack_vector
+  x_opencti_cvss_v4_availability_impact_s
+  x_opencti_cvss_v4_availability_impact_v
+  x_opencti_cvss_v4_base_score
+  x_opencti_cvss_v4_base_severity
+  x_opencti_cvss_v4_confidentiality_impact_s
+  x_opencti_cvss_v4_confidentiality_impact_v
+  x_opencti_cvss_v4_exploit_maturity
+  x_opencti_cvss_v4_integrity_impact_s
+  x_opencti_cvss_v4_integrity_impact_v
+  x_opencti_cvss_v4_privileges_required
+  x_opencti_cvss_v4_user_interaction
+  x_opencti_cvss_v4_vector_string
+  x_opencti_cvss_vector_string
+  x_opencti_cwe
+  x_opencti_epss_percentile
+  x_opencti_epss_score
+  x_opencti_first_seen_active
+  x_opencti_score
+  x_opencti_ssvc_automatable
+  x_opencti_ssvc_exploitation
+  x_opencti_ssvc_technical_impact
   x_opencti_workflow_id
 }
 
@@ -17685,7 +18881,7 @@ type Vulnerability implements BasicObject & StixCoreObject & StixDomainObject & 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -17967,6 +19163,7 @@ type WindowsRegistryKey implements BasicObject & StixCoreObject & StixCyberObser
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -17974,7 +19171,7 @@ type WindowsRegistryKey implements BasicObject & StixCoreObject & StixCyberObser
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -18031,6 +19228,7 @@ type WindowsRegistryValueType implements BasicObject & StixCoreObject & StixCybe
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -18040,7 +19238,7 @@ type WindowsRegistryValueType implements BasicObject & StixCoreObject & StixCybe
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -18433,6 +19631,7 @@ type X509Certificate implements BasicObject & HashedObservable & StixCoreObject 
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   crl_distribution_points: String
@@ -18442,7 +19641,7 @@ type X509Certificate implements BasicObject & HashedObservable & StixCoreObject 
   entity_type: String!
   exportFiles(first: Int): FileConnection
   extended_key_usage: String
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   hashes: [Hash]
   id: ID!
@@ -18548,4 +19747,38 @@ enum XTMHubRegistrationStatus {
   lost_connectivity
   registered
   unregistered
+}
+
+type XtmConnection {
+  connected: Boolean!
+  product: String!
+}
+
+type XtmCounterpart {
+  facts: [XtmCounterpartFact!]!
+  key: String!
+  object_id: String!
+  object_name: String
+  object_type: String!
+  object_url: String!
+  product: String!
+}
+
+type XtmCounterpartFact {
+  key: String!
+  value: String!
+}
+
+type XtmCounterpartResult {
+  counterpart: XtmCounterpart
+  id: String!
+  product: String!
+  status: XtmCounterpartStatus!
+}
+
+enum XtmCounterpartStatus {
+  found
+  not_found
+  not_supported
+  unavailable
 }

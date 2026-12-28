@@ -7,6 +7,7 @@ import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../modules/draftWorkspace/draftWork
 import { ENTITY_TYPE_EXCLUSION_LIST } from '../modules/exclusionList/exclusionList-types';
 import { ENTITY_TYPE_FINTEL_TEMPLATE } from '../modules/fintelTemplate/fintelTemplate-types';
 import { ENTITY_TYPE_SAVED_FILTER } from '../modules/savedFilter/savedFilter-types';
+import { ENTITY_TYPE_DATATABLE_VIEW } from '../modules/dataTableView/dataTableView-types';
 import { ENTITY_TYPE_INGESTION_DEDUPLICATION_RULE } from '../modules/ingestionDeduplication/ingestionDeduplicationRule-types';
 import { ENTITY_TYPE_PIR } from '../modules/pir/pir-types';
 import { ENTITY_TYPE_FINTEL_DESIGN } from '../modules/fintelDesign/fintelDesign-types';
@@ -39,6 +40,13 @@ export const ENTITY_TYPE_CONNECTOR_MANAGER = 'ConnectorManager';
 export const ENTITY_TYPE_HISTORY = 'History';
 export const ENTITY_TYPE_PIR_HISTORY = 'PirHistory';
 export const ENTITY_TYPE_ACTIVITY = 'Activity';
+// The types of the audit logs, in the history index: the knowledge history and the platform activity
+export const AUDIT_TYPES = [ENTITY_TYPE_HISTORY, ENTITY_TYPE_ACTIVITY];
+/**
+ * The three types share one attribute definition, so they carry the same attribution fields.
+ * `Activity` holds the audit trail, `History` the object history, `PirHistory` the PIR one.
+ */
+export const HISTORY_ENTITY_TYPES = [ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY, ENTITY_TYPE_PIR_HISTORY];
 export const ENTITY_TYPE_WORK = 'work';
 export const ENTITY_TYPE_BACKGROUND_TASK = 'BackgroundTask';
 export const ENTITY_TYPE_RETENTION_RULE = 'RetentionRule';
@@ -65,6 +73,7 @@ const DATED_INTERNAL_OBJECTS = [
   ENTITY_TYPE_DRAFT_WORKSPACE,
   ENTITY_TYPE_EXCLUSION_LIST,
   ENTITY_TYPE_SAVED_FILTER,
+  ENTITY_TYPE_DATATABLE_VIEW,
   ENTITY_TYPE_PIR,
   ENTITY_TYPE_FORM,
   ENTITY_TYPE_THEME,
@@ -105,6 +114,7 @@ const INTERNAL_OBJECTS = [
   ENTITY_TYPE_EXCLUSION_LIST,
   ENTITY_TYPE_FINTEL_TEMPLATE,
   ENTITY_TYPE_SAVED_FILTER,
+  ENTITY_TYPE_DATATABLE_VIEW,
   ENTITY_TYPE_PIR,
   ENTITY_TYPE_FINTEL_DESIGN,
   ENTITY_TYPE_THEME,

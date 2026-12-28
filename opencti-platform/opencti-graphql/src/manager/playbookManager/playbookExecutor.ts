@@ -32,6 +32,8 @@ type ObservationFn = {
   bundle?: StixBundle | null;
   error?: string;
   forceBundleTracking: boolean;
+  // A waiting step: written only while the step has no record yet.
+  unlessRecorded?: boolean;
 };
 
 const registerStepObservation = async (data: ObservationFn) => {
@@ -53,7 +55,7 @@ const registerStepObservation = async (data: ObservationFn) => {
     last_execution_step: data.stepId,
     ...keyStep(`step_${data.stepId}`, step),
   };
-  await redisPlaybookUpdate(envelop);
+  await redisPlaybookUpdate(envelop, data.unlessRecorded ? `step_${data.stepId}` : undefined);
 };
 
 type ExecutorFn = {
@@ -68,7 +70,7 @@ type ExecutorFn = {
   bundle: StixBundle;
   event?: StreamDataEvent;
   externalCallback?: {
-    externalStartDate: Date;
+    externalStartDate: Date | string;
   };
 };
 
@@ -94,7 +96,7 @@ export const playbookExecutor = async ({
   if (previousStep === null && !isExternalCallback) {
     addPlaybookExecutionCount();
   }
-  const start = isExternalCallback ? externalCallback.externalStartDate : utcDate();
+  const start = isExternalCallback ? utcDate(externalCallback.externalStartDate) : utcDate();
   const instanceWithConfig = { ...nextStep.instance, configuration: JSON.parse(nextStep.instance.configuration ?? '{}') };
   if (nextStep.component.is_internal || isExternalCallback) {
     let execution: PlaybookExecution;
@@ -117,8 +119,11 @@ export const playbookExecutor = async ({
       const durationDiff = end.diff(start);
       const duration = moment.duration(durationDiff);
       const observation: ObservationFn = {
-        message: `${nextStep.instance.name.trim()} successfully executed in ${duration.humanize()}`,
-        status: 'success',
+        message: execution.error
+          ? `${nextStep.instance.name.trim()} failed in ${duration.humanize()}, the playbook goes on through ${execution.output_port}`
+          : `${nextStep.instance.name.trim()} successfully executed in ${duration.humanize()}`,
+        status: execution.error ? 'error' : 'success',
+        error: execution.error,
         executionId,
         previousStepId: previousStep?.instance?.id,
         stepId: nextStep.instance.id,
@@ -199,7 +204,7 @@ export const playbookExecutor = async ({
     // Component must rely on an external call.
     // Execution will be continued through an external API call
     try {
-      await nextStep.component.notify({
+      const notification = await nextStep.component.notify({
         event,
         eventId,
         executionId,
@@ -210,6 +215,26 @@ export const playbookExecutor = async ({
         previousStepBundle,
         bundle,
       });
+      if (notification) {
+        // The step waits for an outside party: show it in the trace until the
+        // execution resumes, which records the step again.
+        const end = utcDate();
+        await registerStepObservation({
+          message: notification.message,
+          status: 'success',
+          executionId,
+          previousStepId: previousStep?.instance?.id,
+          stepId: nextStep.instance.id,
+          start: start.toISOString(),
+          end: end.toISOString(),
+          diff: end.diff(start),
+          playbookId,
+          previousBundle: bundle,
+          bundle,
+          forceBundleTracking: false,
+          unlessRecorded: true,
+        });
+      }
     } catch (_notifyError) {
       // For now any problem sending in notification will not be tracked
     }

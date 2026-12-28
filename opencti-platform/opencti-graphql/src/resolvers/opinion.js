@@ -1,4 +1,3 @@
-import * as R from 'ramda';
 import {
   addOpinion,
   findOpinionsPaginated,
@@ -23,19 +22,17 @@ import {
 } from '../domain/stixDomainObject';
 import { ENTITY_TYPE_CONTAINER_OPINION } from '../schema/stixDomainObject';
 import { RELATION_CREATED_BY } from '../schema/stixRefRelationship';
-import { KNOWLEDGE_COLLABORATION, KNOWLEDGE_UPDATE } from '../schema/general';
 import { resolveUserIndividual } from '../modules/user/user-domain';
-import { BYPASS, isUserHasCapability, KNOWLEDGE_KNUPDATE } from '../utils/access';
+import { isUserHasCapability, isUserHasCapabilityInContext, KNOWLEDGE_KNPARTICIPATE, KNOWLEDGE_KNUPDATE } from '../utils/access';
 import { ForbiddenAccess } from '../config/errors';
 import { isEmptyField } from '../database/utils';
 
 // Needs to have edit rights or needs to be creator of the opinion
 const checkUserAccess = async (context, user, id) => {
-  const userCapabilities = R.flatten(user.capabilities.map((c) => c.name.split('_')));
-  const isAuthorized = userCapabilities.includes(BYPASS) || userCapabilities.includes(KNOWLEDGE_UPDATE);
+  const isAuthorized = isUserHasCapabilityInContext(context, user, KNOWLEDGE_KNUPDATE);
   const opinion = await findById(context, user, id);
   const isCreator = opinion[RELATION_CREATED_BY] ? opinion[RELATION_CREATED_BY] === user.individual_id : false;
-  const isCollaborationAllowed = userCapabilities.includes(KNOWLEDGE_COLLABORATION) && isCreator;
+  const isCollaborationAllowed = isUserHasCapabilityInContext(context, user, KNOWLEDGE_KNPARTICIPATE) && isCreator;
   const accessGranted = isAuthorized || isCollaborationAllowed;
   if (!accessGranted) throw ForbiddenAccess();
 };

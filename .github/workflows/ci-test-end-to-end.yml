@@ -16,6 +16,7 @@ jobs:
   opencti-frontend-e2e-test:
     name: ${{ matrix.name }}
     runs-on: ubuntu-26.04
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -58,7 +59,10 @@ jobs:
             dev_features: '["ACCESS_RESTRICTION_CAN_USE"]'
             artifact_suffix: '-workflow-1'
           - name: "e2e workflow tests (2/3)"
-            grep_args: '--project="workflow e2e (2)" --max-failures=0'
+            # Also runs the workflows on standard entity types ('workflow entities e2e') and the
+            # request access workflow ('workflow request access e2e'): this job only carries
+            # threatAdvisoryOrgSharingRetry.spec.ts, the shortest workflow slice.
+            grep_args: '--project="workflow e2e (2)" --project="workflow entities e2e" --project="workflow request access e2e" --max-failures=0'
             dev_features: '["ACCESS_RESTRICTION_CAN_USE"]'
             artifact_suffix: '-workflow-2'
           - name: "e2e workflow tests (3/3)"
@@ -127,6 +131,7 @@ jobs:
             -p 4500:4100 \
             -v ${{ github.workspace }}/frontend-e2e-test/opencti-platform/opencti-graphql/tests:/opt/opencti/tests \
             -v ${{ github.workspace }}/frontend-e2e-test/opencti-platform/opencti-graphql/src/python/testing:/opt/opencti/src/python/testing \
+            -v ${{ github.workspace }}/frontend-e2e-test/client-python:/opt/opencti/client-python \
             -e APP__PORT=4100 \
             -e APP__ENABLED_DEV_FEATURES='${{ matrix.dev_features }}' \
             -e APP__BOOTSTRAP_WIZARD__ENABLED=false \
@@ -138,12 +143,13 @@ jobs:
             -e APP__SESSION_TIMEOUT=3600000 \
             -e APP__HEALTH_ACCESS_KEY=cihealthkey \
             -e APP__GRAPHQL__ARMOR_PROTECTION__DISABLED=false \
+            -e APP__GRAPHQL__CSRF_PREVENTION__ENABLED=true \
             -e "APP__ENTERPRISE_EDITION_LICENSE=${{ env.EE_LICENSE }}" \
             -e REDIS__HOSTNAME=redis \
             -e REDIS__NAMESPACE=e2e-start \
             -e ELASTICSEARCH__URL=http://elasticsearch:9200 \
             -e ELASTICSEARCH__INDEX_PREFIX=e2e-start \
-            -e MINIO__ENDPOINT=minio \
+            -e MINIO__ENDPOINT=rustfs \
             -e MINIO__BUCKET_NAME=e2e-start-bucket \
             -e RABBITMQ__HOSTNAME=rabbitmq \
             -e RABBITMQ__QUEUE_PREFIX=e2e-start \
@@ -166,6 +172,10 @@ jobs:
       - name: Wait for OpenCTI e2e backend instances to start
         run: ./frontend-e2e-test/scripts/ci/wait-for-url-200.sh http://localhost:4500/health?health_access_key=cihealthkey 300 10
 
+      # The dataset importer runs pycti, which the platform image no longer ships
+      - name: Install pycti for the dataset insertion
+        run: docker exec opencti-e2e-start pip3 install --no-cache-dir /opt/opencti/client-python
+
       - name: Insert test datasets
         run: |
           docker exec opencti-e2e-start \
@@ -173,10 +183,13 @@ jobs:
 
       - name: e2e tests
         run: |
-          docker run --network runner-docker-network \
+          # Test the built front the platform image serves itself, not a Vite dev server: closer to
+          # production, and no on-demand transforms competing with the backend for the runner's CPU/RAM.
+          # Host network so the app is on localhost, a secure context (clipboard, crypto.subtle...).
+          docker run --network host \
             --name frontend-e2e-tests \
             -v ${{ github.workspace }}/frontend-e2e-test:/home/workspace \
-            -e BACK_END_URL=http://opencti-e2e-start:4100 \
+            -e E2E_FRONT_URL=http://localhost:4500 \
             -e E2E_TEST=true \
             -e NODE_OPTIONS=--max_old_space_size=8192 \
             node:22 \
@@ -209,10 +222,10 @@ jobs:
         run: docker logs opencti-e2e-worker
 
       # Output all logs used during the job
-      - name: Log backends (Minio, Elastic, RabbitMQ, Redis)
+      - name: Log backends (RustFS, Elastic, RabbitMQ, Redis)
         continue-on-error: true
         run: |
-          echo -e "\n\n ========== Logs Minio \n\n"; docker logs minio
+          echo -e "\n\n ========== Logs RustFS \n\n"; docker logs rustfs
           echo -e "\n\n ========== Logs Elastic search \n\n"; sleep 1; docker logs elasticsearch
           echo -e "\n\n ========== Logs RabbitMQ \n\n"; sleep 1; docker logs rabbitmq
           echo -e "\n\n ========== Logs Redis \n\n"; sleep 1; docker logs redis
@@ -226,6 +239,7 @@ jobs:
   e2e-tests:
     name: e2e tests
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     needs: opencti-frontend-e2e-test
     if: always()
     steps:

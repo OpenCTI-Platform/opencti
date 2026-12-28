@@ -9,7 +9,7 @@ export default class TaskPopup {
 
   async launchAddLabel(labelName: string) {
     // Launch background task on selected
-    await this.page.getByLabel('Update', { exact: true }).getByLabel('update').click();
+    await this.page.getByTestId('opencti-toolbar').getByRole('button', { name: 'update', exact: true }).click();
     await this.page.getByRole('combobox').first().click();
     await this.page.getByRole('option', { name: 'Add' }).click();
     await this.page.getByRole('combobox').nth(1).click();

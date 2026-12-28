@@ -31,6 +31,8 @@ interface StatusTemplateFieldProps {
   onChange?: (field: string, value: FieldOption) => void;
   style?: Record<string, string | number>;
   label?: string;
+  // Template ids that cannot be picked (shown greyed out in the list).
+  disabledTemplateIds?: string[];
 }
 
 export const StatusTemplateFieldQuery = graphql`
@@ -54,6 +56,7 @@ const StatusTemplateField: FunctionComponent<StatusTemplateFieldProps> = ({
   helpertext,
   required = false,
   label,
+  disabledTemplateIds,
 }) => {
   const { t_i18n } = useFormatter();
 
@@ -123,6 +126,7 @@ const StatusTemplateField: FunctionComponent<StatusTemplateFieldProps> = ({
         required={required}
         noOptionsText={t_i18n('No available options')}
         options={statusTemplates}
+        isOptionDisabled={(option: AnyTemplate) => !!disabledTemplateIds?.includes(optionValue(option) ?? '')}
         onInputChange={(value: string, meta: ComboboxChangeMeta) => {
           if (meta.cause === 'type') handleSearch(value);
         }}

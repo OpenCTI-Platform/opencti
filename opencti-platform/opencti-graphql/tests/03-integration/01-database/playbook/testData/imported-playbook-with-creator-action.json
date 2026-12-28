@@ -1,0 +1,10 @@
+{
+  "openCTI_version": "7.261101.0",
+  "type": "playbook",
+  "configuration": {
+    "name": "creator action",
+    "description": "",
+    "playbook_start": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+    "playbook_definition": "{\"nodes\":[{\"id\":\"1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f\",\"name\":\"Listen knowledge events\",\"position\":{\"x\":0,\"y\":0},\"component_id\":\"PLAYBOOK_INTERNAL_DATA_STREAM\",\"configuration\":\"{\\\"create\\\":true,\\\"update\\\":true,\\\"delete\\\":false}\"},{\"id\":\"2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a\",\"name\":\"Manipulate knowledge\",\"position\":{\"x\":0,\"y\":150},\"component_id\":\"PLAYBOOK_UPDATE_KNOWLEDGE_COMPONENT\",\"configuration\":\"{\\\"applyToElements\\\":\\\"only-main\\\",\\\"actions\\\":[{\\\"op\\\":\\\"add\\\",\\\"attribute\\\":\\\"creator_id\\\",\\\"value\\\":[{\\\"label\\\":\\\"admin\\\",\\\"value\\\":\\\"88ec0c6a-13ce-5e39-b486-354fe4a7084f\\\",\\\"patch_value\\\":\\\"88ec0c6a-13ce-5e39-b486-354fe4a7084f\\\"}]}]}\"}],\"links\":[{\"id\":\"3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7b\",\"from\":{\"id\":\"1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f\",\"port\":\"out\"},\"to\":{\"id\":\"2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a\"}}]}"
+  }
+}

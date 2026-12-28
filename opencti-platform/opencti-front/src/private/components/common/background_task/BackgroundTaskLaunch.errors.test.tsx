@@ -54,13 +54,15 @@ describe('BackgroundTaskLaunch, when the API answers', () => {
   });
 
   describe('without the dialog', () => {
-    it('redirects to the password change when the API requires it, and closes the launcher', () => {
+    it('surfaces the error without redirecting when the API requires a password change, and closes the launcher', () => {
       const redirect = vi.spyOn(MESSAGING$.redirect, 'next');
+      const messages = vi.spyOn(MESSAGING$.messages, 'next');
       const { relayEnv, onClose, onCompleted } = renderCaller(true);
 
       act(() => relayEnv.mock.rejectMostRecentOperation(apiError({ message: 'Password change required', extensions: { code: 'PASSWORD_CHANGE_REQUIRED' } })));
 
-      expect(redirect).toHaveBeenCalledWith('/dashboard/change-password');
+      expect(redirect).not.toHaveBeenCalled();
+      expect(messages).toHaveBeenCalledWith([{ type: 'error', text: 'Password change required' }]);
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(onCompleted).not.toHaveBeenCalled();
     });

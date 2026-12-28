@@ -172,6 +172,7 @@ const RootCaseRftComponent = ({ queryRef, caseId }: RootCaseRftComponentProps) =
           relationships: (
             <ContainerStixCoreRelationships
               containerId={caseData.id}
+              containerName={caseData.name}
             />
           ),
           files: (

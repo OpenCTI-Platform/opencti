@@ -38,7 +38,7 @@ const statusTemplateEditionFocus = graphql`
   }
 `;
 
-const statusTemplateValidation = (t: (name: string | object) => string) => Yup.object().shape({
+const statusTemplateValidation = (t: (name: string) => string) => Yup.object().shape({
   name: Yup.string().required(t('This field is required')),
   color: Yup.string().required(t('This field is required')),
 });

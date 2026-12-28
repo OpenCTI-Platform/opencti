@@ -18,6 +18,8 @@ import { notify } from '../database/redis';
 import { BUS_TOPICS, logApp } from '../config/conf';
 import { internalFindByIds, internalLoadById, storeLoadById } from '../database/middleware-loader';
 import { completeContextDataForEntity, publishUserAction } from '../listener/UserActionListener';
+import { mergeAsChangeOfType } from '../database/change-type';
+import { mergeAsLabelMerge } from '../modules/label/label-merge';
 import { checkAndConvertFilters } from '../utils/filtering/filtering-utils';
 import { specialTypesExtensions } from '../database/file-storage';
 import { getExportFilter } from '../utils/getExportFilter';
@@ -52,6 +54,15 @@ export const stixDelete = async (context, user, id, opts = {}) => {
 };
 
 export const stixObjectMerge = async (context, user, targetId, sourceIds) => {
+  // A change of type replayed from the stream of another platform (opencti#3571)
+  const changed = await mergeAsChangeOfType(context, user, targetId, sourceIds);
+  if (changed) {
+    return changed;
+  }
+  const labelMerged = await mergeAsLabelMerge(context, user, targetId, sourceIds);
+  if (labelMerged) {
+    return labelMerged;
+  }
   return mergeEntities(context, user, targetId, sourceIds);
 };
 

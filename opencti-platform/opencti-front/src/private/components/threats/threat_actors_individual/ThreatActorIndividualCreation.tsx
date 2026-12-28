@@ -37,6 +37,7 @@ import useUserMetric from '../../../../utils/hooks/useUserMetric';
 import DateTimePickerField from '../../../../components/DateTimePickerField';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import useMarkdownCreationFilesInput from '../../../../utils/markdown/useMarkdownCreationFilesInput';
 import { splitMultilines } from '../../../../utils/String';
 import ProgressBar from '../../../../components/ProgressBar';
@@ -200,7 +201,7 @@ export const ThreatActorIndividualCreationForm: FunctionComponent<
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<ThreatActorIndividualCreationMutation>({
     commit,
@@ -371,7 +372,7 @@ export const ThreatActorIndividualCreationForm: FunctionComponent<
                     onCompleted?.();
                   }}
                 >
-                  <BulkResult variablesToString={(v) => v.input.name} />
+                  <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
                 </ProgressBar>
                 <Field
                   component={BulkTextField}

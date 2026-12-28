@@ -15,11 +15,12 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import { useFormatter } from '../../../../../../../components/i18n';
 import { FieldOption } from '../../../../../../../utils/field';
-import { PlaybookUpdateAction } from './playbookAction-types';
+import { caseTypeAttributes, PlaybookUpdateAction } from './playbookAction-types';
 import type { CustomFieldDefinition } from '../../../../../common/custom_fields/useCustomFieldDefinitions';
 
 const useActionFieldOptions = (customFieldDefinitions: CustomFieldDefinition[] = []) => {
   const { t_i18n } = useFormatter();
+  const caseTypeOptions = Object.entries(caseTypeAttributes).map(([value, { label }]) => ({ label: t_i18n(label), value }));
 
   return (action: PlaybookUpdateAction) => {
     let fieldOptions: FieldOption[] = [];
@@ -29,9 +30,11 @@ const useActionFieldOptions = (customFieldDefinitions: CustomFieldDefinition[] =
         { label: t_i18n('Labels'), value: 'objectLabel' },
         { label: t_i18n('Assignees'), value: 'objectAssignee' },
         { label: t_i18n('Participants'), value: 'objectParticipant' },
+        { label: t_i18n('Creator'), value: 'creator_id' },
         { label: t_i18n('Kill chains'), value: 'killChainPhases' },
         { label: t_i18n('Indicator types'), value: 'indicator_types' },
         { label: t_i18n('Report types'), value: 'report_types' },
+        ...caseTypeOptions,
         { label: t_i18n('Platforms'), value: 'x_mitre_platforms' },
       ];
     } else if (action.op === 'replace') {
@@ -43,11 +46,13 @@ const useActionFieldOptions = (customFieldDefinitions: CustomFieldDefinition[] =
         { label: t_i18n('Score'), value: 'x_opencti_score' },
         { label: t_i18n('Assignees'), value: 'objectAssignee' },
         { label: t_i18n('Participants'), value: 'objectParticipant' },
+        { label: t_i18n('Creator'), value: 'creator_id' },
         { label: t_i18n('Severity'), value: 'severity' },
         { label: t_i18n('Priority'), value: 'priority' },
         { label: t_i18n('Kill chains'), value: 'killChainPhases' },
         { label: t_i18n('Indicator types'), value: 'indicator_types' },
         { label: t_i18n('Report types'), value: 'report_types' },
+        ...caseTypeOptions,
         { label: t_i18n('Platforms'), value: 'x_mitre_platforms' },
         { label: t_i18n('Detection'), value: 'x_opencti_detection' },
         { label: t_i18n('Status'), value: 'x_opencti_workflow_id' },
@@ -61,6 +66,7 @@ const useActionFieldOptions = (customFieldDefinitions: CustomFieldDefinition[] =
         { label: t_i18n('Kill chains'), value: 'killChainPhases' },
         { label: t_i18n('Indicator types'), value: 'indicator_types' },
         { label: t_i18n('Report types'), value: 'report_types' },
+        ...caseTypeOptions,
         { label: t_i18n('Platforms'), value: 'x_mitre_platforms' },
       ];
     }

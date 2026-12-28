@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   generateAliasesId,
   generateHashedObservableStandardIds,
+  generateInferredStandardId,
   generateStandardId,
   getStaticMarkingAliasStixIds,
   MARKING_TLP_AMBER,
@@ -40,7 +41,7 @@ import {
 } from '../../../src/schema/stixDomainObject';
 import { ENTITY_TYPE_VULNERABILITY } from '../../../src/modules/vulnerability/vulnerability-types';
 import { ENTITY_HASHED_OBSERVABLE_STIX_FILE, ENTITY_IPV4_ADDR, ENTITY_MUTEX, ENTITY_NETWORK_TRAFFIC, ENTITY_SOFTWARE } from '../../../src/schema/stixCyberObservable';
-import { INPUT_DST, INPUT_SRC } from '../../../src/schema/stixRefRelationship';
+import { INPUT_DST, INPUT_SRC, RELATION_OBJECT } from '../../../src/schema/stixRefRelationship';
 import { ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL } from '../../../src/modules/threatActorIndividual/threatActorIndividual-types';
 import { ENTITY_TYPE_LOCATION_ADMINISTRATIVE_AREA } from '../../../src/modules/administrativeArea/administrativeArea-types';
 import { ENTITY_TYPE_CONTAINER_CASE_INCIDENT } from '../../../src/modules/case/case-incident/case-incident-types';
@@ -163,6 +164,13 @@ describe('identifier', () => {
     expect(generateStandardId(STIX_SIGHTING_RELATIONSHIP, baseSighting)).toEqual('sighting--161901df-21bb-527a-b96b-354119279fe2');
     expect(generateStandardId(STIX_SIGHTING_RELATIONSHIP, { ...baseSighting, first_seen: '2022-11-25T19:00:05.000Z' })).toEqual('sighting--3c59ceea-8e41-5adb-a257-d070d19e6d2b');
     expect(generateStandardId(STIX_SIGHTING_RELATIONSHIP, { ...baseSighting, first_seen: '2022-11-25T19:00:05.000Z', last_seen: '2022-11-26T19:00:05.000Z' })).toEqual('sighting--b4d307b6-d22c-5f22-b530-876c298493da');
+  });
+
+  it('should generate the standard_id of inferred relationships from the internal_id', () => {
+    const internalId = '32492b1e-8713-45db-adea-5f1c6a0e7c1d';
+    expect(generateInferredStandardId(RELATION_BASED_ON, internalId)).toEqual(`relationship--${internalId}`);
+    expect(generateInferredStandardId(STIX_SIGHTING_RELATIONSHIP, internalId)).toEqual(`sighting--${internalId}`);
+    expect(generateInferredStandardId(RELATION_OBJECT, internalId)).toBeUndefined();
   });
 
   it('should aliases generated with normalization', () => {

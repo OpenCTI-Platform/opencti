@@ -13,10 +13,11 @@ import {
   notificationEditRead,
   notificationGet,
   notificationsFind,
+  triggerActivityDelete,
   triggerActivityEdit,
-  triggerDelete,
-  triggerEdit,
+  triggerKnowledgeEdit,
   triggerGet,
+  triggerKnowledgeDelete,
   triggersActivityFind,
   triggersFind,
   triggersGet,
@@ -52,13 +53,13 @@ const notificationResolvers: Resolvers = {
   },
   Mutation: {
     // Knowledge trigger
-    triggerKnowledgeFieldPatch: (_, { id, input }, context) => triggerEdit(context, context.user, id, input),
-    triggerKnowledgeDelete: (_, { id }, context) => triggerDelete(context, context.user, id),
+    triggerKnowledgeFieldPatch: (_, { id, input }, context) => triggerKnowledgeEdit(context, context.user, id, input),
+    triggerKnowledgeDelete: (_, { id }, context) => triggerKnowledgeDelete(context, context.user, id),
     triggerKnowledgeLiveAdd: (_, { input }, context) => addTrigger(context, context.user, input, TriggerType.Live),
     triggerKnowledgeDigestAdd: (_, { input }, context) => addTrigger(context, context.user, input, TriggerType.Digest),
     // Activity trigger
     triggerActivityFieldPatch: (_, { id, input }, context) => triggerActivityEdit(context, context.user, id, input),
-    triggerActivityDelete: (_, { id }, context) => triggerDelete(context, context.user, id),
+    triggerActivityDelete: (_, { id }, context) => triggerActivityDelete(context, context.user, id),
     triggerActivityLiveAdd: (_, { input }, context) => addTriggerActivity(context, context.user, input, TriggerType.Live),
     triggerActivityDigestAdd: (_, { input }, context) => addTriggerActivity(context, context.user, input, TriggerType.Digest),
     // Notification

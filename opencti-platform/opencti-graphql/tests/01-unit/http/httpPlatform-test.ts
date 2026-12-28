@@ -1,10 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import nconf from 'nconf';
+import express from 'express';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { Readable } from 'node:stream';
 import passport from 'passport';
 import * as platformHealthMetrics from '../../../src/telemetry/platformHealthMetrics';
 import * as conf from '../../../src/config/conf';
 import createApp, {
-  decodeStoragePath,
   handleStorageGet,
   handleStorageView,
   handleStorageViewEmbedded,
@@ -13,13 +16,24 @@ import createApp, {
   shouldIncludeHealthDetails,
 } from '../../../src/http/httpPlatform';
 import { sanitizeReferer } from '../../../src/http/httpUtils';
+import { ResourceNotFoundError } from '../../../src/config/errors';
 import { getBaseUrl, logApp } from '../../../src/config/conf';
 import { createAuthenticatedContext } from '../../../src/http/httpAuthenticatedContext';
 import { checkDraftInContext } from '../../../src/http/httpServer-draft';
 import { checkIpWhitelistForRequest } from '../../../src/http/ipWhitelistMiddleware';
+import { downloadFile } from '../../../src/database/raw-file-storage';
+import { loadFile } from '../../../src/database/file-storage';
+import { internalLoadById } from '../../../src/database/middleware-loader';
+import { publishUserAction } from '../../../src/listener/UserActionListener';
 import { sessionAuthenticateUser } from '../../../src/modules/user/user-domain';
 import { AuthenticationProviderError } from '../../../src/modules/authenticationProvider/providers-logger';
+import { AuthType, EnvStrategyType, PROVIDERS, type ProviderConfiguration } from '../../../src/modules/authenticationProvider/providers-configuration';
+import { getXtmHubJwks } from '../../../src/modules/xtm/hub/xtm-hub-key';
 
+vi.mock('../../../src/modules/xtm/hub/xtm-hub-key', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, getXtmHubJwks: vi.fn() };
+});
 vi.mock('../../../src/http/ipWhitelistMiddleware', async (importOriginal) => {
   const actual: object = await importOriginal();
   return { ...actual, checkIpWhitelistForRequest: vi.fn() };
@@ -34,33 +48,75 @@ vi.mock('../../../src/http/httpAuthenticatedContext', () => ({
 vi.mock('../../../src/http/httpServer-draft', () => ({
   checkDraftInContext: vi.fn(),
 }));
+vi.mock('../../../src/database/raw-file-storage', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, downloadFile: vi.fn() };
+});
+vi.mock('../../../src/database/file-storage', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, loadFile: vi.fn() };
+});
+vi.mock('../../../src/database/middleware-loader', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, internalLoadById: vi.fn() };
+});
+vi.mock('../../../src/listener/UserActionListener', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, publishUserAction: vi.fn() };
+});
 vi.mock('../../../src/config/conf', async (importOriginal) => {
   const actual: object = await importOriginal();
   return {
     ...actual,
     logApp: {
       info: vi.fn(),
+      warn: vi.fn(),
       error: vi.fn(),
     } };
 });
 
 const baseUrl = getBaseUrl();
 
-describe('httpPlatform: decodeStoragePath function', () => {
-  it('should decode encoded path segments containing spaces and accents', () => {
-    const encodedParts = ['embedded', 'Note', 'note-id', 'Capture%20e%CC%81cran%202026-05-20%2012.34.56.png'];
+// One SSO provider and the two form providers, as registered at startup
+const AUTH_PROVIDERS: ProviderConfiguration[] = [
+  { name: 'oidc', type: AuthType.AUTH_SSO, strategy: EnvStrategyType.STRATEGY_OPENID, provider: 'oidc' },
+  { name: 'local', type: AuthType.AUTH_FORM, strategy: EnvStrategyType.STRATEGY_LOCAL, provider: 'local' },
+  { name: 'ldap', type: AuthType.AUTH_FORM, strategy: EnvStrategyType.STRATEGY_LDAP, provider: 'ldap' },
+];
+const registerAuthProviders = () => PROVIDERS.splice(0, PROVIDERS.length, ...AUTH_PROVIDERS);
+const clearAuthProviders = () => PROVIDERS.splice(0, PROVIDERS.length);
 
-    const decodedPath = decodeStoragePath(encodedParts);
+describe('httpPlatform: storage routes file path', () => {
+  // Express already percent-decodes the route params once: decoding them a second time would turn a
+  // file whose stored name contains a literal "%22" into a name containing '"', which does not exist.
+  const ALLOWED_CONTEXT = { user: { id: 'user-a' } };
 
-    expect(decodedPath).toBe('embedded/Note/note-id/Capture écran 2026-05-20 12.34.56.png');
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(createAuthenticatedContext).mockResolvedValue(ALLOWED_CONTEXT as any);
+    vi.mocked(checkDraftInContext).mockResolvedValue(undefined as any);
+    vi.mocked(loadFile).mockResolvedValue(undefined as any);
   });
 
-  it('should keep invalid encoded segment unchanged', () => {
-    const encodedParts = ['embedded', 'Note', 'note-id', 'broken%2Gencoding.png'];
+  it.each([
+    ['handleStorageGet', handleStorageGet],
+    ['handleStorageView', handleStorageView],
+    ['handleStorageHtml', handleStorageHtml],
+    ['handleStorageEncrypted', handleStorageEncrypted],
+  ])('%s loads the file with the path params as received from Express', async (_name, handler) => {
+    const fileName = 'malware-%22client%22 port-\u00e9cran.json';
 
-    const decodedPath = decodeStoragePath(encodedParts);
+    await handler(makeStorageReq({ file: ['import', 'Malware', 'id', fileName] }), makeStorageRes());
 
-    expect(decodedPath).toBe('embedded/Note/note-id/broken%2Gencoding.png');
+    expect(loadFile).toHaveBeenCalledWith(ALLOWED_CONTEXT, ALLOWED_CONTEXT.user, `import/Malware/id/${fileName}`);
+  });
+
+  it('handleStorageViewEmbedded loads the file with the filename param as received from Express', async () => {
+    vi.mocked(internalLoadById).mockResolvedValue({ entity_type: 'Report' } as any);
+
+    await handleStorageViewEmbedded(makeStorageReq({ 0: 'x', 1: 'entity-id', 2: 'y', 3: 'a%22b.png' }), makeStorageRes());
+
+    expect(loadFile).toHaveBeenCalledWith(ALLOWED_CONTEXT, ALLOWED_CONTEXT.user, 'embedded/Report/entity-id/a%22b.png');
   });
 });
 
@@ -245,6 +301,7 @@ const makeStorageReq = (params: Record<string, unknown> = {}) => ({ params, head
 const makeStorageRes = () => ({
   sendStatus: vi.fn(),
   status: vi.fn().mockReturnThis(),
+  type: vi.fn().mockReturnThis(),
   send: vi.fn(),
   attachment: vi.fn(),
   set: vi.fn(),
@@ -326,6 +383,52 @@ describe('storage routes: draft authorization', () => {
 
     expect(checkDraftInContext).toHaveBeenCalledWith(DENIED_CONTEXT);
     expect(res.status).toHaveBeenCalledWith(503);
+  });
+});
+
+describe('storage routes: file not found or restricted', () => {
+  const handlers = [
+    ['handleStorageGet', handleStorageGet, { file: ['a', 'b.txt'] }],
+    ['handleStorageView', handleStorageView, { file: ['a', 'b.txt'] }],
+    ['handleStorageViewEmbedded', handleStorageViewEmbedded, { 0: 'x', 1: 'entity-id', 2: 'y', 3: 'b.txt' }],
+    ['handleStorageHtml', handleStorageHtml, { file: ['a', 'b.md'] }],
+    ['handleStorageEncrypted', handleStorageEncrypted, { file: ['a', 'b.txt'] }],
+  ] as const;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(createAuthenticatedContext).mockResolvedValue({ user: { id: 'user-a' } } as any);
+    vi.mocked(checkDraftInContext).mockResolvedValue(undefined as any);
+    vi.mocked(internalLoadById).mockResolvedValue({ entity_type: 'Report' } as any);
+  });
+
+  it.each(handlers)('%s answers 404 with a warn log', async (_name, handler, params) => {
+    vi.mocked(loadFile).mockRejectedValue(ResourceNotFoundError('File not found or restricted', { filename: 'a/b.txt' }));
+    const res = makeStorageRes();
+    await handler(makeStorageReq(params), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ error: 'File not found or restricted' }));
+    expect(logApp.warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ filename: 'a/b.txt' }));
+    expect(logApp.error).not.toHaveBeenCalled();
+  });
+
+  it('handleStorageViewEmbedded answers 404 with a warn log when the parent entity is missing or restricted', async () => {
+    vi.mocked(internalLoadById).mockResolvedValue(undefined as any);
+    const res = makeStorageRes();
+    await handleStorageViewEmbedded(makeStorageReq({ 0: 'x', 1: 'entity-id', 2: 'y', 3: 'b.txt' }), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ error: 'File not found or restricted' }));
+    expect(logApp.warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ filename: 'b.txt' }));
+    expect(logApp.error).not.toHaveBeenCalled();
+    expect(loadFile).not.toHaveBeenCalled();
+  });
+
+  it.each(handlers)('%s keeps 503 with an error log for any other failure', async (_name, handler, params) => {
+    vi.mocked(loadFile).mockRejectedValue(new Error('storage is down'));
+    const res = makeStorageRes();
+    await handler(makeStorageReq(params), res);
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(logApp.error).toHaveBeenCalled();
   });
 });
 
@@ -430,7 +533,7 @@ describe('httpPlatform: /health details behavior', () => {
     });
   });
 
-  it('should return 503 with failing dependencies without probing them', async () => {
+  it('should return 503 without naming the failing dependencies nor probing them', async () => {
     vi.spyOn(platformHealthMetrics, 'getPlatformHealthStatus').mockReturnValue({
       initialized: true,
       isHealthy: false,
@@ -443,7 +546,8 @@ describe('httpPlatform: /health details behavior', () => {
     await healthHandler?.({ query: { health_access_key: 'secret' } }, res);
 
     expect(res.status).toHaveBeenCalledWith(503);
-    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'redis: Redis seems down' });
+    // The raw error of a dependency can name hosts and ports: only the details request gets it.
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'Some dependencies are unavailable' });
   });
 
   it('should name the failing dependencies on a 503 when details=true', async () => {
@@ -579,6 +683,192 @@ describe('storage routes: draft authorization', () => {
   });
 });
 
+// ─── storage routes: file indexed but missing from object storage ───────────
+// `downloadFile` resolves to null when the object is gone from S3. Each handler
+// must answer 404 instead of crashing on the null stream, and must not record
+// a download/read in the activity log for a file it did not serve.
+
+describe('storage routes: file missing from object storage', () => {
+  const ALLOWED_CONTEXT = { user: { id: 'user-a' } };
+  const FILE = {
+    id: 'import/global/file.txt',
+    name: 'file.txt',
+    metaData: { mimetype: 'text/plain', filename: 'file.txt' },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(createAuthenticatedContext).mockResolvedValue(ALLOWED_CONTEXT as any);
+    vi.mocked(checkDraftInContext).mockResolvedValue(undefined as any);
+    vi.mocked(loadFile).mockResolvedValue(FILE as any);
+    vi.mocked(internalLoadById).mockResolvedValue({ entity_type: 'Report' } as any);
+    vi.mocked(downloadFile).mockResolvedValue(null);
+  });
+
+  const expectNotFound = (res: any) => {
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'File not found or restricted' });
+    expect(res.status).not.toHaveBeenCalledWith(503);
+    expect(publishUserAction).not.toHaveBeenCalled();
+  };
+
+  it('handleStorageGet answers 404 without publishing a download', async () => {
+    const res = makeStorageRes();
+
+    await handleStorageGet(makeStorageReq({ file: ['import', 'global', 'file.txt'] }), res);
+
+    expectNotFound(res);
+    expect(res.attachment).not.toHaveBeenCalled();
+  });
+
+  it('handleStorageView answers 404 without publishing a read', async () => {
+    const res = makeStorageRes();
+
+    await handleStorageView(makeStorageReq({ file: ['import', 'global', 'file.txt'] }), res);
+
+    expectNotFound(res);
+    expect(res.set).not.toHaveBeenCalled();
+  });
+
+  it('handleStorageViewEmbedded answers 404 without publishing a read', async () => {
+    const res = makeStorageRes();
+
+    await handleStorageViewEmbedded(makeStorageReq({ 0: 'x', 1: 'entity-id', 2: 'y', 3: 'file.txt' }), res);
+
+    expectNotFound(res);
+    expect(res.set).not.toHaveBeenCalled();
+  });
+
+  it('handleStorageEncrypted answers 404 without publishing a download', async () => {
+    const res = makeStorageRes();
+
+    await handleStorageEncrypted(makeStorageReq({ file: ['import', 'global', 'file.txt'] }), res);
+
+    expectNotFound(res);
+    expect(res.attachment).not.toHaveBeenCalled();
+  });
+});
+
+// ─── storage routes: stream released when publishing the activity fails ─────
+// The object is opened before the download/read activity is published, so a
+// failure there must destroy the stream instead of leaving it unconsumed.
+
+describe('storage routes: stream released on failure', () => {
+  const ALLOWED_CONTEXT = { user: { id: 'user-a' } };
+  const FILE = {
+    id: 'import/global/file.txt',
+    name: 'file.txt',
+    metaData: { mimetype: 'text/plain', filename: 'file.txt' },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(createAuthenticatedContext).mockResolvedValue(ALLOWED_CONTEXT as any);
+    vi.mocked(checkDraftInContext).mockResolvedValue(undefined as any);
+    vi.mocked(loadFile).mockResolvedValue(FILE as any);
+    vi.mocked(internalLoadById).mockResolvedValue({ entity_type: 'Report' } as any);
+    vi.mocked(publishUserAction).mockRejectedValue(new Error('activity unavailable'));
+  });
+
+  it.each([
+    ['handleStorageGet', handleStorageGet, { file: ['import', 'global', 'file.txt'] }],
+    ['handleStorageView', handleStorageView, { file: ['import', 'global', 'file.txt'] }],
+    ['handleStorageViewEmbedded', handleStorageViewEmbedded, { 0: 'x', 1: 'entity-id', 2: 'y', 3: 'file.txt' }],
+    ['handleStorageEncrypted', handleStorageEncrypted, { file: ['import', 'global', 'file.txt'] }],
+  ])('%s destroys the opened stream when publishing the activity fails', async (_name, handler, params) => {
+    const stream = { pipe: vi.fn(), destroy: vi.fn() };
+    vi.mocked(downloadFile).mockResolvedValue(stream as any);
+    const res = makeStorageRes();
+
+    await handler(makeStorageReq(params), res);
+
+    expect(stream.destroy).toHaveBeenCalledTimes(1);
+    expect(stream.pipe).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(503);
+  });
+});
+
+describe('httpPlatform: storage routes (through Express)', () => {
+  // The stored id contains a literal "%22", a space and an accent.
+  const STORED_ID = 'import/Malware/id/malware-%22client%22 port-\u00e9cran.json';
+  const ENTITY_ID = '11111111-2222-4333-8444-555555555555';
+  const EMBEDDED_ID = `embedded/Report/${ENTITY_ID}/a%22b.png`;
+  const CONTENT = '{"type":"bundle"}';
+  const ALLOWED_CONTEXT = { user: { id: 'user-a' } };
+  let server: http.Server;
+  let port: number;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    vi.mocked(createAuthenticatedContext).mockResolvedValue(ALLOWED_CONTEXT as any);
+    vi.mocked(checkDraftInContext).mockResolvedValue(undefined as any);
+    vi.mocked(internalLoadById).mockResolvedValue({ entity_type: 'Report' } as any);
+    vi.mocked(publishUserAction).mockResolvedValue(undefined as any);
+    // Only the exact stored ids exist: like the real loadFile, any other lookup id is a not found error
+    vi.mocked(loadFile).mockImplementation(async (_context, _user, id) => {
+      if (id === STORED_ID || id === EMBEDDED_ID) {
+        return { id, name: 'file', metaData: { mimetype: 'application/json' } } as any;
+      }
+      throw ResourceNotFoundError('File not found or restricted', { filename: id });
+    });
+    vi.mocked(downloadFile).mockImplementation(async () => Readable.from([CONTENT]) as any);
+    const app = express();
+    app.get('/storage/get/*file', handleStorageGet);
+    app.get(new RegExp(`/(.*)/(${ENTITY_ID})/(.*)embedded/(.*)$`, 'i'), handleStorageViewEmbedded);
+    server = await new Promise<http.Server>((resolve) => {
+      const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
+    });
+    port = (server.address() as AddressInfo).port;
+  });
+
+  afterEach(async () => {
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  const get = (path: string) => new Promise<{ status: number; body: string }>((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port, path }, (res) => {
+      let body = '';
+      res.on('data', (chunk) => {
+        body += chunk;
+      });
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+    }).on('error', reject);
+  });
+
+  const lookedUpIds = () => vi.mocked(loadFile).mock.calls.map((call) => call[2]);
+
+  it('serves the file from its file_fetch path: the stored id with only the characters the HTTP client escapes', async () => {
+    // file_fetch is `/storage/get/<stored id>`, kept readable for the connectors
+    const response = await get('/storage/get/import/Malware/id/malware-%22client%22%20port-%C3%A9cran.json');
+
+    // Express decodes "%22" into '"': that name does not exist, so the wire segments are tried next
+    expect(lookedUpIds()).toEqual(['import/Malware/id/malware-"client" port-\u00e9cran.json', STORED_ID]);
+    expect(response).toEqual({ status: 200, body: CONTENT });
+  });
+
+  it('serves the file when the whole id is encoded as one segment (UI download)', async () => {
+    const response = await get(`/storage/get/${encodeURIComponent(STORED_ID)}`);
+
+    expect(lookedUpIds()).toEqual([STORED_ID]);
+    expect(response).toEqual({ status: 200, body: CONTENT });
+  });
+
+  it('answers 404 when neither the decoded nor the wire path matches a file', async () => {
+    const response = await get('/storage/get/import/Malware/id/unknown%22.json');
+
+    expect(lookedUpIds()).toEqual(['import/Malware/id/unknown".json', 'import/Malware/id/unknown%22.json']);
+    expect(response.status).toBe(404);
+  });
+
+  it('serves an embedded file whose name contains a percent sequence without decoding it twice', async () => {
+    // Markdown links hold the encoded name: "a%22b.png" is written "a%2522b.png"
+    const response = await get(`/Report/${ENTITY_ID}/embedded/a%2522b.png`);
+
+    expect(lookedUpIds()).toEqual([EMBEDDED_ID]);
+    expect(response).toEqual({ status: 200, body: CONTENT });
+  });
+});
+
 describe('httpPlatform: /auth/:provider/callback', () => {
   const PROVIDER = 'oidc';
   const loggedUser = { id: 'user-id', user_email: 'user@example.com' };
@@ -617,6 +907,11 @@ describe('httpPlatform: /auth/:provider/callback', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(sessionAuthenticateUser).mockResolvedValue(undefined as any);
+    registerAuthProviders();
+  });
+
+  afterEach(() => {
+    clearAuthProviders();
   });
 
   it('should authenticate the session when the IP is allowed', async () => {
@@ -661,6 +956,22 @@ describe('httpPlatform: /auth/:provider/callback', () => {
     expect(res.redirect).toHaveBeenCalledTimes(1);
   });
 
+  // The form providers are served by the login form only
+  it.each(['local', 'ldap', 'unknown'])('should refuse the %s provider', async (provider) => {
+    mockProviderCallback(null, loggedUser);
+    vi.mocked(checkIpWhitelistForRequest).mockResolvedValue(false);
+    const handler = await setupCallbackHandler();
+    const req = { ...buildRequest(), params: { provider } };
+    const res = buildResponse();
+
+    await handler?.(req, res, vi.fn());
+
+    expect(passport.authenticate).not.toHaveBeenCalled();
+    expect(sessionAuthenticateUser).not.toHaveBeenCalled();
+    expect(res.cookie).toHaveBeenCalledWith('opencti_flash', 'AUTH_ERROR', expect.anything());
+    expect(res.redirect).toHaveBeenCalledTimes(1);
+  });
+
   it('should send the provider error code when the session login raises a provider error', async () => {
     mockProviderCallback(null, loggedUser);
     vi.mocked(checkIpWhitelistForRequest).mockResolvedValue(false);
@@ -672,5 +983,117 @@ describe('httpPlatform: /auth/:provider/callback', () => {
 
     expect(res.cookie).toHaveBeenCalledWith('opencti_flash', 'ENTERPRISE_EDITION_REQUIRED', expect.anything());
     expect(res.redirect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('httpPlatform: /auth/:provider', () => {
+  const setupLoginHandler = async () => {
+    const routes = new Map<string, (req: any, res: any, next: any) => void>();
+    const app: any = {
+      set: vi.fn(),
+      use: vi.fn(),
+      get: vi.fn((path: unknown, ...handlers: any[]) => {
+        if (typeof path === 'string') {
+          routes.set(path, handlers[handlers.length - 1]);
+        }
+      }),
+      post: vi.fn(),
+      delete: vi.fn(),
+      put: vi.fn(),
+      patch: vi.fn(),
+      all: vi.fn(),
+    };
+    await createApp(app, {} as any);
+    const loginRoute = Array.from(routes.entries()).find(([path]) => path.endsWith('/auth/:provider'));
+    return loginRoute?.[1];
+  };
+
+  const buildRequest = (provider: string) => ({ params: { provider }, query: {}, body: {}, session: {}, headers: {} }) as any;
+  const buildResponse = () => ({ status: vi.fn().mockReturnThis(), send: vi.fn(), cookie: vi.fn() }) as any;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    registerAuthProviders();
+    vi.spyOn(passport, '_strategy' as any).mockReturnValue({});
+    vi.spyOn(passport, 'authenticate').mockImplementation((() => vi.fn()) as any);
+  });
+
+  afterEach(() => {
+    clearAuthProviders();
+  });
+
+  it('should start the login of an SSO provider', async () => {
+    const handler = await setupLoginHandler();
+    const res = buildResponse();
+
+    handler?.(buildRequest('oidc'), res, vi.fn());
+
+    expect(passport.authenticate).toHaveBeenCalledWith('oidc', expect.anything(), expect.any(Function));
+    expect(res.status).not.toHaveBeenCalled();
+  });
+
+  // The form providers are served by the login form only
+  it.each(['local', 'ldap', 'unknown'])('should refuse the %s provider', async (provider) => {
+    const handler = await setupLoginHandler();
+    const res = buildResponse();
+
+    handler?.(buildRequest(provider), res, vi.fn());
+
+    expect(passport.authenticate).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(404);
+  });
+});
+
+describe('httpPlatform: /xtm/hub/jwks', () => {
+  const setupJwksHandler = async () => {
+    const routes = new Map<string, any[]>();
+    const app: any = {
+      set: vi.fn(),
+      use: vi.fn(),
+      get: vi.fn((path: unknown, ...handlers: any[]) => {
+        if (typeof path === 'string') {
+          routes.set(path, handlers);
+        }
+      }),
+      post: vi.fn(),
+      delete: vi.fn(),
+      put: vi.fn(),
+      patch: vi.fn(),
+      all: vi.fn(),
+    };
+    await createApp(app, {} as any);
+    return Array.from(routes.entries()).find(([path]) => path.endsWith('/xtm/hub/jwks'))?.[1] ?? [];
+  };
+
+  const buildResponse = () => ({ set: vi.fn(), json: vi.fn(), status: vi.fn().mockReturnThis() }) as any;
+  const publicJwk = { kty: 'OKP', crv: 'Ed25519', alg: 'EdDSA', use: 'sig', kid: '0123456789abcdef', x: 'x'.repeat(43) };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('should serve the XTM Hub public key without authentication', async () => {
+    vi.mocked(getXtmHubJwks).mockResolvedValue({ keys: [publicJwk] });
+    const handlers = await setupJwksHandler();
+    const res = buildResponse();
+
+    // A single handler: no authentication middleware stands in front of it.
+    expect(handlers).toHaveLength(1);
+    await handlers[0]({ headers: {} }, res);
+
+    expect(createAuthenticatedContext).not.toHaveBeenCalled();
+    expect(res.set).toHaveBeenCalledWith('Cache-Control', 'public, max-age=300');
+    expect(res.json).toHaveBeenCalledWith({ keys: [publicJwk] });
+  });
+
+  it('should answer 500 without details when the key cannot be derived', async () => {
+    vi.mocked(getXtmHubJwks).mockRejectedValue(new Error('no settings'));
+    const handlers = await setupJwksHandler();
+    const res = buildResponse();
+
+    await handlers[0]({ headers: {} }, res);
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Internal server error' });
   });
 });

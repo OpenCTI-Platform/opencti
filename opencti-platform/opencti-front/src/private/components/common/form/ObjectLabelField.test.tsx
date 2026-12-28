@@ -9,7 +9,9 @@ import ObjectLabelField from './ObjectLabelField';
 // The create affordance is what is under test: reduce the combobox to whether it was given one
 vi.mock('../../../../components/ComboboxField', () => ({
   __esModule: true,
-  default: ({ openCreate }: { openCreate?: () => void }) => <div data-testid="combobox" data-can-create={String(!!openCreate)} />,
+  default: ({ openCreate, label }: { openCreate?: () => void; label?: string }) => (
+    <div data-testid="combobox" data-can-create={String(!!openCreate)} data-label={label} />
+  ),
 }));
 
 vi.mock('../../settings/labels/LabelCreation', () => ({ __esModule: true, default: () => null }));
@@ -67,5 +69,19 @@ describe('ObjectLabelField', () => {
     useGrantedSpy.mockImplementation((_capabilities, _matchAll, options) => !!options?.capabilitiesInDraft?.includes(useGrantedModule.SETTINGS_SETLABELS));
     renderField(true, false);
     expect(canCreate()).toBe('false');
+  });
+
+  it.each([
+    ['no label is given', undefined, 'Labels'],
+    ['the label is empty', '', 'Labels'],
+    ['a label is given', 'Report labels', 'Report labels'],
+  ])('titles the field when %s', (_case, label, expected) => {
+    useGrantedSpy.mockReturnValue(true);
+    testRender(
+      <Formik initialValues={{ objectLabel: [] }} onSubmit={() => {}}>
+        <ObjectLabelField name="objectLabel" label={label} />
+      </Formik>,
+    );
+    expect(screen.getByTestId('combobox').getAttribute('data-label')).toBe(expected);
   });
 });

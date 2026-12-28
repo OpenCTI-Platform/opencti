@@ -12,8 +12,7 @@ import { APP_BASE_PATH, MESSAGING$ } from '../../../relay/environment';
 import { useSettingsMessagesBannerHeight } from '../settings/settings_messages/SettingsMessagesBanner';
 import useTopBanner from '../../../utils/hooks/useTopBanner';
 import FiligranIcon from '@components/common/FiligranIcon';
-
-const TOP_BAR_HEIGHT = 64;
+import { TOP_BAR_HEIGHT_FALLBACK } from '../nav/topBarConstants';
 
 interface AskArianePanelProps {
   mode: ChatMode;
@@ -64,7 +63,9 @@ const AskArianePanel: React.FC<AskArianePanelProps> = ({
   // Stack all the floating banners that sit above the top bar so the chatbot
   // panel sticks right under the actual top bar in every configuration.
   // See `TopBar.tsx` which uses the same sum to offset its toolbar.
-  const topOffset = TOP_BAR_HEIGHT
+  // `topOffset` is a number of pixels, so the bar height is the shared pixel
+  // value rather than the `TOP_BAR_HEIGHT` CSS expression.
+  const topOffset = TOP_BAR_HEIGHT_FALLBACK
     + bannerHeightNumber
     + topBannerHeight
     + settingsMessagesBannerHeight;
@@ -183,6 +184,12 @@ const AskArianePanel: React.FC<AskArianePanelProps> = ({
         // to name) while the turn goes on waiting. Read as
         // `{apiBaseUrl}/conversations/{conversation_id}/pending-approvals`.
         pendingApprovals: '/conversations',
+        // The conversation's event stream, read as
+        // `{apiBaseUrl}/conversations/{conversation_id}/events?client_id=<id>`.
+        // Naming it lets the panel hand a turn whose own stream went half-open
+        // (a background tab) over to it, and replay a turn after a reload;
+        // the sends then carry `X-Chat-Client-Id`, which the proxy forwards.
+        events: '/conversations',
         sessions: '/sessions',
         upload: '/upload',
         download: '/files',

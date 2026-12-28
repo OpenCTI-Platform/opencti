@@ -7,7 +7,7 @@ import nodeTypes from './NodeTypes';
 import edgeTypes from './EdgeTypes';
 import Button from '@common/button/Button';
 import { Box, Typography } from '@mui/material';
-import { getInitialState, NEW_STATUS_NAME, REQUEST_ACCESS_ENTITY_TYPE, transformToWorkflowDefinition, WorkflowNodeType } from './utils';
+import { getInitialState, NEW_STATUS_NAME, NON_MIGRATABLE_ENTITY_TYPES, REQUEST_ACCESS_ENTITY_TYPE, transformToWorkflowDefinition, WorkflowNodeType } from './utils';
 import { graphql, PreloadedQuery, usePreloadedQuery, useMutation } from 'react-relay';
 import { workflowDependenciesQuery, workflowQuery, WorkflowScope } from '../SubTypeWorkflow';
 import { SubTypeWorkflowQuery, SubTypeWorkflowQuery$data } from '../__generated__/SubTypeWorkflowQuery.graphql';
@@ -31,10 +31,13 @@ import RestoreConfirmDialog from './RestoreConfirmDialog';
 import WorkflowScopeSwitch from './WorkflowScopeSwitch';
 import RequestAccessValidatorGroup from './RequestAccessValidatorGroup';
 import EntityStatusSyncSetting from '../global_workflow_request_access/EntityStatusSyncSetting';
-import RequestAccessMigrationDialog from './RequestAccessMigrationDialog';
+import WorkflowMigrationDialog from './WorkflowMigrationDialog';
+import WorkflowConfigPresetActions, { WorkflowConfigPresetImportDialog } from './WorkflowConfigPresetActions';
 import { useSubTypeOutletContext } from '../SubTypeOutletContext';
 import useEnterpriseEdition from '../../../../../utils/hooks/useEnterpriseEdition';
 import { MESSAGING$ } from '../../../../../relay/environment';
+import WorkflowCanvasControls from './WorkflowCanvasControls';
+import useWorkflowFullscreen, { fitViewOptions } from './hooks/useWorkflowFullscreen';
 
 export interface WorkflowValidationError {
   type: string;
@@ -139,8 +142,6 @@ const workflowDefinitionRestorePublishedMutation = graphql`
 
 const defaultViewport = { x: 0, y: 0, zoom: 1.5 };
 const proOptions = { account: 'paid-pro', hideAttribution: true };
-// fitView knows nothing of the top-left panel: room is left on every side so the initial node never ends up under it
-const fitViewOptions = { padding: 0.12 };
 
 const emptyElement = {
   id: NEW_STATUS_NAME,
@@ -172,7 +173,7 @@ const Workflow = ({
     && subType.settings.availableSettings.includes('request_access_workflow');
   const theme = useTheme<Theme>();
   const { fitView, getNode } = useReactFlow();
-
+  const rootRef = useRef<HTMLDivElement>(null);
   const { workflowDefinition, statusTemplates } = usePreloadedQuery<SubTypeWorkflowQuery>(
     workflowQuery,
     queryRef,
@@ -219,8 +220,14 @@ const Workflow = ({
   // 3. Sync layout and recenter graph
   useWorkflowLayout(layoutOptions);
 
+  // The layout moves the nodes after the change that triggered it, so the refit waits for the next
+  // frame: refitting in the same commit frames the positions from before the layout, and a status
+  // just added can end up outside the view. The layout writes its positions through the editor, which
+  // hands them back as a new `nodes`: that change cancels the pending refit and schedules the last one,
+  // so the refit that runs frames the laid out graph.
   useEffect(() => {
-    fitView(fitViewOptions);
+    const frame = requestAnimationFrame(() => fitView(fitViewOptions));
+    return () => cancelAnimationFrame(frame);
   }, [nodes, edges, fitView]);
 
   // Update workflow definition
@@ -444,10 +451,17 @@ const Workflow = ({
 
   // Edit status and transitions
   const [open, setOpen] = useState<boolean>(false);
+  const [configPresetImportOpen, setConfigPresetImportOpen] = useState(false);
+  const openConfigPresetImport = () => setConfigPresetImportOpen(true);
+  const { hasPublishedVersion } = workflowDefinitionStatus;
   const [emptyStateRestoreConfirmOpen, setEmptyStateRestoreConfirmOpen] = useState(false);
   const [migrationOpen, setMigrationOpen] = useState(false);
-  // The migration builds the request access workflow until one is published: it may replace a draft, never a published one.
-  const canMigrateRequestAccess = scope === 'REQUEST_ACCESS' && !workflowDefinitionStatus.hasPublishedVersion;
+  // The migration builds the workflow of the scope from its legacy statuses until one is published: it may replace a draft, never a published one.
+  // Offered only when the scope still has legacy statuses to read.
+  const legacyStatuses = scope === 'REQUEST_ACCESS' ? subType.statusesRequestAccess : subType.statuses;
+  const canMigrate = !workflowDefinitionStatus.hasPublishedVersion && !NON_MIGRATABLE_ENTITY_TYPES.includes(entityType)
+    && legacyStatuses.length > 0;
+  const migrateLabel = scope === 'REQUEST_ACCESS' ? t_i18n('Migrate request access statuses') : t_i18n('Migrate statuses');
   const [selectedElement, setSelectedElement] = useState<Node | Edge>(emptyElement);
   const onNodeClick: NodeMouseHandler = useCallback(
     (_, node) => {
@@ -495,9 +509,10 @@ const Workflow = ({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const onNodeMouseEnter: NodeMouseHandler = useCallback((_, node) => setHoveredId(node.id), []);
   const onNodeMouseLeave: NodeMouseHandler = useCallback(() => setHoveredId(null), []);
+  const { isFullscreen, toggle: toggleFullscreen, popupZIndex } = useWorkflowFullscreen(rootRef, nodes.length > 0);
   const highlight = useMemo(() => getHoverHighlight(hoveredId, nodes, edges), [hoveredId, nodes, edges]);
   return (
-    <div style={{ width: '100%', height: '100%', margin: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+    <div ref={rootRef} style={{ width: '100%', height: '100%', margin: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <WorkflowEdgeActionsContext.Provider value={edgeActions}>
         <HoverHighlightContext.Provider value={highlight}>
           <ReactFlow
@@ -529,7 +544,8 @@ const Workflow = ({
               style={{ display: 'grid', gridTemplateColumns: 'max-content max-content', alignItems: 'center', columnGap: 16, rowGap: 12 }}
               data-testid="workflow-top-left-panel"
             >
-              {isRequestAccessScopeAvailable && (
+              {/* Switching scope remounts the editor, which would drop it out of full screen */}
+              {isRequestAccessScopeAvailable && !isFullscreen && (
                 <WorkflowScopeSwitch scope={scope} onScopeChange={(nextScope) => onScopeChange?.(nextScope)} />
               )}
               {/* Opaque paper background so the graph edges passing behind never show through the label */}
@@ -541,6 +557,7 @@ const Workflow = ({
                 </div>
               )}
             </Panel>
+            {nodes.length > 0 && <WorkflowCanvasControls isFullscreen={isFullscreen} onToggleFullscreen={toggleFullscreen} />}
             {nodes.length ? (
               <Panel position="top-right" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <PublishButton
@@ -563,11 +580,12 @@ const Workflow = ({
                 >
                   {t_i18n('Add Status')}
                 </Button>
-                {canMigrateRequestAccess && (
+                {canMigrate && (
                   <Button variant="secondary" onClick={() => setMigrationOpen(true)}>
-                    {t_i18n('Migrate request access statuses')}
+                    {migrateLabel}
                   </Button>
                 )}
+                <WorkflowConfigPresetActions entityType={entityType} scope={scope} hasPublishedVersion={hasPublishedVersion} onImport={openConfigPresetImport} />
               </Panel>
             ) : (
               <Panel
@@ -580,10 +598,18 @@ const Workflow = ({
                   top: '40%',
                 }}
               >
-                <Typography variant="subtitle2" color={theme.palette.text.light}>
-                  {t_i18n('Start to define your workflow by adding a Status.')}
+                <Typography variant="subtitle2" color={theme.palette.text.light} sx={{ textAlign: 'center' }}>
+                  {canMigrate
+                    ? t_i18n('This type has legacy statuses: migrate them to start your workflow, or define a new one by adding a Status.')
+                    : t_i18n('Start to define your workflow by adding a Status.')}
                 </Typography>
+                {canMigrate && (
+                  <Button onClick={() => setMigrationOpen(true)}>
+                    {migrateLabel}
+                  </Button>
+                )}
                 <Button
+                  variant={canMigrate ? 'secondary' : 'primary'}
                   onClick={() => {
                     setSelectedElement({
                       id: NEW_STATUS_NAME,
@@ -603,11 +629,7 @@ const Workflow = ({
                 >
                   {t_i18n('Restore published version')}
                 </Button>
-                {canMigrateRequestAccess && (
-                  <Button variant="secondary" onClick={() => setMigrationOpen(true)}>
-                    {t_i18n('Migrate request access statuses')}
-                  </Button>
-                )}
+                <WorkflowConfigPresetActions entityType={entityType} scope={scope} hasPublishedVersion={hasPublishedVersion} onImport={openConfigPresetImport} />
               </Panel>
             )}
           </ReactFlow>
@@ -619,10 +641,17 @@ const Workflow = ({
         entityType={entityType}
         scope={scope}
         workflowStatusIds={workflowStatusIds}
+        popupZIndex={popupZIndex}
         onClose={() => {
           setSelectedElement(emptyElement);
           setOpen(false);
         }}
+      />
+      <WorkflowConfigPresetImportDialog
+        open={configPresetImportOpen}
+        entityType={entityType}
+        onClose={() => setConfigPresetImportOpen(false)}
+        onImported={onRefetch}
       />
       <RestoreConfirmDialog
         open={emptyStateRestoreConfirmOpen}
@@ -632,8 +661,10 @@ const Workflow = ({
           handleRestore();
         }}
       />
-      {canMigrateRequestAccess && (
-        <RequestAccessMigrationDialog
+      {canMigrate && (
+        <WorkflowMigrationDialog
+          entityType={entityType}
+          scope={scope}
           open={migrationOpen}
           onClose={() => setMigrationOpen(false)}
           onMigrated={onRefetch}

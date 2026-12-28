@@ -30,6 +30,7 @@ import { ENTITY_TYPE_DECAY_EXCLUSION_RULE } from '../modules/decayRule/exclusion
 import { ENTITY_TYPE_INGESTION_DEDUPLICATION_RULE } from '../modules/ingestionDeduplication/ingestionDeduplicationRule-types';
 import { ENTITY_TYPE_NOTIFICATION, ENTITY_TYPE_TRIGGER, NOTIFICATION_NUMBER } from '../modules/notification/notification-types';
 import { ENTITY_TYPE_VOCABULARY } from '../modules/vocabulary/vocabulary-types';
+import { prettyConsoleFormat } from './log-console-format';
 import { ENTITY_TYPE_ENTITY_SETTING } from '../modules/entitySetting/entitySetting-types';
 import { ENTITY_TYPE_MANAGER_CONFIGURATION } from '../modules/managerConfiguration/managerConfiguration-types';
 import { ENTITY_TYPE_WORKSPACE } from '../modules/workspace/workspace-types';
@@ -75,6 +76,20 @@ export const booleanConf = (key, defaultValue = true) => {
   }
   return configValue === true || configValue === 'true';
 };
+
+// A store sets a key as soon as its value is defined, empty values included, like nconf.get
+export const isConfKeyDefined = (key, stores = nconf.stores) => Object.values(stores).some((s) => s.get(key) !== undefined);
+
+// A renamed setting keeps its former name as an alias. Stores are read in nconf priority order
+// (environment, command line, configuration file, default.json): the first store setting either name
+// decides, and the new name wins inside a same store.
+export const resolveRenamedConfKey = (key, legacyKey, stores = nconf.stores) => {
+  const store = Object.values(stores).find((s) => s.get(key) !== undefined || s.get(legacyKey) !== undefined);
+  return store && store.get(key) === undefined ? legacyKey : key;
+};
+
+// Object storage configuration, `s3` section. The former `minio` section is read as an alias.
+export const storageConfKey = (name) => resolveRenamedConfKey(`s3:${name}`, `minio:${name}`);
 
 // Environment from NODE_ENV environment variable
 const envSeparator = '__';
@@ -144,6 +159,12 @@ export const AUTH_PAYLOAD_BODY_SIZE = nconf.get('app:auth_payload_body_size') ??
 const appLogLevel = nconf.get('app:app_logs:logs_level');
 const appLogFileTransport = booleanConf('app:app_logs:logs_files', true);
 const appLogConsoleTransport = booleanConf('app:app_logs:logs_console', true);
+// Console logs default to JSON for log collectors, and to a human-readable format for a developer watching a terminal
+const defaultConsoleFormat = DEV_MODE && (process.stdout.isTTY || process.env.WATCH_STDOUT_IS_TTY === 'true') ? 'pretty' : 'json';
+const createConsoleTransport = (formatKey) => {
+  const consoleFormat = nconf.get(formatKey) ?? defaultConsoleFormat;
+  return new winston.transports.Console(consoleFormat === 'pretty' ? { format: prettyConsoleFormat } : {});
+};
 export const appLogLevelMaxDepthSize = nconf.get('app:app_logs:control:max_depth_size') ?? 10;
 export const appLogLevelMaxDepthKeys = nconf.get('app:app_logs:control:max_depth_keys') ?? 100;
 export const appLogLevelMaxArraySize = nconf.get('app:app_logs:control:max_array_size') ?? 50;
@@ -242,7 +263,7 @@ if (appLogFileTransport) {
   );
 }
 if (appLogConsoleTransport) {
-  appLogTransports.push(new winston.transports.Console());
+  appLogTransports.push(createConsoleTransport('app:app_logs:logs_console_format'));
 }
 
 const migrationLogger = winston.createLogger({
@@ -283,7 +304,7 @@ if (auditLogFileTransport) {
   );
 }
 if (auditLogConsoleTransport) {
-  auditLogTransports.push(new winston.transports.Console());
+  auditLogTransports.push(createConsoleTransport('app:audit_logs:logs_console_format'));
 }
 const auditLogger = winston.createLogger({
   level: 'info',
@@ -334,9 +355,9 @@ export const logS3Debug = {
 };
 
 export const logMigration = {
-  info: (message) => migrationLogger.log('info', message),
-  warn: (message) => migrationLogger.log('warn', message),
-  error: (message) => migrationLogger.log('error', message),
+  info: (message) => migrationLogger.log('info', message, { version: PLATFORM_VERSION }),
+  warn: (message) => migrationLogger.log('warn', message, { version: PLATFORM_VERSION }),
+  error: (message) => migrationLogger.log('error', message, { version: PLATFORM_VERSION }),
 };
 
 export const logApp = {
@@ -565,6 +586,8 @@ export const ENABLED_DEMO_MODE = booleanConf('demo_mode', false);
 export const PLAYGROUND_INTROSPECTION_DISABLED = DEV_MODE ? false : (!ENABLED_UI || booleanConf('app:graphql:playground:force_disabled_introspection', true));
 export const PLAYGROUND_ENABLED = ENABLED_UI && booleanConf('app:graphql:playground:enabled', !GRAPHQL_SECURE_BY_DEFAULT);
 export const GRAPHQL_ARMOR_DISABLED = booleanConf('app:graphql:armor_protection:disabled', !GRAPHQL_SECURE_BY_DEFAULT);
+// Apollo CSRF prevention, on the HTTP endpoint only (not the WebSocket endpoint)
+export const GRAPHQL_CSRF_PREVENTION_ENABLED = booleanConf('app:graphql:csrf_prevention:enabled', GRAPHQL_SECURE_BY_DEFAULT);
 
 // Default activated managers
 export const ENABLED_TRACING = booleanConf('app:telemetry:tracing:enabled', false);
@@ -578,6 +601,7 @@ export const ENABLED_FILE_INDEX_MANAGER = booleanConf('file_index_manager:enable
 export const ENABLED_EXPIRED_MANAGER = booleanConf('expiration_scheduler:enabled', false);
 export const ENABLED_TASK_SCHEDULER = booleanConf('task_scheduler:enabled', false);
 export const ENABLED_SYNC_MANAGER = booleanConf('sync_manager:enabled', false);
+export const ENABLED_SYNC_MANAGER_FILE_REFERENCE_MODE = booleanConf('sync_manager:file_reference_mode_enabled', false);
 export const ENABLED_INGESTION_MANAGER = booleanConf('ingestion_manager:enabled', false);
 export const ENABLED_RULE_ENGINE = booleanConf('rule_engine:enabled', false);
 export const ENABLED_HISTORY_MANAGER = booleanConf('history_manager:enabled', false);
@@ -622,14 +646,6 @@ export const ENABLED_FEATURE_FLAGS = nconf.get('app:enabled_dev_features') ?? []
 export const FEATURE_FLAG_ALL = '*';
 export const isFeatureEnabled = (feature) => ENABLED_FEATURE_FLAGS.includes(FEATURE_FLAG_ALL) || ENABLED_FEATURE_FLAGS.includes(feature);
 
-// Local authentication lockout policy feature flag (use isFeatureEnabled(LOCAL_AUTH_LOCKOUT_FEATURE_FLAG) to check activation)
-export const LOCAL_AUTH_LOCKOUT_FEATURE_FLAG = 'LOCAL_AUTH_LOCKOUT';
-
-// Extended workflow engine/UI feature flag (use isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG) to
-// check activation). When disabled, only DraftWorkspace uses the workflow engine and UI; other
-// entity types with a published WorkflowDefinition behave as before this change.
-export const ENTITIES_WORKFLOW_FEATURE_FLAG = 'ENTITIES_WORKFLOW';
-
 // Connector versions decoupled from the platform version (use isFeatureEnabled(DECOUPLING_VERSIONS_FEATURE_FLAG)
 // to check activation): remote catalog synchronization and connector update detection.
 export const DECOUPLING_VERSIONS_FEATURE_FLAG = 'DECOUPLING_VERSIONS';
@@ -641,13 +657,37 @@ export const INGESTION_HEALTH_FEATURE_FLAG = 'INGESTION_HEALTH';
 // to check activation)
 export const CONFIG_PRESET_FEATURE_FLAG = 'CONFIG_PRESET';
 
+// Configuration presets added after the first version (the overview layouts, the dissemination lists, the workflows): their families are neither exported nor imported
+// without the flag (use isFeatureEnabled(CONFIG_PRESET_V2_FEATURE_FLAG) to check activation)
+export const CONFIG_PRESET_V2_FEATURE_FLAG = 'CONFIG_PRESET_V2';
+
 // Skip the import of entities unchanged since the last import by the same user
 // (use isFeatureEnabled(INGESTION_DEDUPLICATION_FEATURE_FLAG) to check activation)
 export const INGESTION_DEDUPLICATION_FEATURE_FLAG = 'INGESTION_DEDUPLICATION';
 
-// Logout a session once its last browser tab is closed, until its Phase 2 (shared presence) and Phase 3 (hardening)
-// (use isFeatureEnabled(SESSION_PRESENCE_FEATURE_FLAG) to check activation)
-export const SESSION_PRESENCE_FEATURE_FLAG = 'SESSION_PRESENCE';
+// XTM counterparts: the XTM emblem, its surface and the list-row marks, and every counterpart call to another product
+// (use isFeatureEnabled(XTM_COUNTERPARTS_FEATURE_FLAG) to check activation)
+export const XTM_COUNTERPARTS_FEATURE_FLAG = 'XTM_COUNTERPARTS';
+
+// Merge entities of different types of the same group and change an entity's type in place
+// (use isFeatureEnabled(CROSS_TYPE_MERGE_FEATURE_FLAG) to check activation)
+export const CROSS_TYPE_MERGE_FEATURE_FLAG = 'CROSS_TYPE_MERGE';
+
+// Merge labels in bulk, including labels applied millions of times
+// (use isFeatureEnabled(LABEL_MERGE_FEATURE_FLAG) to check activation)
+export const LABEL_MERGE_FEATURE_FLAG = 'LABEL_MERGE';
+
+// Asynchronous translog durability of the platform indices (use isFeatureEnabled(ES_TRANSLOG_ASYNC_FEATURE_FLAG)
+// to check activation): asks for 'async' instead of the Elasticsearch default 'request', which the platform
+// keeps otherwise. Elasticsearch only.
+export const ES_TRANSLOG_ASYNC_FEATURE_FLAG = 'ES_TRANSLOG_ASYNC';
+
+// "Start an investigation" from the selection toolbar of lists (front end only, checked with isFeatureEnable)
+export const INVESTIGATION_FROM_SELECTION_FEATURE_FLAG = 'INVESTIGATION_FROM_SELECTION';
+
+// Saved columns of the entity lists (DataTable): the attributes users add as columns, kept in a private view per list
+// (use isFeatureEnabled(DATATABLE_COLUMNS_FEATURE_FLAG) to check activation)
+export const DATATABLE_COLUMNS_FEATURE_FLAG = 'DATATABLE_COLUMNS';
 
 export const REDIS_PREFIX = nconf.get('redis:namespace') ? `${nconf.get('redis:namespace')}:` : '';
 export const TOPIC_PREFIX = `${REDIS_PREFIX}_OPENCTI_DATA_`;

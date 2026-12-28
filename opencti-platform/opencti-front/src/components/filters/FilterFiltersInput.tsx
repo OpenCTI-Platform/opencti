@@ -1,12 +1,9 @@
 import React, { FunctionComponent, useEffect, useRef } from 'react';
-import Filters from '@components/common/lists/Filters';
-import Box from '@mui/material/Box';
 import { Filter, FilterGroup, handleFilterHelpers } from '../../utils/filters/filtersHelpers-types';
 import { emptyFilterGroup, isFilterGroupNotEmptyShallow, sanitizeFiltersStructure, useAvailableFilterKeysForEntityTypes } from '../../utils/filters/filtersUtils';
 import useFiltersState from '../../utils/filters/useFiltersState';
-import FilterIconButton from '../FilterIconButton';
-import { useTheme } from '@mui/material/styles';
 import { WidgetHost } from '../../utils/widget/widget';
+import FiltersWithIconButton from './FiltersWithIconButton';
 
 const STIX_CORE_OBJECT_TYPES = ['Stix-Core-Object'];
 // dynamicRegardingOf can also target external references (via the 'external-reference' relationship type)
@@ -31,7 +28,6 @@ const FilterFiltersInput: FunctionComponent<BasicFilterInputProps> = ({
   host,
   disabled = false,
 }) => {
-  const theme = useTheme();
   const entityTypes = filterKey === 'dynamicRegardingOf' ? DYNAMIC_REGARDING_OF_TYPES : STIX_CORE_OBJECT_TYPES;
   const availableFilterKeys = useAvailableFilterKeysForEntityTypes(entityTypes);
   const [filters, filterHelpers] = useFiltersState(filterValues ?? emptyFilterGroup);
@@ -64,33 +60,19 @@ const FilterFiltersInput: FunctionComponent<BasicFilterInputProps> = ({
     handleFiltersChange(filters);
   }, [filters]);
   return (
-    <>
-      <Box sx={{
-        paddingTop: 1,
-        display: 'flex',
-        alignItems: 'center',
-        gap: theme.spacing(1),
-      }}
-      >
-        <Filters
-          availableFilterKeys={availableFilterKeys}
-          helpers={filterHelpers}
-          searchContext={{ entityTypes }}
-          disabled={disabled}
-          disableAddFilterGroup
-          expandAddFilter
-        />
-      </Box>
-      <FilterIconButton
-        filters={filters}
-        helpers={filterHelpers}
-        availableFilterKeys={availableFilterKeys}
-        redirection
-        entityTypes={entityTypes}
-        searchContext={{ entityTypes }}
-        host={host}
-      />
-    </>
+    <FiltersWithIconButton
+      filters={filters}
+      helpers={filterHelpers}
+      availableFilterKeys={availableFilterKeys}
+      redirection
+      entityTypes={entityTypes}
+      searchContext={{ entityTypes }}
+      host={host}
+      disabled={disabled}
+      disableAddFilterGroup
+      expandAddFilter
+      sx={{ paddingTop: 1, marginBottom: 0 }}
+    />
   );
 };
 

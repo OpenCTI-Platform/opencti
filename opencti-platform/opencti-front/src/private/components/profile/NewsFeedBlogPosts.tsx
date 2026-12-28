@@ -104,7 +104,7 @@ const NewsFeedBlogPostsComponent: FunctionComponent<NewsFeedBlogPostsComponentPr
         <DataTableSearchEmptyState rawSearchTerm={undefined} />
       ) : (
         // 3 cards per row at most, fewer when the page is too narrow to keep the cards readable
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(max(320px, calc((100% - 48px) / 3)), 1fr))', gap: 24 }}>
+        <div data-testid="news-feed-blog-posts" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(max(320px, calc((100% - 48px) / 3)), 1fr))', gap: 24 }}>
           {blogPosts.map((blogPost) => (
             <NewsFeedBlogPostCard key={blogPost.id} item={blogPost} />
           ))}

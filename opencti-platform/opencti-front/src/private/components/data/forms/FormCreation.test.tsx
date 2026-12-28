@@ -110,6 +110,23 @@ describe('FormCreation', () => {
     expect(handleClose).toHaveBeenCalled();
   });
 
+  it('hands the id of the created form to onCreated, after closing', async () => {
+    const calls: string[] = [];
+    const onCreated = vi.fn((id: string) => calls.push(`created ${id}`));
+    const { user, handleClose } = renderFormCreation({ onCreated });
+    handleClose.mockImplementation(() => calls.push('close'));
+
+    act(() => lastFormSchemaEditorProps?.onChange?.(validFormBuilderData));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'My form');
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(mockCommitMutation).toHaveBeenCalled());
+    const call = mockCommitMutation.mock.lastCall?.[0];
+    act(() => call.onCompleted({ formAdd: { id: 'form-1', name: 'My form' } }));
+    expect(onCreated).toHaveBeenCalledWith('form-1');
+    expect(calls).toEqual(['close', 'created form-1']);
+  });
+
   it('reports an error and re-enables submission when the mutation fails', async () => {
     const { user } = renderFormCreation();
 

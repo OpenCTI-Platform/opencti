@@ -104,9 +104,21 @@ describe('CustomFieldInput design-system controls', () => {
     await user.type(input, 'Second');
     await user.keyboard('{ArrowDown}{Enter}');
     expect(onSubmit).toHaveBeenLastCalledWith(['First', 'Second']);
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear' }));
     expect(onSubmit).toHaveBeenLastCalledWith([]);
+  });
+
+  it('keeps the multi-select list open between picks and submits each one', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<ControlledField type="multi_select" initialValue={[]} onSubmit={onSubmit} />);
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    await user.click(screen.getByRole('option', { name: 'First' }));
+    expect(onSubmit).toHaveBeenLastCalledWith(['First']);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: 'Second' }));
+    expect(onSubmit).toHaveBeenLastCalledWith(['First', 'Second']);
+    expect(onSubmit).toHaveBeenCalledTimes(2);
   });
 
   it('does not submit arbitrary search text as a multi-select value', async () => {

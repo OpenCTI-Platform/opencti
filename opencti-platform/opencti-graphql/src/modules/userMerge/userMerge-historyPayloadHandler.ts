@@ -1,13 +1,11 @@
-import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY, ENTITY_TYPE_PIR_HISTORY } from '../../schema/internalObject';
+import { ENTITY_TYPE_HISTORY, HISTORY_ENTITY_TYPES } from '../../schema/internalObject';
 import { DatabaseError } from '../../config/errors';
 import { userMergeBulkRewrite, userMergeBulkUpdate, userMergeRefresh, userMergeScanPagesForRewrite } from './userMerge-bulk';
 import type { UserMergeHandler, UserMergeHandlerContext, UserMergeHandlerPlan, UserMergePlannedChange } from './userMerge-handler';
 import { USER_MERGE_TARGET_INDICES } from './userMerge-handler';
-import { remapUserInJsonValue } from './userMerge-jsonRemap';
+import { rewriteMergedIdInJsonValue } from '../merge/merge-json-remap';
 
 export const USER_MERGE_HISTORY_PAYLOAD_HANDLER = 'history-context-data-payload';
-
-const HISTORY_ENTITY_TYPES = [ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY, ENTITY_TYPE_PIR_HISTORY];
 
 const REGISTER_ROW = 'history.context-data-payload';
 
@@ -197,7 +195,7 @@ export const userMergeRewriteHistoryChanges = (changes: unknown, sourceId: strin
   if (!Array.isArray(changes)) {
     return null;
   }
-  const values = remapUserInJsonValue(changes, sourceId, targetId);
+  const values = rewriteMergedIdInJsonValue(changes, sourceId, targetId);
   const labels = rewriteChangeLabels(values.payload, sourceId, targetId);
   return values.changed || labels.changed ? labels.value as unknown[] : null;
 };

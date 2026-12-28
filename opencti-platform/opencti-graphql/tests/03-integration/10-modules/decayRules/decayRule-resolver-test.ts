@@ -5,7 +5,8 @@ import { queryAsAdmin } from '../../../utils/testQueryHelper';
 import { ENTITY_BANK_ACCOUNT, ENTITY_EMAIL_ADDR, ENTITY_EMAIL_MESSAGE, ENTITY_IPV6_ADDR, ENTITY_SOFTWARE } from '../../../../src/schema/stixCyberObservable';
 import { BUILT_IN_DECAY_RULE_IP_URL, checkDecayRules, type DecayRuleConfiguration, FALLBACK_DECAY_RULE, initDecayRules } from '../../../../src/modules/decayRule/decayRule-domain';
 import type { AuthContext } from '../../../../src/types/user';
-import { queryAsAdminWithSuccess, queryAsUserIsExpectedForbidden } from '../../../utils/testQueryHelper';
+import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUserIsExpectedForbidden } from '../../../utils/testQueryHelper';
+import { UNSUPPORTED_ERROR } from '../../../../src/config/errors';
 import type { BasicStoreEntityDecayRule } from '../../../../src/modules/decayRule/decayRule-types';
 import { logApp } from '../../../../src/config/conf';
 import type { BasicNodeEdge } from '../../../../src/types/store';
@@ -453,5 +454,114 @@ describe('DecayRule rights management checks', () => {
       query: DELETE_QUERY,
       variables: { id: 'dummy-id' },
     });
+  });
+});
+
+describe('DecayRule filters validation', () => {
+  const PATCH_QUERY = gql`
+    mutation decayRuleFieldPatch($id: ID!, $input: [EditInput!]!) {
+      decayRuleFieldPatch(id: $id, input: $input) {
+        id
+        decay_filters
+      }
+    }
+  `;
+  // name is an attribute of an indicator, but stix filtering, used to select the decay rule of an indicator, does not support it
+  const UNSUPPORTED_KEY_FILTERS = JSON.stringify({
+    mode: 'and',
+    filters: [{ key: ['name'], operator: 'eq', values: ['my indicator'], mode: 'or' }],
+    filterGroups: [],
+  });
+  const SUPPORTED_KEY_FILTERS = JSON.stringify({
+    mode: 'and',
+    filters: [{ key: ['pattern_type'], operator: 'eq', values: ['stix'], mode: 'or' }],
+    filterGroups: [],
+  });
+  const decayRuleInput = (decay_filters: string) => ({
+    input: {
+      active: false,
+      decay_lifetime: 30,
+      decay_filters,
+      decay_points: [],
+      decay_pound: 1,
+      decay_revoke_score: 0,
+      name: 'decay rule filters validation',
+      order: 1,
+    },
+  });
+  let decayRuleId = '';
+
+  it('should not create a DecayRule on a filter key stix filtering does not support', async () => {
+    await queryAsAdminWithError(
+      { query: CREATE_QUERY, variables: decayRuleInput(UNSUPPORTED_KEY_FILTERS) },
+      'Stix filtering is not compatible with the provided filter key',
+      UNSUPPORTED_ERROR,
+    );
+  });
+
+  it('should not create a DecayRule on a filter key stix filtering does not support, inside a filter group', async () => {
+    const nestedFilters = JSON.stringify({ mode: 'and', filters: [], filterGroups: [JSON.parse(UNSUPPORTED_KEY_FILTERS)] });
+    await queryAsAdminWithError(
+      { query: CREATE_QUERY, variables: decayRuleInput(nestedFilters) },
+      'Stix filtering is not compatible with the provided filter key',
+      UNSUPPORTED_ERROR,
+    );
+  });
+
+  it('should not create a DecayRule on an empty filter group in an incorrect format', async () => {
+    const incorrectEmptyFilters = JSON.stringify({ mode: 'xor', filters: [], filterGroups: [] });
+    await queryAsAdminWithError(
+      { query: CREATE_QUERY, variables: decayRuleInput(incorrectEmptyFilters) },
+      'Incorrect filters format',
+      UNSUPPORTED_ERROR,
+    );
+  });
+
+  it('should create a DecayRule on a filter key stix filtering supports', async () => {
+    const created = await queryAsAdminWithSuccess({ query: CREATE_QUERY, variables: decayRuleInput(SUPPORTED_KEY_FILTERS) });
+    decayRuleId = created.data?.decayRuleAdd.id;
+    expect(decayRuleId).toBeDefined();
+  });
+
+  it('should not patch the DecayRule filters to a filter key stix filtering does not support', async () => {
+    await queryAsAdminWithError(
+      { query: PATCH_QUERY, variables: { id: decayRuleId, input: { key: 'decay_filters', value: [UNSUPPORTED_KEY_FILTERS] } } },
+      'Stix filtering is not compatible with the provided filter key',
+      UNSUPPORTED_ERROR,
+    );
+    const read = await queryAsAdminWithSuccess({ query: DECAY_RULE_READ_QUERY, variables: { id: decayRuleId } });
+    expect(read.data?.decayRule.decay_filters).toBe(SUPPORTED_KEY_FILTERS);
+  });
+
+  it('should not patch the DecayRule filters when one of several decay_filters edits is not supported', async () => {
+    await queryAsAdminWithError(
+      {
+        query: PATCH_QUERY,
+        variables: {
+          id: decayRuleId,
+          input: [
+            { key: 'decay_filters', value: [SUPPORTED_KEY_FILTERS] },
+            { key: 'decay_filters', value: [UNSUPPORTED_KEY_FILTERS] },
+          ],
+        },
+      },
+      'Stix filtering is not compatible with the provided filter key',
+      UNSUPPORTED_ERROR,
+    );
+    const read = await queryAsAdminWithSuccess({ query: DECAY_RULE_READ_QUERY, variables: { id: decayRuleId } });
+    expect(read.data?.decayRule.decay_filters).toBe(SUPPORTED_KEY_FILTERS);
+  });
+
+  it('should patch the DecayRule filters to empty filters', async () => {
+    const emptyFilters = JSON.stringify({ mode: 'and', filters: [], filterGroups: [] });
+    const patched = await queryAsAdminWithSuccess({
+      query: PATCH_QUERY,
+      variables: { id: decayRuleId, input: { key: 'decay_filters', value: [emptyFilters] } },
+    });
+    expect(patched.data?.decayRuleFieldPatch.decay_filters).toBe(emptyFilters);
+  });
+
+  it('should delete the DecayRule', async () => {
+    await queryAsAdminWithSuccess({ query: DELETE_QUERY, variables: { id: decayRuleId } });
   });
 });

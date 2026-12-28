@@ -107,6 +107,7 @@ const CoverageDetailsStep = ({
           <Field
             component={CoverageInformationField}
             name="coverage_information"
+            required
           />
           <Field
             component={TextField}

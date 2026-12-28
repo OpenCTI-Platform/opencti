@@ -19,6 +19,7 @@ import FormButtonContainer from '@common/form/FormButtonContainer';
 const IngestionTaxiiCollectionCreationMutation = graphql`
   mutation IngestionTaxiiCollectionCreationMutation($input: IngestionTaxiiCollectionAddInput!) {
     ingestionTaxiiCollectionAdd(input: $input) {
+      id
       ...IngestionTaxiiCollectionLine_node
     }
   }
@@ -42,7 +43,7 @@ const CreateIngestionTaxiiCollectionControlledDial = (props) => (
 const IngestionTaxiiCollectionCreation = (props) => {
   // importedInput carries prefilled values coming from a configuration import
   // (JSON file upload); user and authorized members stay platform-specific.
-  const { t, open, handleClose, importedInput, drawerSettings } = props;
+  const { t, open, handleClose, onCreated, importedInput, drawerSettings } = props;
 
   const onSubmit = (values, { setSubmitting, resetForm }) => {
     const authorized_members = values.authorized_members.map(({ value }) => ({
@@ -70,9 +71,12 @@ const IngestionTaxiiCollectionCreation = (props) => {
         );
       },
       setSubmitting,
-      onCompleted: () => {
+      onCompleted: (response) => {
         setSubmitting(false);
         resetForm();
+        // onCreated receives the id of the created feed, once the creation drawer has closed.
+        const createdId = response?.ingestionTaxiiCollectionAdd?.id;
+        if (createdId) onCreated?.(createdId);
       },
     });
   };
@@ -161,6 +165,7 @@ IngestionTaxiiCollectionCreation.propTypes = {
   t: PropTypes.func,
   open: PropTypes.bool,
   handleClose: PropTypes.func,
+  onCreated: PropTypes.func,
   importedInput: PropTypes.object,
   drawerSettings: PropTypes.object,
 };

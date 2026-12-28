@@ -19,6 +19,7 @@ export const connectorsListQuery = graphql`
       manager_contract_excerpt {
         title
         slug
+        error_observability
       }
     }
   }

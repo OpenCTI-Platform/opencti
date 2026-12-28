@@ -70,6 +70,13 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
     case 'Fintel design name already exists': return t_i18n('Fintel design name already exists');
     case 'The logo of the fintel design is too large': return t_i18n('The logo of the fintel design is too large');
     case 'The logo of the fintel design is not a supported image': return t_i18n('The logo of the fintel design is not a supported image');
+    case 'The standard id of the fintel template does not match its id': return t_i18n('The standard id of the fintel template does not match its id');
+    case 'Fintel template already exists': return t_i18n('Fintel template already exists');
+    case 'Fintel template name already exists': return t_i18n('Fintel template name already exists');
+    case 'A template with the same name already exists in its entity type': return t_i18n('A template with the same name already exists in its entity type');
+    case 'The entity type of the fintel template cannot change': return t_i18n('The entity type of the fintel template cannot change');
+    case 'FINTEL templates are not available for this entity type': return t_i18n('FINTEL templates are not available for this entity type');
+    case 'The filters of the widgets are malformed': return t_i18n('The filters of the widgets are malformed');
     case 'The standard id of the role does not match its name': return t_i18n('The standard id of the role does not match its name');
     case 'Role already exists': return t_i18n('Role already exists');
     case 'Role name already exists': return t_i18n('Role name already exists');
@@ -92,6 +99,30 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
     case 'Requires the right to manage the sensitive configuration': return t_i18n('Requires the right to manage the sensitive configuration');
     case 'The Administrators group keeps the Administrator role': return t_i18n('The Administrators group keeps the Administrator role');
     case 'Requires Enterprise Edition': return t_i18n('Requires Enterprise Edition');
+    case 'Several dissemination lists have this name': return t_i18n('Several dissemination lists have this name');
+    case 'Another dissemination list of the bundle has this name': return t_i18n('Another dissemination list of the bundle has this name');
+    case 'Dissemination list already exists': return t_i18n('Dissemination list already exists');
+    case 'Dissemination list name already exists': return t_i18n('Dissemination list name already exists');
+    case 'Several saved filters have this name': return t_i18n('Several saved filters have this name');
+    case 'Another saved filter of the bundle has this name': return t_i18n('Another saved filter of the bundle has this name');
+    case 'Saved filter already exists': return t_i18n('Saved filter already exists');
+    case 'Saved filter name already exists': return t_i18n('Saved filter name already exists');
+    case 'Dashboard variables cannot be used in a saved filter': return t_i18n('Dashboard variables cannot be used in a saved filter');
+    case 'Imported inactive: enable it manually': return t_i18n('Imported inactive: enable it manually');
+    case 'Overwritten and deactivated: enable it manually': return t_i18n('Overwritten and deactivated: enable it manually');
+    case 'A built-in decay rule cannot be overwritten': return t_i18n('A built-in decay rule cannot be overwritten');
+    case 'Several decay rules have this name': return t_i18n('Several decay rules have this name');
+    case 'Another decay rule of the bundle has this name': return t_i18n('Another decay rule of the bundle has this name');
+    case 'Decay rule already exists': return t_i18n('Decay rule already exists');
+    case 'Decay rule name already exists': return t_i18n('Decay rule name already exists');
+    case 'Several decay exclusion rules have this name': return t_i18n('Several decay exclusion rules have this name');
+    case 'Another decay exclusion rule of the bundle has this name': return t_i18n('Another decay exclusion rule of the bundle has this name');
+    case 'Decay exclusion rule already exists': return t_i18n('Decay exclusion rule already exists');
+    case 'Decay exclusion rule name already exists': return t_i18n('Decay exclusion rule name already exists');
+    case 'Several form intakes have this name': return t_i18n('Several form intakes have this name');
+    case 'Another form intake of the bundle has this name': return t_i18n('Another form intake of the bundle has this name');
+    case 'Form intake already exists': return t_i18n('Form intake already exists');
+    case 'Groups, markings or labels not found are left out of the form': return t_i18n('Groups, markings or labels not found are left out of the form');
     case 'The password policy cannot be satisfied: its maximum length is below what its other rules require':
       return t_i18n('The password policy cannot be satisfied: its maximum length is below what its other rules require');
     case 'Connector already exists': return t_i18n('Connector already exists');
@@ -101,10 +132,30 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
     case 'You have not defined a default group for ingestion users': return t_i18n('You have not defined a default group for ingestion users');
     case 'Service account not found': return t_i18n('Service account not found');
     case 'The confidence level of the service account is not changed': return t_i18n('The confidence level of the service account is not changed');
+    case 'Playbook already exists': return t_i18n('Playbook already exists');
+    case 'Playbook name already exists': return t_i18n('Playbook name already exists');
+    case 'Several playbooks have this name: import it as a copy': return t_i18n('Several playbooks have this name: import it as a copy');
+    case 'Running: the new definition applies at once': return t_i18n('Running: the new definition applies at once');
     case 'Feed already exists': return t_i18n('Feed already exists');
     case 'Feed name already exists': return t_i18n('Feed name already exists');
     case 'Several feeds have this name: import it as a copy': return t_i18n('Several feeds have this name: import it as a copy');
     default: break;
+  }
+  const missingUsers = reason.match(/^Users not found: (.+)$/)?.[1];
+  if (missingUsers) {
+    return t_i18n('Users not found: {users}', { values: { users: missingUsers } });
+  }
+  const missingReferences = reason.match(/^References not found: (.+)$/)?.[1];
+  if (missingReferences) {
+    return t_i18n('References not found: {references}', { values: { references: missingReferences } });
+  }
+  const emptiedAccessRestrictions = reason.match(/^Access restrictions left empty: (.+)$/)?.[1];
+  if (emptiedAccessRestrictions) {
+    return t_i18n('Access restrictions left empty: {nodes}', { values: { nodes: emptiedAccessRestrictions } });
+  }
+  const runAsReset = reason.match(/^Run as reset to (.+)$/)?.[1];
+  if (runAsReset) {
+    return t_i18n('Run as reset to {name}', { values: { name: runAsReset } });
   }
   const mainOrganization = reason.match(/^Sets the main organization: (.+)$/)?.[1];
   if (mainOrganization) {
@@ -142,6 +193,18 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
   if (createdJsonMapper) {
     return t_i18n('JSON mapper created: {name}', { values: { name: createdJsonMapper } });
   }
+  const recentVersion = reason.match(/^Exported from a more recent platform: (.+)$/)?.[1];
+  if (recentVersion) {
+    return t_i18n('Exported from a more recent platform: {version}', { values: { version: recentVersion } });
+  }
+  const unsupportedVersion = reason.match(/^Exported from a version that is no longer supported: (.+) \(minimum (.+)\)$/);
+  if (unsupportedVersion) {
+    return t_i18n('Exported from a version that is no longer supported: {version} (minimum {minimum})', { values: { version: unsupportedVersion[1], minimum: unsupportedVersion[2] } });
+  }
+  const unreadableVersion = reason.match(/^Unreadable version: (.+)$/)?.[1];
+  if (unreadableVersion) {
+    return t_i18n('Unreadable version: {version}', { values: { version: unreadableVersion } });
+  }
   const unavailableConnector = reason.match(/^Connector not available on this platform: (.+)$/)?.[1];
   if (unavailableConnector) {
     return t_i18n('Connector not available on this platform: {image}', { values: { image: unavailableConnector } });
@@ -161,6 +224,14 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
   const missingDashboard = reason.match(/^Default dashboard not found: (.+)$/)?.[1];
   if (missingDashboard) {
     return t_i18n('Default dashboard not found: {name}', { values: { name: missingDashboard } });
+  }
+  const missingFilterValues = reason.match(/^Filter values not found, kept as they are: (.+)$/)?.[1];
+  if (missingFilterValues) {
+    return t_i18n('Filter values not found, kept as they are: {ids}', { values: { ids: missingFilterValues } });
+  }
+  const missingMembers = reason.match(/^Members not found, left out: (.+)$/)?.[1];
+  if (missingMembers) {
+    return t_i18n('Members not found, left out: {ids}', { values: { ids: missingMembers } });
   }
   const unknownCapabilities = reason.match(/^Unknown capabilities: (.+)$/)?.[1];
   if (unknownCapabilities) {

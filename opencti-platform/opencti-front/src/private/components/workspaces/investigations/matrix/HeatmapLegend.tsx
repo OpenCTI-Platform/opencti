@@ -26,7 +26,8 @@ const HeatmapLegend = ({ max }: { max: number }) => {
           />
         ))}
       </span>
-      <Text variant="content-caption">{max}</Text>
+      {/* Three digits wide (tabular digits are 0.6 em or less): a filter changing the highest score moves nothing after the legend. */}
+      <Text variant="content-caption" style={{ minWidth: '1.8em', fontVariantNumeric: 'tabular-nums' }}>{max}</Text>
     </div>
   );
 };

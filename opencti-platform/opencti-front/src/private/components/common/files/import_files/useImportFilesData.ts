@@ -6,8 +6,7 @@ import type { ImportFilesContextQuery } from './__generated__/ImportFilesContext
 /**
  * Thin wrapper around usePreloadedQuery for the ImportFilesContext query.
  *
- * Extracted into its own hook so tests can mock it without having to mock
- * 'react-relay' directly (which causes worker timeouts via vite-plugin-relay).
+ * Extracted into its own hook so tests can mock it without mocking 'react-relay'.
  */
 const useImportFilesData = (queryRef: PreloadedQuery<ImportFilesContextQuery>) => {
   return usePreloadedQuery<ImportFilesContextQuery>(importFilesQuery, queryRef);

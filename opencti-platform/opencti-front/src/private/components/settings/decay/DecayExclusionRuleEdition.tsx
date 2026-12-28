@@ -5,10 +5,8 @@ import Drawer from '@components/common/drawer/Drawer';
 import { Field, Form, Formik, FormikConfig } from 'formik';
 import * as Yup from 'yup';
 import { DecayExclusionRules_node$data } from '@components/settings/decay/__generated__/DecayExclusionRules_node.graphql';
-import Box from '@mui/material/Box';
 import Alert from 'src/components/Alert';
-import Filters from '@components/common/lists/Filters';
-import FilterIconButton from 'src/components/FilterIconButton';
+import FiltersWithIconButton from 'src/components/filters/FiltersWithIconButton';
 import useFiltersState from 'src/utils/filters/useFiltersState';
 import { deserializeFilterGroupForFrontend, emptyFilterGroup, serializeFilterGroupForBackend } from 'src/utils/filters/filtersUtils';
 import { FilterGroup } from 'src/utils/filters/filtersHelpers-types';
@@ -18,7 +16,6 @@ import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import MarkdownField from '../../../../components/fields/markdownField/MarkdownField';
 import TextField from '../../../../components/TextField';
 import { useDecayFilterKeys } from './utils/enabledFilters';
-import { useTheme } from '@mui/material/styles';
 
 export const decayExclusionRuleEditionFieldPatch = graphql`
   mutation DecayExclusionRuleEditionFieldPatchMutation($id: ID!, $input: [EditInput!]!) {
@@ -49,7 +46,6 @@ const decayExclusionRuleEditionValidator = (t: (value: string) => string) => {
 
 const DecayExclusionRuleEdition = ({ data, isOpen, onClose }: DecayExclusionRuleEditionProps) => {
   const { t_i18n } = useFormatter();
-  const theme = useTheme();
   const decayFilterKeys = useDecayFilterKeys();
   const [filters, filterHelpers] = useFiltersState(
     deserializeFilterGroupForFrontend(data.decay_exclusion_filters) ?? emptyFilterGroup,
@@ -132,24 +128,14 @@ const DecayExclusionRuleEdition = ({ data, isOpen, onClose }: DecayExclusionRule
                 rows={2}
                 style={{ marginTop: 20 }}
               />
-              <Box sx={{
-                paddingTop: '20px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: theme.spacing(1),
-                marginBottom: theme.spacing(1),
-              }}
-              >
-                <Filters
-                  availableFilterKeys={decayFilterKeys}
-                  helpers={filterHelpers}
-                  searchContext={{ entityTypes: ['Indicator'] }}
-                />
-              </Box>
-              <FilterIconButton
+              <FiltersWithIconButton
                 filters={filters}
                 helpers={filterHelpers}
+                availableFilterKeys={decayFilterKeys}
+                keepDeletedCustomFieldFilters
+                entityTypes={['Indicator']}
                 searchContext={{ entityTypes: ['Indicator'] }}
+                sx={{ paddingTop: '20px' }}
               />
               <div style={{ marginTop: 20, textAlign: 'right' }}>
                 <Button

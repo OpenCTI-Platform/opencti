@@ -8,6 +8,9 @@ import {
   batchRolesForUsers,
   batchUserEffectiveConfidenceLevel,
   batchUserTokens,
+  extractTokenFromBearer,
+  isLocalPasswordSession,
+  isPasswordExpired,
 } from '../modules/user/user-domain';
 import { isNotEmptyField } from '../database/utils';
 import { logApp } from '../config/conf';
@@ -73,6 +76,10 @@ const createRequestAbortSignal = (req, res) => {
   return abortController.signal;
 };
 
+// Execution-context name of the GraphQL API (see httpGraphqlContext), the only entry point
+// a session may use while its login is not completed
+export const GRAPHQL_CONTEXT_NAME = 'api';
+
 export const createAuthenticatedContext = async (req, res, contextName) => {
   const executeContext = executionContext(contextName);
   const requestAbortSignal = createRequestAbortSignal(req, res);
@@ -88,7 +95,23 @@ export const createAuthenticatedContext = async (req, res, contextName) => {
   // region handle user
   try {
     const user = await authenticateUserFromRequest(executeContext, req);
-    if (user) {
+    // A bearer token authenticates on its own, without the session; the session is then not the request's credential
+    const userWithSession = isNotEmptyField(req.session?.user) && !extractTokenFromBearer(req.headers.authorization);
+    // A session opened with an expired password can only be used to change it
+    const passwordChangeRequired = !!user && userWithSession && isPasswordExpired(user, { localPassword: isLocalPasswordSession(req.session) });
+    executeContext.password_change_required = passwordChangeRequired;
+    // Outside the GraphQL API, a session that must change its expired password is handled as not authenticated
+    const refusedUntilPasswordChange = passwordChangeRequired && contextName !== GRAPHQL_CONTEXT_NAME;
+    if (refusedUntilPasswordChange) {
+      logApp.debug('Session refused until the expired password is changed', { context: contextName, user_id: user.id });
+    }
+    const userOtpValidated = userWithSession ? (req.session.user.otp_validated ?? false) : true;
+    const otpPending = !!user && !userOtpValidated && (executeContext.otp_mandatory || !!user.otp_activated);
+    const refusedUntilOtpValidation = otpPending && contextName !== GRAPHQL_CONTEXT_NAME;
+    if (refusedUntilOtpValidation) {
+      logApp.debug('Session refused until the login is completed', { context: contextName, user_id: user.id });
+    }
+    if (user && !refusedUntilPasswordChange && !refusedUntilOtpValidation) {
       if (!Object.keys(req.headers).some((k) => k === 'opencti-draft-id')) {
         executeContext.draft_context = user.draft_context;
       }
@@ -97,11 +120,8 @@ export const createAuthenticatedContext = async (req, res, contextName) => {
       executeContext.user = userWithOrigin(req, user);
       // If full sync needs to be done : used only by bypass user (worker)
       executeContext.synchronizedUpsert = user.origin?.synchronized_upsert === true || (req.headers['synchronized-upsert'] === 'true' && isBypassUser(user));
-      executeContext.user_otp_validated = true;
-      executeContext.user_with_session = isNotEmptyField(req.session?.user);
-      if (executeContext.user_with_session) {
-        executeContext.user_otp_validated = req.session?.user.otp_validated ?? false;
-      }
+      executeContext.user_otp_validated = userOtpValidated;
+      executeContext.user_with_session = userWithSession;
       executeContext.user_inside_platform_organization = isUserInPlatformOrganization(user, settings);
       const licenseInfo = getEnterpriseEditionInfo(settings);
       executeContext.blocked_for_lts_validation = IS_LTS_PLATFORM && !licenseInfo.license_validated;

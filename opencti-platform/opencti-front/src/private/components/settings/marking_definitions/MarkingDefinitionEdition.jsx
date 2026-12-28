@@ -56,11 +56,10 @@ const markingDefinitionValidation = (t) => Yup.object().shape({
 });
 
 class MarkingDefinitionEditionContainer extends Component {
-  constructor(props) {
-    super(props);
+  componentDidMount() {
     this.sub = requestSubscription({
       subscription,
-      variables: { id: props.markingDefinition.id },
+      variables: { id: this.props.markingDefinition.id },
     });
   }
 
@@ -96,7 +95,7 @@ class MarkingDefinitionEditionContainer extends Component {
   }
 
   render() {
-    const { t, open, handleClose, markingDefinition } = this.props;
+    const { t, open, handleClose, onExited, markingDefinition } = this.props;
     const { editContext } = markingDefinition;
     const initialValues = pick(
       ['definition_type', 'definition', 'x_opencti_color', 'x_opencti_order'],
@@ -107,6 +106,7 @@ class MarkingDefinitionEditionContainer extends Component {
         title={t('Update a marking definition')}
         open={open}
         onClose={handleClose}
+        onExited={onExited}
         context={editContext}
       >
         <Formik
@@ -189,6 +189,7 @@ class MarkingDefinitionEditionContainer extends Component {
 
 MarkingDefinitionEditionContainer.propTypes = {
   handleClose: PropTypes.func,
+  onExited: PropTypes.func,
   classes: PropTypes.object,
   markingDefinition: PropTypes.object,
   theme: PropTypes.object,

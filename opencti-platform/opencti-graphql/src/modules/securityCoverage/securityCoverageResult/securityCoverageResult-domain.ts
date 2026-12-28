@@ -14,7 +14,7 @@ import {
 } from '../../../generated/graphql';
 import { ABSTRACT_STIX_DOMAIN_OBJECT } from '../../../schema/general';
 import { isNotEmptyField } from '../../../database/utils';
-import { emptyFilterGroup, isFilterGroupNotEmpty } from '../../../utils/filtering/filtering-utils';
+import { checkApiFilterGroup, emptyFilterGroup, isFilterGroupNotEmpty } from '../../../utils/filtering/filtering-utils';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { ENTITY_TYPE_SECURITY_COVERAGE, type BasicStoreEntitySecurityCoverage } from '../securityCoverage-types';
 import { ENTITY_TYPE_SECURITY_COVERAGE_RESULT, type BasicStoreEntitySecurityCoverageResult } from './securityCoverageResult-types';
@@ -240,6 +240,7 @@ export const createHasCoveredRelTask = async (
   const filterGroup: FilterGroup = isNotEmptyField(selection.filters)
     ? JSON.parse(selection.filters as string)
     : emptyFilterGroup;
+  checkApiFilterGroup(user, filterGroup);
   const search = isNotEmptyField(selection.search) ? selection.search as string : undefined;
   if (!isFilterGroupNotEmpty(filterGroup)) {
     throw FunctionalError(

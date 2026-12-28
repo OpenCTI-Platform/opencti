@@ -176,6 +176,7 @@ const RootReport = () => {
                       relationships: (
                         <ContainerStixCoreRelationships
                           containerId={report.id}
+                          containerName={report.name}
                         />
                       ),
                       files: (

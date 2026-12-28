@@ -4,12 +4,12 @@ Thank you for reading this documentation and considering making your contributio
 
 In order to help you understand the project, where we are heading and how you can contribute, below are several resources and answers.
 
-Do not hesitate to shoot us an [email](mailto:contact@filigran.io) or join us on our [Slack channel](https://community.filigran.io). Most of the articles below are an introduction for our [detailed documentation](https://docs.opencti.io/latest/).
+Do not hesitate to shoot us an [email](mailto:contact@filigran.io) or join us on our [Slack channel](https://community.filigran.io). Most of the articles below are an introduction for our [detailed documentation](https://filigran.io/docs/opencti/).
 
 
 ## Why contribute?
 
-OpenCTI is an open source project aiming at building a platform for threat intelligence analysts, allowing them to capitalise, structure, organise and visualise amounts of information. It allows analysts to leverage knowledge from this information while keeping track of each and every source of information (if you want to know more about OpenCTI, you can read the [detailed documentation](https://docs.opencti.io/latest/) or try it on the [demonstration platform](https://demo.opencti.io/)).
+OpenCTI is an open source project aiming at building a platform for threat intelligence analysts, allowing them to capitalise, structure, organise and visualise amounts of information. It allows analysts to leverage knowledge from this information while keeping track of each and every source of information (if you want to know more about OpenCTI, you can read the [detailed documentation](https://filigran.io/docs/opencti/) or try it on the [demonstration platform](https://demo.opencti.io/)).
 
 Whether you are an organisation or an individual working or studying in the field of cybersecurity and cyberdefense, or simply as an individual looking for a technical challenge, contributing to the OpenCTI project may represent a great opportunity for you.
 
@@ -46,7 +46,7 @@ For general suggestions or questions about the project or the documentation, you
 
 * You can look through opened issues and help triage them (ask for more information, suggest workarounds, suggest label, flag issues etc.)
 
-* If you are interested in contributing to developing OpenCTI, please refer to the [detailed documentation](https://docs.opencti.io/latest/). It can be either to fix an issue which is meaningful to you, or to develop a feature requested by others.
+* If you are interested in contributing to developing OpenCTI, please refer to the [detailed documentation](https://filigran.io/docs/opencti/). It can be either to fix an issue which is meaningful to you, or to develop a feature requested by others.
 
 ### Pull requests focus
 

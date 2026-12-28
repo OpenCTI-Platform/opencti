@@ -2,7 +2,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import type { Data, Options } from 'ejs';
+import type { Data } from 'ejs';
 
 // A sandbox is a V8 context of its own, with its own intrinsics and its own ejs instance.
 // A write on Math, JSON, Array and friends stays inside the sandbox that made it.
@@ -10,12 +10,35 @@ import type { Data, Options } from 'ejs';
 export interface EjsSandbox {
   readGlobals: (names: string[]) => Record<string, unknown>;
   runInContext: (code: string) => unknown;
-  render: (template: string, data: Data, options: Options) => string | Promise<string>;
+  generateProgram: (template: string, options: ProgramOptions) => GeneratedProgram;
+  compile: (program: string, isAsync: boolean) => CompiledProgram;
+  run: (render: CompiledProgram, data: Data, options: RunOptions) => string | Promise<string>;
 }
 
-interface EjsModule {
-  render: (template: string, data: Data, options: Options) => string | Promise<string>;
-}
+export type CompiledProgram = (...args: unknown[]) => unknown;
+
+export type GeneratedProgram = {
+  source: string;
+  // The template text EJS numbered its lines against
+  text: string;
+};
+
+export type ProgramOptions = {
+  delimiter: string;
+  openDelimiter: string;
+  closeDelimiter: string;
+  rmWhitespace?: boolean | undefined;
+};
+
+export type RunOptions = {
+  // The template source, quoted in the message of a runtime error
+  template: string;
+  include: (...args: unknown[]) => unknown;
+  async?: boolean | undefined;
+  escape?: ((markup: any) => string) | undefined;
+};
+
+type EjsModule = Record<string, unknown>;
 type SandboxRequire = (name: string) => unknown;
 
 // The sandbox evaluates ejs from its source. A bundle carries that source inlined by the builder,
@@ -30,10 +53,11 @@ const readEjsSource = (fileName: string) => {
   return fs.readFileSync(path.join(ejsDirectory, fileName), 'utf8');
 };
 
-const compileModule = (fileName: string) => new vm.Script(`(function (module, exports, require) {${readEjsSource(fileName)}\nreturn module.exports;})`);
+// Extra parameters shadow globals for that module only
+const compileModule = (fileName: string, shadowed = '') => new vm.Script(`(function (module, exports, require${shadowed}) {${readEjsSource(fileName)}\nreturn module.exports;})`);
 
 const EJS_SCRIPTS: Record<string, vm.Script> = {
-  ejs: compileModule('ejs.js'),
+  ejs: compileModule('ejs.js', ', Function'),
   './utils.js': compileModule('utils.js'),
 };
 
@@ -50,6 +74,8 @@ const NODE_STUBS: Record<string, unknown> = {
 };
 
 const loadEjsInSandbox = (context: vm.Context): EjsModule => {
+  // ejs needs the global object as it loads
+  const globalAccessor = vm.runInContext('(function () { return () => globalThis; })', context);
   const loaded: Record<string, unknown> = {};
   const sandboxRequire: SandboxRequire = (name) => {
     if (name in NODE_STUBS) {
@@ -63,11 +89,66 @@ const loadEjsInSandbox = (context: vm.Context): EjsModule => {
       throw new Error(`Module is not available to templates: ${name}`);
     }
     const module = { exports: {} };
-    const factory = script.runInContext(context) as (m: typeof module, e: unknown, r: SandboxRequire) => unknown;
-    loaded[name] = factory(module, module.exports, sandboxRequire);
+    const factory = script.runInContext(context) as (m: typeof module, e: unknown, r: SandboxRequire, f: unknown) => unknown;
+    loaded[name] = factory(module, module.exports, sandboxRequire, globalAccessor);
     return loaded[name];
   };
   return sandboxRequire('ejs') as EjsModule;
+};
+
+// Builds the program EJS compiles a template into, with its text chunks written as escaped literals
+const PROGRAM_GENERATOR = `(ejs) => (template, options) => {
+  const literal = (text) => JSON.stringify(text).replace(/[<>$\\x60'/*]/g, (c) => '\\\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  const program = new ejs.Template(template, { ...options, compileDebug: true });
+  const append = (text) => { program.source += '; __append(' + literal(text) + ')\\n'; };
+  program._addOutput = (line) => {
+    const text = program.truncate ? line.replace(/^(?:\\r\\n|\\r|\\n)/, '') : line;
+    program.truncate = false;
+    if (text) {
+      append(text);
+    }
+  };
+  const scanLine = program.scanLine;
+  program.scanLine = (line) => {
+    const { literalOpen, literalClose } = program.tags;
+    if (line === literalOpen || line === literalClose) {
+      program.mode = ejs.Template.modes.LITERAL;
+      append(line === literalOpen ? program.tags.eval : program.tags.close);
+      return;
+    }
+    scanLine.call(program, line);
+  };
+  program.generateSource();
+  return { source: program.source, text: program.templateText };
+}`;
+
+// Wraps the program with its output buffer, its scope and the error report EJS gives
+const programFrame = (program: string, isAsync: boolean) => `(${isAsync ? 'async ' : ''}function (__data, escapeFn, include, ____safe____template) {
+var __line = 1;
+var __output = '';
+function __append(s) { if (s !== undefined && s !== null) __output += s; }
+try {
+with (__data) {
+${program}
+}
+return __output;
+} catch (__error) {
+const __lines = ____safe____template.split('\\n');
+const __start = __line > 3 ? __line - 3 : 0;
+const __quoted = __lines.slice(__start, __line + 3)
+  .map((text, index) => (index + __start + 1 === __line ? ' >> ' : '    ') + (index + __start + 1) + '| ' + text)
+  .join('\\n');
+__error.message = 'ejs:' + __line + '\\n' + __quoted + '\\n\\n' + __error.message;
+throw __error;
+}
+})`;
+
+// Reports the syntax errors of a program before it is wrapped
+const createProgramParser = () => {
+  const context = vm.createContext(Object.create(null));
+  const sync = vm.runInContext('(body) => { Function(body); }', context) as (body: string) => void;
+  const async = vm.runInContext('(body) => { (async () => {}).constructor(body); }', context) as (body: string) => void;
+  return (program: string, isAsync: boolean) => (isAsync ? async : sync)(program);
 };
 
 export type ErrorSource = { name?: string; message?: string; stack?: string };
@@ -95,24 +176,44 @@ const toHostError = (error: unknown, restoreError?: RestoreError): Error => {
 };
 
 export const createEjsSandbox = (sandboxOptions?: { restoreError?: RestoreError }): EjsSandbox => {
-  const context = vm.createContext({});
+  // Templates run in a context with a null-prototype global object
+  const context = vm.createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false } });
   const ejsInSandbox = loadEjsInSandbox(context);
+  const generate = (vm.runInContext(PROGRAM_GENERATOR, context) as (ejs: EjsModule) => EjsSandbox['generateProgram'])(ejsInSandbox);
   const restoreError = sandboxOptions?.restoreError;
+  // Built outside the program, whose `var` declarations are hoisted over its whole frame
+  const createScope = vm.runInContext('(data) => Object.assign(Object.create(null), data)', context) as (data: Data) => Data;
+  const parseProgram = createProgramParser();
   return {
     // The globals handed to a template must be the sandbox's own, never the host's.
     readGlobals: (names) => vm.runInContext(`({${names.map((name) => `${JSON.stringify(name)}:${name}`).join(',')}})`, context),
     // Lets the caller build sandbox-realm values (a data clone, the guards) so nothing a template
     // reaches inherits from the host realm's shared prototypes.
     runInContext: (code) => vm.runInContext(code, context),
-    render: (template, data, options) => {
+    generateProgram: (template, options) => {
+      try {
+        return generate(template, options);
+      } catch (error) {
+        throw toHostError(error, restoreError);
+      }
+    },
+    compile: (program, isAsync) => {
+      try {
+        parseProgram(program, isAsync);
+        return vm.runInContext(programFrame(program, isAsync), context) as CompiledProgram;
+      } catch (error) {
+        throw toHostError(error, restoreError);
+      }
+    },
+    run: (render, data, { template, include, async: isAsync = false, escape }) => {
       // Coerce the output to a primitive string inside the sandbox: a template can return a thenable,
       // and handing it to a host await/.then/.catch would pass it a host-realm callback (its `.call`
       // then exposes the shared Function prototype). String() only invokes the value's own toString,
-      // never a callback. A real async render goes through ejs's own sandbox-realm promise.
+      // never a callback. A real async render goes through the sandbox's own promise.
       const asString = (result: unknown): string => (typeof result === 'string' ? result : String(result));
       try {
-        const rendered = ejsInSandbox.render(template, data, options);
-        if (options.async) {
+        const rendered = render(createScope(data), escape ?? ejsInSandbox.escapeXML, include, template);
+        if (isAsync) {
           // The .catch covers both a rejected render and a sandbox error thrown while stringifying.
           return Promise.resolve(rendered).then((result) => asString(result)).catch((error: unknown) => {
             throw toHostError(error, restoreError);

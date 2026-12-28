@@ -29,6 +29,7 @@ import Security from '../../../../utils/Security';
 import { authorizedMembersToOptions, CAN_USE_ENTITY_TYPES, useGetCurrentUserAccessRight } from '../../../../utils/authorizedMembers';
 import { getMainRepresentative } from '../../../../utils/defaultRepresentatives';
 import useDraftContext from '../../../../utils/hooks/useDraftContext';
+import useHelper from '../../../../utils/hooks/useHelper';
 import { useIsEnforceReference } from '../../../../utils/hooks/useEntitySettings';
 import useGranted, {
   AUTOMATION,
@@ -39,6 +40,7 @@ import useGranted, {
   KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE,
   KNOWLEDGE_KNUPDATE_KNDELETE,
   KNOWLEDGE_KNUPDATE_KNMANAGEAUTHMEMBERS,
+  KNOWLEDGE_KNUPDATE_KNMERGE,
   KNOWLEDGE_KNUPDATE_KNORGARESTRICT,
 } from '../../../../utils/hooks/useGranted';
 import { DraftChip } from '../draft/DraftChip';
@@ -53,6 +55,9 @@ import StixCoreObjectMenuItemUnderEE from '../stix_core_objects/StixCoreObjectMe
 import StixCoreObjectQuickSubscription from '../stix_core_objects/StixCoreObjectQuickSubscription';
 import StixCoreObjectSharing from '../stix_core_objects/StixCoreObjectSharing';
 import StixCoreObjectSharingList from '../stix_core_objects/StixCoreObjectSharingList';
+import StixDomainObjectChangeTypeDrawer from './change_type/StixDomainObjectChangeTypeDrawer';
+import { XtmEmblem } from '../xtm/counterpart/core/XtmEmblem';
+import { xtmProductsFor } from '../xtm/counterpart/core/xtmProducts';
 import { stixCoreObjectQuickSubscriptionContentQuery } from '../stix_core_objects/stixCoreObjectTriggersUtils';
 
 export const stixDomainObjectMutation = graphql`
@@ -292,7 +297,11 @@ const StixDomainObjectHeader = (props) => {
     enableEnricher,
     enableEnrollPlaybook,
     enableAuthorizedMembers,
+    enableChangeType,
     redirectToContent,
+    // id of an object the other XTM products can also hold: one icon-only emblem per product that
+    // holds this entity type (xtmProductsFor), the server reads its key and answers per product
+    xtmCounterpartId,
   } = props;
   const currentAccessRight = useGetCurrentUserAccessRight(stixDomainObject.currentUserAccessRight);
   const enableManageAuthorizedMembers = currentAccessRight.canManage && enableAuthorizedMembers;
@@ -316,6 +325,11 @@ const StixDomainObjectHeader = (props) => {
   const isKnowledgeEnricher = useGranted([KNOWLEDGE_KNENRICHMENT]) && canEdit;
   const isKnowledgeDeleter = useGranted([KNOWLEDGE_KNUPDATE_KNDELETE]) && canEdit;
   const isBypassEnforcedRef = useGranted([BYPASS, KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE]);
+  // Change of type (opencti#3571): for the types of a conversion group, behind its feature flag, not in a draft
+  const { isFeatureEnable } = useHelper();
+  const isMerger = useGranted([KNOWLEDGE_KNUPDATE_KNMERGE]) && canEdit;
+  const displayChangeType = enableChangeType && isFeatureEnable('CROSS_TYPE_MERGE') && isMerger && !draftContext;
+  const [isChangeTypeOpen, setIsChangeTypeOpen] = useState(false);
 
   const [isEnrollPlaybookOpen, setEnrollPlaybookOpen] = useState(false);
   const [isSharingOpen, setIsSharingOpen] = useState(false);
@@ -480,6 +494,7 @@ const StixDomainObjectHeader = (props) => {
   const displayPopoverMenu = (disableSharing !== true && !displaySharingButton && isSharingGranted)
     || (enableEnrollPlaybook && !displayEnrollPlaybookButton && isEnrichPlaybookGranted)
     || (enableEnricher && isKnowledgeEnricher)
+    || displayChangeType
     || isKnowledgeDeleter;
 
   const title = getMainRepresentative(stixDomainObject);
@@ -520,6 +535,9 @@ const StixDomainObjectHeader = (props) => {
         }
         rightActions={(
           <>
+            {xtmCounterpartId && (
+              <XtmEmblem products={xtmProductsFor(stixDomainObject.entity_type ?? entityType)} objectId={xtmCounterpartId} />
+            )}
             {disableSharing !== true && (
               <StixCoreObjectSharing
                 elementId={stixDomainObject.id}
@@ -616,6 +634,15 @@ const StixDomainObjectHeader = (props) => {
                         matchAll
                       />
                     )}
+                    {displayChangeType && (
+                      <MenuItem onClick={() => {
+                        setIsChangeTypeOpen(true);
+                        closeMenu();
+                      }}
+                      >
+                        {t_i18n('Change type')}
+                      </MenuItem>
+                    )}
                     {isKnowledgeDeleter && (
                       <MenuItem onClick={() => {
                         handleOpenDelete();
@@ -646,34 +673,33 @@ const StixDomainObjectHeader = (props) => {
                 getKey={(label) => label}
                 getLabel={(label) => label}
                 onTagCounterClick={handleToggleOpenAliases}
-                renderTag={(label) => (
-                  <Security
-                    needs={[KNOWLEDGE_KNUPDATE]}
+                renderTag={(label) => (isKnowledgeUpdater ? (
+                  <Tag
                     key={label}
-                    placeholder={<Tag label={label} />}
-                  >
-                    <Tag
-                      label={label}
-                      onDelete={
-                        enableReferences
-                          ? () => handleOpenCommitDelete(label)
-                          : () => deleteAlias(label)
-                      }
-                      maxWidth={150}
-                    />
-                  </Security>
-                )}
+                    label={label}
+                    onDelete={
+                      enableReferences
+                        ? () => handleOpenCommitDelete(label)
+                        : () => deleteAlias(label)
+                    }
+                    maxWidth={150}
+                  />
+                ) : (
+                  <Tag key={label} label={label} />
+                ))}
               >
-                <Button
-                  color="primary"
-                  aria-label="Alias"
-                  onClick={handleToggleOpenAliases}
-                  size="small"
-                  variant="tertiary"
-                  startIcon={openAlias ? <Close sx={{ fontSize: 16 }} /> : <Add sx={{ fontSize: 16 }} />}
-                >
-                  {t_i18n('add alias')}
-                </Button>
+                {isKnowledgeUpdater && (
+                  <Button
+                    color="primary"
+                    aria-label="Alias"
+                    onClick={handleToggleOpenAliases}
+                    size="small"
+                    variant="tertiary"
+                    startIcon={openAlias ? <Close sx={{ fontSize: 16 }} /> : <Add sx={{ fontSize: 16 }} />}
+                  >
+                    {t_i18n('add alias')}
+                  </Button>
+                )}
               </TagsOverflow>
             )}
           </>
@@ -697,53 +723,55 @@ const StixDomainObjectHeader = (props) => {
             transition: { onEntered: () => newAliasInputRef.current?.focus() },
           }}
         >
-          <Formik
-            initialValues={{ new_alias: '' }}
-            onSubmit={onSubmitAliasForm}
-            // References are only asked for in the commit dialog, so they are
-            // only required once it is open.
-            validationSchema={enableReferences && !isBypassEnforcedRef && openCommitCreate ? aliasValidation(t_i18n) : null}
-          >
-            {({ submitForm, isSubmitting, setFieldValue, values }) => (
-              <Form>
-                <label className="sr-only" htmlFor="dialog-new-alias-input">{t_i18n('New alias')}</label>
-                <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-                  <Box sx={{ flex: 1 }}>
-                    <Field
-                      id="dialog-new-alias-input"
-                      component={TextField}
-                      variant="outlined"
-                      name="new_alias"
-                      fullWidth={true}
-                      innerRef={(node) => {
-                        newAliasInputRef.current = node;
-                      }}
-                      placeholder={t_i18n('New alias')}
-                      onChange={handleChangeNewAlias}
-                      value={newAlias}
-                    />
+          {isKnowledgeUpdater && (
+            <Formik
+              initialValues={{ new_alias: '' }}
+              onSubmit={onSubmitAliasForm}
+              // References are only asked for in the commit dialog, so they are
+              // only required once it is open.
+              validationSchema={enableReferences && !isBypassEnforcedRef && openCommitCreate ? aliasValidation(t_i18n) : null}
+            >
+              {({ submitForm, isSubmitting, setFieldValue, values }) => (
+                <Form>
+                  <label className="sr-only" htmlFor="dialog-new-alias-input">{t_i18n('New alias')}</label>
+                  <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+                    <Box sx={{ flex: 1 }}>
+                      <Field
+                        id="dialog-new-alias-input"
+                        component={TextField}
+                        variant="outlined"
+                        name="new_alias"
+                        fullWidth={true}
+                        innerRef={(node) => {
+                          newAliasInputRef.current = node;
+                        }}
+                        placeholder={t_i18n('New alias')}
+                        onChange={handleChangeNewAlias}
+                        value={newAlias}
+                      />
+                    </Box>
+                    {/* Not disabled while empty (an empty submit is a no-op): the
+                        field is cleared on submit, which would disable the focused
+                        button and drop the focus to <body>. */}
+                    <Button type="submit">
+                      {t_i18n('Add')}
+                    </Button>
                   </Box>
-                  {/* Not disabled while empty (an empty submit is a no-op): the
-                      field is cleared on submit, which would disable the focused
-                      button and drop the focus to <body>. */}
-                  <Button type="submit">
-                    {t_i18n('Add')}
-                  </Button>
-                </Box>
-                {enableReferences && (
-                  <CommitMessage
-                    handleClose={handleCloseCommitCreate}
-                    open={openCommitCreate}
-                    submitForm={submitForm}
-                    disabled={isSubmitting}
-                    setFieldValue={setFieldValue}
-                    values={values.references}
-                    id={stixDomainObject.id}
-                  />
-                )}
-              </Form>
-            )}
-          </Formik>
+                  {enableReferences && (
+                    <CommitMessage
+                      handleClose={handleCloseCommitCreate}
+                      open={openCommitCreate}
+                      submitForm={submitForm}
+                      disabled={isSubmitting}
+                      setFieldValue={setFieldValue}
+                      values={values.references}
+                      id={stixDomainObject.id}
+                    />
+                  )}
+                </Form>
+              )}
+            </Formik>
+          )}
 
           <List>
             {R.propOr(
@@ -756,7 +784,7 @@ const StixDomainObjectHeader = (props) => {
                   key={label}
                   disableGutters={true}
                   dense={true}
-                  secondaryAction={(
+                  secondaryAction={isKnowledgeUpdater && (
                     <IconButton
                       edge="end"
                       aria-label="delete"
@@ -802,6 +830,13 @@ const StixDomainObjectHeader = (props) => {
             </Form>
           )}
         </Formik>
+      )}
+      {displayChangeType && (
+        <StixDomainObjectChangeTypeDrawer
+          open={isChangeTypeOpen}
+          onClose={() => setIsChangeTypeOpen(false)}
+          entity={{ id: stixDomainObject.id, entity_type: stixDomainObject.entity_type ?? entityType, name: title }}
+        />
       )}
       {disableSharing !== true && (
         <StixCoreObjectSharing

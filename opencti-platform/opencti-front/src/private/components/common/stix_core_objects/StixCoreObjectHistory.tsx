@@ -10,6 +10,7 @@ import StixCoreObjectHistoryLines, { stixCoreObjectHistoryLinesQuery } from './S
 import SearchInput from '../../../../components/SearchInput';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
+import useHistoryFormatting from '../../../../utils/hooks/useHistoryFormatting';
 
 type StixCoreObjectHistoryProps = {
   stixCoreObjectId: string;
@@ -20,6 +21,7 @@ const StixCoreObjectHistory = ({ stixCoreObjectId, withoutRelations }: StixCoreO
   useInitCreateRelationshipContext();
 
   const { t_i18n } = useFormatter();
+  const historyFormatting = useHistoryFormatting();
 
   const [entitySearchTerm, setEntitySearchTerm] = useState<string>('');
   const [relationsSearchTerm, setRelationsSearchTerm] = useState<string>('');
@@ -44,6 +46,7 @@ const StixCoreObjectHistory = ({ stixCoreObjectId, withoutRelations }: StixCoreO
     orderBy: 'timestamp',
     orderMode: 'desc',
     search: entitySearchTerm,
+    ...historyFormatting,
   };
 
   const objectsQueryRef = useQueryLoading<StixCoreObjectHistoryLinesQuery>(
@@ -94,6 +97,7 @@ const StixCoreObjectHistory = ({ stixCoreObjectId, withoutRelations }: StixCoreO
     orderBy: 'timestamp',
     orderMode: 'desc',
     search: relationsSearchTerm,
+    ...historyFormatting,
   };
 
   const relationsQueryRef = useQueryLoading<StixCoreObjectHistoryLinesQuery>(

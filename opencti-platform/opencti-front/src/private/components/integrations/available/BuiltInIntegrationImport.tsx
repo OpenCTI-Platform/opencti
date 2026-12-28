@@ -10,6 +10,7 @@ import IngestionTaxiiCollectionImport from '@components/data/ingestionTaxiiColle
 import FormImport from '@components/data/forms/FormImport';
 import { IngestionRssLinesDataTableQuery$variables } from '@components/data/ingestionRss/__generated__/IngestionRssLinesDataTableQuery.graphql';
 import { BuiltInIntegrationKind } from '@components/integrations/available/builtInIntegrations';
+import useOpenCreatedIntegration from '@components/integrations/available/useOpenCreatedIntegration';
 import { useFormatter } from '../../../../components/i18n';
 import { UserContext } from '../../../../utils/hooks/useAuth';
 import { isNotEmptyField } from '../../../../utils/utils';
@@ -43,30 +44,42 @@ interface BuiltInIntegrationImportProps {
 
 // Configuration import (JSON file upload, or XTM Hub deep link download) for a
 // built-in ingestion method: reuses the per-kind import components, which open
-// the matching creation drawer prefilled with the parsed configuration.
+// the matching creation drawer prefilled with the parsed configuration. Once the
+// feed is created, the user lands on its page (see useOpenCreatedIntegration).
 export const BuiltInIntegrationImport = ({ kind, hideTrigger, onClose, onBundleImported }: BuiltInIntegrationImportProps) => {
+  const openCreatedIntegration = useOpenCreatedIntegration();
+  const onCreated = (id: string) => openCreatedIntegration(kind, id);
   switch (kind) {
     case 'sync':
-      return <SyncImport paginationOptions={{}} hideTrigger={hideTrigger} onClose={onClose} />;
+      return <SyncImport paginationOptions={{}} hideTrigger={hideTrigger} onClose={onClose} onCreated={onCreated} />;
     case 'taxii':
-      return <IngestionTaxiiImport paginationOptions={{}} hideTrigger={hideTrigger} onClose={onClose} onBundleImported={onBundleImported} />;
+      return (
+        <IngestionTaxiiImport
+          paginationOptions={{}}
+          hideTrigger={hideTrigger}
+          onClose={onClose}
+          onCreated={onCreated}
+          onBundleImported={onBundleImported}
+        />
+      );
     case 'rss':
       return (
         <IngestionRssImport
           paginationOptions={{ count: 25 } as IngestionRssLinesDataTableQuery$variables}
           hideTrigger={hideTrigger}
           onClose={onClose}
+          onCreated={onCreated}
           onBundleImported={onBundleImported}
         />
       );
     case 'csv':
-      return <IngestionCsvImport hideTrigger={hideTrigger} onClose={onClose} onBundleImported={onBundleImported} />;
+      return <IngestionCsvImport hideTrigger={hideTrigger} onClose={onClose} onCreated={onCreated} onBundleImported={onBundleImported} />;
     case 'taxii-push':
-      return <IngestionTaxiiCollectionImport hideTrigger={hideTrigger} onClose={onClose} />;
+      return <IngestionTaxiiCollectionImport hideTrigger={hideTrigger} onClose={onClose} onCreated={onCreated} />;
     case 'json':
-      return <IngestionJsonImport hideTrigger={hideTrigger} onClose={onClose} onBundleImported={onBundleImported} />;
+      return <IngestionJsonImport hideTrigger={hideTrigger} onClose={onClose} onCreated={onCreated} onBundleImported={onBundleImported} />;
     case 'form':
-      return <FormImport hideTrigger={hideTrigger} onClose={onClose} />;
+      return <FormImport hideTrigger={hideTrigger} onClose={onClose} onCreated={onCreated} />;
     default:
       return null;
   }

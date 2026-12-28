@@ -29,6 +29,7 @@ import DialogActions from '@mui/material/DialogActions';
 import useApiMutation from 'src/utils/hooks/useApiMutation';
 import { MESSAGING$ } from 'src/relay/environment';
 import { EMPTY_VALUE } from 'src/utils/String';
+import useConnectedDocumentModifier from 'src/utils/hooks/useConnectedDocumentModifier';
 
 const smtpConfigurationQuery = graphql`
   query SmtpConfigurationQuery{
@@ -309,6 +310,9 @@ const SmtpConfigurationComponent: FunctionComponent<SmtpConfigurationComponentPr
 };
 
 const SmtpConfiguration = () => {
+  const { t_i18n } = useFormatter();
+  const { setTitle } = useConnectedDocumentModifier();
+  setTitle(t_i18n('SMTP configuration | Security | Settings'));
   const [smtpConfigurationQueryRef, loadQuery] = useQueryLoadingWithLoadQuery<SmtpConfigurationQuery>(smtpConfigurationQuery);
   const refetch = () => loadQuery({}, { fetchPolicy: 'network-only' });
 

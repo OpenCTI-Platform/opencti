@@ -1,10 +1,8 @@
-import { Component } from 'react';
-import * as PropTypes from 'prop-types';
-import { graphql } from 'react-relay';
-import * as R from 'ramda';
+import { useMemo } from 'react';
+import { useLocation, useParams } from 'react-router';
+import { graphql, useSubscription } from 'react-relay';
 import StixCoreObjectContentRoot from '../../common/stix_core_objects/StixCoreObjectContentRoot';
-import withRouter from '../../../../utils/compat_router/withRouter';
-import { QueryRenderer, requestSubscription } from '../../../../relay/environment';
+import { QueryRenderer } from '../../../../relay/environment';
 import StixCyberObservable from '../stix_cyber_observables/StixCyberObservable';
 import Loader from '../../../../components/Loader';
 import StixCoreObjectHistory from '../../common/stix_core_objects/StixCoreObjectHistory';
@@ -13,7 +11,7 @@ import StixDomainObjectMain from '@components/common/stix_domain_objects/StixDom
 import EntityStixSightingRelationships from '../../events/stix_sighting_relationships/EntityStixSightingRelationships';
 import ErrorNotFound from '../../../../components/ErrorNotFound';
 import FileManager from '../../common/files/FileManager';
-import inject18n from '../../../../components/i18n';
+import { useFormatter } from '../../../../components/i18n';
 import Breadcrumbs from '../../../../components/Breadcrumbs';
 import { getPaddingRight } from '../../../../utils/utils';
 import Security from '../../../../utils/Security';
@@ -67,128 +65,112 @@ const rootArtifactQuery = graphql`
   }
 `;
 
-class RootArtifact extends Component {
-  constructor(props) {
-    super(props);
-    const {
-      params: { observableId },
-    } = props;
-    this.sub = requestSubscription({
+const RootArtifact = () => {
+  const { observableId } = useParams();
+  const location = useLocation();
+  const { t_i18n } = useFormatter();
+  const subConfig = useMemo(
+    () => ({
       subscription,
       variables: { id: observableId },
-    });
-  }
-
-  componentWillUnmount() {
-    this.sub.dispose();
-  }
-
-  render() {
-    const {
-      t,
-      location,
-      params: { observableId },
-    } = this.props;
-    const basePath = PATH_ARTIFACT(observableId);
-    const link = `${basePath}/knowledge`;
-    return (
-      <>
-        <QueryRenderer
-          query={rootArtifactQuery}
-          variables={{ id: observableId, relationship_type: 'indicates' }}
-          render={({ props }) => {
-            if (props) {
-              if (props.stixCyberObservable) {
-                const { stixCyberObservable } = props;
-                const paddingRight = getPaddingRight(location.pathname, basePath, false);
-                return (
-                  <div style={{ paddingRight }}>
-                    <Breadcrumbs elements={[
-                      { label: t('Observations') },
-                      { label: t('Artifacts'), link: PATH_ARTIFACTS },
-                      { label: stixCyberObservable.observable_value, current: true },
-                    ]}
-                    />
-                    <StixCyberObservableHeader
-                      stixCyberObservable={stixCyberObservable}
-                      enableEnrollPlaybook={true}
-                      DeleteComponent={({ isOpen, onClose }) => (
-                        <Security needs={[KNOWLEDGE_KNUPDATE_KNDELETE]}>
-                          <StixCyberObservableDeletion id={stixCyberObservable.id} isOpen={isOpen} handleClose={onClose} />
-                        </Security>
-                      )}
-                    />
-                    <StixDomainObjectMain
-                      entity={stixCyberObservable}
-                      basePath={basePath}
-                      pages={{
-                        overview: (
-                          <StixCyberObservable
-                            stixCyberObservableData={stixCyberObservable}
-                          />
-                        ),
-                        knowledge: (
-                          <ArtifactKnowledge
-                            artifact={stixCyberObservable}
-                            connectorsForImport={props.connectorsForImport}
-                          />
-                        ),
-                        content: (
-                          <StixCoreObjectContentRoot
-                            stixCoreObject={stixCyberObservable}
-                          />
-                        ),
-                        sightings: (
-                          <EntityStixSightingRelationships
-                            entityId={observableId}
-                            entityLink={link}
-                            noRightBar={true}
-                            noPadding={true}
-                            stixCoreObjectTypes={[
-                              'Region',
-                              'Country',
-                              'City',
-                              'Position',
-                              'Sector',
-                              'Organization',
-                              'Individual',
-                              'System',
-                            ]}
-                          />
-                        ),
-                        files: (
-                          <FileManager
-                            id={observableId}
-                            connectorsImport={props.connectorsForImport}
-                            connectorsExport={props.connectorsForExport}
-                            entity={props.stixCyberObservable}
-                            isArtifact={true}
-                            directDownload={true}
-                          />
-                        ),
-                        history: (
-                          <StixCoreObjectHistory
-                            stixCoreObjectId={observableId}
-                          />
-                        ),
-                      }}
-                    />
-                  </div>
-                );
-              }
-              return <ErrorNotFound />;
+    }),
+    [observableId],
+  );
+  useSubscription(subConfig);
+  const basePath = PATH_ARTIFACT(observableId);
+  const link = `${basePath}/knowledge`;
+  return (
+    <>
+      <QueryRenderer
+        query={rootArtifactQuery}
+        variables={{ id: observableId, relationship_type: 'indicates' }}
+        render={({ props }) => {
+          if (props) {
+            if (props.stixCyberObservable) {
+              const { stixCyberObservable } = props;
+              const paddingRight = getPaddingRight(location.pathname, basePath, false);
+              return (
+                <div style={{ paddingRight }}>
+                  <Breadcrumbs elements={[
+                    { label: t_i18n('Observations') },
+                    { label: t_i18n('Artifacts'), link: PATH_ARTIFACTS },
+                    { label: stixCyberObservable.observable_value, current: true },
+                  ]}
+                  />
+                  <StixCyberObservableHeader
+                    stixCyberObservable={stixCyberObservable}
+                    enableEnrollPlaybook={true}
+                    DeleteComponent={({ isOpen, onClose }) => (
+                      <Security needs={[KNOWLEDGE_KNUPDATE_KNDELETE]}>
+                        <StixCyberObservableDeletion id={stixCyberObservable.id} isOpen={isOpen} handleClose={onClose} />
+                      </Security>
+                    )}
+                  />
+                  <StixDomainObjectMain
+                    entity={stixCyberObservable}
+                    basePath={basePath}
+                    pages={{
+                      overview: (
+                        <StixCyberObservable
+                          stixCyberObservableData={stixCyberObservable}
+                        />
+                      ),
+                      knowledge: (
+                        <ArtifactKnowledge
+                          artifact={stixCyberObservable}
+                          connectorsForImport={props.connectorsForImport}
+                        />
+                      ),
+                      content: (
+                        <StixCoreObjectContentRoot
+                          stixCoreObject={stixCyberObservable}
+                        />
+                      ),
+                      sightings: (
+                        <EntityStixSightingRelationships
+                          entityId={observableId}
+                          entityLink={link}
+                          noRightBar={true}
+                          noPadding={true}
+                          stixCoreObjectTypes={[
+                            'Region',
+                            'Country',
+                            'City',
+                            'Position',
+                            'Sector',
+                            'Organization',
+                            'Individual',
+                            'System',
+                          ]}
+                        />
+                      ),
+                      files: (
+                        <FileManager
+                          id={observableId}
+                          connectorsImport={props.connectorsForImport}
+                          connectorsExport={props.connectorsForExport}
+                          entity={props.stixCyberObservable}
+                          isArtifact={true}
+                          directDownload={true}
+                        />
+                      ),
+                      history: (
+                        <StixCoreObjectHistory
+                          stixCoreObjectId={observableId}
+                        />
+                      ),
+                    }}
+                  />
+                </div>
+              );
             }
-            return <Loader />;
-          }}
-        />
-      </>
-    );
-  }
-}
-
-RootArtifact.propTypes = {
-  children: PropTypes.node,
-  params: PropTypes.object,
+            return <ErrorNotFound />;
+          }
+          return <Loader />;
+        }}
+      />
+    </>
+  );
 };
 
-export default R.compose(inject18n, withRouter)(RootArtifact);
+export default RootArtifact;

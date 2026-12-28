@@ -8,6 +8,7 @@ import { isInternalId, isStixId } from '../../schema/schemaUtils';
 import { idsValuesRemap } from '../../database/stix-2-1-converter';
 import { isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
 import { pushAll } from '../../utils/arrayUtil';
+import { FunctionalError } from '../../config/errors';
 import { DASHBOARD_VARIABLE_ID_TYPES, type StoreDashboardPreset, type StoreDashboardVariable } from './workspace-variables-types';
 
 // workspace ids converter_2_1
@@ -25,16 +26,26 @@ const filterValuesRemap = (filter: Filter, resolvedMap: { [k: string]: BasicStor
   return idsValuesRemap(filter.values, resolvedMap, from);
 };
 
+// A filter read from a file may have no values: refused on this first pass, before any lookup or write
+const filterValuesOf = (filter: Filter) => {
+  if (!Array.isArray(filter.values)) {
+    throw FunctionalError('Invalid filter, its values must be a list', { key: filter.key });
+  }
+  return filter.values;
+};
+
 const extractFiltersIds = (filter: FilterGroup, from: 'internal' | 'stix') => {
   const internalIds: string[] = [];
   filter.filters.forEach((f) => {
-    let innerValues = f.values;
+    let innerValues = filterValuesOf(f);
     if (isRegardingOfKey(f.key)) {
-      innerValues = innerValues.find((v) => toKeys(v.key).includes('id'))?.values ?? [];
+      innerValues.forEach(filterValuesOf);
+      const idInnerFilter = innerValues.find((v) => toKeys(v.key).includes('id'));
+      innerValues = idInnerFilter ? filterValuesOf(idInnerFilter) : [];
       // dynamicRegardingOf may contain a 'dynamic' subfilter with nested FilterGroups holding IDs
       const dynamicSubfilter = f.values.find((v) => toKeys(v.key).includes('dynamic'));
       if (dynamicSubfilter) {
-        dynamicSubfilter.values.forEach((dynamicFilterGroup: any) => {
+        filterValuesOf(dynamicSubfilter).forEach((dynamicFilterGroup: any) => {
           if (isFilterGroupNotEmpty(dynamicFilterGroup)) {
             const nestedIds = extractFiltersIds(dynamicFilterGroup as FilterGroup, from);
             pushAll(internalIds, nestedIds);
@@ -42,7 +53,9 @@ const extractFiltersIds = (filter: FilterGroup, from: 'internal' | 'stix') => {
         });
       }
     }
+    // A value that is not a string (a nested group, a composite value) holds no id at this level
     const ids = innerValues.filter((value) => {
+      if (typeof value !== 'string') return false;
       if (from === 'internal') return isInternalId(value);
       return isStixId(value);
     });
@@ -59,15 +72,10 @@ const replaceFiltersIds = (filter: FilterGroup, resolvedMap: { [k: string]: Basi
   filter.filters.forEach((f) => {
     // Explicit reassign working by references
     if (isRegardingOfKey(f.key)) {
-      const regardingOfValues = [];
+      // Only the ids are replaced: every subfilter (relationship_type, direction_forced, is_inferred...) is kept as it is
       const idInnerFilter = f.values.find((v) => toKeys(v.key).includes('id'));
       if (idInnerFilter) { // Id is not mandatory
         idInnerFilter.values = filterValuesRemap(idInnerFilter, resolvedMap, from);
-        regardingOfValues.push(idInnerFilter);
-      }
-      const typeInnerFilter = f.values.find((v) => toKeys(v.key).includes('relationship_type'));
-      if (typeInnerFilter) { // Type is not mandatory
-        regardingOfValues.push(typeInnerFilter);
       }
       // dynamicRegardingOf may contain a 'dynamic' subfilter with nested FilterGroups holding IDs
       const dynamicSubfilter = f.values.find((v) => toKeys(v.key).includes('dynamic'));
@@ -77,9 +85,7 @@ const replaceFiltersIds = (filter: FilterGroup, resolvedMap: { [k: string]: Basi
             replaceFiltersIds(dynamicFilterGroup as FilterGroup, resolvedMap, from);
           }
         });
-        regardingOfValues.push(dynamicSubfilter);
       }
-      f.values = regardingOfValues;
     } else {
       f.values = filterValuesRemap(f, resolvedMap, from);
     }
@@ -192,6 +198,20 @@ const replaceDashboardPresetsIds = (variables: StoreDashboardVariable[], presets
       }
     });
   });
+};
+
+// Converts the entity ids of one filter group in place, as the widgets do. An id that the platform does not have stays as it is:
+// it is returned so that the caller can report it
+export const convertFilterGroupIds = async (
+  context: AuthContext,
+  user: AuthUser,
+  filterGroup: FilterGroup,
+  from: 'internal' | 'stix',
+) => {
+  const ids = extractFiltersIds(filterGroup, from);
+  const idsMap = await resolveIdsMap(context, user, ids);
+  replaceFiltersIds(filterGroup, idsMap, from);
+  return { unresolvedIds: ids.filter((id) => !idsMap[id]) };
 };
 
 /**

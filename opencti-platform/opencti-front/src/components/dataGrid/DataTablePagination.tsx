@@ -1,7 +1,7 @@
 import Typography from '@mui/material/Typography';
 import Tooltip from '@mui/material/Tooltip';
 import Box from '@mui/material/Box';
-import React, { type Dispatch, type SetStateAction, Suspense, useCallback, useEffect } from 'react';
+import React, { type Dispatch, type SetStateAction, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight } from '@mui/icons-material';
 import { ButtonGroup } from '@mui/material';
 import IconButton from '@common/button/IconButton';
@@ -11,6 +11,7 @@ import { useFormatter } from '../i18n';
 import { NumberOfElements } from '../../utils/hooks/useLocalStorage';
 import NestedMenuButton from '../nested_menu/NestedMenuButton';
 import { useDataTableContext } from './components/DataTableContext';
+import DataTableColumnsPanel from './components/DataTableColumnsPanel';
 
 const DataTablePagination = ({
   page,
@@ -28,7 +29,9 @@ const DataTablePagination = ({
   const {
     columns,
     setColumns,
-    resetColumns,
+    onResetColumns,
+    hasColumnsCatalog,
+    isColumnsCustomized,
     useDataTablePaginationLocalStorage: {
       viewStorage: {
         pageSize,
@@ -62,6 +65,10 @@ const DataTablePagination = ({
     }
   }, [page, pageSize]);
 
+  const settingsRef = useRef<HTMLDivElement>(null);
+  const [columnsPanelAnchor, setColumnsPanelAnchor] = useState<HTMLElement | null>(null);
+
+  // On a list whose attributes can be added as columns, the columns are managed from a panel; elsewhere from a submenu.
   const handleToggleVisibility = (columnId: string) => {
     setColumns((prevColumns) => prevColumns.map((column) => (
       column.id === columnId
@@ -82,7 +89,7 @@ const DataTablePagination = ({
     }));
 
   const resetTable = () => {
-    resetColumns();
+    onResetColumns();
     helpers.handleAddProperty('pageSize', '25');
   };
   const nestedMenuOptions = [
@@ -98,7 +105,10 @@ const DataTablePagination = ({
             value: 'menu-columns',
             label: t_i18n('Columns'),
             menuLevel: 0,
-            nestedOptions: computeDataColumnOptions(),
+            ...(hasColumnsCatalog
+              // Opens the "Manage columns" panel, anchored under the settings button.
+              ? { onClick: () => setColumnsPanelAnchor(settingsRef.current) }
+              : { nestedOptions: computeDataColumnOptions() }),
           }] : []),
     {
       value: 'menu-rows-per-page',
@@ -230,12 +240,34 @@ const DataTablePagination = ({
         </IconButton>
       </ButtonGroup>
       <Suspense>
-        <NestedMenuButton
-          menuButtonLabel={t_i18n('Table settings')}
-          menuButtonChildren={<FiligranIcon icon={TableTuneIcon} size={20} />}
-          options={nestedMenuOptions}
-          menuLevels={2}
-        />
+        <Box ref={settingsRef} sx={{ position: 'relative', display: 'flex' }}>
+          <NestedMenuButton
+            menuButtonLabel={t_i18n('Table settings')}
+            menuButtonChildren={<FiligranIcon icon={TableTuneIcon} size={20} />}
+            options={nestedMenuOptions}
+            menuLevels={2}
+          />
+          {hasColumnsCatalog && isColumnsCustomized && (
+            // Signals customized columns: they differ from the default ones of the list.
+            <Box
+              data-testid="columns-customized-dot"
+              aria-hidden
+              sx={{
+                position: 'absolute',
+                top: 4,
+                right: 4,
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                backgroundColor: 'primary.main',
+                pointerEvents: 'none',
+              }}
+            />
+          )}
+        </Box>
+        {hasColumnsCatalog && columnsPanelAnchor && (
+          <DataTableColumnsPanel anchorEl={columnsPanelAnchor} onClose={() => setColumnsPanelAnchor(null)} />
+        )}
       </Suspense>
     </Box>
   );

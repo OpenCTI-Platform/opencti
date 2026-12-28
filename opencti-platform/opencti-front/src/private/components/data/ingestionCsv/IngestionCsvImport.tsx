@@ -72,10 +72,12 @@ interface IngestionCsvImportProps {
   hideTrigger?: boolean;
   // Called when the prefilled creation drawer closes (creation or cancel).
   onClose?: () => void;
+  // Called with the id of the created feed.
+  onCreated?: (id: string) => void;
   // Called after feeds are imported from a configuration bundle.
   onBundleImported?: () => void;
 }
-const IngestionCsvImport: FunctionComponent<IngestionCsvImportProps> = ({ paginationOptions, hideTrigger, onClose, onBundleImported }) => {
+const IngestionCsvImport: FunctionComponent<IngestionCsvImportProps> = ({ paginationOptions, hideTrigger, onClose, onCreated, onBundleImported }) => {
   const { fileId, serviceInstanceId } = useParams();
   const navigate = useNavigate();
   const inputFileRef = useRef<HTMLInputElement>(null);
@@ -168,6 +170,7 @@ const IngestionCsvImport: FunctionComponent<IngestionCsvImportProps> = ({ pagina
           ...ingestCSVData,
         } as unknown as IngestionCsvEditionFragment_ingestionCsv$data}
         triggerButton={false}
+        onCreated={onCreated}
         handleClose={() => {
           setOpen(false);
           onClose?.();

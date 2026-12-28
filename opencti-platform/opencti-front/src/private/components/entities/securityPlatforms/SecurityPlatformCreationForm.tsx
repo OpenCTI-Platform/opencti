@@ -20,6 +20,7 @@ import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field
 import { useFormatter } from '../../../../components/i18n';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import { splitMultilines } from '../../../../utils/String';
 import { handleErrorInForm } from '../../../../relay/environment';
 import useDefaultValues from '../../../../utils/hooks/useDefaultValues';
@@ -41,7 +42,7 @@ interface SecurityPlatformCreationFormData {
 }
 
 interface SecurityPlatformCreationFormProps {
-  updater: (store: RecordSourceSelectorProxy, key: string) => void;
+  updater: (store: RecordSourceSelectorProxy, key: string, response: SecurityPlatformCreationMutation['response']['securityPlatformAdd']) => void;
   onReset?: () => void;
   onCompleted?: () => void;
   defaultCreatedBy?: FieldOption;
@@ -77,13 +78,13 @@ const SecurityPlatformCreationForm: FunctionComponent<SecurityPlatformCreationFo
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<SecurityPlatformCreationMutation>({
     commit,
-    relayUpdater: (store) => {
+    relayUpdater: (store, response) => {
       if (updater) {
-        updater(store, 'securityPlatformAdd');
+        updater(store, 'securityPlatformAdd', response?.securityPlatformAdd);
       }
     },
   });
@@ -182,7 +183,7 @@ const SecurityPlatformCreationForm: FunctionComponent<SecurityPlatformCreationFo
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field

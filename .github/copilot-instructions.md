@@ -8,7 +8,6 @@
 > - [Backend Architecture (opencti-graphql)](instructions/backend.instructions.md)
 > - [Frontend Architecture (opencti-front)](instructions/frontend.instructions.md)
 > - [Python Client & Worker](instructions/python.instructions.md)
-> - [Documentation Authoring (docs)](instructions/docs.instructions.md)
 > - [Code Review Guidelines](instructions/code-review.instructions.md)
 
 > **Copilot Skills** (`.github/skills/`) — procedural playbooks, load the relevant one before starting the task:
@@ -19,6 +18,7 @@
 > - `create-playbook-component` — Add a new playbook automation component
 > - `create-workflow` — Scaffold a new GitHub Actions workflow
 > - `add-feature-flag` — Put a feature behind a feature flag (constant, attribute `featureFlag`, `@ff`, domain, manager and UI gating) or remove one
+> - `migrate-js-to-ts` — Migrate JS files to TypeScript: diagnostic, tests first, typing, fixes, light modernisation, one validated commit per step, PR
 
 ## Project Overview
 
@@ -27,7 +27,6 @@ OpenCTI is a cyber threat intelligence platform built with a **monorepo structur
 - **opencti-platform/opencti-front**: React/TypeScript frontend with Relay
 - **client-python**: Python library (pycti) for API access
 - **opencti-worker**: Python worker for background tasks
-- **docs**: MkDocs documentation
 
 ## Global Commands & Setup
 
@@ -80,7 +79,7 @@ yarn graphql
 The `:venv` variants wrap the command with a Python virtual environment — use them when working on `client-python` or `opencti-worker` and running the backend app.
 
 ### 4. Local Development Stack
-Start the necessary infrastructure (Elastic, Redis, RabbitMQ, Silo):
+Start the necessary infrastructure (Elastic, Redis, RabbitMQ, RustFS):
 ```bash
 cd opencti-platform/opencti-dev
 docker compose up -d

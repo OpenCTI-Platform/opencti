@@ -82,10 +82,7 @@ EOT
 RUN --mount=type=bind,source=opencti-platform/opencti-graphql/src/python/requirements.txt,target=/opt/opencti/src/python/requirements.txt <<EOT
   set -euxo pipefail
 
-  apk --no-cache add -t .pip_deps git
   pip3 install --no-cache-dir --requirement /opt/opencti/src/python/requirements.txt
-  apk del .pip_deps
-  rm /var/log/apk.log
 EOT
 
 WORKDIR /opt/opencti

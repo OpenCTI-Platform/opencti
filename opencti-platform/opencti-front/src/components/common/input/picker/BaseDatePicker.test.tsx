@@ -6,6 +6,9 @@ import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { enUS } from 'date-fns/locale';
 import BaseDatePicker from './BaseDatePicker';
+import { UserContext } from '../../../../utils/hooks/useAuth';
+import { createMockUserContext } from '../../../../utils/tests/test-render';
+import type { DateDisplay } from '../../../../utils/dateDisplay';
 
 // An onKeyDown on the text field replaces the field's own one, as in FilterDate.
 const ControlledDatePicker = ({ textFieldOnKeyDown }: { textFieldOnKeyDown?: React.KeyboardEventHandler }) => {
@@ -33,7 +36,24 @@ const renderPicker = (textFieldOnKeyDown?: React.KeyboardEventHandler) => {
   return { ...rendered, sectionList, section, isEverySectionSelected };
 };
 
+const renderWithDateDisplay = (dateDisplay: DateDisplay) => render(
+  <UserContext.Provider value={{ ...createMockUserContext(), dateDisplay }}>
+    <ControlledDatePicker />
+  </UserContext.Provider>,
+);
+const sectionText = () => screen.getByRole('group', { name: 'Date' }).querySelector('.MuiPickersSectionList-root');
+
 describe('BaseDatePicker', () => {
+  it('follows the chosen date pattern, without a time even when a time format is chosen', () => {
+    renderWithDateDisplay({ dateFormat: 'dmy_dot', timeFormat: 'minutes' });
+    expect(sectionText()).toHaveTextContent(/^DD\.MM\.YYYY$/);
+  });
+
+  it('keeps the pattern of the language by default', () => {
+    renderWithDateDisplay({ dateFormat: 'auto', timeFormat: 'minutes' });
+    expect(sectionText()).toHaveTextContent(/^MM\/DD\/YYYY$/);
+  });
+
   it('selects the first section when every section of the empty field is selected', async () => {
     const user = userEvent.setup();
     const { section, isEverySectionSelected } = renderPicker();

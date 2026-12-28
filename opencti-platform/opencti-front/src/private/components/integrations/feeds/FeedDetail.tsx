@@ -12,7 +12,6 @@ import IngestionTaxiiCollectionPopover from '@components/data/ingestionTaxiiColl
 import IngestionCsvPopover from '@components/data/ingestionCsv/IngestionCsvPopover';
 import IngestionJsonPopover from '@components/data/ingestionJson/IngestionJsonPopover';
 import IngestionRssLogsTab from '@components/data/ingestionRss/IngestionRssLogsTab';
-import FormView from '@components/data/forms/view/FormView';
 import FeedStartStopButton from '@components/integrations/feeds/FeedStartStopButton';
 import { BuiltInIntegrationKind, getBuiltInIntegration, isBuiltInIntegrationKind } from '@components/integrations/available/builtInIntegrations';
 import IngestionTaxiiLogsTab from '@components/data/ingestionTaxii/IngestionTaxiiLogsTab';
@@ -37,7 +36,7 @@ import Label from '../../../../components/common/label/Label';
 import TitleMainEntity from '../../../../components/common/typography/TitleMainEntity';
 import useConnectedDocumentModifier from '../../../../utils/hooks/useConnectedDocumentModifier';
 import Security from '../../../../utils/Security';
-import useGranted, { INGESTION_SETINGESTIONS, KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNFORMINTAKE, KNOWLEDGE_KNUPDATE, MODULES } from '../../../../utils/hooks/useGranted';
+import useGranted, { INGESTION_SETINGESTIONS, MODULES } from '../../../../utils/hooks/useGranted';
 import { paperBg } from '../paperSurface';
 
 const feedDetailSyncQuery = graphql`
@@ -656,26 +655,13 @@ const FeedDetailLoader = ({ kind, feedId }: FeedDetailLoaderProps) => {
   );
 };
 
-// Detail page of a deployed built-in feed instance. Form intakes reuse the
-// full-featured form view; other kinds get the generic overview.
+// Detail page of a deployed built-in feed instance (generic overview).
 const FeedDetail = () => {
   const { feedKind, feedId } = useParams();
 
-  if (!feedKind || !feedId || !isBuiltInIntegrationKind(feedKind)) {
+  // A form intake has its own page, outside Integrations (route /feeds/form/:formId redirects to it).
+  if (!feedKind || !feedId || !isBuiltInIntegrationKind(feedKind) || feedKind === 'form') {
     return <Navigate to="/dashboard/integrations/deployed" replace={true} />;
-  }
-
-  if (feedKind === 'form') {
-    // Same gate as the legacy /data/ingestion/forms/:formId route.
-    return (
-      <Security
-        needs={[KNOWLEDGE_KNUPDATE, KNOWLEDGE_KNFORMINTAKE]}
-        capabilitiesInDraft={[KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNFORMINTAKE]}
-        placeholder={<Navigate to="/dashboard" />}
-      >
-        <FormView formId={feedId} />
-      </Security>
-    );
   }
 
   return <FeedDetailLoader key={`${feedKind}-${feedId}`} kind={feedKind} feedId={feedId} />;

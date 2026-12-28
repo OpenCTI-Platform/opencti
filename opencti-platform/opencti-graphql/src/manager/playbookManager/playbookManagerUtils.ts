@@ -1,8 +1,9 @@
-import type { StreamDataEvent, StreamDataEventType, UpdateEvent } from '../../types/event';
+import type { ChangeValue, StreamDataEvent, StreamDataEventType, UpdateEvent } from '../../types/event';
 import { RELATION_IN_PIR } from '../../schema/internalRelationship';
 import { isStixRelation } from '../../schema/stixRelationship';
 import conf from '../../config/conf';
 import type { FilterEventContext } from '../../utils/filtering/boolean-logic-engine';
+import { customFieldValues } from '../../schema/attribute-definition';
 
 export enum StreamDataEventTypeEnum {
   UPDATE = 'update',
@@ -47,17 +48,30 @@ export const isValidEventType = (eventType: StreamDataEventType, configuration: 
   return validEventType;
 };
 
+// The name of the custom field of a changed custom_field_values value (a CustomFieldValue as JSON), if any
+const getChangedCustomFieldName = (value: ChangeValue): string[] => {
+  const { field_name } = JSON.parse(value.raw);
+  return typeof field_name === 'string' ? [field_name] : [];
+};
+
 /**
  * Build a FilterEventContext from an UpdateEvent.
  * Extracts the changed attribute names from context.changes.
  *
  * The changes[].field format is "EntityType--attributeName" (e.g., "Report--objectMarking").
  * We extract the attribute name part which is used as the changed attribute identifier.
+ * All custom fields are stored in the custom_field_values attribute: for a change of this attribute,
+ * the names of the changed custom fields (e.g., "x_opencti_cf_review_date") are added too, as they are their filter keys.
  */
 export const buildFilterEventContext = (updateEvent: UpdateEvent): FilterEventContext => {
-  const changedFields = (updateEvent.context?.changes ?? []).map((change) => {
+  const changedFields = (updateEvent.context?.changes ?? []).flatMap((change) => {
     const parts = change.field.split('--');
-    return parts.length > 1 ? parts[1] : change.field;
+    const attributeName = parts.length > 1 ? parts[1] : change.field;
+    if (attributeName !== customFieldValues.name) {
+      return [attributeName];
+    }
+    const changedValues = [...(change.changes_added ?? []), ...(change.changes_removed ?? [])];
+    return [attributeName, ...changedValues.flatMap(getChangedCustomFieldName)];
   });
   return { changedAttributes: [...new Set(changedFields)] };
 };

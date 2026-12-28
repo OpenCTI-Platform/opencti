@@ -15,8 +15,12 @@ vi.mock('./WorkflowFieldList', () => ({
   default: () => <div data-testid="workflow-field-list" />,
 }));
 
+const statusTemplateFieldProps = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('@components/common/form/StatusTemplateField', () => ({
-  default: () => <div data-testid="status-template-field" />,
+  default: (props: Record<string, unknown>) => {
+    statusTemplateFieldProps.current = props;
+    return <div data-testid="status-template-field" />;
+  },
 }));
 
 vi.mock('../../../../../utils/hooks/useEnterpriseEdition', () => ({
@@ -36,11 +40,12 @@ const renderForm = (
   entityType = 'DraftWorkspace',
   scope?: 'GLOBAL' | 'REQUEST_ACCESS',
   workflowStatusIds?: Record<string, string>,
+  usedStatusTemplateIds?: string[],
 ) => {
   return testRender(
     <Formik initialValues={initialValues as WorkflowEditionFormValues} onSubmit={onSubmit}>
       <Form>
-        <StatusForm entityType={entityType} scope={scope} workflowStatusIds={workflowStatusIds} />
+        <StatusForm entityType={entityType} scope={scope} workflowStatusIds={workflowStatusIds} usedStatusTemplateIds={usedStatusTemplateIds} />
       </Form>
     </Formik>,
   );
@@ -392,9 +397,9 @@ describe('StatusForm – Request access outcome', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Reset authorized members
+// Remove access restriction
 // ---------------------------------------------------------------------------
-describe('StatusForm – reset authorized members', () => {
+describe('StatusForm – remove access restriction', () => {
   beforeEach(() => {
     vi.mocked(useEnterpriseEdition).mockReturnValue(true);
   });
@@ -408,14 +413,14 @@ describe('StatusForm – reset authorized members', () => {
   it('disables the reset switches in Community Edition', () => {
     vi.mocked(useEnterpriseEdition).mockReturnValue(false);
     renderForm({ onEnter: [], onExit: [] });
-    expect((screen.getByRole('switch', { name: /reset authorized members on enter/i }) as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByRole('switch', { name: /reset authorized members on exit/i }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole('switch', { name: /remove access restriction on enter/i }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole('switch', { name: /remove access restriction on exit/i }) as HTMLInputElement).disabled).toBe(true);
   });
 
-  it('toggling "Reset authorized members on enter" ON adds a reset action without params', async () => {
+  it('toggling "Remove access restriction on enter" ON adds a reset action without params', async () => {
     const onSubmit = vi.fn();
     const { user } = renderForm({ onEnter: [], onExit: [] }, onSubmit);
-    await user.click(screen.getByRole('switch', { name: /reset authorized members on enter/i }));
+    await user.click(screen.getByRole('switch', { name: /remove access restriction on enter/i }));
     const values = await submittedValues(onSubmit);
     expect(values.onEnter).toEqual([{ type: WorkflowActionType.resetAuthorizedMembers }]);
     expect(values.onExit).toEqual([]);
@@ -427,7 +432,7 @@ describe('StatusForm – reset authorized members', () => {
       onEnter: [],
       onExit: [{ type: WorkflowActionType.updateAuthorizedMembers, params: { authorized_members: [] } }],
     }, onSubmit);
-    await user.click(screen.getByRole('switch', { name: /reset authorized members on exit/i }));
+    await user.click(screen.getByRole('switch', { name: /remove access restriction on exit/i }));
     const values = await submittedValues(onSubmit);
     expect(values.onExit).toEqual([{ type: WorkflowActionType.resetAuthorizedMembers }]);
   });
@@ -443,7 +448,7 @@ describe('StatusForm – reset authorized members', () => {
   it('toggling reset OFF removes the reset action', async () => {
     const onSubmit = vi.fn();
     const { user } = renderForm({ onEnter: [{ type: WorkflowActionType.resetAuthorizedMembers }], onExit: [] }, onSubmit);
-    await user.click(screen.getByRole('switch', { name: /reset authorized members on enter/i }));
+    await user.click(screen.getByRole('switch', { name: /remove access restriction on enter/i }));
     const values = await submittedValues(onSubmit);
     expect(values.onEnter).toEqual([]);
   });
@@ -480,5 +485,13 @@ describe('StatusForm – Status ID', () => {
     renderForm({ onEnter: [], onExit: [] }, vi.fn(), 'DraftWorkspace', undefined, { 'tpl-a': 'status-a' });
     expect(screen.queryByTestId('workflow-status-id')).toBeNull();
     expect(screen.queryByText('Status ID')).toBeNull();
+  });
+});
+
+describe('StatusForm – statuses already in the workflow', () => {
+  it('hands the used status templates to the status field so they are disabled', () => {
+    vi.mocked(useEnterpriseEdition).mockReturnValue(false);
+    renderForm({ onEnter: [], onExit: [] }, vi.fn(), 'Report', 'GLOBAL', {}, ['a', 'b']);
+    expect(statusTemplateFieldProps.current.disabledTemplateIds).toEqual(['a', 'b']);
   });
 });

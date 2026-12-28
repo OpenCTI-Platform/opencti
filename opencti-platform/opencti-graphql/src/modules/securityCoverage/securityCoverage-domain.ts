@@ -19,13 +19,14 @@ import {
 } from './securityCoverage-types';
 import { notify } from '../../database/redis';
 import { BUS_TOPICS, logApp } from '../../config/conf';
-import { ABSTRACT_STIX_DOMAIN_OBJECT } from '../../schema/general';
+import { ABSTRACT_STIX_CORE_RELATIONSHIP, ABSTRACT_STIX_DOMAIN_OBJECT } from '../../schema/general';
 import { createEntity, deleteElementById, distributionRelations, storeLoadByIdsWithRefs, storeLoadByIdWithRefs } from '../../database/middleware';
 import { type SecurityCoverageAddInput } from '../../generated/graphql';
 import type { BasicStoreEntity, BasicStoreObject, BasicStoreRelation, StoreObject, StoreRelation } from '../../types/store';
 import { convertStoreToStix_2_1 } from '../../database/stix-2-1-converter';
 import { STIX_SPEC_VERSION } from '../../database/stix';
-import { RELATION_HAS_COVERED, RELATION_TARGETS, RELATION_USES } from '../../schema/stixCoreRelationship';
+import { isStixCoreRelationship, RELATION_HAS_COVERED, RELATION_TARGETS, RELATION_USES } from '../../schema/stixCoreRelationship';
+import { validateRelationshipTypes } from '../../domain/stixRelationship';
 import { stixRefsExtractor } from '../../schema/stixEmbeddedRelationship';
 import { ENTITY_TYPE_ATTACK_PATTERN, ENTITY_TYPE_CAMPAIGN, ENTITY_TYPE_CONTAINER_REPORT, ENTITY_TYPE_INCIDENT, ENTITY_TYPE_INTRUSION_SET } from '../../schema/stixDomainObject';
 import { ENTITY_TYPE_CONTAINER_CASE_INCIDENT } from '../case/case-incident/case-incident-types';
@@ -60,6 +61,11 @@ export const COVERED_ENTITIES_TYPE = [
   ENTITY_TYPE_CONTAINER_GROUPING,
   ENTITY_TYPE_CONTAINER_CASE_INCIDENT,
 ];
+
+// Besides the refs of the covered entity, the assessed scope follows these outgoing relationships,
+// towards these entity types only. Shared with the has-covered cleanup so both stay aligned.
+export const SECURITY_COVERAGE_SCOPE_RELATIONS = [RELATION_TARGETS, RELATION_USES];
+export const SECURITY_COVERAGE_SCOPE_RELATION_TARGETS = [ENTITY_TYPE_VULNERABILITY, ENTITY_TYPE_ATTACK_PATTERN];
 
 // region CRUD
 export const findById = async (
@@ -171,9 +177,9 @@ export const securityCoverageStixBundle = async (context: AuthContext, user: Aut
       targetIds.add(relation.toId);
     }
   };
-  await fullRelationsList(context, user, [RELATION_TARGETS, RELATION_USES], {
+  await fullRelationsList(context, user, SECURITY_COVERAGE_SCOPE_RELATIONS, {
     fromId: objectCovered.id,
-    toTypes: [ENTITY_TYPE_VULNERABILITY, ENTITY_TYPE_ATTACK_PATTERN],
+    toTypes: SECURITY_COVERAGE_SCOPE_RELATION_TARGETS,
     callback: relationsCallback,
   });
   if (targetIds.size > 0) {
@@ -239,11 +245,12 @@ export const findCoveredEntitiesDistribution = async (
   securityCoverage: BasicStoreEntitySecurityCoverage,
   args: Record<string, unknown>,
 ) => {
+  const relationship_type = validateRelationshipTypes(args.relationship_type, isStixCoreRelationship, ABSTRACT_STIX_CORE_RELATIONSHIP);
   const resultIds = getSecurityCoverageResultIds(securityCoverage);
   if (resultIds.length === 0) {
     return [];
   }
-  return distributionRelations(context, user, { ...args, fromOrToId: resultIds } as never);
+  return distributionRelations(context, user, { ...args, relationship_type, fromOrToId: resultIds } as never);
 };
 
 export const findResultsRelationshipsPaginated = (
@@ -267,12 +274,18 @@ export const listSecurityCoverageResults = (
   return internalFindByIds(context, user, getSecurityCoverageResultIds(securityCoverage)) as Promise<BasicStoreEntitySecurityCoverageResult[]>;
 };
 
+// Only the results the user can access: loadThroughDenormalized would also return a "Restricted" placeholder
+// (with the real id) for each result the user cannot see, which must not be listed nor selectable.
 export const loadSecurityCoverageResults = async (
   context: AuthContext,
   user: AuthUser,
   securityCoverage: BasicStoreEntitySecurityCoverage,
 ): Promise<BasicStoreEntitySecurityCoverageResult[]> => {
-  return loadThroughDenormalized(context, user, securityCoverage, INPUT_RESULT_OF);
+  const resultIds = getSecurityCoverageResultIds(securityCoverage);
+  const results = await listSecurityCoverageResults(context, user, securityCoverage);
+  // The search does not keep the order of the ids: restore the order of the denormalized result ids
+  const resultsById = new Map(results.map((result) => [result.id, result]));
+  return resultIds.flatMap((id) => resultsById.get(id) ?? []);
 };
 
 type CoveredRelation = BasicStoreRelation & { coverage_information?: CoverageInformation[] };

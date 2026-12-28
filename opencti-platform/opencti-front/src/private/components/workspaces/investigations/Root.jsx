@@ -1,9 +1,7 @@
-import React, { Component } from 'react';
-import * as PropTypes from 'prop-types';
-import { Route, Routes } from 'react-router';
-import { graphql } from 'react-relay';
-import withRouter from '../../../../utils/compat_router/withRouter';
-import { QueryRenderer, requestSubscription } from '../../../../relay/environment';
+import { useMemo } from 'react';
+import { Route, Routes, useParams } from 'react-router';
+import { graphql, useSubscription } from 'react-relay';
+import { QueryRenderer } from '../../../../relay/environment';
 import Investigation from './Investigation';
 import Loader from '../../../../components/Loader';
 import ErrorNotFound from '../../../../components/ErrorNotFound';
@@ -27,61 +25,45 @@ const investigationQuery = graphql`
   }
 `;
 
-class RootInvestigation extends Component {
-  constructor(props) {
-    super(props);
-    const {
-      params: { workspaceId },
-    } = props;
-    this.sub = requestSubscription({
+const RootInvestigation = () => {
+  const { workspaceId } = useParams();
+  const subConfig = useMemo(
+    () => ({
       subscription,
       variables: { id: workspaceId },
-    });
-  }
-
-  componentWillUnmount() {
-    this.sub.dispose();
-  }
-
-  render() {
-    const {
-      params: { workspaceId },
-    } = this.props;
-    // Div is required below, if not set, graph is showing a scrollbar
-    return (
-      <div data-testid="investigation-details-page">
-        <QueryRenderer
-          query={investigationQuery}
-          variables={{ id: workspaceId }}
-          render={({ props }) => {
-            if (props) {
-              if (props.workspace) {
-                return (
-                  <Routes>
-                    <Route
-                      path="/*"
-                      element={(
-                        <Investigation
-                          workspace={props.workspace}
-                        />
-                      )}
-                    />
-                  </Routes>
-                );
-              }
-              return <ErrorNotFound />;
+    }),
+    [workspaceId],
+  );
+  useSubscription(subConfig);
+  // Div is required below, if not set, graph is showing a scrollbar
+  return (
+    <div data-testid="investigation-details-page">
+      <QueryRenderer
+        query={investigationQuery}
+        variables={{ id: workspaceId }}
+        render={({ props }) => {
+          if (props) {
+            if (props.workspace) {
+              return (
+                <Routes>
+                  <Route
+                    path="/*"
+                    element={(
+                      <Investigation
+                        workspace={props.workspace}
+                      />
+                    )}
+                  />
+                </Routes>
+              );
             }
-            return <Loader />;
-          }}
-        />
-      </div>
-    );
-  }
-}
-
-RootInvestigation.propTypes = {
-  children: PropTypes.node,
-  params: PropTypes.object,
+            return <ErrorNotFound />;
+          }
+          return <Loader />;
+        }}
+      />
+    </div>
+  );
 };
 
-export default withRouter(RootInvestigation);
+export default RootInvestigation;

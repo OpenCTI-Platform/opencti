@@ -11,7 +11,8 @@ import type { FieldOption } from '../../../../../../utils/field';
 import { type ConfigImportMode, isConfigImportMode } from '../../configImportMode';
 import ConfigPresetBundleFileSelect from '../ConfigPresetBundleFileSelect';
 import ConfigPresetImportModeSelect from '../ConfigPresetImportModeSelect';
-import ConfigPresetResultLine from '../ConfigPresetResultLine';
+import useConfigPresetDefaultNote from '../useConfigPresetDefaultNote';
+import ConfigPresetResultLine, { translateReasons } from '../ConfigPresetResultLine';
 import ConfigPresetCredentialsDialog from '../ConfigPresetCredentialsDialog';
 import ConfigPresetCredentialsItemRow from '../ConfigPresetCredentialsItemRow';
 import ConfigPresetServiceAccountDialog from '../ConfigPresetServiceAccountDialog';
@@ -30,8 +31,8 @@ import { ConfigPresetPartialImportPreviewMutation, ConfigPresetPartialImportPrev
 import { ConfigPresetPartialImportMutation, ConfigPresetPartialImportMutation$data } from './__generated__/ConfigPresetPartialImportMutation.graphql';
 
 const configPresetPartialImportPreviewMutation = graphql`
-  mutation ConfigPresetPartialImportPreviewMutation($file: Upload!, $type: ID!) {
-    configPresetPartialImportPreview(file: $file, type: $type) {
+  mutation ConfigPresetPartialImportPreviewMutation($file: Upload!, $type: ID!, $scope: String) {
+    configPresetPartialImportPreview(file: $file, type: $type, scope: $scope) {
       bundle_name
       default_mode
       type {
@@ -44,9 +45,12 @@ const configPresetPartialImportPreviewMutation = graphql`
           key
           label
           translatable
+          isDefault
+          existsAsDefault
           exists
           conflict
           serviceAccountRequired
+          incompatibility
           credentials {
             key
             description
@@ -69,8 +73,9 @@ const configPresetPartialImportMutation = graphql`
     $item_modes: [ConfigPresetItemModeInput!]
     $credentials: [ConfigPresetItemCredentialsInput!]
     $service_accounts: [ConfigPresetItemServiceAccountInput!]
+    $scope: String
   ) {
-    configPresetPartialImport(file: $file, type: $type, items: $items, item_modes: $item_modes, credentials: $credentials, service_accounts: $service_accounts) {
+    configPresetPartialImport(file: $file, type: $type, items: $items, item_modes: $item_modes, credentials: $credentials, service_accounts: $service_accounts, scope: $scope) {
       results {
         type
         key
@@ -97,6 +102,9 @@ type Output = ConfigPresetPartialImportMutation$data['configPresetPartialImport'
 interface ConfigPresetPartialImportProps {
   // The key of the configuration preset type to take from the bundle (branding for the themes...)
   type: string;
+  // Only the items of the type that have this value for the scope key of the type are offered and imported (the custom views of an entity type):
+  // the other ones of the bundle are neither shown nor imported
+  scope?: string;
   // What the dialog calls the items of the type, already translated (the themes...)
   itemsLabel: string;
   // After a real import, so that the screen reads its items again
@@ -113,8 +121,9 @@ interface ConfigPresetPartialImportProps {
 // The partial import of one type from a full configuration bundle, to put in a dialog: the bundle is picked, the items of the type
 // are listed (every one selected), then the selected ones are imported. An item that already exists is added as a copy by default.
 // Generic: any screen can offer it for its own type, the backend imports any type that has an importer.
-const ConfigPresetPartialImport: FunctionComponent<ConfigPresetPartialImportProps> = ({ type, itemsLabel, onImported, onBusyChange, onBack, onClose }) => {
+const ConfigPresetPartialImport: FunctionComponent<ConfigPresetPartialImportProps> = ({ type, scope, itemsLabel, onImported, onBusyChange, onBack, onClose }) => {
   const { t_i18n } = useFormatter();
+  const defaultNoteOf = useConfigPresetDefaultNote();
   const theme = useTheme<Theme>();
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -154,11 +163,24 @@ const ConfigPresetPartialImport: FunctionComponent<ConfigPresetPartialImportProp
   const isServiceAccountMissing = importedItems.some((item) => needsServiceAccount(item) && !serviceAccounts[item.key]);
   // The selected items, those a copy locks until their secrets are entered included: an overwrite keeps the stored ones and unlocks them
   const conflictKeys = partialImportConflictKeys(items, selected);
+  // Under the label: that the item exists, then what the import does to the default of the platform (or of the entity type)
+  const partialItemDescription = (item: PreviewItem) => {
+    if (item.incompatibility) {
+      return translateReasons(t_i18n, item.incompatibility);
+    }
+    const defaultNote = defaultNoteOf(preview?.type?.key ?? '', item, {
+      imported: isImported(item),
+      hasChoice: item.conflict && !!defaultMode && (preview?.type?.modes.length ?? 0) > 1,
+      mode: modeOf(item),
+    });
+    const parts = [item.conflict ? t_i18n('Already exists') : undefined, defaultNote?.text].filter(Boolean);
+    return parts.length > 0 ? parts.join(' · ') : undefined;
+  };
 
   // The preview of the file, every item selected
   const loadPreview = (value: File) => {
     commitPreview({
-      variables: { file: value, type },
+      variables: { file: value, type, scope },
       onCompleted: (data) => {
         const result = data.configPresetPartialImportPreview;
         setPreview(result);
@@ -191,6 +213,7 @@ const ConfigPresetPartialImport: FunctionComponent<ConfigPresetPartialImportProp
       variables: {
         file,
         type,
+        scope,
         items: importedItems.map(({ key }) => key),
         item_modes: defaultMode ? partialImportItemModes(importedItems, modes, defaultMode) : [],
         credentials: importedItems
@@ -303,7 +326,7 @@ const ConfigPresetPartialImport: FunctionComponent<ConfigPresetPartialImportProp
                   <div key={item.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing(1) }}>
                     <Checkbox
                       label={itemLabel(item)}
-                      description={item.conflict ? t_i18n('Already exists') : undefined}
+                      description={partialItemDescription(item)}
                       checked={isImported(item)}
                       disabled={importing}
                       onCheckedChange={() => setSelected(toggleSelectedKey(selected, item.key))}
@@ -317,7 +340,7 @@ const ConfigPresetPartialImport: FunctionComponent<ConfigPresetPartialImportProp
                         )}
                         {item.credentials.length > 0 && (
                           <Button variant="secondary" size="small" disabled={importing} onClick={() => setCredentialsItem(item)}>
-                            {t_i18n('Configuration')}
+                            {t_i18n('Edit configuration')}
                           </Button>
                         )}
                         {modeSelect}

@@ -391,7 +391,8 @@ const User: FunctionComponent<UserProps> = ({ data, refetch }) => {
                 }}
                 >
                   <Label
-                    action={(
+                    // Organization administrators can see the tokens but not generate them.
+                    action={userHasSettingsCapability && (
                       <Button
                         variant="tertiary"
                         size="small"
@@ -446,22 +447,18 @@ const User: FunctionComponent<UserProps> = ({ data, refetch }) => {
                   </Grid>
                 </>
               )}
-              {isServiceAccount && (
-                <>
-                  <Grid size={6}>
-                    <Label>
-                      {t_i18n('Created by')}
-                    </Label>
-                    {creatorName}
-                  </Grid>
-                  <Grid size={6}>
-                    <Label>
-                      {t_i18n('Creation date')}
-                    </Label>
-                    {creationDate || EMPTY_VALUE}
-                  </Grid>
-                </>
-              )}
+              <Grid size={6}>
+                <Label>
+                  {t_i18n('Created by')}
+                </Label>
+                {creatorName}
+              </Grid>
+              <Grid size={6}>
+                <Label>
+                  {t_i18n('Creation date')}
+                </Label>
+                {creationDate || EMPTY_VALUE}
+              </Grid>
             </Grid>
           </Card>
         </Grid>

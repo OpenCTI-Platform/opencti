@@ -74,6 +74,7 @@ import {
   elAggregationRelationsCount,
   elConnection,
   type ConnectionSide,
+  elCompleteFilters,
   elConnectionTypesRanking,
   elDeleteElements,
   elFindByIds,
@@ -91,7 +92,6 @@ import {
   ES_MAX_CONCURRENCY,
   ES_MAX_PAGINATION,
   isImpactedTypeAndSide,
-  MAX_AGGREGATION_SIZE,
   MAX_BULK_OPERATIONS,
   type RepaginateOpts,
   ROLE_FROM,
@@ -161,7 +161,7 @@ import {
   RELATION_OBJECT_MARKING,
   STIX_REF_RELATIONSHIP_TYPES,
 } from '../schema/stixRefRelationship';
-import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_STATUS, ENTITY_TYPE_USER } from '../schema/internalObject';
+import { AUDIT_TYPES, ENTITY_TYPE_HISTORY, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_STATUS, ENTITY_TYPE_USER } from '../schema/internalObject';
 import { isStixCoreObject } from '../schema/stixCoreObject';
 import { isBasicRelationship, isStixRelationship } from '../schema/stixRelationship';
 import { schemaTypesDefinition } from '../schema/schema-types';
@@ -188,9 +188,10 @@ import {
   STIX_ORGANIZATIONS_UNRESTRICTED,
 } from '../schema/stixDomainObject';
 import { ENTITY_TYPE_EXTERNAL_REFERENCE, ENTITY_TYPE_KILL_CHAIN_PHASE, ENTITY_TYPE_LABEL, ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
+import { checkLabelsNotMerging } from '../modules/label/label-merge-guard';
 import { isStixSightingRelationship } from '../schema/stixSightingRelationship';
 import { ENTITY_HASHED_OBSERVABLE_ARTIFACT, ENTITY_HASHED_OBSERVABLE_STIX_FILE, isStixCyberObservable, isStixCyberObservableHashedObservable } from '../schema/stixCyberObservable';
-import conf, { BUS_TOPICS, ENTITIES_WORKFLOW_FEATURE_FLAG, extendedErrors, isFeatureEnabled, logApp } from '../config/conf';
+import conf, { BUS_TOPICS, extendedErrors, logApp } from '../config/conf';
 import { computeDateFromEventId, FROM_START_STR, mergeDeepRightAll, now, prepareDate, UNTIL_END_STR, utcDate } from '../utils/format';
 import { checkObservableSyntax } from '../utils/syntax';
 import { elUpdateRemovedFiles } from './file-search';
@@ -348,6 +349,7 @@ import {
   validateCustomFieldValuesEditInput,
 } from '../modules/customField/custom-field-validator';
 import { RELATION_FROM_TYPES_FILTER, RELATION_TO_TYPES_FILTER, RELATION_TYPE_FILTER } from '../utils/filtering/filtering-constants';
+import { checkApiDistributionField, isHistoryRawInputKey } from '../utils/filtering/filtering-utils';
 
 // region global variables
 const MAX_BATCH_SIZE = nconf.get('elasticsearch:batch_loader_max_size') ?? 300;
@@ -382,6 +384,20 @@ export const canRequestAccess = async (context: AuthContext, user: AuthUser, ele
     }
   }
   return elementsThatRequiresAccess;
+};
+
+// The user can't see the existing entities they would create: refused, with "request access" when it's enabled.
+export const throwRestrictedEntityExists = async (context: AuthContext, user: AuthUser, existingEntities: BasicStoreCommon[]): Promise<never> => {
+  const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
+  const rfiSetting = await getEntitySettingFromCache(context, ENTITY_TYPE_CONTAINER_CASE_RFI) as BasicStoreEntityEntitySetting;
+  const isRequestAccessConfigured = isRequestAccessEnabled(settings, rfiSetting);
+  if (isRequestAccessConfigured === true && !getDraftContext(context, user)) {
+    const entitiesThatRequiresAccess = await canRequestAccess(context, user, existingEntities);
+    if (entitiesThatRequiresAccess.length > 0) {
+      throw AccessRequiredError('Restricted entity already exists, you can request access', { entityIds: entitiesThatRequiresAccess.map((value) => value.internal_id) });
+    }
+  }
+  throw UnsupportedError('Restricted entity already exists', { doc_code: 'RESTRICTED_ELEMENT' });
 };
 // end region request access
 
@@ -725,6 +741,7 @@ export const stixLoadById = async (
 
 const convertStoreToStixWithResolvedFiles = async (
   context: AuthContext,
+  user: AuthUser,
   instance: StoreCommon,
   version = Version.Stix_2_1,
 ): Promise<S.StixObject | S2.StixObject> => {
@@ -741,6 +758,7 @@ const convertStoreToStixWithResolvedFiles = async (
   }
   const resolvedInstanceInStix = await resolveEmbeddedImagesInDescriptionFieldsForExport(
     context,
+    user,
     instanceInStix,
     {
       entityType: instance.entity_type,
@@ -777,7 +795,7 @@ export const stixLoadByIds = async (
   if (resolveStixFiles) {
     const fileResolvedInstancesPromise = ids.map((id) => loadedInstancesMap.get(id))
       .filter((i) => isNotEmptyField(i))
-      .map((e) => (convertStoreToStixWithResolvedFiles(context, e as BasicStoreCommon, version)));
+      .map((e) => (convertStoreToStixWithResolvedFiles(context, user, e as BasicStoreCommon, version)));
     return BluePromise.all(fileResolvedInstancesPromise);
   }
   return ids.map((id) => loadedInstancesMap.get(id))
@@ -858,9 +876,11 @@ const resolveAggregateDistributions = async <T extends { label: string; value: n
   context: AuthContext,
   user: AuthUser,
   data: T[],
+  loadedLabels?: Record<string, BasicStoreEntity>,
 ): Promise<(T & { entity: BasicStoreEntity | null })[]> => {
-  // resolve all of them with system user
-  const allResolveLabels = await elFindByIds<BasicStoreEntity>(context, SYSTEM_USER, data.map((d) => d.label), { toMap: true }) as Record<string, BasicStoreEntity>;
+  // resolve all of them with system user, unless the caller already loaded them
+  const allResolveLabels = loadedLabels
+    ?? await elFindByIds<BasicStoreEntity>(context, SYSTEM_USER, data.map((d) => d.label), { toMap: true }) as Record<string, BasicStoreEntity>;
   // filter out unresolved data (like the SYSTEM user for instance); keep the synthetic 'unknown' bucket
   const filteredData = data.filter((n) => n.label === 'unknown' || isNotEmptyField(allResolveLabels[n.label.toLowerCase()]));
   // entities not granted shall be sent as "restricted" with limited information, all checked at once.
@@ -893,9 +913,32 @@ const convertAggregateDistributions = async (
   limit: number,
   orderingFunction: any,
   distribution: { label: string; value: number }[],
+  loadedLabels?: Record<string, BasicStoreEntity>,
 ): Promise<{ label: string; value: number; entity: BasicStoreEntity | null }[]> => {
   const data = R.take(limit, R.sortWith([orderingFunction(R.prop('value'))])(distribution)) as { label: string; value: number }[];
-  return resolveAggregateDistributions(context, user, data);
+  return resolveAggregateDistributions(context, user, data, loadedLabels);
+};
+// Each entity type has its own Status for a shared template: a distribution on the status counts a template once,
+// under the Status with the highest value, so it shows the template name and color a single time.
+// The buckets are merged before the limit, so a template whose total is high is never cut.
+const convertStatusDistributions = async (
+  context: AuthContext,
+  user: AuthUser,
+  limit: number,
+  orderingFunction: any,
+  distribution: { label: string; value: number }[],
+) => {
+  const statusIds = distribution.map((d) => d.label);
+  const statuses = await elFindByIds<BasicWorkflowStatus>(context, SYSTEM_USER, statusIds, { type: ENTITY_TYPE_STATUS, toMap: true }) as Record<string, BasicWorkflowStatus>;
+  const merged = new Map<string, { label: string; value: number }>();
+  for (const bucket of [...distribution].sort((a, b) => b.value - a.value)) {
+    // the 'unknown' bucket and the deleted statuses have no template: they keep their own entry
+    const key = statuses[bucket.label.toLowerCase()]?.template_id ?? bucket.label;
+    const current = merged.get(key);
+    merged.set(key, current ? { ...current, value: current.value + bucket.value } : bucket);
+  }
+  const loadedStatuses = statuses as unknown as Record<string, BasicStoreEntity>;
+  return convertAggregateDistributions(context, user, limit, orderingFunction, Array.from(merged.values()), loadedStatuses);
 };
 export const timeSeriesHistory = async (context: AuthContext, user: AuthUser, args: any) => {
   const { startDate, endDate, interval } = args;
@@ -925,8 +968,6 @@ const BREAKDOWN_OTHER_LABEL = 'Other';
 // Values resolved beyond the limit in the first page, to replace the ones that cannot be resolved (like a deleted
 // user). Each next page doubles: the lowest values among thousands are resolved in a handful of rounds.
 const BREAKDOWN_RESOLUTION_MARGIN = 10;
-// From this many distinct values per series kept, the histogram uses one filter per value
-const BREAKDOWN_FILTER_PER_KEY_RATIO = 3;
 // Relation refs usable as a breakdown field. Any other ref (objects, externalReferences, killChainPhases...)
 // has an unbounded cardinality or is not a classification of the entity, and is refused.
 export const BREAKDOWN_ALLOWED_REFS = [INPUT_CREATED_BY, INPUT_LABELS, INPUT_MARKINGS, INPUT_ASSIGNEE, INPUT_PARTICIPANT];
@@ -1065,7 +1106,8 @@ const listBreakdownFields = (nonSchemaFields: NonSchemaBreakdownFields, types: s
   const otherFields = Array.from(nonSchemaFields.fields.keys()).filter((field) => isTypeListed || field !== nonSchemaFields.typeField);
   return [...getSchemaBreakdownFields(types), ...otherFields];
 };
-// The types the breakdown queries read, or the abstract type they default to without any
+// The types the breakdown queries read, or the abstract type they default to without any. Types of which none belongs to
+// the family of the query are refused by the query (restrictTypes), they do not default to it.
 const typesOrDefault = (types: string[], defaultType: string) => (types.length > 0 ? types : [defaultType]);
 // Types a single request of the fields can name: far more than the schema registers
 export const TIME_SERIES_BREAKDOWN_FIELDS_MAX_TYPES = 1000;
@@ -1094,10 +1136,14 @@ export const timeSeriesBreakdownFields = (perspective: WidgetPerspective, types?
     }
     return listBreakdownFields(RELATIONSHIPS_NON_SCHEMA_BREAKDOWN_FIELDS, typesOrDefault(requestedTypes, ABSTRACT_STIX_RELATIONSHIP));
   }
-  const entityTypes = typesOrDefault(requestedTypes.filter((type) => isStixCoreObject(type)), ABSTRACT_STIX_CORE_OBJECT);
+  const stixObjectTypes = requestedTypes.filter((type) => isStixCoreObject(type));
+  // The entities breakdown refuses a dataset where no type is an entity type: nothing to list
+  if (requestedTypes.length > 0 && stixObjectTypes.length === 0) {
+    return [];
+  }
+  const entityTypes = typesOrDefault(stixObjectTypes, ABSTRACT_STIX_CORE_OBJECT);
   return listBreakdownFields(ENTITIES_NON_SCHEMA_BREAKDOWN_FIELDS, entityTypes);
 };
-const HISTORY_TYPES = [ENTITY_TYPE_HISTORY, ENTITY_TYPE_ACTIVITY];
 export const resolveHistoryBreakdownField = (field: string): BreakdownField => {
   const breakdownField = HISTORY_BREAKDOWN_FIELDS.get(field);
   if (!breakdownField) {
@@ -1246,8 +1292,13 @@ const timeSeriesBreakdown = async (
       max: TIME_SERIES_BREAKDOWN_MAX_BUCKETS,
     });
   }
+  // The filters are resolved once for both requests below (up to thousands of entities for a dynamic source or
+  // target), so both see the same entities
+  const { filters, noFiltersChecking, noRegardingOfFilterIdsCheck } = args;
+  const completedFilters = await elCompleteFilters(context, user, { filters, noFiltersChecking, noRegardingOfFilterIdsCheck });
   const breakdownArgs = {
-    ...R.omit(['orderMode', 'includeOther'], args),
+    ...R.omit(['orderMode', 'includeOther', 'filters'], args),
+    completedFilters,
     dateAttribute,
     endDate,
     field: aggregationField,
@@ -1289,10 +1340,7 @@ const timeSeriesBreakdown = async (
   if (selected.length === 0 && !withOther) {
     return { truncated, dates: axis.dates, series: [] };
   }
-  // 3. Count every selected value, and the entities carrying none of them, over time in a single query.
-  // Many distinct values (as many as a full desc candidates page, or several times the limit) mean a field with many
-  // values per entity or a high cardinality, where one filter per value is much faster than a restricted terms
-  const filterPerKey = candidates.length >= MAX_AGGREGATION_SIZE || candidates.length >= BREAKDOWN_FILTER_PER_KEY_RATIO * seriesLimit;
+  // 3. Count every selected value, and the entities carrying none of them, over time in a single query
   const keys = selected.map((candidate) => candidate.key);
   // The names of the vocabularies are read during the histogram, only for the values kept
   const [{ histograms, other }, vocabularyLabels] = await Promise.all([
@@ -1301,7 +1349,6 @@ const timeSeriesBreakdown = async (
       interval,
       keys,
       withOther,
-      filterPerKey,
       connectionSide,
     }),
     vocabularyCategories && keys.length > 0 ? resolveVocabularyLabels(context, vocabularyCategories, keys) : Promise.resolve(new Map<string, string>()),
@@ -1343,7 +1390,7 @@ type TimeSeriesBreakdownHistoryArgs = TimeSeriesBreakdownArgs & {
 export const timeSeriesBreakdownHistory = async (context: AuthContext, user: AuthUser, args: TimeSeriesBreakdownHistoryArgs) => {
   const breakdownField = resolveHistoryBreakdownField(args.field);
   // The dates of the logs, whatever the types requested
-  const source = { indices: READ_INDEX_HISTORY, breakdownField, dateAttributeTypes: HISTORY_TYPES, defaultDateAttribute: 'timestamp' };
+  const source = { indices: READ_INDEX_HISTORY, breakdownField, dateAttributeTypes: AUDIT_TYPES, defaultDateAttribute: 'timestamp' };
   return timeSeriesBreakdown(context, user, source, { ...args, types: args.types ?? [ENTITY_TYPE_HISTORY], historyFiltering: true });
 };
 export const timeSeriesBreakdownRelations = async (
@@ -1372,6 +1419,10 @@ export const timeSeriesRelations = async (
 };
 export const distributionHistory = async (context: AuthContext, user: AuthUser, args: any) => {
   const { limit = 10, order = 'desc', field } = args;
+  // the raw inputs of the history events are not aggregated
+  if (isHistoryRawInputKey(field)) {
+    throw FunctionalError('Distribution entities does not support this aggregation field', { field });
+  }
   if (field.includes('.') && (!field.endsWith('internal_id') && !field.includes('context_data') && !field.includes('opinions_metrics'))) {
     throw FunctionalError('Distribution entities does not support relation aggregation field', { field });
   }
@@ -1413,6 +1464,9 @@ export const distributionEntities = async (
   args: EntityFilters<BasicStoreEntity> & { limit?: number | null; order?: string | null; field: string } & { onlyInferred?: boolean },
 ): Promise<{ label: string; value: number; entity: BasicStoreEntity | null }[]> => {
   const { limit = 10, order = 'desc', field } = args;
+  if (!field.startsWith(CUSTOM_FIELD_PREFIX)) {
+    checkApiDistributionField(user, field);
+  }
   const distributionArgs = buildEntityFilters(types, args);
   const targetIndices = args.onlyInferred ? READ_DATA_INDICES_INFERRED : READ_DATA_INDICES;
 
@@ -1463,8 +1517,11 @@ export const distributionEntities = async (
 
   // Take a maximum amount of distribution depending on the ordering.
   const orderingFunction = order === 'asc' ? R.ascend : R.descend;
+  if (field === 'x_opencti_workflow_id') {
+    return convertStatusDistributions(context, user, limit as number, orderingFunction, distributionData);
+  }
   if (!field.startsWith(CUSTOM_FIELD_PREFIX)) {
-    if (field.includes(ID_INTERNAL) || field === 'creator_id' || field === 'x_opencti_workflow_id') {
+    if (field.includes(ID_INTERNAL) || field === 'creator_id') {
       return convertAggregateDistributions(context, user, limit as number, orderingFunction, distributionData);
     }
   }
@@ -1511,7 +1568,10 @@ export const distributionRelations = async (
   const distributionData = await elAggregationRelationsCount(context, user, args.onlyInferred ? READ_INDEX_INFERRED_RELATIONSHIPS : READ_RELATIONSHIPS_INDICES, distributionArgs);
   // Take a maximum amount of distribution depending on the ordering.
   const orderingFunction = order === 'asc' ? R.ascend : R.descend;
-  if (field.includes(ID_INTERNAL) || field === 'creator_id' || field === 'x_opencti_workflow_id' || field.includes('author_id')) {
+  if (field === 'x_opencti_workflow_id') {
+    return convertStatusDistributions(context, user, limit as number, orderingFunction, distributionData);
+  }
+  if (field.includes(ID_INTERNAL) || field === 'creator_id' || field.includes('author_id')) {
     return convertAggregateDistributions(context, user, limit as number, orderingFunction, distributionData);
   }
   // TODO this return problably doesn't work when it happens: API always expects an entity in returned data, but there is none with this return
@@ -1839,9 +1899,10 @@ const indexCreatedElement = async (
   context: AuthContext,
   user: AuthUser,
   { element, relations }: { element: Record<string, any>; relations: Record<string, any>[] },
+  opts: { refresh?: boolean } = {},
 ) => {
   // Continue the creation of the element and the connected relations
-  const indexPromise = elIndexElements(context, user, element.entity_type, [element, ...(relations ?? [])]);
+  const indexPromise = elIndexElements(context, user, element.entity_type, [element, ...(relations ?? [])], opts);
   const taskPromise = createContainerSharingTask(context, ACTION_TYPE_SHARE, element, relations);
   await BluePromise.all([taskPromise, indexPromise]);
 };
@@ -2164,9 +2225,9 @@ const mergeEntitiesRaw = async (
   sourceEntities: BasicStoreObject[],
   targetDependencies: MergeEntitiesDependency,
   sourcesDependencies: MergeEntitiesDependency,
-  opts: { chosenFields?: Record<string, any> } = {},
+  opts: { chosenFields?: Record<string, any>; allowCoreRelationships?: boolean } = {},
 ): Promise<void> => {
-  const { chosenFields = {} } = opts;
+  const { chosenFields = {}, allowCoreRelationships = false } = opts;
   // 01 Check if everything is fully resolved.
   const elements = [targetEntity, ...sourceEntities];
   logApp.info(`[OPENCTI] Merging ${sourceEntities.map((i) => i.internal_id).join(',')} in ${targetEntity.internal_id}`);
@@ -2194,7 +2255,8 @@ const mergeEntitiesRaw = async (
     throw FunctionalError('Cannot merge entities of different types', { dest: targetType, source: sourceTypes });
   }
   // Check supported entities
-  if (!isStixCoreObject(targetEntity.entity_type) && !MERGEABLE_META_OBJECT_TYPES.includes(targetEntity.entity_type)) {
+  const isMergeableRelationship = allowCoreRelationships && isStixCoreRelationship(targetEntity.entity_type);
+  if (!isStixCoreObject(targetEntity.entity_type) && !MERGEABLE_META_OBJECT_TYPES.includes(targetEntity.entity_type) && !isMergeableRelationship) {
     throw FunctionalError('Unsupported entity type for merging', { type: targetType });
   }
   // For vocabularies, extra elastic query is required
@@ -2459,7 +2521,7 @@ const mergeEntitiesRaw = async (
       // A merge never decides a request: an Approved / Declined status of a source is not copied, only a transition or a bypass reaches it.
       // Its decided request record stays behind with it, so the target never looks decided without its outcome transition.
       const isOutcomeField = targetFieldKey === X_WORKFLOW_ID || targetFieldKey === 'x_opencti_request_access';
-      const isCopiedOutcome = isOutcomeField && isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)
+      const isCopiedOutcome = isOutcomeField
         && await isRequestAccessOutcomeStatus(context, targetType, (takenFrom as Record<string, any>)[X_WORKFLOW_ID]);
       if (!isCopiedOutcome) {
         // Single value. Put the data in the merged field only if empty.
@@ -2477,6 +2539,19 @@ const mergeEntitiesRaw = async (
     await elUpdateElement(context, user, updateAsInstance);
     logApp.info(`[OPENCTI] Merging attributes success for ${targetEntity.internal_id}`, { update: updateAsInstance });
   }
+};
+// Combines identical relations into one, as the merge does for entities: the refs, ids and attributes of the duplicates
+// move to the survivor, then the duplicates are deleted. Silent: used by the change of type (opencti#3571).
+export const mergeRelationsRaw = async (context: AuthContext, user: AuthUser, survivorId: string, duplicateIds: string[]) => {
+  const survivor = await storeLoadByIdWithRefs<StoreObject>(context, SYSTEM_USER, survivorId);
+  if (!survivor) {
+    throw FunctionalError('Cannot find the relation to keep', { survivorId });
+  }
+  const duplicates = await storeLoadByIdsWithRefs(context, SYSTEM_USER, duplicateIds);
+  const duplicatesDependencies = await loadMergeEntitiesDependencies(context, SYSTEM_USER, duplicates.map((d) => d.internal_id));
+  const survivorDependencies = await loadMergeEntitiesDependencies(context, SYSTEM_USER, [survivorId]);
+  const opts = { allowCoreRelationships: true };
+  await mergeEntitiesRaw(context, user, survivor as unknown as BasicStoreEntity, duplicates, survivorDependencies, duplicatesDependencies, opts);
 };
 type MergeEntityDependency = {
   _index: string;
@@ -2564,6 +2639,7 @@ export const mergeEntities = async (
   if (mergedInstances.some((o) => o.entity_type === ENTITY_TYPE_VOCABULARY && Boolean((o as BasicStoreEntityVocabulary).builtIn))) {
     throw FunctionalError('Cannot merge builtin vocabularies');
   }
+  await checkLabelsNotMerging(context, mergedInstances.filter((o) => o.entity_type === ENTITY_TYPE_LABEL).map((o) => o.internal_id));
   // Merging kill chain phases deletes the sources: it changes the taxonomy, so it needs the right to manage it, like editing a phase
   const isKillChainPhaseMerge = mergedInstances.some((o) => o.entity_type === ENTITY_TYPE_KILL_CHAIN_PHASE);
   if (isKillChainPhaseMerge && !isUserHasCapability(user, SETTINGS_SETKILLCHAINPHASES, { forceCapabilityInDraft: !!getDraftContext(context, user) })) {
@@ -2669,6 +2745,8 @@ const prepareAttributesForUpdate = async (
 ) => {
   const instanceType = instance.entity_type;
   const platformStatuses = await getEntitiesListFromCache<BasicWorkflowStatus>(context, user, ENTITY_TYPE_STATUS);
+  const nameInput = elements.find((e) => e.key === NAME_FIELD);
+  const targetName = nameInput ? R.head(nameInput.value) : (instance as BasicStoreEntity).name;
   return elements.map((input) => {
     // Dynamic cases, attributes not defined in the schema
     if (input.key.startsWith(RULE_PREFIX) || input.key.startsWith(REL_INDEX_PREFIX)) {
@@ -2688,9 +2766,9 @@ const prepareAttributesForUpdate = async (
     }
     // Aliases can't have the same name as entity name and an already existing normalized alias
     if (input.key === ATTRIBUTE_ALIASES || input.key === ATTRIBUTE_ALIASES_OPENCTI) {
-      const filteredValues = input.value.filter((e) => normalizeName(e) !== normalizeName((instance as BasicStoreEntity).name));
+      const filteredValues = input.value.filter((e) => normalizeName(e) !== normalizeName(targetName));
       const uniqAliases = R.uniqBy((e) => normalizeName(e), filteredValues);
-      return { key: input.key, value: uniqAliases };
+      return { ...input, value: uniqAliases };
     }
     // For upsert or update, workflow cant be reset or setup on un-existing workflow
     if (input.key === X_WORKFLOW_ID) {
@@ -2770,6 +2848,23 @@ type UpdateAttribueRawOpts = {
   impactStandardId?: boolean;
   upsert?: boolean;
 };
+// Purge removed alias IDs from other stix IDS
+const purgeRemovedAliasesIdsFromStixIds = (instance: BasicStoreEntity, aliasesIds: string[], preparedElements: EditInput[]) => {
+  const removedAliasesIds = (instance[INTERNAL_IDS_ALIASES] ?? []).filter((aid) => !aliasesIds.includes(aid));
+  if (removedAliasesIds.length === 0) {
+    return;
+  }
+  const stixIdsInput = R.find((e) => e.key === IDS_STIX, preparedElements);
+  if (stixIdsInput) {
+    stixIdsInput.value = stixIdsInput.value.filter((sid) => !removedAliasesIds.includes(sid));
+  } else {
+    const currentStixIds = instance[IDS_STIX] ?? [];
+    const newStixIds = currentStixIds.filter((sid) => !removedAliasesIds.includes(sid));
+    if (newStixIds.length < currentStixIds.length) {
+      preparedElements.push({ key: IDS_STIX, value: newStixIds });
+    }
+  }
+};
 const updateAttributeRaw = async (
   context: AuthContext,
   user: AuthUser,
@@ -2810,14 +2905,20 @@ const updateAttributeRaw = async (
     const aliasField = resolveAliasesField(instanceType).name;
     const nameInput = R.find((e) => e.key === NAME_FIELD, preparedElements);
     const aliasesInput = R.find((e) => e.key === aliasField, preparedElements);
+    const currentAliases: string[] = (aliasedInstance as unknown as Record<string, string[] | undefined>)[aliasField] ?? [];
     if (nameInput || aliasesInput) {
       const askedModificationName = nameInput ? R.head(nameInput.value) : undefined;
+      const targetName = askedModificationName ?? aliasedInstance.name;
       // Cleanup the alias input.
       if (aliasesInput) {
-        const preparedAliases = (aliasesInput.value ?? [])
+        const isDeltaOperation = aliasesInput.operation === UPDATE_OPERATION_ADD || aliasesInput.operation === UPDATE_OPERATION_REMOVE;
+        const mergedAliases = isDeltaOperation
+          ? (rebuildAndMergeInputFromExistingData(aliasesInput, aliasedInstance) as Partial<EditInput>).value ?? currentAliases
+          : aliasesInput.value ?? [];
+        aliasesInput.operation = EditOperation.Replace;
+        const preparedAliases = mergedAliases
           .filter((a) => isNotEmptyField(a))
-          .filter((a) => normalizeName(a) !== normalizeName(aliasedInstance.name)
-            && normalizeName(a) !== normalizeName(askedModificationName))
+          .filter((a) => normalizeName(a) !== normalizeName(targetName))
           .map((a) => a.trim());
         aliasesInput.value = R.uniqBy((e) => normalizeName(e), preparedAliases);
       }
@@ -2827,7 +2928,7 @@ const updateAttributeRaw = async (
         // If name change, we need to add the old name in aliases
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore
-        const aliases = [...(aliasedInstance[aliasField] ?? [])];
+        let aliases = [...(aliasedInstance[aliasField] ?? [])];
         if (upsert) {
           // For upsert, we concatenate everything to be none destructive
           pushAll(aliases, (aliasesInput ? aliasesInput.value : []));
@@ -2836,13 +2937,16 @@ const updateAttributeRaw = async (
             aliases.push(aliasedInstance.name);
           }
           const uniqAliases = R.uniqBy((e) => normalizeName(e), aliases).filter((a) => a !== askedModificationName);
+          aliases = uniqAliases;
           if (aliasesInput) { // If aliases input also exists
             aliasesInput.value = uniqAliases;
           } else { // We need to create an extra input getting existing aliases
             const generatedAliasesInput = { key: aliasField, value: uniqAliases };
             preparedElements.push(generatedAliasesInput);
           }
-        } else if (!aliasesInput) {
+        } else if (aliasesInput) {
+          aliases = aliasesInput.value;
+        } else {
           // Name change can create a duplicate with aliases
           // If it's the case aliases must be also patched.
           // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -2858,6 +2962,7 @@ const updateAttributeRaw = async (
         const aliasesId = generateAliasesId(aliases, aliasedInstance);
         const aliasInput = { key: INTERNAL_IDS_ALIASES, value: aliasesId };
         preparedElements.push(aliasInput);
+        purgeRemovedAliasesIdsFromStixIds(aliasedInstance, aliasesId, preparedElements);
       } else if (aliasesInput) {
         // No name change asked but aliases addition
         if (upsert) {
@@ -2870,19 +2975,7 @@ const updateAttributeRaw = async (
         const aliasesId = generateAliasesId(aliasesInput.value, aliasedInstance);
         const aliasIdsInput = { key: INTERNAL_IDS_ALIASES, value: aliasesId };
         preparedElements.push(aliasIdsInput);
-        // Purge removed alias IDs from other stix IDS
-        const currentStixIds = aliasedInstance[IDS_STIX] ?? [];
-        const removedAliasesIds = aliasedInstance[INTERNAL_IDS_ALIASES]?.filter((aid) => !aliasesId.includes(aid));
-        const stixIdsInput = R.find((e) => e.key === IDS_STIX, preparedElements);
-        if (stixIdsInput) {
-          stixIdsInput.value = stixIdsInput.value.filter((sid) => !removedAliasesIds?.includes(sid));
-        } else {
-          const newStixIds = currentStixIds.filter((sid) => !removedAliasesIds?.includes(sid));
-          if (newStixIds.length < currentStixIds.length) {
-            const newStixIdsInput = { key: IDS_STIX, value: newStixIds };
-            preparedElements.push(newStixIdsInput);
-          }
-        }
+        purgeRemovedAliasesIdsFromStixIds(aliasedInstance, aliasesId, preparedElements);
       }
     }
   }
@@ -3105,6 +3198,9 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
   if (updates.length === 0) {
     return { element: initial };
   }
+  if (initial.entity_type === ENTITY_TYPE_LABEL) {
+    await checkLabelsNotMerging(context, [initial.internal_id]);
+  }
   // Check user access update
   let accessOperation = AccessOperation.EDIT;
   if (updates.some((e) => e.key === authorizedMembers.name)) {
@@ -3139,7 +3235,7 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
   if (!opts.workflowInternalWrite && !isBypassUser(user) && updates.some((e) => e.key === X_CLOSING_REASON)) {
     throw FunctionalError('Closing reason can only be changed through a workflow transition', { id: initial.internal_id });
   }
-  if (!opts.workflowInternalWrite && isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
+  if (!opts.workflowInternalWrite) {
     // A patch can carry several inputs for one key and the last one wins: every status input is checked
     const statusIdOfInput = (input: EditInput) => (input.operation === EditOperation.Remove ? null : (input.value?.[0] ?? null));
     const workflowStatusInputs = updates.filter((input) => input.key === X_WORKFLOW_ID);
@@ -3638,7 +3734,7 @@ export const updateAttribute = async <T extends StoreObject>(
     // If element really updated, try to enrich if needed
     await triggerEntityUpdateAutoEnrichment(context, user, data.element as BasicStoreBase);
   }
-  if (data.workflowStatusChanged && !opts.workflowInternalWrite && isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
+  if (data.workflowStatusChanged && !opts.workflowInternalWrite) {
     await syncWorkflowInstanceFromExternalWrite(context, user, data.element, (data.element as BasicStoreBase).x_opencti_workflow_id);
   }
   return data;
@@ -4338,7 +4434,7 @@ export const createRelation = async (
   opts: CreateRelationRawOpts = {},
 ) => {
   const data = await createRelationRaw(context, user, input, opts);
-  if (data.isCreation && isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
+  if (data.isCreation) {
     await initializeEntityWorkflow(context, user, data.element as BasicStoreBase);
   }
   return data.element;
@@ -4424,6 +4520,11 @@ type CreateEntityRawOpts = PatchAttributeOpts & CreateEventOpts & {
   bypassValidation?: boolean;
   bypassMandatoryAttributes?: boolean;
   onUnresolvedRefs?: (ids: string[]) => void;
+  // false: the entity is searchable at the next refresh of the index, not when the write returns. For a caller that creates many of
+  // them and refreshes the index once at the end (elRefreshIndices). Absent: refreshed at once, as every creation.
+  // Not a free speed-up: the lock of the creation is released before the entity is visible to the existence check (a search), so a
+  // concurrent creation of the same standard id in that window does not find it and creates a duplicate. Use it only where that is accepted.
+  refresh?: boolean;
 };
 const cleanEntityForIdsCollision = (
   input: Record<string, any>,
@@ -4551,18 +4652,7 @@ const internalCreateEntityRaw = async (
       const entityIds = R.map((i) => i.standard_id, filteredEntities);
       // If nothing accessible for this user, throw ForbiddenAccess
       if (filteredEntities.length === 0) {
-        const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
-        const rfiSetting = await getEntitySettingFromCache(context, ENTITY_TYPE_CONTAINER_CASE_RFI) as BasicStoreEntityEntitySetting;
-        const isRequestAccessConfigured = isRequestAccessEnabled(settings, rfiSetting);
-        if (isRequestAccessConfigured === true && !getDraftContext(context, user)) {
-          const entitiesThatRequiresAccess = await canRequestAccess(context, user, existingEntities);
-          if (entitiesThatRequiresAccess.length > 0) {
-            throw AccessRequiredError('Restricted entity already exists, you can request access', { entityIds: entitiesThatRequiresAccess.map((value) => value.internal_id) });
-          }
-          throw UnsupportedError('Restricted entity already exists', { doc_code: 'RESTRICTED_ELEMENT' });
-        } else {
-          throw UnsupportedError('Restricted entity already exists', { doc_code: 'RESTRICTED_ELEMENT' });
-        }
+        await throwRestrictedEntityExists(context, user, existingEntities);
       }
       // If inferred entity
       if (fromRule) {
@@ -4674,7 +4764,7 @@ const internalCreateEntityRaw = async (
     // A creation must not supply an outcome status of the request access workflow. Checked here, past every
     // upsert branch, so that restoring or re-importing an existing decided request is not refused.
     // A request record is refused whatever the supplied status: only the request access form creates one.
-    if (!opts.workflowInternalWrite && isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
+    if (!opts.workflowInternalWrite) {
       if (resolvedInput[X_WORKFLOW_ID]) {
         await assertExternalStatusCreateAllowed(context, type, resolvedInput[X_WORKFLOW_ID]);
       }
@@ -4771,7 +4861,7 @@ const internalCreateEntityRaw = async (
 
     // Index the created element
     lock.signal.throwIfAborted();
-    await indexCreatedElement(context, user, dataEntity);
+    await indexCreatedElement(context, user, dataEntity, { refresh: opts.refresh });
     // Push the input in the stream
     const createdElement = { ...resolvedInput, ...dataEntity.element };
     // In case we have created relation (like Marking for example) the input name is not the database name and the resolution might fail
@@ -4854,14 +4944,12 @@ export const createEntity = async (
   // In case of creation, start an enrichment
   if (data.isCreation) {
     await triggerCreateEntityAutoEnrichment(context, user, data.element);
-    if (isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
-      await initializeEntityWorkflow(context, user, data.element as BasicStoreBase);
-    }
+    await initializeEntityWorkflow(context, user, data.element as BasicStoreBase);
   } else { // upsert
     if (data.event !== null && !opts.noEnrichOnUpdate) {
       await triggerEntityUpdateAutoEnrichment(context, user, data.element);
     }
-    if (data.workflowStatusChanged && isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
+    if (data.workflowStatusChanged) {
       await syncWorkflowInstanceFromExternalWrite(context, user, data.element, data.element.x_opencti_workflow_id);
     }
   }
@@ -4932,6 +5020,9 @@ export const internalDeleteElementById = async <T extends StoreObject>(
 
   if (!element) {
     throw AlreadyDeletedError({ id });
+  }
+  if (element.entity_type === ENTITY_TYPE_LABEL) {
+    await checkLabelsNotMerging(context, [element.internal_id]);
   }
 
   const draftId = getDraftContext(context, user);
@@ -5051,7 +5142,7 @@ export const internalDeleteElementById = async <T extends StoreObject>(
   const isTrashableElement = !isInferredIndex(element._index)
     && (isStixCoreObject(element.entity_type) || isStixCoreRelationship(element.entity_type) || isStixSightingRelationship(element.entity_type));
   const isPermanentDelete = !!opts.forceDelete || !conf.get('app:trash:enabled') || !isTrashableElement;
-  if (isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG) && isPermanentDelete) {
+  if (isPermanentDelete) {
     // Clean up the WorkflowInstance (if any) so it doesn't stay orphaned after its entity is permanently deleted.
     // Skipped for trash (soft) deletions: the `has-workflow` relation is kept for restoration and must still
     // point to a live WorkflowInstance, otherwise restoring the entity from trash would fail.

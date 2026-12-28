@@ -232,22 +232,14 @@ const stixCoreRelationshipCreationFromRelationQuery = graphql`
   }
 `;
 
-const stixCoreRelationshipCreationFromRelationFromMutation = graphql`
-  mutation StixCoreRelationshipCreationFromRelationFromMutation(
+// The direction is in the input: either way, the created relationship lands in
+// the relationship's own list and brings every field a line of it reads.
+const stixCoreRelationshipCreationFromRelationMutation = graphql`
+  mutation StixCoreRelationshipCreationFromRelationMutation(
     $input: StixCoreRelationshipAddInput!
   ) {
     stixCoreRelationshipAdd(input: $input) {
-      ...EntityStixCoreRelationshipLineFrom_node
-    }
-  }
-`;
-
-const stixCoreRelationshipCreationFromRelationToMutation = graphql`
-  mutation StixCoreRelationshipCreationFromRelationToMutation(
-    $input: StixCoreRelationshipAddInput!
-  ) {
-    stixCoreRelationshipAdd(input: $input) {
-      ...EntityStixCoreRelationshipLineTo_node
+      ...StixCoreRelationshipStixCoreRelationshipsLines_node
     }
   }
 `;
@@ -491,9 +483,7 @@ const StixCoreRelationshipCreationFromRelation: FunctionComponent<StixCoreRelati
     setSubmitting: (isSubmitting: boolean) => void,
   ) => new Promise((resolve, reject) => {
     commitMutation({
-      mutation: isRelationReversed
-        ? stixCoreRelationshipCreationFromRelationToMutation
-        : stixCoreRelationshipCreationFromRelationFromMutation,
+      mutation: stixCoreRelationshipCreationFromRelationMutation,
       variables: { input },
       updater: (store: RecordSourceSelectorProxy) => {
         insertNode(

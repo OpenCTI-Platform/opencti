@@ -9,11 +9,12 @@ import * as FileStorage from '../../../../src/database/file-storage';
 import * as RawFileStorage from '../../../../src/database/raw-file-storage';
 import * as CacheModule from '../../../../src/database/cache';
 import * as SafeEjs from '../../../../src/utils/safeEjs.client';
-import { sendToDisseminationList } from '../../../../src/modules/disseminationList/disseminationList-domain';
+import { findAllDisseminationLists, findDisseminationListsByName, sendToDisseminationList } from '../../../../src/modules/disseminationList/disseminationList-domain';
 import { ENTITY_TYPE_DISSEMINATION_LIST, type BasicStoreEntityDisseminationList } from '../../../../src/modules/disseminationList/disseminationList-types';
 import type { DisseminationListSendInput } from '../../../../src/generated/graphql';
 
 vi.mock('../../../../src/database/middleware-loader', () => ({
+  fullEntitiesList: vi.fn(),
   internalLoadById: vi.fn(),
   pageEntitiesConnection: vi.fn(),
   storeLoadById: vi.fn(),
@@ -272,5 +273,29 @@ describe('sendToDisseminationList', () => {
     expect(SafeEjs.safeRender).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.stringContaining('Body from file') }));
     const completeContextDataArgs = vi.mocked(UserActionListener.completeContextDataForEntity).mock.calls[0][0] as any;
     expect(completeContextDataArgs.input.files).toHaveLength(2);
+  });
+});
+
+describe('Dissemination list domain, listing for the configuration preset', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('lists every dissemination list, on a platform that has the Enterprise Edition only', async () => {
+    vi.mocked(MiddlewareLoader.fullEntitiesList).mockResolvedValue([{ name: 'A' }] as any);
+    expect(await findAllDisseminationLists(mockContext, mockUser, { orderBy: 'name' })).toEqual([{ name: 'A' }]);
+    expect(MiddlewareLoader.fullEntitiesList).toHaveBeenCalledWith(mockContext, mockUser, [ENTITY_TYPE_DISSEMINATION_LIST], { orderBy: 'name' });
+    vi.mocked(EnterpriseEdition.checkEnterpriseEdition).mockRejectedValue(new Error('Enterprise edition is not enabled'));
+    vi.mocked(MiddlewareLoader.fullEntitiesList).mockClear();
+    await expect(findAllDisseminationLists(mockContext, mockUser)).rejects.toThrow('Enterprise edition is not enabled');
+    expect(MiddlewareLoader.fullEntitiesList).not.toHaveBeenCalled();
+  });
+
+  it('finds the lists that have exactly this name: the search of the engine ignores the case, two names that differ by it are two lists', async () => {
+    vi.mocked(MiddlewareLoader.fullEntitiesList).mockResolvedValue([{ name: 'SOC' }, { name: 'soc' }, { name: 'SOC' }] as any);
+    expect(await findDisseminationListsByName(mockContext, mockUser, 'SOC')).toEqual([{ name: 'SOC' }, { name: 'SOC' }]);
+    expect(MiddlewareLoader.fullEntitiesList).toHaveBeenCalledWith(mockContext, mockUser, [ENTITY_TYPE_DISSEMINATION_LIST], {
+      filters: { mode: 'and', filters: [{ key: ['name'], values: ['SOC'] }], filterGroups: [] },
+    });
   });
 });

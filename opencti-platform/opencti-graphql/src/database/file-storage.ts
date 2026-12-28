@@ -10,9 +10,9 @@ import type { BasicStoreEntityDocument } from '../modules/internal/document/docu
 import type { BasicStoreBase, BasicStoreEntity, BasicStoreObject, StoreFile } from '../types/store';
 import type { BasicStoreEntityConnector } from '../modules/connector/connector-types';
 import type { BasicStoreEntitySynchronizer } from '../types/connector';
-import conf, { logApp } from '../config/conf';
+import conf, { logApp, storageConfKey } from '../config/conf';
 import { now, sinceNowInMinutes, truncate, utcDate } from '../utils/format';
-import { FunctionalError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
+import { FunctionalError, ResourceNotFoundError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
 import { createWork, deleteWorkForFile, deleteWorkForSource, reportExpectation } from '../domain/work';
 import { isNotEmptyField, READ_DATA_INDICES, READ_INDEX_DELETED_OBJECTS } from './utils';
 import { connectorsForImport } from '../modules/connector/connector-domain';
@@ -49,8 +49,8 @@ import { ENTITY_TYPE_SYNC } from '../schema/internalObject';
 import { OPENCTI_SYSTEM_UUID } from '../schema/general';
 import xtmOneClient from '../modules/xtm/one/xtm-one-client';
 
-// Minio configuration
-const excludedFiles = conf.get('minio:excluded_files') || ['.DS_Store'];
+// Object storage configuration
+const excludedFiles = conf.get(storageConfKey('excluded_files')) || ['.DS_Store'];
 export const defaultValidationMode = conf.get('app:validation_mode');
 
 export const specialTypesExtensions = {
@@ -107,11 +107,38 @@ interface S3FileObject {
   mimeType: string;
 }
 
-const removeDraftFilePrefix = (filePath: string) => filePath.replace(/^draft\/[^/]+\//, '');
+// Draft files live under draft/<draft id>/: strip every leading draft prefix before applying path based rules
+const removeDraftFilePrefix = (filePath: string) => filePath.replace(/^(draft\/[^/]+\/)+/, '');
 
-// Configuration preset bundles hold the platform configuration: only BYPASS users can read them
-const isConfigPresetFileRestricted = (user: AuthUser, filePath: string) => {
-  return removeDraftFilePrefix(filePath).startsWith(`${CONFIG_PRESET_STORAGE_PATH}/`) && !isUserHasCapability(user, BYPASS);
+/**
+ * Path based access rules of the storage, shared by the requested path and by the path of the resolved document
+ * (the document lookup ignores case and accents, so a variant of a protected path can resolve to a protected file).
+ * `resolved` is only given once the document is found: `hasEntity` true means the entity access check decides for
+ * pending files, false means a global workbench reserved to users who can ask for imports.
+ */
+export const isFileAccessRestricted = (user: AuthUser, filePath: string, resolved?: { hasEntity: boolean }) => {
+  const path = removeDraftFilePrefix(filePath);
+  // Support packages
+  if (path.startsWith(`${SUPPORT_STORAGE_PATH}/`) && !isUserHasCapability(user, SETTINGS_SUPPORT)) {
+    return true;
+  }
+  // Configuration preset bundles hold the platform configuration: only BYPASS users can read them
+  if (path.startsWith(`${CONFIG_PRESET_STORAGE_PATH}/`) && !isUserHasCapability(user, BYPASS)) {
+    return true;
+  }
+  // Import / export / template knowledge files
+  const isKnowledgeRoot = [IMPORT_STORAGE_PATH, EMBEDDED_STORAGE_PATH, EXPORT_STORAGE_PATH, FROM_TEMPLATE_STORAGE_PATH]
+    .some((root) => path.startsWith(`${root}/`));
+  if (isKnowledgeRoot && !isUserHasCapability(user, KNOWLEDGE)) {
+    return true;
+  }
+  // Global imports and global workbenches (import/pending, not attached to an entity) are reserved to users who can ask for imports
+  const isGlobalImport = path.startsWith(`${IMPORT_STORAGE_PATH}/global/`);
+  const isGlobalWorkbench = !!resolved && !resolved.hasEntity && path.startsWith(`${IMPORT_STORAGE_PATH}/pending/`);
+  // Same rule as GraphQL (`@auth(for: [KNOWLEDGE_KNASKIMPORT])` without `forDraft`): the capability granted only
+  // inside a draft does not open these files, even when the user sits in a draft
+  const baseCapabilitiesUser = { ...user, draft_context: undefined } as AuthUser;
+  return (isGlobalImport || isGlobalWorkbench) && !isUserHasCapability(baseCapabilitiesUser, KNOWLEDGE_KNASKIMPORT);
 };
 
 // Staged sync files are only consumed through raw storage calls: no user, system included, can read them
@@ -164,6 +191,11 @@ export const validateSyncInflightStorageKey = (storageKey: unknown, expectedSync
   return { valid: true, normalizedKey: decoded };
 };
 
+// Same 404 whether the file does not exist or the caller is not allowed to see it
+export const FILE_NOT_FOUND_MESSAGE = 'File not found or restricted';
+interface FileNotFoundData { filename: string }
+const fileNotFoundError = (data?: FileNotFoundData) => ResourceNotFoundError(FILE_NOT_FOUND_MESSAGE, data);
+
 /**
  * Get file metadata from database, or else from S3.
  */
@@ -177,44 +209,18 @@ export const loadFile = async (
     if (!fileS3Path) {
       throw FunctionalError('File path not specified');
     }
-    const pathForPermissionChecks = removeDraftFilePrefix(fileS3Path);
     if (isSyncInflightFile(fileS3Path)) {
       if (opts.dontThrow) {
         return undefined;
       }
-      throw FunctionalError('File not found or restricted');
+      throw fileNotFoundError();
     }
-    // 01. Check if user as enough capability to get support packages
-    if (pathForPermissionChecks.startsWith(SUPPORT_STORAGE_PATH) && !isUserHasCapability(user, SETTINGS_SUPPORT)) {
+    // 01. Path based capability rules (support packages, configuration presets, knowledge files, global imports)
+    if (isFileAccessRestricted(user, fileS3Path)) {
       if (opts.dontThrow) {
         return undefined;
       }
-      throw FunctionalError('File not found or restricted', { filename: fileS3Path });
-    }
-    // 01.1. Check if user has enough capability to get configuration preset bundles
-    if (isConfigPresetFileRestricted(user, fileS3Path)) {
-      if (opts.dontThrow) {
-        return undefined;
-      }
-      throw FunctionalError('File not found or restricted', { filename: fileS3Path });
-    }
-    // 01.2. Check if user as enough capability to load import / export / template knowledge files
-    if ((pathForPermissionChecks.startsWith(IMPORT_STORAGE_PATH)
-      || pathForPermissionChecks.startsWith(EMBEDDED_STORAGE_PATH)
-      || pathForPermissionChecks.startsWith(EXPORT_STORAGE_PATH)
-      || pathForPermissionChecks.startsWith(FROM_TEMPLATE_STORAGE_PATH))
-    && !isUserHasCapability(user, KNOWLEDGE)) {
-      if (opts.dontThrow) {
-        return undefined;
-      }
-      throw FunctionalError('File not found or restricted', { filename: fileS3Path });
-    }
-    // 01.3. Check if user as enough capability to load import/global files
-    if (pathForPermissionChecks.startsWith(`${IMPORT_STORAGE_PATH}/global`) && !isUserHasCapability(user, KNOWLEDGE_KNASKIMPORT)) {
-      if (opts.dontThrow) {
-        return undefined;
-      }
-      throw FunctionalError('File not found or restricted', { filename: fileS3Path });
+      throw fileNotFoundError({ filename: fileS3Path });
     }
     // 02. Check if the referenced document is accessible
     const draftContext = getDraftContext(context, user);
@@ -237,21 +243,21 @@ export const loadFile = async (
       if (opts.dontThrow) {
         return undefined;
       }
-      throw FunctionalError('File not found or restricted', { filename: fileS3Path });
+      throw fileNotFoundError({ filename: fileS3Path });
     }
-    // 02.1. The lookup ignores case and accents (Config_preset/... finds config_preset/...), so the configuration
-    // preset rule is checked again on the path of the document actually found
-    if (isConfigPresetFileRestricted(user, document.internal_id)) {
+    // 02.1. The lookup ignores case and accents (Support/... finds support/...), so the path rules are checked again
+    // on the path of the document actually found. A workbench attached to an entity is covered by the entity check below
+    if (isFileAccessRestricted(user, document.internal_id, { hasEntity: !!document.metaData?.entity_id })) {
       if (opts.dontThrow) {
         return undefined;
       }
-      throw FunctionalError('File not found or restricted', { filename: fileS3Path });
+      throw fileNotFoundError({ filename: fileS3Path });
     }
     if (isSyncInflightFile(document.internal_id)) {
       if (opts.dontThrow) {
         return undefined;
       }
-      throw FunctionalError('File not found or restricted');
+      throw fileNotFoundError();
     }
     // 03. Check if metadata contains an entity_id, we need to check if the user has real access to this instance
     const { metaData } = document;
@@ -260,14 +266,14 @@ export const loadFile = async (
         if (opts.dontThrow) {
           return undefined;
         }
-        throw FunctionalError('File not found or restricted', { filename: fileS3Path });
+        throw fileNotFoundError({ filename: fileS3Path });
       }
       const instance = await internalLoadById(context, user, metaData.entity_id, { indices: [...READ_DATA_INDICES, READ_INDEX_DELETED_OBJECTS] });
       if (!instance) {
         if (opts.dontThrow) {
           return undefined;
         }
-        throw FunctionalError('File not found or restricted', { filename: fileS3Path });
+        throw fileNotFoundError({ filename: fileS3Path });
       }
     }
 

@@ -1,0 +1,16 @@
+import type { StixDataTableView, StoreEntityDataTableView } from './dataTableView-types';
+import { buildStixObject } from '../../database/stix-2-1-converter';
+
+const convertDataTableViewToStix = (instance: StoreEntityDataTableView): StixDataTableView => {
+  const stixObject = buildStixObject(instance);
+  return {
+    ...stixObject,
+    name: instance.name,
+    scope: instance.scope,
+    columns: instance.columns,
+    order_by: instance.order_by,
+    order_mode: instance.order_mode,
+  };
+};
+
+export default convertDataTableViewToStix;

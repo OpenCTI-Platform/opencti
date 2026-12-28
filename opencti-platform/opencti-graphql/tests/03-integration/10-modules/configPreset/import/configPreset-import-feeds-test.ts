@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
 import { buildZip, itemFile, metadataFile } from '../../../../utils/configPresetBundle';
 import { createUploadFromBuffer, queryAsAdmin, queryAsAdminWithSuccess } from '../../../../utils/testQueryHelper';
+import { previewConfigPresetAsAdmin } from '../../../../utils/configPresetPreview';
 import { ADMIN_USER, TEST_ORGANIZATION, testContext } from '../../../../utils/testQuery';
 import { getClientBase } from '../../../../../src/database/redis';
 import { setPlatformBootstrapStatus } from '../../../../../src/domain/settings';
@@ -29,17 +30,9 @@ const IMPORT_MUTATION = gql`
     }
   }
 `;
-const PREVIEW_QUERY = gql`
-  query ConfigPresetFeedsPreview($file_id: ID!) {
-    configPresetImportPreview(file_id: $file_id) { types { key group { key } items { key credentials { key required stored secret } } } }
-  }
-`;
+const PREVIEW_FIELDS = 'types { key group { key } items { key credentials { key required stored secret } } }';
 
-const CONFLICT_PREVIEW_QUERY = gql`
-  query ConfigPresetFeedsConflictPreview($file_id: ID!) {
-    configPresetImportPreview(file_id: $file_id) { types { key items { key exists conflict } } }
-  }
-`;
+const CONFLICT_PREVIEW_FIELDS = 'types { key items { key exists conflict } }';
 
 const PARTIAL_PREVIEW_MUTATION = gql`
   mutation ConfigPresetFeedsPartialPreview($file: Upload!, $type: ID!) {
@@ -154,7 +147,7 @@ describe('Config preset: feeds', () => {
 
   it('lists the feeds under Integrations, the stored credentials of the feed it overwrites included', async () => {
     const fileId = await upload();
-    const preview = (await queryAsAdminWithSuccess({ query: PREVIEW_QUERY, variables: { file_id: fileId } })).data?.configPresetImportPreview;
+    const preview = (await previewConfigPresetAsAdmin(fileId, PREVIEW_FIELDS)).preview;
     const taxii = preview.types.find((type: { key: string }) => type.key === 'taxiiFeeds');
     expect(taxii.group.key).toEqual('integrations');
     expect(taxii.items).toEqual([{
@@ -181,8 +174,8 @@ describe('Config preset: feeds', () => {
       [`integrations/rss_feeds/${name} (other).json`]: itemFile(rssFile.type, `${name} (other)`, configuration),
     };
     const uploaded = await queryAsAdminWithSuccess({ query: UPLOAD_MUTATION, variables: { file: createUploadFromBuffer(await buildZip(duplicates), 'bundle.zip') } });
-    const preview = await queryAsAdminWithSuccess({ query: CONFLICT_PREVIEW_QUERY, variables: { file_id: uploaded.data?.configPresetImportUpload.id } });
-    const rss = preview.data?.configPresetImportPreview.types.find(({ key }: { key: string }) => key === 'rssFeeds');
+    const preview = await previewConfigPresetAsAdmin(uploaded.data?.configPresetImportUpload.id, CONFLICT_PREVIEW_FIELDS);
+    const rss = preview.preview.types.find(({ key }: { key: string }) => key === 'rssFeeds');
     expect(rss.items).toEqual([
       { key: name, exists: false, conflict: false },
       { key: `${name} (other)`, exists: false, conflict: true },

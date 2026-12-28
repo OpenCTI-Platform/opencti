@@ -53,12 +53,12 @@ const themes = [
 const userContext = createMockUserContext({
   me: { name: 'admin', capabilities: [{ name: 'BYPASS' }], userSubscriptions: { edges: [] } },
 });
-const renderWithPreview = async (preview: unknown, onImported = vi.fn()) => {
+const renderWithPreview = async (preview: unknown, onImported = vi.fn(), scope?: string) => {
   const onClose = vi.fn();
-  const rendered = testRender(<ConfigPresetPartialImport type="branding" itemsLabel="themes" onImported={onImported} onClose={onClose} />, { userContext });
+  const rendered = testRender(<ConfigPresetPartialImport type="branding" scope={scope} itemsLabel="themes" onImported={onImported} onClose={onClose} />, { userContext });
   const file = new File(['zip'], 'bundle.zip', { type: 'application/zip' });
   await rendered.user.upload(screen.getByTestId('config-preset-partial-import-file'), file);
-  expect(operation(rendered, 'ConfigPresetPartialImportPreviewMutation').request.variables).toEqual({ file, type: 'branding' });
+  expect(operation(rendered, 'ConfigPresetPartialImportPreviewMutation').request.variables).toEqual({ file, type: 'branding', scope: scope ?? null });
   await resolve(rendered, 'ConfigPresetPartialImportPreviewMutation', { ConfigPresetPartialImportPreview: () => preview });
   return { ...rendered, file, onClose, onImported };
 };
@@ -75,6 +75,46 @@ describe('ConfigPresetPartialImport', () => {
     expect(screen.getByRole('checkbox', { name: 'Day' })).toHaveAttribute('data-state', 'checked');
     expect(screen.getByRole('combobox', { name: 'Day: When it already exists' })).toHaveTextContent('Add as a copy');
     expect(screen.queryByRole('combobox', { name: 'Night: When it already exists' })).not.toBeInTheDocument();
+  });
+
+  it('says under a default fintel template whether it becomes the default of its entity type or the entity type keeps its own, as the mode changes', async () => {
+    const rendered = testRender(<ConfigPresetPartialImport type="fintelTemplates" scope="Report" itemsLabel="FINTEL templates" onClose={vi.fn()} />, { userContext });
+    await rendered.user.upload(screen.getByTestId('config-preset-partial-import-file'), new File(['zip'], 'bundle.zip', { type: 'application/zip' }));
+    await resolve(rendered, 'ConfigPresetPartialImportPreviewMutation', {
+      ConfigPresetPartialImportPreview: () => ({
+        bundle_name: null,
+        default_mode: 'COPY',
+        type: {
+          key: 'fintelTemplates',
+          label: 'Fintel templates',
+          description: '',
+          lockedByEnterpriseEdition: false,
+          modes: ['OVERWRITE', 'COPY'],
+          items: [
+            // The default template of another platform: it does not exist here, a copy of it is the template itself
+            { key: 'finteltemplate--a', label: 'Executive Summary (Report)', translatable: false, isDefault: true, existsAsDefault: false, exists: false, conflict: false, incompatibility: null, ...noAccount },
+            { key: 'finteltemplate--b', label: 'Brief (Report)', translatable: false, isDefault: true, existsAsDefault: false, exists: true, conflict: true, incompatibility: null, ...noAccount },
+            { key: 'finteltemplate--c', label: 'Other (Report)', translatable: false, isDefault: false, existsAsDefault: false, exists: false, conflict: false, incompatibility: null, ...noAccount },
+            // The same bundle imported again: this one is already the default here
+            { key: 'finteltemplate--d', label: 'Same (Report)', translatable: false, isDefault: true, exists: true, existsAsDefault: true, conflict: true, incompatibility: null, ...noAccount },
+          ],
+        },
+      }),
+    });
+    const becomes = 'Becomes the default FINTEL template of its entity type.';
+    expect(screen.getByText(becomes)).toBeInTheDocument();
+    // The existing ones are added as a copy by default: the entity type keeps its own default
+    expect(screen.getAllByText('Already exists · The entity type keeps its current default FINTEL template.')).toHaveLength(2);
+    await rendered.user.click(screen.getByRole('combobox', { name: 'Brief (Report): When it already exists' }));
+    await rendered.user.click(await screen.findByRole('option', { name: 'Overwrite' }));
+    expect(screen.getByText(`Already exists · ${becomes}`)).toBeInTheDocument();
+    // Overwriting the template that already is the default says nothing of the default: it does not change
+    await rendered.user.click(screen.getByRole('combobox', { name: 'Same (Report): When it already exists' }));
+    await rendered.user.click(await screen.findByRole('option', { name: 'Overwrite' }));
+    expect(screen.getAllByText(`Already exists · ${becomes}`)).toHaveLength(1);
+    // An item that is not imported changes nothing
+    await rendered.user.click(screen.getByRole('checkbox', { name: 'Executive Summary (Report)' }));
+    expect(screen.queryByText(becomes)).not.toBeInTheDocument();
   });
 
   it('says so when the bundle holds no item of the type, and cannot import', async () => {
@@ -107,7 +147,7 @@ describe('ConfigPresetPartialImport', () => {
     // The same file, asked again
     await waitFor(() => expect(rendered.relayEnv.mock.getAllOperations().filter((candidate) => candidate.request.node.operation.name === 'ConfigPresetPartialImportPreviewMutation')).toHaveLength(1));
     const reread = operation(rendered, 'ConfigPresetPartialImportPreviewMutation');
-    expect(reread.request.variables).toEqual({ file: rendered.file, type: 'branding' });
+    expect(reread.request.variables).toEqual({ file: rendered.file, type: 'branding', scope: null });
     await act(async () => {
       rendered.relayEnv.mock.resolve(reread, MockPayloadGenerator.generate(reread, {
         ConfigPresetPartialImportPreview: () => ({
@@ -175,6 +215,13 @@ describe('ConfigPresetPartialImport', () => {
     ]);
   });
 
+  it('sends the scope of the screen with the preview and with the import, so that only the items in the scope are offered and imported', async () => {
+    const scope = 'Report';
+    const rendered = await renderWithPreview(previewOf(themes), vi.fn(), scope);
+    await rendered.user.click(screen.getByTestId('config-preset-partial-import-submit'));
+    expect(operation(rendered, 'ConfigPresetPartialImportMutation').request.variables).toMatchObject({ type: 'branding', scope });
+  });
+
   it('does not offer the same mode for all with a single item in conflict, its own choice is enough', async () => {
     await renderWithPreview(previewOf(themes));
     expect(screen.queryByTestId('config-preset-partial-import-apply-to-all')).not.toBeInTheDocument();
@@ -188,6 +235,7 @@ describe('ConfigPresetPartialImport', () => {
     expect(operation(rendered, 'ConfigPresetPartialImportMutation').request.variables).toEqual({
       file: rendered.file,
       type: 'branding',
+      scope: null,
       items: ['theme--b'],
       item_modes: [{ key: 'theme--b', mode: 'COPY' }],
       credentials: [],

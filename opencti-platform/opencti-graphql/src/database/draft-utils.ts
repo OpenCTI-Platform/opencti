@@ -1,6 +1,7 @@
 import { files } from '../schema/attribute-definition';
 import { isInternalObject } from '../schema/internalObject';
 import { isInternalRelationship } from '../schema/internalRelationship';
+import { ENTITY_TYPE_KILL_CHAIN_PHASE, ENTITY_TYPE_LABEL, ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
 import { getDraftContext } from '../utils/draftContext';
 import { READ_INDEX_DRAFT_OBJECTS, UPDATE_OPERATION_ADD, UPDATE_OPERATION_REMOVE, UPDATE_OPERATION_REPLACE } from './utils';
 import { DRAFT_OPERATION_CREATE, DRAFT_OPERATION_DELETE, DRAFT_OPERATION_DELETE_LINKED, DRAFT_OPERATION_UPDATE } from '../modules/draftWorkspace/draftOperations';
@@ -73,6 +74,15 @@ export const buildDraftFilter = (context: AuthContext, user: AuthUser, opts: Bui
 
 export const isDraftSupportedEntity = (element: Record<string, any>): boolean => {
   return !isInternalObject(element.entity_type) && !isInternalRelationship(element.entity_type);
+};
+
+// Meta objects read from the cache that a ref relation never writes on its target side
+// (object-marking, object-label and kill-chain-phase are not impacted there).
+// A relation written in a draft keeps the live element on such a side: copying it into the draft index
+// would make every later load by id of it in the draft find two documents (#21006).
+const DRAFT_LIVE_RELATION_TARGET_TYPES = [ENTITY_TYPE_MARKING_DEFINITION, ENTITY_TYPE_LABEL, ENTITY_TYPE_KILL_CHAIN_PHASE];
+export const isDraftCopiedRelationTarget = (element: Record<string, any>): boolean => {
+  return isDraftSupportedEntity(element) && !DRAFT_LIVE_RELATION_TARGET_TYPES.includes(element.entity_type);
 };
 
 type PatchValue = {

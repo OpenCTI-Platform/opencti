@@ -55,6 +55,7 @@ import {
 } from '../../../../src/modules/ingestion/ingestion-import';
 import { ConfigImportMode } from '../../../../src/modules/configImport/configImport-types';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
+import type { ConfigPresetImportPlan } from '../../../../src/modules/configPreset/import/configPreset-import-types';
 
 const context = { source: 'test' } as AuthContext;
 const user = { id: 'user-id' } as AuthUser;
@@ -308,6 +309,28 @@ describe('importConfigPresetFeed with feeds of the same name', () => {
     expect(await importConfigPresetFeed(context, user, rss, rssConfiguration(), { ...copy, reservedNames: new Set(['Security news (1)']) }))
       .toMatchObject({ status: 'created', name: 'Security news (2)', reason: 'Added as "Security news (2)"' });
     expect(addIngestion).toHaveBeenCalledWith(context, user, expect.objectContaining({ name: 'Security news (2)', user_id: '[F] Security news (2)' }));
+  });
+});
+
+describe('importConfigPresetFeed with the feeds read ahead', () => {
+  it('finds the feed of the same name among the feeds given, without reading the feeds', async () => {
+    const existingFeeds = [storedRss({ uri: 'https://old.example.com/rss' })] as never[];
+    expect(await importConfigPresetFeed(context, user, rss, rssConfiguration(), { ...overwrite, existingFeeds })).toMatchObject({ status: 'overwritten', exists: true });
+    expect(ingestionEditField).toHaveBeenCalledWith(context, user, 'rss-id', expect.anything());
+    expect(existingFeeds).toHaveLength(1);
+    expect(findAllRssIngestion).not.toHaveBeenCalled();
+  });
+
+  it('adds the feed it creates to the feeds given, so that the next copy takes the next free name, and nothing in a dry run', async () => {
+    vi.mocked(addIngestion).mockImplementation(async (_context, _user, input) => ({ id: `created-${input.name}`, name: input.name }) as never);
+    const existingFeeds = [storedRss()] as never[];
+    const options = { ...copy, existingFeeds };
+    expect(await importConfigPresetFeed(context, user, rss, rssConfiguration(), { ...options, dryRun: true })).toMatchObject({ name: 'Security news (1)' });
+    expect(existingFeeds).toHaveLength(1);
+    expect(await importConfigPresetFeed(context, user, rss, rssConfiguration(), options)).toMatchObject({ status: 'created', name: 'Security news (1)' });
+    expect(await importConfigPresetFeed(context, user, rss, rssConfiguration(), options)).toMatchObject({ status: 'created', name: 'Security news (2)' });
+    expect(existingFeeds.map(({ name }) => name)).toEqual(['Security news', 'Security news (1)', 'Security news (2)']);
+    expect(findAllRssIngestion).not.toHaveBeenCalled();
   });
 });
 
@@ -648,5 +671,35 @@ describe('importConfigPresetFeed review fixes', () => {
     const configuration = taxiiConfiguration({ description: 'New', added_after_start: '2026-01-01T00:00:00.000Z' });
     expect(await importConfigPresetFeed(context, user, taxii, configuration, overwrite)).toMatchObject({ status: 'overwritten' });
     expect(vi.mocked(ingestionTaxiiEditField).mock.calls[0][3]).toEqual([{ key: 'description', value: ['New'] }]);
+  });
+});
+
+describe('Feed importer of the config preset (registry) on a write that fails', () => {
+  const rssItem = (id: string) => ({ type: 'rssFeeds', id, path: `integrations/rss_feeds/${id}.json`, configuration: rssConfiguration() });
+
+  it('does not reuse the name of a copy stored by a write that failed: the next copy takes the next free name', async () => {
+    const { rssFeedsFamily } = await import('../../../../src/modules/configPreset/registry/ingestion-configPreset-registry');
+    const importer = rssFeedsFamily.importer!;
+    // The platform: the feed of the same name, then each copy the import stores, also the one whose write fails after it is stored
+    const platform: Record<string, unknown>[] = [storedRss()];
+    vi.mocked(findAllRssIngestion).mockImplementation(async () => [...platform] as never);
+    vi.mocked(addIngestion).mockImplementation(async (_context, _user, input) => {
+      const feed = { id: `created-${platform.length}`, name: input.name };
+      platform.push(feed);
+      if (platform.length === 3) {
+        throw new Error('connector queue registration failed');
+      }
+      return feed as never;
+    });
+    const plan: ConfigPresetImportPlan = { created: new Set() };
+    const items = [rssItem('Security news'), rssItem('Security news (1)'), rssItem('Security news (2)')];
+    await importer.prepare!(context, user, items, plan);
+    const results = [];
+    for (let i = 0; i < items.length; i += 1) {
+      const computed = await importer.compute(context, user, items[i], plan, ConfigImportMode.Copy);
+      results.push(await importer.apply(context, user, items[i], computed, ConfigImportMode.Copy, plan).catch((error) => error.message));
+    }
+    expect(results[1]).toEqual('connector queue registration failed');
+    expect(platform.map(({ name }) => name)).toEqual(['Security news', 'Security news (1)', 'Security news (2)', 'Security news (3)']);
   });
 });

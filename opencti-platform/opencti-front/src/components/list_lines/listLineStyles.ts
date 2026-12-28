@@ -18,3 +18,9 @@ export const bodyItemStyle: CSSObject = {
     minWidth: 0,
   },
 };
+
+/** For cells whose children clip themselves: the focus ring of a child shows around it. */
+export const selfClippedBodyItemStyle: CSSObject = {
+  ...bodyItemStyle,
+  overflow: 'visible',
+};

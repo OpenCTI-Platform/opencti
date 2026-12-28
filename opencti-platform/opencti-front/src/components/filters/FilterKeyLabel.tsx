@@ -9,17 +9,19 @@ import { useFormatter } from '../i18n';
 interface FilterKeyLabelProps {
   filter: Filter;
   filterKeysMap: Map<string, FilterDefinition>;
+  // Chips keep the label short; a dialog with room shows it whole.
+  truncateLabel?: boolean;
 }
 
 /** Label of a filter chip: the translated key followed by its operator (icon, or text + colon). */
-const FilterKeyLabel: FunctionComponent<FilterKeyLabelProps> = ({ filter, filterKeysMap }) => {
+const FilterKeyLabel: FunctionComponent<FilterKeyLabelProps> = ({ filter, filterKeysMap, truncateLabel = true }) => {
   const { t_i18n } = useFormatter();
   const filterLabel = t_i18n(getFilterDefinitionFromFilterKeysMap(filter.key, filterKeysMap)?.label ?? filter.key);
   const filterOperator = filter.operator ?? 'eq';
   const isOperatorDisplayed = filterOperatorsWithIcon.includes(filterOperator);
   return (
     <>
-      {truncate(filterLabel, 20)}
+      {truncateLabel ? truncate(filterLabel, 20) : filterLabel}
       {!isOperatorDisplayed && (
         <Box
           component="span"

@@ -22,14 +22,19 @@ describe('ItemDueDate', () => {
     expect(screen.getByText('November 5, 2026')).toBeInTheDocument();
   });
 
-  it('follows the date display of tables in lists', () => {
+  it('follows the date display in lists', () => {
     renderDueDate('inList', { dateFormat: 'iso', timeFormat: 'seconds' });
     expect(screen.getByText(`2026-11-05 18:00:00${offset}`)).toBeInTheDocument();
   });
 
-  it('keeps the long date and time in an element, whatever the date display of tables', () => {
-    renderDueDate('inElement', { dateFormat: 'iso', timeFormat: 'seconds' });
+  it('keeps the long date and time in an element by default', () => {
+    renderDueDate('inElement');
     expect(screen.getByText(/^November 5, 2026/)).toBeInTheDocument();
+  });
+
+  it('follows the date display in an element', () => {
+    renderDueDate('inElement', { dateFormat: 'dmy_slash', timeFormat: 'minutes' });
+    expect(screen.getByText('05/11/2026 18:00')).toBeInTheDocument();
   });
 
   it('displays an empty value without due date', () => {

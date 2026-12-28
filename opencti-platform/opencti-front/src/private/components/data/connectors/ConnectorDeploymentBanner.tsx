@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import { useFormatter } from '../../../../components/i18n';
 import useEnterpriseEdition from '../../../../utils/hooks/useEnterpriseEdition';
 
-const URL = 'https://docs.opencti.io/latest/deployment/integration-manager/';
+const URL = 'https://filigran.io/docs/deploy/integrations/composer/';
 
 // Persist the dismissal so the banner stays hidden across navigations and reloads.
 const DISMISS_STORAGE_KEY = 'connector_deployment_banner_dismissed';

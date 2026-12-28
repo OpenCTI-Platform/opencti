@@ -138,8 +138,9 @@ describe.each([
     expect(creation).toMatch(new RegExp(`<CustomFieldsFormik\\s+entityType=\\{${typeConstant}\\}`));
     expect(creation).toContain('<CustomFieldValuesCreation />');
     if (isSighting) {
-      for (const suffix of ['Creation.jsx', 'CreationFromEntity.jsx']) {
-        const owner = source(`${prefix}${suffix}`);
+      for (const suffix of ['Creation', 'CreationFromEntity']) {
+        const path = `${prefix}${suffix}`;
+        const owner = source(`${path}.${existsSync(resolve(root, `${path}.tsx`)) ? 'tsx' : 'jsx'}`);
         expect(owner).toContain('<StixSightingRelationshipCreationForm');
         expect(owner).toContain(')(values)');
         expect(owner).toContain('input: finalValues');

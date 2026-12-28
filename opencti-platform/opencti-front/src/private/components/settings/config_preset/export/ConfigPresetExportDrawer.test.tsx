@@ -234,16 +234,37 @@ describe('ConfigPresetExportDrawer', () => {
     expect(screen.getByRole('button', { name: 'Export Platform Bundle' })).toBeEnabled();
   });
 
+  // The name the platform proposes, built on the version of the mocked user context
+  const GENERATED_BUNDLE_NAME = /^opencti-config-\d{8}-\d{6}-6\.7\.17$/;
+
+  it('proposes the generated file name and exports the bundle under it when it is kept', async () => {
+    const { user, relayEnv } = await renderOpenDrawer();
+    const field = screen.getByLabelText('Bundle name') as HTMLInputElement;
+    expect(field.value).toMatch(GENERATED_BUNDLE_NAME);
+
+    await user.click(screen.getByRole('button', { name: 'Export Platform Bundle' }));
+    expect(relayEnv.mock.getMostRecentOperation().request.variables.bundle_name).toBe(field.value);
+  });
+
+  it('lowercases the bundle name, like the stored file, and keeps out the characters a file name cannot carry', async () => {
+    const { user } = await renderOpenDrawer();
+    const field = screen.getByLabelText('Bundle name') as HTMLInputElement;
+    await user.clear(field);
+    await user.type(field, 'Prod/preset:2026?');
+    expect(field.value).toBe('prodpreset2026');
+  });
+
   it('exports the selected items with the bundle name and downloads the stored file', async () => {
     const { user, relayEnv, onClose } = await renderOpenDrawer();
     await user.click(screen.getByRole('checkbox', { name: 'Hidden entity types' }));
+    await user.clear(screen.getByLabelText('Bundle name'));
     await user.type(screen.getByLabelText('Bundle name'), 'Prod preset');
     await user.click(screen.getByRole('button', { name: 'Export Platform Bundle' }));
 
     const operation = relayEnv.mock.getMostRecentOperation();
     expect(operation.request.variables).toEqual({
       selections: [{ type: 'platform', items: null }, { type: 'messages', items: null }],
-      bundle_name: 'Prod preset',
+      bundle_name: 'prod preset',
     });
     await act(async () => {
       relayEnv.mock.resolve(operation, { data: { configPresetExport: { id: 'export/config_preset/opencti-config.zip' } } });
@@ -341,6 +362,32 @@ describe('ConfigPresetExportDrawer', () => {
       expect(screen.getByRole('checkbox', { name: 'Platform configuration' })).toHaveAttribute('data-state', 'unchecked');
       expect(screen.getByRole('checkbox', { name: 'Messages' })).toHaveAttribute('data-state', 'unchecked');
       expect(await exportedTypes(rendered)).toEqual(['hiddenEntityTypes', 'whitemark']);
+    });
+  });
+
+  describe('decay rules', () => {
+    const customization = { key: 'customization', label: 'Customization' };
+    const decayCatalog = () => [
+      ...catalog,
+      type('decayRules', 'Decay rules', [item('rule-1', 'IP short lifetime', { translatable: false })], { group: customization }),
+      type('decayExclusionRules', 'Decay exclusion rules', [item('exclusion-1', 'Allow-listed', { translatable: false })], { group: customization }),
+    ];
+    const warning = () => screen.queryByText('Decay rules are imported inactive');
+
+    it('warns that the decay rules are deactivated on import while one of them is selected', async () => {
+      const { user } = await renderOpenDrawer(vi.fn(), decayCatalog());
+      expect(warning()).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Expand Customization (2/2)' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Decay rules (1/1)' }));
+      // A decay exclusion rule is still selected
+      expect(warning()).toBeInTheDocument();
+      await user.click(screen.getByRole('checkbox', { name: 'Decay exclusion rules (1/1)' }));
+      expect(warning()).not.toBeInTheDocument();
+    });
+
+    it('does not warn without any decay rule in the bundle', async () => {
+      await renderOpenDrawer();
+      expect(warning()).not.toBeInTheDocument();
     });
   });
 

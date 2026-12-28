@@ -27,9 +27,11 @@ import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import Loader from '../../../../components/Loader';
 import { ObjectToParse } from '../../../../components/graph/utils/useGraphParser';
 import { useFormatter } from '../../../../components/i18n';
+import { useGetCurrentUserAccessRight } from '../../../../utils/authorizedMembers';
+import useGranted, { EXPLORE_EXUPDATE, INVESTIGATION_INUPDATE } from '../../../../utils/hooks/useGranted';
 import InvestigationViewSwitcher, { INVESTIGATION_MATRIX_EXPORT_ID, useInvestigationView } from './InvestigationViewSwitcher';
 import InvestigationMatrix from './matrix/InvestigationMatrix';
-import { useInvestigationMatrixSettings } from './matrix/investigationMatrixSettings';
+import { useInvestigationMatrixFilters, useInvestigationMatrixSettings } from './matrix/investigationMatrixSettings';
 import prepareMatrixCapture from './matrix/prepareMatrixCapture';
 
 const investigationGraphDataFragment = graphql`
@@ -455,7 +457,7 @@ const InvestigationGraphComponent = ({
   const { t_i18n } = useFormatter();
   const view = useInvestigationView();
   const bannerHeight = useSettingsMessagesBannerHeight();
-  const { rawObjects } = useGraphContext();
+  const { rawObjects, readOnly } = useGraphContext();
 
   const {
     addLink,
@@ -464,10 +466,17 @@ const InvestigationGraphComponent = ({
     rebuildGraphData,
   } = useGraphInteractions();
 
+  // Values of the last render: addInGraph awaits its requests, so it ends several renders after the one it started in.
+  const latestGraph = useRef({ rawObjects, rebuildGraphData });
+  useEffect(() => {
+    latestGraph.current = { rawObjects, rebuildGraphData };
+  });
+
   const investigation = useFragment(investigationGraphFragment, dataInvestigation);
 
   // Held here, not in the matrix, which unmounts on the graph view: the toolbar settings survive a view switch.
   const [matrixSettings, changeMatrixSettings] = useInvestigationMatrixSettings(investigation.id);
+  const [matrixFilters, changeMatrixFilters, clearMatrixFilters] = useInvestigationMatrixFilters(investigation.id);
 
   const {
     addInvestigationOpInStack,
@@ -494,6 +503,8 @@ const InvestigationGraphComponent = ({
   };
 
   const savePositions = (positions: OctiGraphPositions) => {
+    // The server refuses the positions of a member who cannot change the investigation: they stay in this view only.
+    if (readOnly) return;
     commitEditPositions({
       variables: {
         id: investigation.id,
@@ -509,6 +520,7 @@ const InvestigationGraphComponent = ({
     ids: string[],
     operation: 'add' | 'remove' | 'replace',
     onCompleted?: () => void,
+    onError?: (error: Error) => void,
   ) => {
     commitUpdateEntities({
       variables: {
@@ -520,6 +532,7 @@ const InvestigationGraphComponent = ({
         }],
       },
       onCompleted,
+      onError,
     });
   };
 
@@ -527,12 +540,17 @@ const InvestigationGraphComponent = ({
     updateInvestigationEntitiesGraph([rel.id], 'add', () => addLink(rel));
   };
 
-  const addInGraph: GraphToolbarProps['onInvestigationExpand'] = async (newObjects) => {
-    updateInvestigationEntitiesGraph(newObjects.map((o) => o.id), 'add');
-    rebuildGraphData([
-      ...rawObjects,
-      ...await fetchMetaObjectsCount(newObjects),
-    ]);
+  const addInGraph = async (newObjects: ObjectToParse[], signal?: AbortSignal) => {
+    // Saved only once ready: a failure leaves the investigation as it was.
+    const objectsWithCounts = await fetchMetaObjectsCount(newObjects);
+    signal?.throwIfAborted();
+    // Drawn only once saved, so that the graph shows what a reload gives back.
+    await new Promise<void>((resolve, reject) => {
+      updateInvestigationEntitiesGraph(newObjects.map((o) => o.id), 'add', () => resolve(), reject);
+    });
+    const { rawObjects: currentObjects, rebuildGraphData: rebuild } = latestGraph.current;
+    const currentIds = new Set(currentObjects.map((o) => o.id));
+    rebuild([...currentObjects, ...objectsWithCounts.filter((o) => !currentIds.has(o.id))]);
   };
 
   const removeInGraph: GraphToolbarProps['onRemove'] = (ids, onCompleted) => {
@@ -553,13 +571,13 @@ const InvestigationGraphComponent = ({
     removeInGraph(ids, onCompleted);
   };
 
-  const expand: GraphToolbarProps['onInvestigationExpand'] = (newObjects) => {
+  const expand = async (newObjects: ObjectToParse[], signal?: AbortSignal) => {
+    await addInGraph(newObjects, signal);
     addInvestigationOpInStack({
       type: 'expand',
       dateTime: new Date().getTime(),
       objectsIds: newObjects.map((e) => e.id),
     });
-    addInGraph(newObjects);
   };
 
   const rollback: GraphToolbarProps['onInvestigationRollback'] = () => {
@@ -591,6 +609,9 @@ const InvestigationGraphComponent = ({
     addRelationInGraph(rel);
   };
 
+  // The image (matrix toolbar) and the PDF (header) of the matrix view share their name.
+  const matrixExportName = `${investigation.name} - ${t_i18n('Matrix view')}`;
+
   return (
     <div style={{ display: 'flex', flexFlow: 'column' }}>
       <WorkspaceHeader
@@ -599,7 +620,7 @@ const InvestigationGraphComponent = ({
         handleAddWidget={undefined}
         adjust={undefined}
         exportElementId={view === 'matrix' ? INVESTIGATION_MATRIX_EXPORT_ID : undefined}
-        exportName={view === 'matrix' ? `${investigation.name} - ${t_i18n('Tactics matrix')}` : undefined}
+        exportName={view === 'matrix' ? matrixExportName : undefined}
         prepareExportCapture={view === 'matrix' ? prepareMatrixCapture : undefined}
         viewSwitcher={<InvestigationViewSwitcher investigationId={investigation.id} />}
       />
@@ -621,7 +642,14 @@ const InvestigationGraphComponent = ({
         </div>
         {view === 'matrix' && (
           <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
-            <InvestigationMatrix settings={matrixSettings} onSettingsChange={changeMatrixSettings} />
+            <InvestigationMatrix
+              settings={matrixSettings}
+              onSettingsChange={changeMatrixSettings}
+              filters={matrixFilters}
+              onFiltersChange={changeMatrixFilters}
+              onFiltersClear={clearMatrixFilters}
+              exportName={matrixExportName}
+            />
           </div>
         )}
       </div>
@@ -647,6 +675,10 @@ const InvestigationGraphLoader = ({
   ...otherProps
 }: InvestigationGraphLoaderProps) => {
   const localStorageKey = `investigation-graph-${investigationId}`;
+  const { currentUserAccessRight } = useFragment(investigationGraphFragment, otherProps.dataInvestigation);
+  const { canEdit } = useGetCurrentUserAccessRight(currentUserAccessRight);
+  // Every change to the graph goes through workspaceFieldPatch, which needs one of these capabilities.
+  const canUpdateWorkspace = useGranted([EXPLORE_EXUPDATE, INVESTIGATION_INUPDATE]);
 
   const {
     data: { workspace },
@@ -689,6 +721,7 @@ const InvestigationGraphLoader = ({
       objects={objects}
       positions={positions}
       context="investigation"
+      readOnly={!canEdit || !canUpdateWorkspace}
     >
       <InvestigationGraphComponent
         currentData={dataLoaded}

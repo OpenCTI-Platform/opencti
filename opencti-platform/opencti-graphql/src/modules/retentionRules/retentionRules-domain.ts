@@ -1,10 +1,10 @@
 import { deleteElementById, updateAttribute } from '../../database/middleware';
 import { topEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
-import { ENTITY_TYPE_RETENTION_RULE, type BasicStoreEntityRetentionRule } from './retentionRules-types';
+import { ENTITY_TYPE_RETENTION_RULE, type BasicStoreEntityRetentionRule, type StoreEntityRetentionRule } from './retentionRules-types';
 import { generateInternalId, generateStandardId } from '../../schema/identifier';
 import { elIndex, elPaginate } from '../../database/engine';
-import { INDEX_INTERNAL_OBJECTS, READ_INDEX_HISTORY, READ_STIX_INDICES } from '../../database/utils';
-import { UnsupportedError } from '../../config/errors';
+import { INDEX_INTERNAL_OBJECTS, READ_INDEX_INTERNAL_OBJECTS, READ_INDEX_HISTORY, READ_STIX_INDICES } from '../../database/utils';
+import { FunctionalError, UnsupportedError } from '../../config/errors';
 import { utcDate } from '../../utils/format';
 import { RETENTION_MANAGER_USER } from '../../utils/access';
 import { convertFiltersToQueryOptions } from '../../utils/filtering/filtering-resolution';
@@ -16,10 +16,12 @@ import { getParentTypes } from '../../schema/schemaUtils';
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { EditInput, QueryRetentionRulesArgs, RetentionRuleAddInput } from '../../generated/graphql';
 import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY } from '../../schema/internalObject';
-import { emptyFilterGroup } from '../../utils/filtering/filtering-utils';
+import { checkApiFilterGroupString, emptyFilterGroup } from '../../utils/filtering/filtering-utils';
+import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../draftWorkspace/draftWorkspace-types';
 
-export const checkRetentionRule = async (context: AuthContext, input: RetentionRuleAddInput) => {
+export const checkRetentionRule = async (context: AuthContext, user: AuthUser, input: RetentionRuleAddInput) => {
   const { filters, max_retention: maxDays, scope, retention_unit: unit } = input;
+  checkApiFilterGroupString(user, filters);
   const before = utcDate().subtract(maxDays, unit ?? 'days');
   let result: any = [];
   // knowledge rule
@@ -45,6 +47,11 @@ export const checkRetentionRule = async (context: AuthContext, input: RetentionR
     const queryOptions = await convertFiltersToQueryOptions(jsonFilters, { before, field: 'timestamp' });
     result = await elPaginate(context, RETENTION_MANAGER_USER, READ_INDEX_HISTORY, { ...queryOptions, types: [ENTITY_TYPE_ACTIVITY], first: 1 });
     return result.pageInfo.globalCount;
+  } else if (scope === 'draft') {
+    const jsonFilters = filters ? JSON.parse(filters) : null;
+    const queryOptions = await convertFiltersToQueryOptions(jsonFilters, { before, field: 'created_at' });
+    result = await elPaginate(context, RETENTION_MANAGER_USER, READ_INDEX_INTERNAL_OBJECTS, { ...queryOptions, types: [ENTITY_TYPE_DRAFT_WORKSPACE], first: 1 });
+    return result.pageInfo.globalCount;
   } else {
     logApp.error('[Retention manager] Scope not existing for Retention Rule.', { scope });
   }
@@ -67,6 +74,7 @@ export const createRetentionRule = async (context: AuthContext, user: AuthUser, 
   } catch {
     throw UnsupportedError('Retention rule must have valid filters');
   }
+  checkApiFilterGroupString(user, filters);
   // create the retention rule
   const retentionRuleId = generateInternalId();
   const retentionRule = {
@@ -93,18 +101,25 @@ export const createRetentionRule = async (context: AuthContext, user: AuthUser, 
     message: `creates retention rule \`${retentionRule.name}\``,
     context_data: { id: retentionRuleId, entity_type: ENTITY_TYPE_RETENTION_RULE, input },
   });
-  return retentionRule;
+  return findById(context, user, retentionRuleId);
 };
 
+// Written by the retention manager only, through patchAttribute
+const RETENTION_RULE_MANAGER_KEYS = ['last_error'];
+
 export const retentionRuleEditField = async (context: AuthContext, user: AuthUser, retentionRuleId: string, input: EditInput[]) => {
-  const { element } = await updateAttribute(context, user, retentionRuleId, ENTITY_TYPE_RETENTION_RULE, input);
-  const retentionElement = element as unknown as BasicStoreEntityRetentionRule;
+  const managerKeys = input.map((i) => i.key).filter((key) => RETENTION_RULE_MANAGER_KEYS.includes(key));
+  if (managerKeys.length > 0) {
+    throw FunctionalError('Cannot update a field managed by the retention manager', { keys: managerKeys });
+  }
+  input.filter((i) => i.key === 'filters').forEach((i) => i.value.forEach((value) => checkApiFilterGroupString(user, value)));
+  const { element } = await updateAttribute<StoreEntityRetentionRule>(context, user, retentionRuleId, ENTITY_TYPE_RETENTION_RULE, input);
   await publishUserAction({
     user,
     event_type: 'mutation',
     event_scope: 'update',
     event_access: 'administration',
-    message: `updates \`${input.map((i) => i.key).join(', ')}\` for retention rule \`${retentionElement.name}\``,
+    message: `updates \`${input.map((i) => i.key).join(', ')}\` for retention rule \`${element.name}\``,
     context_data: { id: retentionRuleId, entity_type: ENTITY_TYPE_RETENTION_RULE, input },
   });
   return element;

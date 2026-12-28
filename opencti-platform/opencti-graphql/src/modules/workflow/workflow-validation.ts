@@ -454,6 +454,7 @@ export const validateWorkflowDefinitionData = async (
       if (!foundIds.has(stateId)) {
         errors.push({
           type: 'STATE_NOT_FOUND',
+          stateId,
           message: `Transition/Action state '${stateId}' doesn't exist in the workflow definition states nor in the status templates in DB`,
         });
       }

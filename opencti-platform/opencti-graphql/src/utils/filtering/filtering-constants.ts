@@ -3,6 +3,7 @@ import { RELATION_OBJECT } from '../../schema/stixRefRelationship';
 import { RELATION_MEMBER_OF, RELATION_PARTICIPATE_TO } from '../../schema/internalRelationship';
 import { isMetricsName } from '../../modules/metrics/metrics-utils';
 import { CUSTOM_FIELD_PREFIX } from '../../modules/customField/custom-field-types';
+import { FilterOperator } from '../../generated/graphql';
 
 // Resolved-Filters
 // These require special handling when comparing to a stix object as they need to be resolved before comparison
@@ -55,6 +56,7 @@ export const SEVERITY_FILTER = 'severity';
 export const PRIORITY_FILTER = 'priority';
 export const X_OPENCTI_WORKFLOW_ID = 'x_opencti_workflow_id';
 export const WORKFLOW_FILTER = 'workflow_id';
+// Deprecated alias of workflow_id, kept so draft filters saved before DraftWorkspace carried x_opencti_workflow_id still run
 export const WORKFLOW_INSTANCE_STATUS_FILTER = 'workflowInstanceCurrentState';
 export const CONFIDENCE_FILTER = 'confidence';
 export const REVOKED_FILTER = 'revoked';
@@ -131,6 +133,29 @@ export const isCustomFieldFilterKey = (key: string): boolean => {
   return key.startsWith(CUSTOM_FIELD_PREFIX);
 };
 
+// ---- generic nested filter keys (filterable nested attributes, ex: coverage_information)
+// type of their filter definition ('nested' is the type of regardingOf and dynamicRegardingOf)
+export const GENERIC_NESTED_FILTER_TYPE = 'nested_attribute';
+// operators the nested query implements for a sub-filter (buildLocalMustFilter in engine-query-builder.ts): any other one would run as an equality
+export const NESTED_SUB_FILTER_OPERATORS: string[] = [
+  FilterOperator.Eq,
+  FilterOperator.NotEq,
+  FilterOperator.Gt,
+  FilterOperator.Gte,
+  FilterOperator.Lt,
+  FilterOperator.Lte,
+  FilterOperator.Within,
+  FilterOperator.Wildcard,
+  FilterOperator.Contains,
+  FilterOperator.NotContains,
+  FilterOperator.StartsWith,
+  FilterOperator.NotStartsWith,
+  FilterOperator.EndsWith,
+  FilterOperator.NotEndsWith,
+  FilterOperator.Nil,
+  FilterOperator.NotNil,
+];
+
 // for users
 export const USER_SERVICE_ACCOUNT_FILTER = 'user_service_account';
 
@@ -152,6 +177,7 @@ const COMPLEX_CONVERSION_FILTER_KEYS = [
   RELATION_DYNAMIC_TO_FILTER,
   WORKFLOW_FILTER, // values should match the parent workflow pattern id
   X_OPENCTI_WORKFLOW_ID, // values should match the parent workflow pattern id
+  WORKFLOW_INSTANCE_STATUS_FILTER, // deprecated alias of workflow_id
   SOURCE_RELIABILITY_FILTER, // reliability of the author
   COMPUTED_RELIABILITY_FILTER, // reliability, or reliability of the author if no reliability
   INSTANCE_RELATION_FILTER, // nested relation for the from or to of a relationship

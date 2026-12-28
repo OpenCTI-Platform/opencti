@@ -2,7 +2,7 @@ import * as R from 'ramda';
 import { elCount, elPaginate, type PaginateOpts, elCardinalityCount } from '../database/engine';
 import { distributionHistory, timeSeriesBreakdownHistory, timeSeriesHistory } from '../database/middleware';
 import { READ_INDEX_HISTORY } from '../database/utils';
-import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY } from '../schema/internalObject';
+import { AUDIT_TYPES, ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY } from '../schema/internalObject';
 import type { AuthContext, AuthUser } from '../types/user';
 import { OrderingMode, type QueryAuditsArgs, type QueryAuditsTimeSeriesBreakdownArgs, type QueryLogsArgs } from '../generated/graphql';
 import { addFilter } from '../utils/filtering/filtering-utils';
@@ -34,9 +34,37 @@ export const findById = async (context: AuthContext, user: AuthUser, logId: stri
   return storeLoadById<StoreHistory>(context, user, logId, ENTITY_TYPE_HISTORY, { historyFiltering: true });
 };
 
-export const computeAuditTypes = (user: AuthUser, requestedTypes?: string[] | null): string[] => {
-  let types = requestedTypes && requestedTypes.length > 0
-    ? requestedTypes
+/**
+ * Keeps only the audit types (Activity and History) among the types a caller requested, as they are registered.
+ * The requested types are read whatever their case, like the engine reads them.
+ *
+ * @param requestedTypes The types the caller requested, in any case.
+ * @returns The audit types requested, in the order requested, each once. Any other type (e.g. Report,
+ *   Internal-Object, or a type that does not exist) is removed, so the result can be empty.
+ */
+const toAuditTypes = (requestedTypes: string[]): string[] => {
+  const types = requestedTypes.flatMap((requested) => AUDIT_TYPES.filter((type) => type.toLowerCase() === requested.toLowerCase()));
+  return R.uniq(types);
+};
+
+/**
+ * Gives the log types an audit query reads: the requested ones, narrowed to the ones the user can see.
+ *
+ * - History needs the knowledge capability (`KNOWLEDGE`), Activity the security activity one (`SETTINGS_SECURITYACTIVITY`).
+ * - The requested types are read as `toAuditTypes` reads them: whatever their case, keeping only the audit types.
+ * - Null entries are ignored: the aggregations accept them in their types (`[String]`).
+ * - Without any type requested, the default is Activity for a user with the security activity capability,
+ *   History otherwise.
+ *
+ * @param user The user making the query.
+ * @param requestedTypes The types requested by the query, if any.
+ * @returns The log types to query, as registered, never empty.
+ * @throws ForbiddenAccess When none of the requested types (or of the default ones) can be seen by the user.
+ */
+export const computeAuditTypes = (user: AuthUser, requestedTypes?: (string | null | undefined)[] | null): string[] => {
+  const requested = (requestedTypes ?? []).filter((type): type is string => !!type);
+  let types = requested.length > 0
+    ? toAuditTypes(requested)
     : (isUserHasCapability(user, SETTINGS_SECURITYACTIVITY) ? [ENTITY_TYPE_ACTIVITY] : [ENTITY_TYPE_HISTORY]);
   if (!isUserHasCapability(user, KNOWLEDGE)) {
     types = types.filter((t) => t !== ENTITY_TYPE_HISTORY);
@@ -57,7 +85,7 @@ export const findAudits = (context: AuthContext, user: AuthUser, args: QueryAudi
 };
 
 export const findAuditById = async (context: AuthContext, user: AuthUser, auditId: string) => {
-  const types = computeAuditTypes(user, [ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY]);
+  const types = computeAuditTypes(user, AUDIT_TYPES);
   return storeLoadById(context, user, auditId, types, { historyFiltering: true });
 };
 
@@ -92,7 +120,7 @@ export const auditsMultiTimeSeries = (context: AuthContext, user: AuthUser, args
 
 // Same capabilities and restrictions as auditsMultiTimeSeries: the types the user can see, with the history filtering
 export const auditsTimeSeriesBreakdown = (context: AuthContext, user: AuthUser, args: QueryAuditsTimeSeriesBreakdownArgs) => {
-  const types = computeAuditTypes(user, args.types?.filter((type): type is string => !!type));
+  const types = computeAuditTypes(user, args.types);
   return timeSeriesBreakdownHistory(context, user, { ...args, types, historyFiltering: true });
 };
 
