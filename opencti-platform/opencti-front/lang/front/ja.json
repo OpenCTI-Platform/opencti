@@ -5510,6 +5510,7 @@
   "Scope": "スコープ",
   "Scope (S)": "スコープ（S）",
   "Scopes (comma-separated, defaults to openid email profile)": "スコープ（カンマ区切り、デフォルトはopenid email profile）",
+  "Score {score}: matched {matched} of {total} criteria": "スコア {score}：{total} 件中 {matched} 件の基準に一致",
   "Score": "スコア",
   "Score must be at least 0": "スコアは最低0でなければならない",
   "Score must be at most 100": "スコアは最大100",

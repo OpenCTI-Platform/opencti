@@ -5510,6 +5510,7 @@
   "Scope": "Périmètre",
   "Scope (S)": "Champ d'application (S)",
   "Scopes (comma-separated, defaults to openid email profile)": "Portées (séparées par des virgules, par défaut openid email profile)",
+  "Score {score}: matched {matched} of {total} criteria": "Score {score} : {matched} critères sur {total} remplis",
   "Score": "Score",
   "Score must be at least 0": "Le score doit être au moins égal à 0",
   "Score must be at most 100": "Le score doit être au maximum de 100",

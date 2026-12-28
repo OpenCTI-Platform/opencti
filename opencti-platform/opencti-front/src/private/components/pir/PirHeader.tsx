@@ -28,11 +28,13 @@ import { authorizedMembersToOptions, useGetCurrentUserAccessRight } from '../../
 import { PIRAPI_PIRUPDATE, SETTINGS_SETACCESSES } from '../../../utils/hooks/useGranted';
 import Security from '../../../utils/Security';
 import TitleMainEntity from '../../../components/common/typography/TitleMainEntity';
+import Tag from '@common/tag/Tag';
 
 const headerFragment = graphql`
   fragment PirHeaderFragment on Pir {
     id
     name
+    pir_type
     creators {
       id
       name
@@ -70,7 +72,7 @@ interface PirHeaderProps {
 const PirHeader = ({ data, editionData }: PirHeaderProps) => {
   const { t_i18n } = useFormatter();
   const pir = useFragment(headerFragment, data);
-  const { name, id, authorizedMembers, creators, currentUserAccessRight } = pir;
+  const { name, id, pir_type, authorizedMembers, creators, currentUserAccessRight } = pir;
   const { canManage, canEdit } = useGetCurrentUserAccessRight(currentUserAccessRight);
 
   const [isEditionOpen, setIsEditionOpen] = useState(false);
@@ -92,9 +94,16 @@ const PirHeader = ({ data, editionData }: PirHeaderProps) => {
           marginBottom: 1,
         }}
       >
-        <TitleMainEntity sx={{ flex: 1 }}>
-          {name}
-        </TitleMainEntity>
+        <div className="flex flex-1 items-center gap-3 min-w-0">
+          <TitleMainEntity>
+            {name}
+          </TitleMainEntity>
+          <Tag
+            label={t_i18n(pir_type)}
+            labelTextTransform="none"
+            disableTooltip
+          />
+        </div>
 
         <Security needs={[PIRAPI_PIRUPDATE]} hasAccess={canEdit}>
           <>

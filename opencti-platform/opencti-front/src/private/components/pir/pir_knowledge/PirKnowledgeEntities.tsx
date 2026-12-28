@@ -15,9 +15,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import { graphql } from 'react-relay';
 import React, { ReactNode } from 'react';
-import PirRadialScore from '@components/pir/pir_knowledge/PirRadialScore';
-import PirCriteriaDisplay from '@components/pir/PirCriteriaDisplay';
-import { PirCriterionRules, pirDisplayableFilterGroups, pirExplanationsToFilterGroups } from '@components/pir/pir-criteria-utils';
+import PirScore from './PirScore';
 import { PirKnowledgeEntities_SourcesFlaggedFragment$data } from './__generated__/PirKnowledgeEntities_SourcesFlaggedFragment.graphql';
 import {
   PirKnowledgeEntitiesSourcesFlaggedListQuery,
@@ -38,7 +36,7 @@ import { useFormatter } from '../../../../components/i18n';
 import { useComputeLink } from '../../../../utils/hooks/useAppData';
 
 const sourceFlaggedFragment = graphql`
-  fragment PirKnowledgeEntities_SourceFlaggedFragment on StixDomainObject
+  fragment PirKnowledgeEntities_SourceFlaggedFragment on StixCoreObject
   @argumentDefinitions(
     pirId: { type: "ID!"}
   ) {
@@ -68,14 +66,27 @@ const sourceFlaggedFragment = graphql`
         name
       }
     }
-    pirInformation(pirId: $pirId) {
-      pir_score
-      last_pir_score_date
-      pir_explanation {
-        criterion {
-          id
+    ... on StixDomainObject {
+      pirInformation(pirId: $pirId) {
+          pir_score
+          last_pir_score_date
+          pir_explanation {
+            criterion {
+              id
+            }
+          }
         }
-      }
+    }
+    ... on StixCyberObservable {
+      pirInformation(pirId: $pirId) {
+          pir_score
+          last_pir_score_date
+          pir_explanation {
+            criterion {
+              id
+            }
+          }
+        }
     }
   }
 `;
@@ -87,12 +98,12 @@ const sourcesFlaggedFragment = graphql`
     search: { type: "String" }
     count: { type: "Int", defaultValue: 25 }
     cursor: { type: "ID" }
-    orderBy: { type: "StixDomainObjectsOrdering", defaultValue: created }
+    orderBy: { type: "StixCoreObjectsOrdering", defaultValue: created }
     orderMode: { type: "OrderingMode", defaultValue: asc }
     filters: { type: "FilterGroup" }
   )
   @refetchable(queryName: "PirsKnowledgeEntities_SourcesFlaggedRefetchQuery") {
-    stixDomainObjects(
+    stixCoreObjects(
       search: $search
       first: $count
       after: $cursor
@@ -100,7 +111,7 @@ const sourcesFlaggedFragment = graphql`
       pirId: $pirId
       orderMode: $orderMode
       filters: $filters
-    ) @connection(key: "PaginationPirKnowledgeEntities_stixDomainObjects") {
+    ) @connection(key: "PaginationPirKnowledgeEntities_stixCoreObjects") {
       edges {
         node {
           id
@@ -125,7 +136,7 @@ const sourcesFlaggedListQuery = graphql`
     $search: String
     $count: Int!
     $cursor: ID
-    $orderBy: StixDomainObjectsOrdering
+    $orderBy: StixCoreObjectsOrdering
     $orderMode: OrderingMode
     $filters: FilterGroup
   ) {
@@ -144,7 +155,7 @@ const sourcesFlaggedListQuery = graphql`
 
 interface PirKnowledgeEntitiesProps {
   pirId: string;
-  pirCriteria: ReadonlyArray<PirCriterionRules>;
+  pirCriteria: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   localStorage: PaginationLocalStorage<PaginationOptions>;
   initialValues: LocalStorage;
   additionalHeaderButtons: ReactNode[];
@@ -169,7 +180,7 @@ const PirKnowledgeEntities = ({
     paginationOptions,
   } = localStorage;
 
-  const filters = useRemoveIdAndIncorrectKeysFromFilterGroupObject(viewStorage.filters, ['Stix-Domain-Object']);
+  const filters = useRemoveIdAndIncorrectKeysFromFilterGroupObject(viewStorage.filters, ['Stix-Core-Object']);
 
   const contextFilters: FilterGroup = {
     mode: 'and',
@@ -209,19 +220,13 @@ const PirKnowledgeEntities = ({
       label: 'Score',
       percentWidth: 6,
       isSortable: true,
-      render: ({ pirInformation }: { pirInformation: PirInformation }) => {
-        const criteria = pirDisplayableFilterGroups(pirExplanationsToFilterGroups(pirInformation.pir_explanation, pirCriteria));
-        const score = <PirRadialScore value={pirInformation.pir_score} />;
-
-        // The chips carry the score: without any chip to display, show the score alone.
-        return criteria.length > 0
-          ? (
-              <PirCriteriaDisplay criteria={criteria}>
-                {score}
-              </PirCriteriaDisplay>
-            )
-          : score;
-      },
+      render: ({ pirInformation }: { pirInformation: PirInformation }) => (
+        <PirScore
+          score={pirInformation.pir_score}
+          explanations={pirInformation.pir_explanation}
+          criteria={pirCriteria}
+        />
+      ),
     },
     pirLastScoreDate: {
       id: 'last_pir_score_date',
@@ -247,7 +252,7 @@ const PirKnowledgeEntities = ({
           disableLineSelection
           dataColumns={dataColumns}
           resolvePath={(d: PirKnowledgeEntities_SourcesFlaggedFragment$data) => {
-            return d.stixDomainObjects?.edges?.map((e) => e?.node);
+            return d.stixCoreObjects?.edges?.map((e) => e?.node);
           }}
           storageKey={localStorageKey}
           initialValues={initialValues}
@@ -256,12 +261,12 @@ const PirKnowledgeEntities = ({
             linesQuery: sourcesFlaggedListQuery,
             linesFragment: sourcesFlaggedFragment,
             queryRef,
-            nodePath: ['stixDomainObjects', 'pageInfo', 'globalCount'],
+            nodePath: ['stixCoreObjects', 'pageInfo', 'globalCount'],
             setNumberOfElements: helpers.handleSetNumberOfElements,
           }}
           lineFragment={sourceFlaggedFragment}
-          entityTypes={['Stix-Domain-Object']}
-          searchContextFinal={{ entityTypes: ['Stix-Domain-Object'] }}
+          entityTypes={['Stix-Core-Object']}
+          searchContextFinal={{ entityTypes: ['Stix-Core-Object'] }}
           currentView={viewStorage.view}
           getComputeLink={(e: PirKnowledgeEntities_SourceFlaggedFragment$data) => {
             if (!e.entity_type) return '';

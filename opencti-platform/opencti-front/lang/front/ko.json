@@ -5510,6 +5510,7 @@
   "Scope": "범위",
   "Scope (S)": "범위(S)",
   "Scopes (comma-separated, defaults to openid email profile)": "범위 (쉼표로 구분, 기본값 openid email profile)",
+  "Score {score}: matched {matched} of {total} criteria": "점수 {score}: 기준 {total}개 중 {matched}개 일치",
   "Score": "점수",
   "Score must be at least 0": "점수는 0 이상이어야 합니다",
   "Score must be at most 100": "점수는 최대 100점이어야 합니다",

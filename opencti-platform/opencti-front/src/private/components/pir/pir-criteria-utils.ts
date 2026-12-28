@@ -63,44 +63,6 @@ export const pirCriteriaToFilterGroups = (criteria: ReadonlyArray<PirCriterionRu
 };
 
 /**
- * Lists the filter groups of the criteria an entity is flagged for.
- *
- * @param explanations Explanations of the flag, each naming its criterion by id.
- * @param criteria Criteria of the PIR.
- * @returns The filters of each explained criterion once, in the order of the explanations;
- * an explanation whose criterion is unknown is skipped.
- */
-export const pirExplanationsToFilterGroups = (
-  explanations: ReadonlyArray<{ readonly criterion: { readonly id: string } }>,
-  criteria: ReadonlyArray<PirCriterionRules>,
-): FilterGroup[] => {
-  const criterionIds = [...new Set(explanations.map(({ criterion }) => criterion.id))];
-
-  return criterionIds.flatMap((criterionId) => {
-    const criterion = criteria.find(({ id }) => id === criterionId);
-
-    return criterion
-      ? pirCriteriaToFilterGroups([criterion])
-      : [];
-  });
-};
-
-/**
- * Keeps the filter groups the criteria chips can display: those holding a relationship type and a target.
- *
- * @param groups Filter groups of PIR criteria.
- * @returns The groups with both an `entity_type` and a `toId` filter.
- */
-export const pirDisplayableFilterGroups = (groups: FilterGroup[]): FilterGroup[] => {
-  return groups.filter(({ filters }) => {
-    const hasRelationshipType = filters.some(({ key }) => key.includes('entity_type'));
-    const hasTarget = filters.some(({ key }) => key.includes('toId'));
-
-    return hasRelationshipType && hasTarget;
-  });
-};
-
-/**
  * The filters selecting the objects of a container to show for a PIR: the entities its criteria name, and the ones it
  * flags. The API refuses a filter without value, so the criteria that name no entity add none.
  *

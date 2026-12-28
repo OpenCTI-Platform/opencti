@@ -13,7 +13,7 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import React, { PropsWithChildren } from 'react';
+import React from 'react';
 import { PreloadedQuery, usePreloadedQuery } from 'react-relay';
 import { ChipProps } from '@mui/material/Chip';
 import Tooltip from '@mui/material/Tooltip';
@@ -27,7 +27,7 @@ import { useFormatter } from '../../../components/i18n';
 import type { Theme } from '../../../components/Theme';
 import Tag from '@common/tag/Tag';
 
-interface PirFiltersDisplayComponentProps extends PropsWithChildren {
+interface PirFiltersDisplayComponentProps {
   size?: ChipProps['size'];
   full?: boolean;
   criteria: FilterGroup[];
@@ -38,7 +38,6 @@ const PirCriteriaDisplayComponent = ({
   queryRef,
   criteria,
   full = false,
-  children,
 }: PirFiltersDisplayComponentProps) => {
   const theme = useTheme<Theme>();
   const { t_i18n } = useFormatter();
@@ -77,11 +76,11 @@ const PirCriteriaDisplayComponent = ({
               },
             }}
           >
-            {children ? <div>{children}</div> : (
+            <div>
               <Tag
                 label={full ? fullTargetsStr : shortTargetsStr}
               />
-            )}
+            </div>
           </Tooltip>
         );
       })}

@@ -5510,6 +5510,7 @@
   "Scope": "Ambito",
   "Scope (S)": "Ambito (S)",
   "Scopes (comma-separated, defaults to openid email profile)": "Ambiti (separati da virgola, predefinito openid email profile)",
+  "Score {score}: matched {matched} of {total} criteria": "Punteggio {score}: {matched} criteri su {total} soddisfatti",
   "Score": "Punteggio",
   "Score must be at least 0": "Il punteggio deve essere almeno 0",
   "Score must be at most 100": "Il punteggio deve essere al massimo 100",

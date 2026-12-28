@@ -118,6 +118,7 @@ export type AiPrompt = BasicObject & StixCoreObject & StixCyberObservable & Stix
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -212,6 +213,11 @@ export type AiPromptPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type AiPromptPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -736,6 +742,7 @@ export type Artifact = BasicObject & HashedObservable & StixCoreObject & StixCyb
   parent_types: Array<Scalars['String']['output']>;
   payload_bin?: Maybe<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -831,6 +838,11 @@ export type ArtifactPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type ArtifactPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -1591,6 +1603,7 @@ export type AutonomousSystem = BasicObject & StixCoreObject & StixCyberObservabl
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -1685,6 +1698,11 @@ export type AutonomousSystemPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type AutonomousSystemPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -1957,6 +1975,7 @@ export type BankAccount = BasicObject & StixCoreObject & StixCyberObservable & S
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -2050,6 +2069,11 @@ export type BankAccountPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type BankAccountPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -6149,6 +6173,7 @@ export type Credential = BasicObject & StixCoreObject & StixCyberObservable & St
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -6244,6 +6269,11 @@ export type CredentialPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type CredentialPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -6367,6 +6397,7 @@ export type CryptocurrencyWallet = BasicObject & StixCoreObject & StixCyberObser
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -6461,6 +6492,11 @@ export type CryptocurrencyWalletPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type CryptocurrencyWalletPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -6581,6 +6617,7 @@ export type CryptographicKey = BasicObject & StixCoreObject & StixCyberObservabl
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -6675,6 +6712,11 @@ export type CryptographicKeyPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type CryptographicKeyPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -8099,6 +8141,7 @@ export type Directory = BasicObject & StixCoreObject & StixCyberObservable & Sti
   path: Scalars['String']['output'];
   path_enc?: Maybe<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -8192,6 +8235,11 @@ export type DirectoryPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type DirectoryPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -8394,6 +8442,7 @@ export type DomainName = BasicObject & StixCoreObject & StixCyberObservable & St
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -8488,6 +8537,11 @@ export type DomainNamePendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type DomainNamePirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -8837,6 +8891,7 @@ export type EmailAddr = BasicObject & StixCoreObject & StixCyberObservable & Sti
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -8931,6 +8986,11 @@ export type EmailAddrPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type EmailAddrPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -9057,6 +9117,7 @@ export type EmailMessage = BasicObject & StixCoreObject & StixCyberObservable & 
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   received_lines?: Maybe<Array<Maybe<Scalars['String']['output']>>>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
@@ -9152,6 +9213,11 @@ export type EmailMessagePendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type EmailMessagePirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -9281,6 +9347,7 @@ export type EmailMimePartType = BasicObject & StixCoreObject & StixCyberObservab
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -9374,6 +9441,11 @@ export type EmailMimePartTypePendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type EmailMimePartTypePirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -11631,6 +11703,7 @@ export type Hostname = BasicObject & StixCoreObject & StixCyberObservable & Stix
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -11725,6 +11798,11 @@ export type HostnamePendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type HostnamePirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -11845,6 +11923,7 @@ export type Iccid = BasicObject & StixCoreObject & StixCyberObservable & StixObj
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -11940,6 +12019,11 @@ export type IccidPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type IccidPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -12057,6 +12141,7 @@ export type Imei = BasicObject & StixCoreObject & StixCyberObservable & StixObje
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -12152,6 +12237,11 @@ export type ImeiPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type ImeiPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -12269,6 +12359,7 @@ export type Imsi = BasicObject & StixCoreObject & StixCyberObservable & StixObje
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -12364,6 +12455,11 @@ export type ImsiPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type ImsiPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -12482,6 +12578,7 @@ export type IPv4Addr = BasicObject & StixCoreObject & StixCyberObservable & Stix
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -12576,6 +12673,11 @@ export type IPv4AddrPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type IPv4AddrPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -12699,6 +12801,7 @@ export type IPv6Addr = BasicObject & StixCoreObject & StixCyberObservable & Stix
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -12793,6 +12896,11 @@ export type IPv6AddrPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type IPv6AddrPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -16617,6 +16725,7 @@ export type MacAddr = BasicObject & StixCoreObject & StixCyberObservable & StixO
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -16711,6 +16820,11 @@ export type MacAddrPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type MacAddrPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -17785,6 +17899,7 @@ export type MediaContent = BasicObject & StixCoreObject & StixCyberObservable & 
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   publication_date?: Maybe<Scalars['DateTime']['output']>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
@@ -17881,6 +17996,11 @@ export type MediaContentPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type MediaContentPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -21707,6 +21827,7 @@ export type Mutex = BasicObject & StixCoreObject & StixCyberObservable & StixObj
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -21800,6 +21921,11 @@ export type MutexPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type MutexPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -22221,6 +22347,7 @@ export type NetworkTraffic = BasicObject & StixCoreObject & StixCyberObservable 
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   protocols?: Maybe<Array<Maybe<Scalars['String']['output']>>>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
@@ -22320,6 +22447,11 @@ export type NetworkTrafficPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type NetworkTrafficPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -24210,6 +24342,7 @@ export type PaymentCard = BasicObject & StixCoreObject & StixCyberObservable & S
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -24303,6 +24436,11 @@ export type PaymentCardPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type PaymentCardPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -24428,6 +24566,7 @@ export type Persona = BasicObject & StixCoreObject & StixCyberObservable & StixO
   pendingFiles?: Maybe<FileConnection>;
   persona_name: Scalars['String']['output'];
   persona_type: Scalars['String']['output'];
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -24521,6 +24660,11 @@ export type PersonaPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type PersonaPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -24642,6 +24786,7 @@ export type PhoneNumber = BasicObject & StixCoreObject & StixCyberObservable & S
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -24736,6 +24881,11 @@ export type PhoneNumberPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type PhoneNumberPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -25647,6 +25797,7 @@ export type Process = BasicObject & StixCoreObject & StixCyberObservable & StixO
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
   pid?: Maybe<Scalars['Int']['output']>;
+  pirInformation?: Maybe<PirInformation>;
   priority?: Maybe<Scalars['String']['output']>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
@@ -25748,6 +25899,11 @@ export type ProcessPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type ProcessPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -28810,6 +28966,7 @@ export type QueryStixCoreObjectsArgs = {
   first?: InputMaybe<Scalars['Int']['input']>;
   orderBy?: InputMaybe<StixCoreObjectsOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
+  pirId?: InputMaybe<Scalars['ID']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
   types?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
 };
@@ -31081,6 +31238,7 @@ export type SshKey = BasicObject & StixCoreObject & StixCyberObservable & StixOb
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   public_key?: Maybe<Scalars['String']['output']>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
@@ -31175,6 +31333,11 @@ export type SshKeyPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type SshKeyPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -33008,6 +33171,7 @@ export type Software = BasicObject & StixCoreObject & StixCyberObservable & Stix
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -33107,6 +33271,11 @@ export type SoftwarePendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type SoftwarePirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -33677,6 +33846,7 @@ export enum StixCoreObjectsOrdering {
   EntityType = 'entity_type',
   FirstSeen = 'first_seen',
   IndicatorPattern = 'indicator_pattern',
+  LastPirScoreDate = 'last_pir_score_date',
   LastSeen = 'last_seen',
   Modified = 'modified',
   Name = 'name',
@@ -33686,6 +33856,7 @@ export enum StixCoreObjectsOrdering {
   OpinionsMetricsMean = 'opinions_metrics_mean',
   OpinionsMetricsMin = 'opinions_metrics_min',
   OpinionsMetricsTotal = 'opinions_metrics_total',
+  PirScore = 'pir_score',
   Published = 'published',
   StartTime = 'start_time',
   StopTime = 'stop_time',
@@ -34042,6 +34213,7 @@ export type StixCyberObservable = {
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -34134,6 +34306,11 @@ export type StixCyberObservablePendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type StixCyberObservablePirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -34783,6 +34960,7 @@ export type StixFile = BasicObject & HashedObservable & StixCoreObject & StixCyb
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -34878,6 +35056,11 @@ export type StixFilePendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type StixFilePirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -36798,6 +36981,7 @@ export type Text = BasicObject & StixCoreObject & StixCyberObservable & StixObje
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -36892,6 +37076,11 @@ export type TextPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type TextPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -38405,6 +38594,7 @@ export type TrackingNumber = BasicObject & StixCoreObject & StixCyberObservable 
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -38500,6 +38690,11 @@ export type TrackingNumberPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type TrackingNumberPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -38842,6 +39037,7 @@ export type Url = BasicObject & StixCoreObject & StixCyberObservable & StixObjec
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -38936,6 +39132,11 @@ export type UrlPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type UrlPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -39150,6 +39351,7 @@ export type UserAccount = BasicObject & StixCoreObject & StixCyberObservable & S
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -39244,6 +39446,11 @@ export type UserAccountPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type UserAccountPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -39401,6 +39608,7 @@ export type UserAgent = BasicObject & StixCoreObject & StixCyberObservable & Sti
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -39495,6 +39703,11 @@ export type UserAgentPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type UserAgentPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -40530,6 +40743,7 @@ export type WindowsRegistryKey = BasicObject & StixCoreObject & StixCyberObserva
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -40623,6 +40837,11 @@ export type WindowsRegistryKeyPendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type WindowsRegistryKeyPirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -40748,6 +40967,7 @@ export type WindowsRegistryValueType = BasicObject & StixCoreObject & StixCyberO
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   refreshed_at?: Maybe<Scalars['DateTime']['output']>;
   reports?: Maybe<ReportConnection>;
   representative: Representative;
@@ -40841,6 +41061,11 @@ export type WindowsRegistryValueTypePendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type WindowsRegistryValueTypePirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -41386,6 +41611,7 @@ export type X509Certificate = BasicObject & HashedObservable & StixCoreObject & 
   opinions_metrics?: Maybe<OpinionsMetrics>;
   parent_types: Array<Scalars['String']['output']>;
   pendingFiles?: Maybe<FileConnection>;
+  pirInformation?: Maybe<PirInformation>;
   policy_constraints?: Maybe<Scalars['String']['output']>;
   policy_mappings?: Maybe<Scalars['String']['output']>;
   private_key_usage_period_not_after?: Maybe<Scalars['DateTime']['output']>;
@@ -41495,6 +41721,11 @@ export type X509CertificatePendingFilesArgs = {
   orderBy?: InputMaybe<FileOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type X509CertificatePirInformationArgs = {
+  pirId: Scalars['ID']['input'];
 };
 
 
@@ -45052,6 +45283,7 @@ export type AiPromptResolvers<ContextType = any, ParentType extends ResolversPar
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<AiPromptPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<AiPromptPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<AiPromptReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -45271,6 +45503,7 @@ export type ArtifactResolvers<ContextType = any, ParentType extends ResolversPar
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   payload_bin?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<ArtifactPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<ArtifactPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<ArtifactReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -45587,6 +45820,7 @@ export type AutonomousSystemResolvers<ContextType = any, ParentType extends Reso
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<AutonomousSystemPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<AutonomousSystemPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<AutonomousSystemReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -45697,6 +45931,7 @@ export type BankAccountResolvers<ContextType = any, ParentType extends Resolvers
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<BankAccountPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<BankAccountPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<BankAccountReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -47161,6 +47396,7 @@ export type CredentialResolvers<ContextType = any, ParentType extends ResolversP
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<CredentialPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<CredentialPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<CredentialReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -47213,6 +47449,7 @@ export type CryptocurrencyWalletResolvers<ContextType = any, ParentType extends 
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<CryptocurrencyWalletPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<CryptocurrencyWalletPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<CryptocurrencyWalletReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -47265,6 +47502,7 @@ export type CryptographicKeyResolvers<ContextType = any, ParentType extends Reso
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<CryptographicKeyPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<CryptographicKeyPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<CryptographicKeyReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -47916,6 +48154,7 @@ export type DirectoryResolvers<ContextType = any, ParentType extends ResolversPa
   path?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   path_enc?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<DirectoryPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<DirectoryPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<DirectoryReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -48019,6 +48258,7 @@ export type DomainNameResolvers<ContextType = any, ParentType extends ResolversP
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<DomainNamePendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<DomainNamePirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<DomainNameReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -48198,6 +48438,7 @@ export type EmailAddrResolvers<ContextType = any, ParentType extends ResolversPa
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<EmailAddrPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<EmailAddrPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<EmailAddrReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -48255,6 +48496,7 @@ export type EmailMessageResolvers<ContextType = any, ParentType extends Resolver
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<EmailMessagePendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<EmailMessagePirInformationArgs, 'pirId'>>;
   received_lines?: Resolver<Maybe<Array<Maybe<ResolversTypes['String']>>>, ParentType, ContextType>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<EmailMessageReportsArgs>>;
@@ -48311,6 +48553,7 @@ export type EmailMimePartTypeResolvers<ContextType = any, ParentType extends Res
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<EmailMimePartTypePendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<EmailMimePartTypePirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<EmailMimePartTypeReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -49136,6 +49379,7 @@ export type HostnameResolvers<ContextType = any, ParentType extends ResolversPar
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<HostnamePendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<HostnamePirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<HostnameReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -49188,6 +49432,7 @@ export type IccidResolvers<ContextType = any, ParentType extends ResolversParent
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<IccidPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<IccidPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<IccidReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -49240,6 +49485,7 @@ export type ImeiResolvers<ContextType = any, ParentType extends ResolversParentT
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<ImeiPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<ImeiPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<ImeiReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -49292,6 +49538,7 @@ export type ImsiResolvers<ContextType = any, ParentType extends ResolversParentT
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<ImsiPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<ImsiPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<ImsiReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -49345,6 +49592,7 @@ export type IPv4AddrResolvers<ContextType = any, ParentType extends ResolversPar
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<IPv4AddrPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<IPv4AddrPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<IPv4AddrReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -49398,6 +49646,7 @@ export type IPv6AddrResolvers<ContextType = any, ParentType extends ResolversPar
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<IPv6AddrPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<IPv6AddrPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<IPv6AddrReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -50844,6 +51093,7 @@ export type MacAddrResolvers<ContextType = any, ParentType extends ResolversPare
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<MacAddrPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<MacAddrPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<MacAddrReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -51300,6 +51550,7 @@ export type MediaContentResolvers<ContextType = any, ParentType extends Resolver
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<MediaContentPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<MediaContentPirInformationArgs, 'pirId'>>;
   publication_date?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<MediaContentReportsArgs>>;
@@ -51985,6 +52236,7 @@ export type MutexResolvers<ContextType = any, ParentType extends ResolversParent
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<MutexPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<MutexPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<MutexReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -52128,6 +52380,7 @@ export type NetworkTrafficResolvers<ContextType = any, ParentType extends Resolv
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<NetworkTrafficPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<NetworkTrafficPirInformationArgs, 'pirId'>>;
   protocols?: Resolver<Maybe<Array<Maybe<ResolversTypes['String']>>>, ParentType, ContextType>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<NetworkTrafficReportsArgs>>;
@@ -52788,6 +53041,7 @@ export type PaymentCardResolvers<ContextType = any, ParentType extends Resolvers
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<PaymentCardPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<PaymentCardPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<PaymentCardReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -52841,6 +53095,7 @@ export type PersonaResolvers<ContextType = any, ParentType extends ResolversPare
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<PersonaPendingFilesArgs>>;
   persona_name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   persona_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<PersonaPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<PersonaReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -52892,6 +53147,7 @@ export type PhoneNumberResolvers<ContextType = any, ParentType extends Resolvers
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<PhoneNumberPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<PhoneNumberPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<PhoneNumberReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -53308,6 +53564,7 @@ export type ProcessResolvers<ContextType = any, ParentType extends ResolversPare
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<ProcessPendingFilesArgs>>;
   pid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<ProcessPirInformationArgs, 'pirId'>>;
   priority?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<ProcessReportsArgs>>;
@@ -54358,6 +54615,7 @@ export type SshKeyResolvers<ContextType = any, ParentType extends ResolversParen
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<SshKeyPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<SshKeyPirInformationArgs, 'pirId'>>;
   public_key?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<SshKeyReportsArgs>>;
@@ -55014,6 +55272,7 @@ export type SoftwareResolvers<ContextType = any, ParentType extends ResolversPar
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<SoftwarePendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<SoftwarePirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<SoftwareReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -55283,6 +55542,7 @@ export type StixCyberObservableResolvers<ContextType = any, ParentType extends R
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<StixCyberObservablePendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<StixCyberObservablePirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<StixCyberObservableReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -55462,6 +55722,7 @@ export type StixFileResolvers<ContextType = any, ParentType extends ResolversPar
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<StixFilePendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<StixFilePirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<StixFileReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -56240,6 +56501,7 @@ export type TextResolvers<ContextType = any, ParentType extends ResolversParentT
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<TextPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<TextPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<TextReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -56736,6 +56998,7 @@ export type TrackingNumberResolvers<ContextType = any, ParentType extends Resolv
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<TrackingNumberPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<TrackingNumberPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<TrackingNumberReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -56891,6 +57154,7 @@ export type UrlResolvers<ContextType = any, ParentType extends ResolversParentTy
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<UrlPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<UrlPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<UrlReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -57011,6 +57275,7 @@ export type UserAccountResolvers<ContextType = any, ParentType extends Resolvers
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<UserAccountPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<UserAccountPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<UserAccountReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -57063,6 +57328,7 @@ export type UserAgentResolvers<ContextType = any, ParentType extends ResolversPa
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<UserAgentPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<UserAgentPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<UserAgentReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -57509,6 +57775,7 @@ export type WindowsRegistryKeyResolvers<ContextType = any, ParentType extends Re
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<WindowsRegistryKeyPendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<WindowsRegistryKeyPirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<WindowsRegistryKeyReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -57563,6 +57830,7 @@ export type WindowsRegistryValueTypeResolvers<ContextType = any, ParentType exte
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<WindowsRegistryValueTypePendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<WindowsRegistryValueTypePirInformationArgs, 'pirId'>>;
   refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   reports?: Resolver<Maybe<ResolversTypes['ReportConnection']>, ParentType, ContextType, Partial<WindowsRegistryValueTypeReportsArgs>>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -57885,6 +58153,7 @@ export type X509CertificateResolvers<ContextType = any, ParentType extends Resol
   opinions_metrics?: Resolver<Maybe<ResolversTypes['OpinionsMetrics']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   pendingFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<X509CertificatePendingFilesArgs>>;
+  pirInformation?: Resolver<Maybe<ResolversTypes['PirInformation']>, ParentType, ContextType, RequireFields<X509CertificatePirInformationArgs, 'pirId'>>;
   policy_constraints?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   policy_mappings?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   private_key_usage_period_not_after?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;

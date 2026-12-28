@@ -5510,6 +5510,7 @@
   "Scope": "范围",
   "Scope (S)": "范围 (S)",
   "Scopes (comma-separated, defaults to openid email profile)": "范围（逗号分隔，默认为 openid email profile）",
+  "Score {score}: matched {matched} of {total} criteria": "得分 {score}：匹配 {total} 项条件中的 {matched} 项",
   "Score": "分数",
   "Score must be at least 0": "得分必须至少为 0",
   "Score must be at most 100": "得分必须至少为 100",

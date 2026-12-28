@@ -62,7 +62,7 @@ test('Pir CRUD', { tag: ['@pir', '@mutation', '@ee'] }, async ({ page, request }
   // region Navigate through tabs
   // ----------------------------
 
-  await pirDetails.tabs.goToThreatsTab();
+  await pirDetails.tabs.goToEntitiesTab();
   await pirDetails.tabs.goToAnalysesTab();
   await pirDetails.tabs.goToActivitiesTab();
   await pirDetails.tabs.goToOverviewTab();
@@ -116,10 +116,10 @@ test('Pir CRUD', { tag: ['@pir', '@mutation', '@ee'] }, async ({ page, request }
   // ---------
   // endregion
 
-  // region Control tab Threats after flagging
+  // region Control tab Entities after flagging
   // -----------------------------------------
 
-  await pirDetails.tabs.goToThreatsTab();
+  await pirDetails.tabs.goToEntitiesTab();
   await expect(pirDetails.dataTable.container.getByText('E2E dashboard - Malware - month ago')).toBeVisible();
   await expect(pirDetails.dataTable.container.getByText('50')).toBeVisible();
 

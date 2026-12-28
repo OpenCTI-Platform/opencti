@@ -5510,6 +5510,7 @@
   "Scope": "Область применения",
   "Scope (S)": "Область применения (S)",
   "Scopes (comma-separated, defaults to openid email profile)": "Области (через запятую, по умолчанию openid email profile)",
+  "Score {score}: matched {matched} of {total} criteria": "Оценка {score}: выполнено критериев {matched} из {total}",
   "Score": "Оценка",
   "Score must be at least 0": "Балл должен быть не менее 0",
   "Score must be at most 100": "Количество баллов должно быть не менее 100",

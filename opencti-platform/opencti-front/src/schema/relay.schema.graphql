@@ -59,6 +59,7 @@ type AIPrompt implements BasicObject & StixCoreObject & StixCyberObservable & St
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -365,6 +366,7 @@ type Artifact implements BasicObject & HashedObservable & StixCoreObject & StixC
   parent_types: [String!]!
   payload_bin: String
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -833,6 +835,7 @@ type AutonomousSystem implements BasicObject & StixCoreObject & StixCyberObserva
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -1040,6 +1043,7 @@ type BankAccount implements BasicObject & StixCoreObject & StixCyberObservable &
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -3247,6 +3251,7 @@ type Credential implements BasicObject & StixCoreObject & StixCyberObservable & 
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -3309,6 +3314,7 @@ type CryptocurrencyWallet implements BasicObject & StixCoreObject & StixCyberObs
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -3371,6 +3377,7 @@ type CryptographicKey implements BasicObject & StixCoreObject & StixCyberObserva
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -4386,6 +4393,7 @@ type Directory implements BasicObject & StixCoreObject & StixCyberObservable & S
   path: String!
   path_enc: String
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -4524,6 +4532,7 @@ type DomainName implements BasicObject & StixCoreObject & StixCyberObservable & 
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -4787,6 +4796,7 @@ type EmailAddr implements BasicObject & StixCoreObject & StixCyberObservable & S
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -4855,6 +4865,7 @@ type EmailMessage implements BasicObject & StixCoreObject & StixCyberObservable 
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   received_lines: [String]
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
@@ -4927,6 +4938,7 @@ type EmailMimePartType implements BasicObject & StixCoreObject & StixCyberObserv
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -6279,6 +6291,7 @@ type Hostname implements BasicObject & StixCoreObject & StixCyberObservable & St
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -6341,6 +6354,7 @@ type ICCID implements BasicObject & StixCoreObject & StixCyberObservable & StixO
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -6397,6 +6411,7 @@ type IMEI implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -6453,6 +6468,7 @@ type IMSI implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -6510,6 +6526,7 @@ type IPv4Addr implements BasicObject & StixCoreObject & StixCyberObservable & St
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -6575,6 +6592,7 @@ type IPv6Addr implements BasicObject & StixCoreObject & StixCyberObservable & St
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -8874,6 +8892,7 @@ type MacAddr implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -9521,6 +9540,7 @@ type MediaContent implements BasicObject & StixCoreObject & StixCyberObservable 
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   publication_date: DateTime
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
@@ -10248,6 +10268,7 @@ type Mutex implements BasicObject & StixCoreObject & StixCyberObservable & StixO
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -10451,6 +10472,7 @@ type NetworkTraffic implements BasicObject & StixCoreObject & StixCyberObservabl
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   protocols: [String]
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
@@ -11469,6 +11491,7 @@ type PaymentCard implements BasicObject & StixCoreObject & StixCyberObservable &
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -11535,6 +11558,7 @@ type Persona implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
   persona_name: String!
   persona_type: String!
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -11599,6 +11623,7 @@ type PhoneNumber implements BasicObject & StixCoreObject & StixCyberObservable &
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -12243,6 +12268,7 @@ type Process implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
   pid: Int
+  pirInformation(pirId: ID!): PirInformation
   priority: String
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
@@ -12793,7 +12819,7 @@ type Query {
   stixCoreObjectAskAiHistory(forceRefresh: Boolean, id: ID!, language: String): AiHistory
   stixCoreObjectOrStixCoreRelationship(id: String!): StixCoreObjectOrStixCoreRelationship
   stixCoreObjectRaw(id: String!): String
-  stixCoreObjects(after: ID, filters: FilterGroup, first: Int, orderBy: StixCoreObjectsOrdering, orderMode: OrderingMode, search: String, types: [String]): StixCoreObjectConnection
+  stixCoreObjects(after: ID, filters: FilterGroup, first: Int, orderBy: StixCoreObjectsOrdering, orderMode: OrderingMode, pirId: ID, search: String, types: [String]): StixCoreObjectConnection
   stixCoreObjectsDistribution(dateAttribute: String, elementWithTargetTypes: [String], endDate: DateTime, field: String!, filters: FilterGroup, limit: Int, objectId: [String], operation: StatsOperation!, order: String, relationship_type: [String], search: String, startDate: DateTime, toTypes: [String], types: [String]): [Distribution]
   stixCoreObjectsExportFiles(exportContext: ExportContext!, first: Int): FileConnection
   stixCoreObjectsMultiDistribution(dateAttribute: String, distributionParameters: StixCoreObjectsDistributionParameters, endDate: DateTime, field: String!, limit: Int, operation: StatsOperation!, order: String, startDate: DateTime): [MultiDistribution]
@@ -13664,6 +13690,7 @@ type SSHKey implements BasicObject & StixCoreObject & StixCyberObservable & Stix
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   public_key: String
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
@@ -14659,6 +14686,7 @@ type Software implements BasicObject & StixCoreObject & StixCyberObservable & St
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -15019,6 +15047,7 @@ enum StixCoreObjectsOrdering {
   killChainPhases
   languages
   last_observed
+  last_pir_score_date
   last_seen
   likelihood
   magic_number_hex
@@ -15062,6 +15091,7 @@ enum StixCoreObjectsOrdering {
   persona_type
   personal_motivations
   pid
+  pir_score
   platforms_affinity
   policy_constraints
   policy_mappings
@@ -15437,6 +15467,7 @@ interface StixCyberObservable {
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -15973,6 +16004,7 @@ type StixFile implements BasicObject & HashedObservable & StixCoreObject & StixC
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -17166,6 +17198,7 @@ type Text implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -17969,6 +18002,7 @@ type TrackingNumber implements BasicObject & StixCoreObject & StixCyberObservabl
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -18246,6 +18280,7 @@ type Url implements BasicObject & StixCoreObject & StixCyberObservable & StixObj
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -18375,6 +18410,7 @@ type UserAccount implements BasicObject & StixCoreObject & StixCyberObservable &
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -18478,6 +18514,7 @@ type UserAgent implements BasicObject & StixCoreObject & StixCyberObservable & S
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -19252,6 +19289,7 @@ type WindowsRegistryKey implements BasicObject & StixCoreObject & StixCyberObser
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -19318,6 +19356,7 @@ type WindowsRegistryValueType implements BasicObject & StixCoreObject & StixCybe
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   refreshed_at: DateTime
   reports(first: Int): ReportConnection
   representative: Representative!
@@ -19727,6 +19766,7 @@ type X509Certificate implements BasicObject & HashedObservable & StixCoreObject 
   opinions_metrics: OpinionsMetrics
   parent_types: [String!]!
   pendingFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
+  pirInformation(pirId: ID!): PirInformation
   policy_constraints: String
   policy_mappings: String
   private_key_usage_period_not_after: DateTime

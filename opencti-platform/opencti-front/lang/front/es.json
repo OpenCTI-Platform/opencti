@@ -5510,6 +5510,7 @@
   "Scope": "Perímetro",
   "Scope (S)": "Alcance (S)",
   "Scopes (comma-separated, defaults to openid email profile)": "Alcances (separados por comas, predeterminado openid email profile)",
+  "Score {score}: matched {matched} of {total} criteria": "Puntuación {score}: {matched} de {total} criterios cumplidos",
   "Score": "Puntuación",
   "Score must be at least 0": "La puntuación debe ser al menos 0",
   "Score must be at most 100": "La puntuación debe ser como máximo 100",

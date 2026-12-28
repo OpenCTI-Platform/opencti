@@ -5510,6 +5510,7 @@
   "Scope": "Umfang",
   "Scope (S)": "Umfang (S)",
   "Scopes (comma-separated, defaults to openid email profile)": "Bereiche (kommagetrennt, standardmäßig openid email profile)",
+  "Score {score}: matched {matched} of {total} criteria": "Punktzahl {score}: {matched} von {total} Kriterien erfüllt",
   "Score": "Spielstand",
   "Score must be at least 0": "Die Punktzahl muss mindestens 0 betragen",
   "Score must be at most 100": "Die Punktzahl darf höchstens 100 betragen",

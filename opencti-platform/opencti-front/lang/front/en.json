@@ -5510,6 +5510,7 @@
   "Scope": "Scope",
   "Scope (S)": "Scope (S)",
   "Scopes (comma-separated, defaults to openid email profile)": "Scopes (comma-separated, defaults to openid email profile)",
+  "Score {score}: matched {matched} of {total} criteria": "Score {score}: matched {matched} of {total} criteria",
   "Score": "Score",
   "Score must be at least 0": "Score must be at least 0",
   "Score must be at most 100": "Score must be at most 100",

@@ -47,7 +47,7 @@ const PirTabs = ({ data }: PirTabsProps) => {
           <Link to={`/dashboard/pirs/${id}`}>{t_i18n('Overview')}</Link>
         </TabsTrigger>
         <TabsTrigger value="threats" asChild>
-          <Link to={`/dashboard/pirs/${id}/threats`}>{t_i18n('Threats')}</Link>
+          <Link to={`/dashboard/pirs/${id}/threats`}>{t_i18n('Entities')}</Link>
         </TabsTrigger>
         <TabsTrigger value="analyses" asChild>
           <Link to={`/dashboard/pirs/${id}/analyses`}>{t_i18n('Analyses')}</Link>
