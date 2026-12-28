@@ -4,6 +4,8 @@ import {
   generateHashedObservableStandardIds,
   generateInferredStandardId,
   generateStandardId,
+  getInputIds,
+  getInstanceIds,
   getStaticMarkingAliasStixIds,
   MARKING_TLP_AMBER,
   MARKING_TLP_AMBER_STRICT,
@@ -419,13 +421,37 @@ describe('identifier', () => {
   });
 });
 
-describe('Function generateHashedObservableStandardIds - all supported hashes', () => {
-  it.each(FUZZY_HASH_ALGORITHMS)('should generate an id for all fuzzy hashes | fail if not added in identifier hashes list', (algo) => {
-    const ids = generateHashedObservableStandardIds({
-      hashes: { [algo]: 'dummyhashvalue' },
-      entity_type: ENTITY_HASHED_OBSERVABLE_STIX_FILE,
-    });
-    expect(ids.length).toBe(1);
+describe('Hashed observables - fuzzy hashes', () => {
+  const buildFile = (name, char, hashes) => ({
+    entity_type: ENTITY_HASHED_OBSERVABLE_STIX_FILE,
+    name,
+    hashes: { MD5: char.repeat(32), 'SHA-256': char.repeat(64), ...hashes },
+  });
+
+  it.each(FUZZY_HASH_ALGORITHMS)('should generate a standard id from %s alone | fail if not added in identifier hashes list', (algo) => {
+    const idA = generateStandardId(ENTITY_HASHED_OBSERVABLE_STIX_FILE, { hashes: { [algo]: 'dummyhashvalue' } });
+    const idB = generateStandardId(ENTITY_HASHED_OBSERVABLE_STIX_FILE, { hashes: { [algo]: 'otherhashvalue' } });
+    expect(idA).not.toEqual(idB);
+  });
+
+  it.each([...FUZZY_HASH_ALGORITHMS, 'ssdeep'])('should not resolve two different files with the same %s to a common id', (algo) => {
+    const fileA = buildFile('a.bin', 'a', { [algo]: 'dummyhashvalue' });
+    const fileB = buildFile('b.bin', 'b', { [algo]: 'dummyhashvalue' });
+    const idsA = [
+      ...getInputIds(ENTITY_HASHED_OBSERVABLE_STIX_FILE, fileA),
+      ...getInstanceIds(fileA, true),
+      ...generateHashedObservableStandardIds(fileA), // Stored in the x_opencti_stix_ids of the file
+    ];
+    const idsB = getInputIds(ENTITY_HASHED_OBSERVABLE_STIX_FILE, fileB);
+    expect(idsB.filter((id) => idsA.includes(id))).toEqual([]);
+  });
+
+  it('should still resolve two files with the same SHA-256 to a common id', () => {
+    const fileA = buildFile('a.bin', 'a', { SSDEEP: 'dummyhashvalue' });
+    const fileB = buildFile('b.bin', 'b', { SSDEEP: 'otherhashvalue', 'SHA-256': fileA.hashes['SHA-256'] });
+    const idsA = generateHashedObservableStandardIds(fileA);
+    const idsB = getInputIds(ENTITY_HASHED_OBSERVABLE_STIX_FILE, fileB);
+    expect(idsB.filter((id) => idsA.includes(id))).toHaveLength(1);
   });
 });
 
