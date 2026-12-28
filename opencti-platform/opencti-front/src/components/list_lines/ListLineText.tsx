@@ -7,6 +7,10 @@ import { emptyFilled } from '../../utils/String';
 // An ellipsis needs all the text on the line of this element: the blocks of a formatted text become inline.
 // Otherwise each block cuts its own text, and this element cannot tell that something is hidden.
 const OneLine = styled('span')({
+  '&& div, && p': {
+    display: 'inline',
+    overflow: 'visible',
+  },
   // MarkdownDisplay sets these two inline
   '&& .markdown': {
     overflowWrap: 'normal !important',
