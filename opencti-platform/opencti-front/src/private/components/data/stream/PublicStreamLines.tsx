@@ -162,7 +162,7 @@ const PublicStreamLines = () => {
       <Typography variant="h2" gutterBottom={true}>
         {t_i18n('Public stream collections')}
       </Typography>
-      <ListLines dataColumns={dataColumns} secondaryAction={true}>
+      <ListLines dataColumns={dataColumns} secondaryAction={true} iconExtension={true}>
         <ListLinesContent
           isLoading={() => {}}
           hasNext={() => {}}

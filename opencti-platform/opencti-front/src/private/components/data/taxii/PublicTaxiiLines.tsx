@@ -158,7 +158,7 @@ const PublicTaxiiLines = () => {
       <Typography variant="h2" gutterBottom={true}>
         {t_i18n('Public Taxii collections')}
       </Typography>
-      <ListLines dataColumns={dataColumns} secondaryAction={true}>
+      <ListLines dataColumns={dataColumns} secondaryAction={true} iconExtension={true}>
         <ListLinesContent
           isLoading={() => {}}
           hasNext={() => {}}
