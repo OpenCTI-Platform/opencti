@@ -9657,10 +9657,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"amqplib@npm:2.4.4":
-  version: 2.4.4
-  resolution: "amqplib@npm:2.4.4"
-  checksum: 10c0/861abce028c8ac28089df5a2293e3399e7faa05398ec72305aa2e5e193557695e3ee4ef854cfb01630feeb79d56831e4738a4d37c60372aec3942bacb0740349
+"amqplib@npm:2.4.5":
+  version: 2.4.5
+  resolution: "amqplib@npm:2.4.5"
+  checksum: 10c0/064643c43dec882ac2cf25f6a5c5f7e874fe467a84c23faf272a0e4e3d8236b6ace8968c0ddc023d894889ede64b2476d0a6c8a9c9c27e6a90cfb823ed133b29
   languageName: node
   linkType: hard
 
@@ -18830,7 +18830,7 @@ __metadata:
     ae-cvss-calculator: "npm:1.0.13"
     ajv: "npm:8.20.0"
     ajv-formats: "npm:3.0.1"
-    amqplib: "npm:2.4.4"
+    amqplib: "npm:2.4.5"
     antlr4: "npm:4.13.2"
     archiver: "npm:8.0.0"
     archiver-zip-encrypted: "npm:2.0.0"
