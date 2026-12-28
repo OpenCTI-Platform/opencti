@@ -19,9 +19,10 @@ import { DataColumns } from '../../../../components/list_lines';
 import { useFormatter } from '../../../../components/i18n';
 import { copyToClipboard } from '../../../../utils/utils';
 import ItemIcon from '../../../../components/ItemIcon';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
+import ListLineText from '../../../../components/list_lines/ListLineText';
+import { selfClippedBodyItemStyle } from '../../../../components/list_lines/listLineStyles';
 
-const BodyItem = styled('div')(bodyItemStyle);
+const BodyItem = styled('div')(selfClippedBodyItemStyle);
 
 const publicTaxiiLinesFragment = graphql`
   fragment PublicTaxiiLines_node on TaxiiCollection {
@@ -61,13 +62,13 @@ const dataColumns: DataColumns = {
     label: 'Name',
     width: '25%',
     isSortable: false,
-    render: (node) => node.name,
+    render: (node) => <ListLineText text={node.name} />,
   },
   description: {
     label: 'Description',
     width: '35%',
     isSortable: false,
-    render: (node) => node.description,
+    render: (node) => <ListLineText text={node.description} />,
   },
   taxii_live: {
     label: 'Status',

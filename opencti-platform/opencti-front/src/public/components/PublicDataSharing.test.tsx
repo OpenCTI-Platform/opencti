@@ -1,6 +1,7 @@
 import React, { type ComponentType, type ReactNode, Suspense } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MockPayloadGenerator } from 'relay-test-utils';
 import type { RelayMockEnvironment } from 'relay-test-utils/lib/RelayModernMockEnvironment';
 import PublicStreamLines from '@components/data/stream/PublicStreamLines';
@@ -33,9 +34,9 @@ vi.mock('../../components/list_lines/ListLinesContent', () => ({
 const relayEnv = environment as unknown as RelayMockEnvironment;
 relayEnv.mock.getAllOperations().forEach((operation) => {
   relayEnv.mock.resolve(operation, MockPayloadGenerator.generate(operation, {
-    StreamCollection: () => ({ name: 'Public item' }),
-    TaxiiCollection: () => ({ name: 'Public item' }),
-    Feed: () => ({ name: 'Public item' }),
+    StreamCollection: () => ({ name: 'Public item', description: 'Public description' }),
+    TaxiiCollection: () => ({ name: 'Public item', description: 'Public description' }),
+    Feed: () => ({ name: 'Public item', description: 'Public description' }),
   }));
 });
 
@@ -49,23 +50,70 @@ const widthBeforeColumns = (text: string) => {
     .reduce((total, { width, minWidth }) => total + (parseFloat(width) || parseFloat(minWidth) || 0), 0);
 };
 
+// jsdom has no layout: give every element the widths of a text cut, or not, by its column
+const mockTextWidth = (scrollWidth: number) => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(scrollWidth);
+};
+
+const renderLines = async (Lines: ComponentType) => {
+  render(
+    <ProvidersWrapper relayEnv={relayEnv}>
+      <Suspense fallback={null}>
+        <Lines />
+      </Suspense>
+    </ProvidersWrapper>,
+  );
+  await screen.findByText('Public item');
+};
+
 describe('Public data sharing lists', () => {
-  it.each([
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const lists = [
     { list: 'streams', Lines: PublicStreamLines },
     { list: 'TAXII collections', Lines: PublicTaxiiLines },
     { list: 'CSV feeds', Lines: PublicFeedLines },
-  ])('should start the column titles of the $list where their values start', async ({ Lines }) => {
-    render(
-      <ProvidersWrapper relayEnv={relayEnv}>
-        <Suspense fallback={null}>
-          <Lines />
-        </Suspense>
-      </ProvidersWrapper>,
-    );
-    await screen.findByText('Public item');
+  ];
+
+  it.each(lists)('should start the column titles of the $list where their values start', async ({ Lines }) => {
+    await renderLines(Lines);
 
     const iconSlot = widthBeforeColumns('Public item');
     expect(iconSlot).toBeGreaterThan(0);
     expect(widthBeforeColumns('Name')).toBe(iconSlot);
+  });
+
+  it.each(lists)('should show the cut texts of the $list in full on keyboard focus', async ({ Lines }) => {
+    mockTextWidth(300);
+    await renderLines(Lines);
+    const user = userEvent.setup();
+
+    for (const text of ['Public item', 'Public description']) {
+      await user.tab();
+      expect(screen.getAllByText(text)[0]).toHaveFocus();
+      await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent(text));
+    }
+  });
+
+  it('should show a cut text in full on hover', async () => {
+    mockTextWidth(300);
+    await renderLines(PublicTaxiiLines);
+
+    await userEvent.hover(screen.getByText('Public item'));
+    await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('Public item'));
+  });
+
+  it('should add neither a tab stop nor a tooltip to a text that fits', async () => {
+    mockTextWidth(100);
+    await renderLines(PublicTaxiiLines);
+    const name = screen.getByText('Public item');
+
+    expect(name).not.toHaveAttribute('tabindex');
+    // Focus opens a tooltip at once, where hover waits for its delay
+    fireEvent.focus(name);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 });
