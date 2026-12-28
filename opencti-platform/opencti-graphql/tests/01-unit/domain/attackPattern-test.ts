@@ -152,6 +152,58 @@ describe('Function getAttackPatternsMatrix()', () => {
       expect(parentResult.subAttackPatternsSearchText).toContain('Bash');
     });
 
+    it('should flatten grandchildren depth-first under the top-level technique with their depth', async () => {
+      const phase = buildKillChainPhase('phase-1', 'disarm', 'plan', 1);
+      const root = buildAttackPattern('ap-root', 'Root', ['phase-1'], 'T0001');
+      const childA = buildAttackPattern('ap-a', 'Child A', ['phase-1'], 'T0001.001');
+      const grandA = buildAttackPattern('ap-a1', 'Grandchild A1', ['phase-1'], 'T0001.001.001', 'Deep description');
+      const childB = buildAttackPattern('ap-b', 'Child B', ['phase-1'], 'T0001.002');
+      mockData([root, childA, grandA, childB], [phase], [
+        buildSubTechniqueRelation('ap-a', 'ap-root'),
+        buildSubTechniqueRelation('ap-b', 'ap-root'),
+        buildSubTechniqueRelation('ap-a1', 'ap-a'),
+      ]);
+
+      const result = await getAttackPatternsMatrix(testContext, ADMIN_USER);
+      const phaseResult = result.attackPatternsOfPhases[0];
+      expect(phaseResult.attackPatterns).toHaveLength(1);
+      const subs = phaseResult.attackPatterns[0].subAttackPatterns;
+      expect(subs.map((s) => [s.attack_pattern_id, s.depth])).toEqual([['ap-a', 1], ['ap-a1', 2], ['ap-b', 1]]);
+    });
+
+    it('should include grandchildren in subAttackPatternsSearchText', async () => {
+      const phase = buildKillChainPhase('phase-1', 'disarm', 'plan', 1);
+      const root = buildAttackPattern('ap-root', 'Root', ['phase-1'], 'T0001');
+      const child = buildAttackPattern('ap-a', 'Child A', ['phase-1'], 'T0001.001');
+      const grand = buildAttackPattern('ap-a1', 'Grandchild A1', ['phase-1'], 'T0001.001.001', 'Deep description');
+      mockData([root, child, grand], [phase], [
+        buildSubTechniqueRelation('ap-a', 'ap-root'),
+        buildSubTechniqueRelation('ap-a1', 'ap-a'),
+      ]);
+
+      const result = await getAttackPatternsMatrix(testContext, ADMIN_USER);
+      const text = result.attackPatternsOfPhases[0].attackPatterns[0].subAttackPatternsSearchText;
+      expect(text).toContain('T0001.001.001');
+      expect(text).toContain('Grandchild A1');
+      expect(text).toContain('Deep description');
+    });
+
+    it('should not loop forever on cyclic sub-technique relations', async () => {
+      const phase = buildKillChainPhase('phase-1', 'disarm', 'plan', 1);
+      const root = buildAttackPattern('ap-root', 'Root', ['phase-1'], 'T0001');
+      const child = buildAttackPattern('ap-a', 'Child A', ['phase-1'], 'T0001.001');
+      const grand = buildAttackPattern('ap-a1', 'Grandchild A1', ['phase-1'], 'T0001.001.001');
+      mockData([root, child, grand], [phase], [
+        buildSubTechniqueRelation('ap-a', 'ap-root'),
+        buildSubTechniqueRelation('ap-a1', 'ap-a'),
+        buildSubTechniqueRelation('ap-a', 'ap-a1'), // cycle a <-> a1
+      ]);
+
+      const result = await getAttackPatternsMatrix(testContext, ADMIN_USER);
+      const subs = result.attackPatternsOfPhases[0].attackPatterns[0].subAttackPatterns;
+      expect(subs.map((s) => s.attack_pattern_id)).toEqual(['ap-a', 'ap-a1']);
+    });
+
     it('should distribute attack patterns across multiple kill chain phases', async () => {
       const phase1 = buildKillChainPhase('phase-1', 'mitre-attack', 'initial-access', 1);
       const phase2 = buildKillChainPhase('phase-2', 'mitre-attack', 'execution', 2);

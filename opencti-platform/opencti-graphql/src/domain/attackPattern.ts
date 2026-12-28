@@ -92,21 +92,33 @@ export const getAttackPatternsMatrix = async (context: AuthContext, user: AuthUs
 
   // 2. Pre-compute indexes
 
-  const subTechniqueIds = new Set(subTechniquesRelations.map((s) => s.fromId));
-  // This map regroups sub attack patterns by the parent attack pattern
-  const subTechniquesByParentId = new Map<string, { attack_pattern_id: string; name: string; description?: string; x_mitre_id?: string }[]>();
-  const searchTextPartsByParentId = new Map<string, string[]>();
+  // Direct children by parent id (relation order preserved)
+  type SubAttackPatternNode = { attack_pattern_id: string; name: string; description?: string; x_mitre_id?: string; depth: number };
+  const childrenByParentId = new Map<string, typeof allAttackPatterns>();
   for (const s of subTechniquesRelations) {
     const subAP = allAttackPatternsById.get(s.fromId);
     if (subAP) {
-      if (!subTechniquesByParentId.has(s.toId)) {
-        subTechniquesByParentId.set(s.toId, []);
-        searchTextPartsByParentId.set(s.toId, []);
-      }
-      subTechniquesByParentId.get(s.toId)!.push({ attack_pattern_id: subAP.id, name: subAP.name, description: subAP.description, x_mitre_id: subAP.x_mitre_id });
-      searchTextPartsByParentId.get(s.toId)!.push(`${subAP.x_mitre_id} ${subAP.name} ${subAP.description}`);
+      if (!childrenByParentId.has(s.toId)) childrenByParentId.set(s.toId, []);
+      childrenByParentId.get(s.toId)!.push(subAP);
     }
   }
+  // Flatten all descendants of a top-level technique, depth-first (1 = child, 2 = grandchild, ...).
+  // The visited set guards against cycles and diamonds.
+  const collectDescendants = (rootId: string) => {
+    const descendants: SubAttackPatternNode[] = [];
+    const visited = new Set<string>([rootId]);
+    const walk = (parentId: string, depth: number) => {
+      for (const child of childrenByParentId.get(parentId) ?? []) {
+        if (visited.has(child.id)) continue;
+        visited.add(child.id);
+        descendants.push({ attack_pattern_id: child.id, name: child.name, description: child.description, x_mitre_id: child.x_mitre_id, depth });
+        walk(child.id, depth + 1);
+      }
+    };
+    walk(rootId, 1);
+    return descendants;
+  };
+  const subTechniqueIds = new Set(subTechniquesRelations.map((s) => s.fromId));
 
   // This map regroups attack patterns by killchainphases
   // sub attack patterns are ignored because they are managed differently (see first map above)
@@ -134,18 +146,21 @@ export const getAttackPatternsMatrix = async (context: AuthContext, user: AuthUs
       kill_chain_name: kcp.kill_chain_name,
       phase_name: kcp.phase_name,
       x_opencti_order: kcp.x_opencti_order,
-      attackPatterns: phaseAPs.map((ap) => ({
-        attack_pattern_id: ap.id,
-        name: ap.name,
-        description: ap.description,
-        x_mitre_id: ap.x_mitre_id,
-        // Add sub attack patterns using map #1
-        subAttackPatterns: subTechniquesByParentId.get(ap.id) ?? [],
-        subAttackPatternsSearchText: (searchTextPartsByParentId.get(ap.id) ?? []).join(' | '),
-        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-        // @ts-ignore
-        killChainPhasesIds: [...ap[RELATION_KILL_CHAIN_PHASE]],
-      })),
+      attackPatterns: phaseAPs.map((ap) => {
+        const subAttackPatterns = collectDescendants(ap.id);
+        return {
+          attack_pattern_id: ap.id,
+          name: ap.name,
+          description: ap.description,
+          x_mitre_id: ap.x_mitre_id,
+          // All descendants (children, grandchildren...) flattened depth-first
+          subAttackPatterns,
+          subAttackPatternsSearchText: subAttackPatterns.map((sub) => `${sub.x_mitre_id} ${sub.name} ${sub.description}`).join(' | '),
+          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+          // @ts-ignore
+          killChainPhasesIds: [...ap[RELATION_KILL_CHAIN_PHASE]],
+        };
+      }),
     });
   }
   return { attackPatternsOfPhases };

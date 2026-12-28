@@ -56,11 +56,11 @@ const technique = (id: string, name: string, x_mitre_id: string, subAttackPatter
   killChainPhasesIds: [],
 });
 
-const DEFAULT_SUBS = [{ attack_pattern_id: SUB_ID, name: 'Sub', x_mitre_id: 'T1548.001' }];
+const DEFAULT_SUBS = [{ attack_pattern_id: SUB_ID, name: 'Sub', x_mitre_id: 'T1548.001', depth: 1 }];
 // API order deliberately differs from both MITRE ID order and name order.
 const UNORDERED_SUBS = [
-  { attack_pattern_id: 'attack-pattern--sub-004', name: 'Sub Z', x_mitre_id: 'T1548.004' },
-  { attack_pattern_id: 'attack-pattern--sub-001', name: 'Sub A', x_mitre_id: 'T1548.001' },
+  { attack_pattern_id: 'attack-pattern--sub-004', name: 'Sub Z', x_mitre_id: 'T1548.004', depth: 1 },
+  { attack_pattern_id: 'attack-pattern--sub-001', name: 'Sub A', x_mitre_id: 'T1548.001', depth: 1 },
 ];
 
 const matrixResolver = (alphaSubs: unknown[] = DEFAULT_SUBS) => (operation: OperationDescriptor) => MockPayloadGenerator.generate(operation, {
@@ -78,6 +78,13 @@ const matrixResolver = (alphaSubs: unknown[] = DEFAULT_SUBS) => (operation: Oper
   }),
 });
 const resolveMatrix = matrixResolver();
+// Depth-first flat list: Sub B (depth 1) holds Grand Y and Grand X (depth 2), then Sub A (depth 1).
+const NESTED_SUBS = [
+  { attack_pattern_id: 'attack-pattern--sub-b', name: 'Sub B', x_mitre_id: 'T1548.002', depth: 1 },
+  { attack_pattern_id: 'attack-pattern--grand-y', name: 'Grand Y', x_mitre_id: 'T1548.002.002', depth: 2 },
+  { attack_pattern_id: 'attack-pattern--grand-x', name: 'Grand X', x_mitre_id: 'T1548.002.001', depth: 2 },
+  { attack_pattern_id: 'attack-pattern--sub-a', name: 'Sub A', x_mitre_id: 'T1548.001', depth: 1 },
+];
 
 const LABEL_PATTERN = /^(Alpha|Zeta|T1078 - Zeta|T1548 - Alpha)$/;
 const labels = () => screen.getAllByText(LABEL_PATTERN).map((el) => el.textContent);
@@ -87,10 +94,11 @@ interface HarnessProps {
   searchTerm?: string;
   isModeOnlyActive?: boolean;
   cellDecorations?: Map<string, CellDecoration>;
+  coveredIds?: string[];
 }
 
 // Loads the query the way AttackPatternsMatrix does, then renders the columns directly.
-const ColumnsHarness = ({ variant, searchTerm = '', isModeOnlyActive = false, cellDecorations }: HarnessProps) => {
+const ColumnsHarness = ({ variant, searchTerm = '', isModeOnlyActive = false, cellDecorations, coveredIds = [ZETA_ID] }: HarnessProps) => {
   const queryRef = useQueryLoading<AttackPatternsMatrixQuery>(attackPatternsMatrixQuery, {});
   const config = useMemo(() => getMatrixConfig(variant, false), [variant]);
   if (!queryRef) return null;
@@ -99,7 +107,7 @@ const ColumnsHarness = ({ variant, searchTerm = '', isModeOnlyActive = false, ce
       <AttackPatternsMatrixColumns
         queryRef={queryRef}
         config={config}
-        attackPatterns={[{ id: ZETA_ID }]}
+        attackPatterns={coveredIds.map((id) => ({ id }))}
         entityType="Report"
         searchTerm={searchTerm}
         handleAdd={vi.fn()}
@@ -152,6 +160,24 @@ describe('AttackPatternsMatrixColumns', () => {
       expect(screen.getAllByText(/^Sub [AZ]$/).map((el) => el.textContent)).toEqual(['Sub Z', 'Sub A']);
     });
 
+    it('shows grandchildren after expand, in depth-first order, indented by depth', async () => {
+      const { user, container } = await renderColumns({ alphaSubs: NESTED_SUBS });
+      await user.click(screen.getByRole('button', { name: 'Expand' }));
+      await screen.findByText('Grand X');
+      expect(screen.getAllByText(/^(Sub|Grand) [A-Z]$/).map((el) => el.textContent)).toEqual(['Sub B', 'Grand Y', 'Grand X', 'Sub A']);
+      const paddingOf = (name: string) => parseFloat(getComputedStyle(screen.getByText(name).closest('[data-depth]') as Element).paddingLeft);
+      expect(paddingOf('Grand X')).toBeGreaterThan(paddingOf('Sub B'));
+      expect(paddingOf('Grand X')).toBe(paddingOf('Grand Y'));
+      expect(container.querySelectorAll('[data-depth="2"]')).toHaveLength(2);
+    });
+
+    it('counts grandchildren in the badge', async () => {
+      const { container } = await renderColumns({ alphaSubs: NESTED_SUBS, coveredIds: ['attack-pattern--grand-x'] });
+      const badges = Array.from(container.querySelectorAll('.MuiBadge-badge')).map((b) => b.textContent);
+      // 1 covered (the grandchild) out of 4 sub-techniques + the parent
+      expect(badges).toContain('1/5');
+    });
+
     it('renders leaf cells as non-button elements', async () => {
       await renderColumns();
       expect(screen.queryByRole('button', { name: 'Zeta' })).not.toBeInTheDocument();
@@ -176,6 +202,18 @@ describe('AttackPatternsMatrixColumns', () => {
       await screen.findByText('T1548.001 - Sub A');
       expect(screen.getAllByText(/^T1548\.\d+ - Sub [AZ]$/).map((el) => el.textContent))
         .toEqual(['T1548.001 - Sub A', 'T1548.004 - Sub Z']);
+    });
+
+    it('sorts siblings only, keeping each grandchild under its parent', async () => {
+      const { user } = await renderColumns({ variant: 'investigation', alphaSubs: NESTED_SUBS });
+      await user.click(screen.getByRole('button', { name: 'Expand' }));
+      await screen.findByText('T1548.002.001 - Grand X');
+      expect(screen.getAllByText(/^T1548\.[\d.]+ - (Sub|Grand) [A-Z]$/).map((el) => el.textContent)).toEqual([
+        'T1548.001 - Sub A',
+        'T1548.002 - Sub B',
+        'T1548.002.001 - Grand X',
+        'T1548.002.002 - Grand Y',
+      ]);
     });
 
     it('uses the neutral badge colours', async () => {

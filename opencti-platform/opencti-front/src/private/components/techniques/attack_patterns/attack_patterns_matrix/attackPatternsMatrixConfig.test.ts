@@ -83,6 +83,11 @@ describe('compareByMitreId', () => {
       .toEqual(['T1074', 'T1074.001', 'T1074.004']);
   });
 
+  it('sorts multi-segment IDs by every segment, not by name', () => {
+    const sorted = [t('Zulu', 'T1548.002.001'), t('Alpha', 'T1548.002.002'), t('Mid', 'T1548.002')].sort(compareByMitreId);
+    expect(sorted.map((i) => i.x_mitre_id)).toEqual(['T1548.002', 'T1548.002.001', 'T1548.002.002']);
+  });
+
   it('sorts numerically rather than lexically', () => {
     expect(sortedIds([t('b', 'T1000'), t('a', 'T999')])).toEqual(['T999', 'T1000']);
   });

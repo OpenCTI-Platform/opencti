@@ -20,7 +20,7 @@ import useTopBanner from '../../../../../utils/hooks/useTopBanner';
 import { hexToRGB } from '../../../../../utils/Colors';
 import type { Theme } from '../../../../../components/Theme';
 import { containerTypes } from '../../../../../utils/hooks/useAttributes';
-import { MatrixConfig } from './attackPatternsMatrixConfig';
+import { MatrixConfig, sortSubTechniquesBySiblings } from './attackPatternsMatrixConfig';
 import type { CellDecoration } from './attackPatternsMatrixCellDecoration';
 
 export type AttackPatternsOfPhase = NonNullable<NonNullable<AttackPatternsMatrixColumns_data$data['attackPatternsMatrix']>['attackPatternsOfPhases']>[number];
@@ -86,6 +86,7 @@ export const attackPatternsMatrixColumnsFragment = graphql`
             attack_pattern_id
             name
             x_mitre_id
+            depth
           }
           subAttackPatternsSearchText
           killChainPhasesIds
@@ -218,7 +219,7 @@ const AttackPatternsMatrixColumns = ({
     const overlapIds = attackPatternIdsToOverlap ? new Set(attackPatternIdsToOverlap) : undefined;
     // Copy before sorting: Relay data is read-only.
     const orderSubs = (subs: AttackPattern['subAttackPatterns']) => (
-      config.sortSubTechniques && subs ? [...subs].sort(config.compareTechniques) : subs
+      config.sortSubTechniques && subs ? sortSubTechniquesBySiblings(subs, config.compareTechniques) : subs
     );
 
     return attackPatternsMatrix?.attackPatternsOfPhases
