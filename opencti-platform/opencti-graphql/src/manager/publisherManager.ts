@@ -48,6 +48,7 @@ import { NOTIFICATION_STREAM_NAME, type StreamProcessor } from '../database/stre
 import { InterruptibleTimer } from './interruptible-timer';
 import { addNotificationSentCount } from './telemetryManager';
 import { resolveNotificationEntityInternalId } from './notification-instance-id';
+import { createTriggerVolumeMonitor } from './publisherTriggerVolume';
 
 const DOC_URI = 'https://filigran.io/docs/opencti/';
 const PUBLISHER_ENGINE_KEY = conf.get('publisher_manager:lock_key');
@@ -300,6 +301,8 @@ export async function handleWebhookNotification(configurationString: string | un
   await httpClient.call({ url, method: verb.trim(), params: paramsObject, data: webhookPayload });
 }
 
+const triggerVolume = createTriggerVolumeMonitor();
+
 export const internalProcessNotification = async (
   authContext: AuthContext,
   storeSettings: BasicStoreSettings,
@@ -379,9 +382,11 @@ export const processNotificationEvent = async (
     const userNotifierId = userNotifiers[i];
     const notifier = notifierMap.get(userNotifierId) ?? {} as BasicStoreEntityNotifier;
 
+    const recordFailure = triggerVolume.recordSend({ id: notificationId, name: notificationTrigger.name });
     // There is no await in purpose; the goal is to send notification and continue without waiting result.
     internalProcessNotification(context, storeSettings, notificationMap, user, notifier, notificationData, [notificationTrigger], usersMap)
       .catch((reason) => {
+        recordFailure();
         const meta = {
           cause: reason,
           manager: 'PUBLISHER_MANAGER',
@@ -497,6 +502,8 @@ const processBufferedEvents = async (
         // If triggers can't be found, no need to send the data
         if (triggersInDataToSend.length >= 1) {
           const notifierEntity = allNotifiersMap.get(notifier) ?? {} as BasicStoreEntityNotifier;
+          const recordFailures = (triggersInDataToSend as BasicStoreEntityTrigger[])
+            .map((t) => triggerVolume.recordSend({ id: t.internal_id, name: t.name }));
           // There is no await in purpose, the goal is to send notification and continue without waiting result.
           internalProcessNotification(
             context,
@@ -508,6 +515,7 @@ const processBufferedEvents = async (
             triggersInDataToSend as BasicStoreEntityTrigger[],
             usersFromCache,
           ).catch((reason) => {
+            recordFailures.forEach((recordFailure) => recordFailure());
             const meta = {
               cause: reason,
               manager: 'PUBLISHER_MANAGER',
@@ -619,6 +627,7 @@ const initPublisherManager = () => {
         if (PUBLISHER_ENABLE_BUFFERING) {
           await handleEntityNotificationBuffer();
         }
+        triggerVolume.flush();
         await waitTimer.start(WAIT_TIME_ACTION);
       }
       logApp.info('[OPENCTI-MODULE] End of publisher manager processing');
