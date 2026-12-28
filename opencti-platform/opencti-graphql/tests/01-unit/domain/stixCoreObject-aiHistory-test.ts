@@ -73,6 +73,23 @@ describe('aiHistory', () => {
     expect(vi.mocked(loadCreator).mock.calls.map((call) => call[2])).toEqual(['first-author', 'second-author']);
   });
 
+  it('computes the summary again once the cached one is too old', async () => {
+    vi.useFakeTimers();
+    try {
+      const reader = { id: 'reader-id' };
+      await aiHistory(context, reader, { id: 'intrusion-set-id' });
+      await aiHistory(context, reader, { id: 'intrusion-set-id' });
+      expect(queryAi).toHaveBeenCalledTimes(1);
+
+      // Far beyond any configured refresh delay
+      vi.advanceTimersByTime(365 * 24 * 60 * 60 * 1000);
+      await aiHistory(context, reader, { id: 'intrusion-set-id' });
+      expect(queryAi).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not serve a user the summary computed for another one', async () => {
     await aiHistory(context, viewer, { id: 'intrusion-set-id', forceRefresh: true });
     vi.mocked(loadCreator).mockResolvedValue({ name: 'Restricted' } as never);
