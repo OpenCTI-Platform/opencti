@@ -9,11 +9,7 @@ import {
   huntOutcomeExplanations,
   huntRefusalOf,
   huntUnsupportedKinds,
-  huntDayKey,
-  huntOutcomeSeverity,
-  huntRelativeDayLabel,
   huntResultOf,
-  huntStatusRank,
   huntStatusSeverity,
   shortenValue,
 } from './huntUtils';
@@ -31,22 +27,6 @@ describe('huntUtils', () => {
     expect(shortenValue(hash, 11)).toBe('a7f2c…28b91');
     expect(shortenValue('1.2.3.4')).toBe('1.2.3.4');
   });
-
-  it('should keep red for failures, not for values that were seen', () => {
-    expect(huntOutcomeSeverity('seen')).toBe('medium');
-    expect(huntOutcomeSeverity('failed')).toBe('critical');
-    expect(huntOutcomeSeverity('not_seen')).toBe('neutral');
-    expect(huntOutcomeSeverity('not_searched')).toBe('neutral');
-    expect(huntOutcomeSeverity('incomplete')).toBe('high');
-  });
-
-  it('should group hunts by local day, naming today and yesterday', () => {
-    const now = new Date(2026, 11, 10, 9, 0);
-    expect(huntDayKey(new Date(2026, 11, 10, 23, 59))).toBe('2026-12-10');
-    expect(huntRelativeDayLabel(new Date(2026, 11, 10, 1, 0), now)).toBe('Today');
-    expect(huntRelativeDayLabel(new Date(2026, 11, 9, 23, 0), now)).toBe('Yesterday');
-    expect(huntRelativeDayLabel(new Date(2026, 11, 1, 12, 0), now)).toBeNull();
-  });
 });
 
 describe('huntResultOf', () => {
@@ -59,13 +39,6 @@ describe('huntResultOf', () => {
     expect(huntResultOf('to_approve', 0)).toBe('pending');
     expect(huntResultOf('cancelled', 0)).toBe('no_result');
     expect(huntResultOf('cancelled', 1)).toBe('seen');
-  });
-});
-
-describe('huntStatusRank', () => {
-  it('should put what still needs the analyst first', () => {
-    const sorted = (['completed', 'partial', 'running', 'to_approve', 'failed'] as const).slice().sort((a, b) => huntStatusRank(a) - huntStatusRank(b));
-    expect(sorted).toEqual(['to_approve', 'running', 'failed', 'partial', 'completed']);
   });
 });
 

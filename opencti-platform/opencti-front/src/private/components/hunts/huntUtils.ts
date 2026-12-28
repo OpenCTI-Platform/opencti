@@ -98,22 +98,6 @@ export const shortenValue = (value: string, max = 48) => {
 
 export type HuntOutcome = 'seen' | 'not_seen' | 'incomplete' | 'not_searched' | 'failed' | 'pending' | '%future added value';
 
-// Seen draws the eye without alarming: a match is something to look at, not yet an incident. Red is kept for failures.
-export const huntOutcomeSeverity = (outcome: HuntOutcome): ChipSeverity => {
-  switch (outcome) {
-    case 'seen':
-      return 'medium';
-    case 'incomplete':
-      return 'high';
-    case 'failed':
-      return 'critical';
-    case 'pending':
-      return 'info';
-    default:
-      return 'neutral';
-  }
-};
-
 export const huntOutcomeLabel = (outcome: HuntOutcome) => {
   switch (outcome) {
     case 'seen':
@@ -158,56 +142,8 @@ export const huntPeriodPhrase = (days: number) => {
   return days === 7 ? 'in the last 7 days' : 'in the last 30 days';
 };
 
-// Hunts of the history are grouped by the local day they were launched on.
-export const huntDayKey = (date: string | Date) => {
-  const day = new Date(date);
-  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
-};
-
-// "Today" and "Yesterday" read faster than a date; older days keep their date (null here).
-export const huntRelativeDayLabel = (date: string | Date, now = new Date()) => {
-  const key = huntDayKey(date);
-  if (key === huntDayKey(now)) return 'Today';
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  return key === huntDayKey(yesterday) ? 'Yesterday' : null;
-};
-
-export type HuntTriggerValue = 'manual' | 'schedule' | 'agent' | 'external' | '%future added value';
-
-// Who or what launched a hunt. Shown only when it is not the analyst: by hand is the normal case.
-export const huntTriggerLabel = (trigger: HuntTriggerValue) => {
-  switch (trigger) {
-    case 'schedule':
-      return 'Scheduled';
-    case 'agent':
-      return 'By an agent';
-    case 'external':
-      return 'From another product';
-    default:
-      return 'By hand';
-  }
-};
-
-// Sorting hunts by status: what still needs the analyst comes first.
-export const huntStatusRank = (status: HuntStatusValue) => {
-  switch (status) {
-    case 'to_approve':
-      return 0;
-    case 'preparing':
-    case 'running':
-      return 1;
-    case 'failed':
-      return 2;
-    case 'partial':
-      return 3;
-    default:
-      return 4;
-  }
-};
-
 // What came of a hunt, in a word, for filtering the history.
-export type HuntResultValue = 'seen' | 'nothing_seen' | 'no_result' | 'pending';
+type HuntResultValue = 'seen' | 'nothing_seen' | 'no_result' | 'pending';
 export const huntResultOf = (status: HuntStatusValue, matchedCount: number | null | undefined): HuntResultValue => {
   if (isHuntOpen(status)) return 'pending';
   if ((matchedCount ?? 0) > 0) return 'seen';
@@ -347,7 +283,7 @@ export interface HuntExecutionRetention {
   readonly retention_warning: boolean;
 }
 
-export interface HuntExplanation {
+interface HuntExplanation {
   label: string;
   values?: Record<string, string | number>;
 }

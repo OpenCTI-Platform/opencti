@@ -82,9 +82,7 @@ const huntRunQuery = graphql`
       created_at
       hunt_status
       hunt_period_days
-      hunt_completed_at
       hunt_sighting_ids
-      hunt_verdict
       hunt_details_deleted_at
       skipped_count
       skipped {
@@ -110,7 +108,6 @@ const huntRunQuery = graphql`
       hunt_hosts_count
       inputs {
         entity_id
-        entity_type
         name
       }
       executions {
