@@ -1,8 +1,9 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { compareTranslationKeys } from './translation-order.ts';
 
 const sortJSONKeys = (json: Record<string, unknown>) => {
-  const sortedKeys = Object.keys(json).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  const sortedKeys = Object.keys(json).sort(compareTranslationKeys);
   const sortedJSON: Record<string, unknown> = {};
   sortedKeys.forEach((key) => {
     sortedJSON[key] = json[key];

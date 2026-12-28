@@ -121,6 +121,19 @@ jobs:
             yarn verify-translation
             '
 
+    - name: Frontend translation order
+      if: '!cancelled()'
+      run: |
+        docker run  \
+          --name frontend-translation-order \
+          -v ${{ github.workspace }}:/home/workspace \
+          node:22-alpine3.23 \
+          sh -c 'set -eux
+            npm install -g corepack
+            cd /home/workspace/opencti-platform/opencti-front
+            yarn check-translation-order
+            '
+
     - name: Frontend tests
       if: '!cancelled()'
       run: |

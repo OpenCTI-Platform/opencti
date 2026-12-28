@@ -23,7 +23,7 @@ export default defineConfig({
     // before it in the same worker. `yarn test:shuffle`, optionally with
     // --sequence.seed=<n> to replay a failing order.
     sequence: { shuffle: process.env.VITEST_SHUFFLE === 'true' },
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'script/**/*.test.ts'],
     globals: true,
     server: {
       deps: {
