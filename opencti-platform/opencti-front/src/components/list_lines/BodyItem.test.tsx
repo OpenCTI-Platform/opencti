@@ -2,15 +2,10 @@ import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import MarkdownDisplay from '../markdownDisplay/MarkdownDisplay';
+import { mockTextWidth } from '../../utils/tests/mockTextWidth';
 import testRender from '../../utils/tests/test-render';
 import BodyItem from './BodyItem';
 import ListLineText from './ListLineText';
-
-// jsdom has no layout: a text is cut when it is wider than its column
-const cutTexts = () => {
-  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(500);
-  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(100);
-};
 
 describe('BodyItem, the cell of a list line', () => {
   afterEach(() => {
@@ -18,7 +13,7 @@ describe('BodyItem, the cell of a list line', () => {
   });
 
   it('shows in full, on keyboard focus, a text cut by its column', async () => {
-    cutTexts();
+    mockTextWidth(500, 100);
     const { user } = testRender(<BodyItem style={{ width: '20%' }}>A long name</BodyItem>);
     await user.tab();
     // The tooltip, open on focus, holds the same text
@@ -26,7 +21,16 @@ describe('BodyItem, the cell of a list line', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('A long name');
   });
 
+  it('shows in full a text cut by less than a pixel, which also ends with an ellipsis', async () => {
+    mockTextWidth(93, 92.72);
+    const { user } = testRender(<BodyItem>e@example.org</BodyItem>);
+    await user.tab();
+    expect(screen.getAllByText('e@example.org')[0]).toHaveFocus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('e@example.org');
+  });
+
   it('adds no tab stop to a text that fits', async () => {
+    mockTextWidth(92.72, 92.72);
     const { user } = testRender(<BodyItem>Name</BodyItem>);
     await user.tab();
     expect(screen.getByText('Name')).not.toHaveFocus();
@@ -56,7 +60,7 @@ describe('BodyItem, the cell of a list line', () => {
   });
 
   it('shows a formatted text in full too', async () => {
-    cutTexts();
+    mockTextWidth(500, 100);
     const { user } = testRender(<ListLineText><p>A <code>formatted</code> message</p></ListLineText>);
     await user.tab();
     expect(await screen.findByRole('tooltip')).toHaveTextContent('A formatted message');

@@ -7,6 +7,7 @@ import type { RelayMockEnvironment } from 'relay-test-utils/lib/RelayModernMockE
 import PublicStreamLines from '@components/data/stream/PublicStreamLines';
 import PublicTaxiiLines from '@components/data/taxii/PublicTaxiiLines';
 import PublicFeedLines from '@components/data/feeds/PublicFeedLines';
+import { mockTextWidth } from '../../utils/tests/mockTextWidth';
 import { ProvidersWrapper } from '../../utils/tests/test-render';
 import { environment } from '../../relay/environment';
 import { EMPTY_VALUE } from '../../utils/String';
@@ -58,12 +59,6 @@ const widthBeforeColumns = (text: string) => {
     .reduce((total, { width, minWidth }) => total + (parseFloat(width) || parseFloat(minWidth) || 0), 0);
 };
 
-// jsdom has no layout: give every element the widths of a text cut, or not, by its column
-const mockTextWidth = (scrollWidth: number) => {
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
-  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(scrollWidth);
-};
-
 const renderLines = async (Lines: ComponentType) => {
   render(
     <ProvidersWrapper relayEnv={relayEnv}>
@@ -102,7 +97,7 @@ describe('Public data sharing lists', () => {
   });
 
   it.each(lists)('should show the cut texts of the $list in full on keyboard focus', async ({ Lines }) => {
-    mockTextWidth(300);
+    mockTextWidth(300, 100);
     await renderLines(Lines);
     const user = userEvent.setup();
 
@@ -114,7 +109,7 @@ describe('Public data sharing lists', () => {
   });
 
   it('should show a cut text in full on hover', async () => {
-    mockTextWidth(300);
+    mockTextWidth(300, 100);
     await renderLines(PublicTaxiiLines);
 
     await userEvent.hover(screen.getByText('Public item'));
@@ -122,7 +117,7 @@ describe('Public data sharing lists', () => {
   });
 
   it('should add neither a tab stop nor a tooltip to a text that fits', async () => {
-    mockTextWidth(100);
+    mockTextWidth(100, 100);
     await renderLines(PublicTaxiiLines);
     const name = screen.getByText('Public item');
 

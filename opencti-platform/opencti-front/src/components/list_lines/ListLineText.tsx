@@ -18,6 +18,9 @@ const OneLine = styled('span')({
   },
 });
 
+// In pixels: two equal widths can differ by this much once computed
+const ROUNDING_ERROR = 0.01;
+
 interface ListLineTextProps {
   text?: string | null;
   /** Formatted text (markdown), shown instead of `text` */
@@ -39,7 +42,12 @@ const ListLineText = ({ text, children }: ListLineTextProps) => {
     if (!element) {
       return undefined;
     }
-    const measure = () => setIsCut(element.scrollWidth > element.clientWidth);
+    const measure = () => {
+      // Not scrollWidth and clientWidth: they are whole numbers, and the ellipsis shows on a cut of less than a pixel
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      setIsCut(range.getBoundingClientRect().width > element.getBoundingClientRect().width + ROUNDING_ERROR);
+    };
     measure();
     const observer = callbackResizeObserver(element, measure);
     return () => observer.disconnect();
