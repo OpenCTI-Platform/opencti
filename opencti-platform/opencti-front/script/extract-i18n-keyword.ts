@@ -1,5 +1,6 @@
 import { readdir, stat, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { compareTranslationKeys } from './translation-order.ts';
 import { extractFrontendKeys, extractMenuKeys, menuDataFilePattern } from './i18n-patterns.ts';
 
 const srcDirectory = 'src';
@@ -59,7 +60,7 @@ const mergeWithExistingData = async () => {
     }
     console.log('--- End ---');
     // Write the merged values back to the file
-    const sortedKeys = Object.keys(updatedValues).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    const sortedKeys = Object.keys(updatedValues).sort(compareTranslationKeys);
     const sortedValues: Record<string, string> = {};
     sortedKeys.forEach((key) => {
       sortedValues[key] = updatedValues[key];

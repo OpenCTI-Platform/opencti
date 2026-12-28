@@ -31,8 +31,8 @@ describe('checkTranslationDirectories', () => {
     // Danish sorts "aa" after "z". The locale is read at startup, hence the child process.
     await addFile('en.json', '{"aa":1,"ab":2}');
     const moduleUrl = pathToFileURL(path.resolve('script/translation-order.ts')).href;
-    const code = `import { checkTranslationDirectories } from '${moduleUrl}';
-      console.log(JSON.stringify(await checkTranslationDirectories(['${directory}'])));`;
+    const code = `import { checkTranslationDirectories } from ${JSON.stringify(moduleUrl)};
+      console.log(JSON.stringify(await checkTranslationDirectories([${JSON.stringify(directory)}])));`;
 
     const { stdout } = await promisify(execFile)(
       process.execPath,
