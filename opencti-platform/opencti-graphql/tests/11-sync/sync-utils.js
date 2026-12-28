@@ -66,7 +66,7 @@ export const SYNC_START_QUERY = `mutation SynchronizerStart($id: ID!) {
     }
   `;
 
-export const VOCABULARY_NUMBERS = 485; // 364 + 121 System asset vocabularies (13 categories, 85 subcategories, 5 criticality, 3 internet facing, 5 environments, 10 platforms)
+export const VOCABULARY_NUMBERS = 490; // 364 + 121 System asset vocabularies (13 categories, 85 subcategories, 5 criticality, 3 internet facing, 5 environments, 10 platforms) + 5 hunting query languages
 export const INDICATOR_NUMBERS = 28;
 export const MALWARE_NUMBERS = 27;
 export const LABEL_NUMBERS = 13;
