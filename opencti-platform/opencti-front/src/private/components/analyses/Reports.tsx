@@ -183,7 +183,7 @@ const Reports: FunctionComponent = () => {
   const isRuntimeSort = isRuntimeFieldEnable() ?? false;
   const dataColumns: DataTableProps['dataColumns'] = {
     name: {
-      percentWidth: 25,
+      percentWidth: 23,
       isSortable: true,
     },
     report_types: {},
@@ -195,9 +195,9 @@ const Reports: FunctionComponent = () => {
       percentWidth: 12,
       isSortable: isRuntimeSort,
     },
-    objectLabel: { percentWidth: 15 },
+    objectLabel: { percentWidth: 14 },
     published: {},
-    x_opencti_workflow_id: { percentWidth: 8 },
+    x_opencti_workflow_id: { percentWidth: 11 },
     objectMarking: {
       isSortable: isRuntimeSort,
       percentWidth: 8,
