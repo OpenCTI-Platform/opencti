@@ -23,6 +23,7 @@ import { useFormatter } from '../../../../../components/i18n';
 import useFiltersState from '../../../../../utils/filters/useFiltersState';
 import { useAvailableFilterKeysForEntityTypes } from '../../../../../utils/filters/filtersUtils';
 import { PirCreationFormData, PirCustomRuleFormData } from '../pir-form-utils';
+import { getPirRuleEntityTypes } from '../pir-rule-targets';
 
 interface PirRuleFiltersProps {
   rule: PirCustomRuleFormData;
@@ -32,9 +33,8 @@ interface PirRuleFiltersProps {
   onRemove?: () => void;
 }
 
-const RELATIONSHIP_TYPES = ['stix-core-relationship', 'stix-sighting-relationship'];
-
 // Keys describing one end of a relationship: they are not offered on the side of the flagged entity.
+// "entity_type" is not offered either: the relationship type is picked with "relationship_type".
 const END_FILTER_KEYS = {
   from: ['fromId', 'fromTypes', 'dynamicFrom'],
   to: ['toId', 'toTypes', 'dynamicTo'],
@@ -51,15 +51,10 @@ const PirRuleFilters = ({
   const { t_i18n } = useFormatter();
   const { values, setFieldValue } = useFormikContext<PirCreationFormData>();
   const [filters, helpers] = useFiltersState(rule.filters);
-  const entityTypesByKind = {
-    entity: values.entity_types_to_flag,
-    relationship: RELATIONSHIP_TYPES,
-    container: ['Container'],
-  };
-  const entityTypes = entityTypesByKind[rule.kind];
+  const entityTypes = getPirRuleEntityTypes(rule.kind, values.entity_types_to_flag);
   const keys = useAvailableFilterKeysForEntityTypes(entityTypes);
   const availableFilterKeys = rule.kind === 'relationship'
-    ? keys.filter((key) => !END_FILTER_KEYS[rule.relationship_side].includes(key))
+    ? keys.filter((key) => key !== 'entity_type' && !END_FILTER_KEYS[rule.relationship_side].includes(key))
     : keys;
 
   useEffect(() => {

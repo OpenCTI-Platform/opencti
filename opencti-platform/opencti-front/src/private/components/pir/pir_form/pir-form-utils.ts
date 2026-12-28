@@ -92,6 +92,20 @@ const formOptionsToPirCriteria = (options: FieldOption[], relType: string): PirA
 };
 
 /**
+ * The filter group of a rule in the format of the API. The relationship type of a relationship rule is picked with the
+ * "relationship_type" filter, the API reads it on "entity_type".
+ */
+const toApiFilters = (filterGroup: FilterGroup): PirAddInput['pir_criteria'][number]['rules'][number]['filters'] => {
+  const renameType = (group: FilterGroup): FilterGroup => ({
+    ...group,
+    filters: group.filters.map((filter) => (filter.key === 'relationship_type' ? { ...filter, key: 'entity_type' } : filter)),
+    filterGroups: group.filterGroups.map(renameType),
+  });
+
+  return JSON.parse(serializeFilterGroupForBackend(renameType(filterGroup)));
+};
+
+/**
  * Transforms data of PIR creation form to API input.
  *
  * @param data Form data to convert.
@@ -112,7 +126,7 @@ export const pirFormDataToMutationInput = (data: PirCreationFormData): PirAddInp
         rules: criterion.rules.map((rule) => ({
           kind: rule.kind,
           ...(rule.kind === 'relationship' ? { relationship_side: rule.relationship_side } : {}),
-          filters: JSON.parse(serializeFilterGroupForBackend(rule.filters)),
+          filters: toApiFilters(rule.filters),
         })),
       }));
 

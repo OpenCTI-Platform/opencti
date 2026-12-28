@@ -150,6 +150,36 @@ describe('PIR form utils', () => {
       ]);
     });
 
+    it('should send the relationship type of a relationship rule as the entity type the API reads', () => {
+      const relationshipType = { key: 'relationship_type', values: ['uses'], operator: 'eq', mode: 'or' };
+      const apiType = { key: ['entity_type'], values: ['uses'], operator: 'eq', mode: 'or' };
+      const input = pirFormDataToMutationInput({
+        ...baseData,
+        pir_type: 'THREAT_CUSTOM',
+        criteria: [{
+          id: 'criterion-1',
+          name: 'Ransomware',
+          mode: 'and',
+          rules: [{
+            id: 'rule-1',
+            kind: 'relationship',
+            relationship_side: 'from',
+            filters: {
+              mode: 'and',
+              filters: [relationshipType],
+              filterGroups: [{ mode: 'or', filters: [relationshipType], filterGroups: [] }],
+            },
+          }],
+        }],
+      });
+
+      expect(input.pir_criteria[0].rules[0].filters).toEqual({
+        mode: 'and',
+        filters: [apiType],
+        filterGroups: [{ mode: 'or', filters: [apiType], filterGroups: [] }],
+      });
+    });
+
     it('should keep the threat landscape types to flag whatever the flagged types of the form', () => {
       const input = pirFormDataToMutationInput({
         ...baseData,

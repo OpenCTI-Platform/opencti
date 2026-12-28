@@ -25,6 +25,7 @@ import PirCreationFormTargetsCriteria from './pir_form_criteria/PirCreationFormT
 import PirCreationFormGeneralSettings from './PirCreationFormGeneralSettings';
 import PirCreationFormStepper from './PirCreationFormStepper';
 import PirCreationFormType from './PirCreationFormType';
+import PirCreationFormReview from './PirCreationFormReview';
 import { Stack } from '@mui/material';
 
 interface PirCreationFormProps {
@@ -33,8 +34,8 @@ interface PirCreationFormProps {
 }
 
 /**
- * Body of the PIR creation drawer: a form in two steps, general settings then
- * criteria, with its buttons in the drawer footer.
+ * Body of the PIR creation drawer: a form in steps, type, general settings then
+ * criteria, followed by a review for a custom PIR.
  */
 const PirCreationForm = ({
   submitting,
@@ -70,11 +71,14 @@ const PirCreationForm = ({
           && ((!!values.pir_rescan_days || values.pir_rescan_days === 0) && !errors.pir_rescan_days)
           && (values.pir_type !== 'THREAT_CUSTOM' || (values.entity_types_to_flag.length > 0 && !errors.entity_types_to_flag));
 
-        const isStepValid = (step === 0 && step0Valid) || (step === 1 && step1Valid) || (step === 2 && isValid);
+        // A custom PIR ends with a review of its criteria.
+        const lastStep = values.pir_type === 'THREAT_CUSTOM' ? 3 : 2;
+        const isStepValid = (step === 0 && step0Valid) || (step === 1 && step1Valid) || (step >= 2 && isValid);
 
         const accessibleSteps = [0];
         if (step0Valid) accessibleSteps.push(1);
         if (step1Valid) accessibleSteps.push(2);
+        if (step1Valid && isValid) accessibleSteps.push(3);
 
         return (
           <DrawerBody asChild>
@@ -92,6 +96,7 @@ const PirCreationForm = ({
                 ? <PirCreationFormCustomCriteria />
                 : <PirCreationFormTargetsCriteria />
               )}
+              {step === 3 && <PirCreationFormReview />}
 
               <Stack direction="row" spacing={2} sx={{justifyContent: 'end', mt: 2}}>
                 <DrawerClose asChild>
@@ -99,7 +104,7 @@ const PirCreationForm = ({
                     {t_i18n('Cancel')}
                   </Button>
                 </DrawerClose>
-                {step !== 2 && (
+                {step !== lastStep && (
                   <Button
                     onClick={() => setStep(step + 1)}
                     disabled={!isStepValid}
@@ -107,7 +112,7 @@ const PirCreationForm = ({
                     {t_i18n('Next')}
                   </Button>
                 )}
-                {step === 2 && (
+                {step === lastStep && (
                   <Button
                     onClick={submitForm}
                     disabled={!isStepValid}

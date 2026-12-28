@@ -20,7 +20,7 @@ import { PirCreationFormData } from './pir-form-utils';
 
 /** Tell if a filter group, or one of its groups, names a relationship type. */
 const hasRelationshipType = (filterGroup: FilterGroup): boolean => (
-  filterGroup.filters.some((filter) => filter.key === 'entity_type' && filter.values.length > 0)
+  filterGroup.filters.some((filter) => filter.key === 'relationship_type' && filter.values.length > 0)
   || filterGroup.filterGroups.some(hasRelationshipType)
 );
 

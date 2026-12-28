@@ -72,7 +72,7 @@ describe('PIR creation validation', () => {
       ...custom,
       criteria: [{ ...criterion, rules: [{ ...rule, kind: 'relationship' as const, filters }] }],
     });
-    const relationshipType = { key: 'entity_type', values: ['uses'], operator: 'eq', mode: 'or' };
+    const relationshipType = { key: 'relationship_type', values: ['uses'], operator: 'eq', mode: 'or' };
 
     expect(await isValid(withRule(rule.filters))).toBe(false);
     expect(await isValid(withRule({ ...rule.filters, filters: [relationshipType] }))).toBe(true);

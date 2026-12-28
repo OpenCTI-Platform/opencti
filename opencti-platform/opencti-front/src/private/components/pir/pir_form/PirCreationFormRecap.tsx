@@ -40,6 +40,11 @@ const PirCreationFormRecap = ({
       value: values.entity_types_to_flag.map((v) => t_i18n(`entity_${v}`)).join(', '),
       fromStep: 1,
     },
+    {
+      label: t_i18n('Criteria'),
+      value: values.criteria.length,
+      fromStep: 2,
+    },
   ];
 
   return (

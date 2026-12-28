@@ -15,7 +15,10 @@ const values: PirCreationFormData = {
   locations: [],
   sectors: [],
   entity_types_to_flag: ['Malware', 'Report'],
-  criteria: [],
+  criteria: [
+    { id: 'criterion-1', name: 'First', mode: 'and', rules: [] },
+    { id: 'criterion-2', name: 'Second', mode: 'or', rules: [] },
+  ],
 };
 
 /** Renders the recap shown on the given step. */
@@ -45,5 +48,13 @@ describe('Component: PirCreationFormRecap', () => {
     expect(screen.getByText('Flagged types')).toBeInTheDocument();
     expect(screen.getByText('Malware, Report')).toBeInTheDocument();
     expect(screen.getByText('Chosen in step 2')).toBeInTheDocument();
+  });
+
+  it('adds the number of criteria once their step is passed', () => {
+    renderRecap(3);
+
+    expect(screen.getByText('Criteria')).toBeInTheDocument();
+    expect(screen.getByText('2')).toBeInTheDocument();
+    expect(screen.getByText('Chosen in step 3')).toBeInTheDocument();
   });
 });
