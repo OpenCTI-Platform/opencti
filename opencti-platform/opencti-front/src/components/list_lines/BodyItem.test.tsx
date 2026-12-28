@@ -1,0 +1,63 @@
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { screen } from '@testing-library/react';
+import testRender from '../../utils/tests/test-render';
+import BodyItem from './BodyItem';
+import ListLineText from './ListLineText';
+
+// jsdom has no layout: a text is cut when it is wider than its column
+const cutTexts = () => {
+  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(500);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(100);
+};
+
+describe('BodyItem, the cell of a list line', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows in full, on keyboard focus, a text cut by its column', async () => {
+    cutTexts();
+    const { user } = testRender(<BodyItem style={{ width: '20%' }}>A long name</BodyItem>);
+    await user.tab();
+    // The tooltip, open on focus, holds the same text
+    expect(screen.getAllByText('A long name')[0]).toHaveFocus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('A long name');
+  });
+
+  it('adds no tab stop to a text that fits', async () => {
+    const { user } = testRender(<BodyItem>Name</BodyItem>);
+    await user.tab();
+    expect(screen.getByText('Name')).not.toHaveFocus();
+  });
+
+  it('draws consecutive texts as a single one, next to the other children', () => {
+    testRender(
+      <BodyItem>
+        {30} days
+        <svg data-testid="icon" />
+      </BodyItem>,
+    );
+    const text = screen.getByText('30 days');
+    expect(text).toHaveClass('truncate');
+    expect(text).not.toContainElement(screen.getByTestId('icon'));
+    expect(text.nextElementSibling).toBe(screen.getByTestId('icon'));
+  });
+
+  it('draws zero as a value, not as an empty text', () => {
+    testRender(<BodyItem>{0}</BodyItem>);
+    expect(screen.getByText('0')).toBeInTheDocument();
+  });
+
+  it('leaves alone a cell without text', () => {
+    testRender(<BodyItem><svg data-testid="icon" /></BodyItem>);
+    expect(screen.getByTestId('icon').parentElement?.querySelector('.truncate')).toBeNull();
+  });
+
+  it('shows a formatted text in full too', async () => {
+    cutTexts();
+    const { user } = testRender(<ListLineText><p>A <code>formatted</code> message</p></ListLineText>);
+    await user.tab();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('A formatted message');
+  });
+});

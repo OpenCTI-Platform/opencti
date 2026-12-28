@@ -4,11 +4,8 @@ import Skeleton from '@mui/material/Skeleton';
 import ListItemText from '@mui/material/ListItemText';
 import { MoreVertOutlined } from '@mui/icons-material';
 import React from 'react';
-import { styled } from '@mui/material/styles';
 import { DataColumns } from '../../../components/list_lines';
-import { bodyItemStyle } from '../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../components/list_lines/BodyItem';
 
 const LineDummy = ({ dataColumns }: { dataColumns: DataColumns }) => {
   return (

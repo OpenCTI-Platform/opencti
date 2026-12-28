@@ -11,7 +11,6 @@ import { Link } from 'react-router';
 import Skeleton from '@mui/material/Skeleton';
 import Tooltip from '@mui/material/Tooltip';
 import { AutoFix } from 'mdi-material-ui';
-import { styled } from '@mui/material/styles';
 import { EntityStixSightingRelationshipLine_node$key } from '@components/events/stix_sighting_relationships/__generated__/EntityStixSightingRelationshipLine_node.graphql';
 import {
   EntityStixSightingRelationshipsLinesPaginationQuery$variables,
@@ -23,9 +22,7 @@ import StixSightingRelationshipPopover from './StixSightingRelationshipPopover';
 import { resolveLink } from '../../../../utils/Entity';
 import { DataColumns } from '../../../../components/list_lines';
 import { HandleAddFilter } from '../../../../utils/hooks/useLocalStorage';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 const EntityStixSightingRelationshipLineFragment = graphql`
     fragment EntityStixSightingRelationshipLine_node on StixSightingRelationship {

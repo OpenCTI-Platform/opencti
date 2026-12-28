@@ -7,7 +7,6 @@ import ListItem from '@mui/material/ListItem';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import * as R from 'ramda';
-import { styled } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
 import { AutoFix } from 'mdi-material-ui';
 import { ListItemButton } from '@mui/material';
@@ -22,11 +21,9 @@ import StixCoreRelationshipPopover from '../../common/stix_core_relationships/St
 import ItemConfidence from '../../../../components/ItemConfidence';
 import ItemEntityType from '../../../../components/ItemEntityType';
 import { EMPTY_VALUE } from '../../../../utils/String';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 const interval$ = interval(TEN_SECONDS);
-
-const BodyItem = styled('div')(bodyItemStyle);
 
 class StixCyberObservableEntitiesLinesComponent extends Component {
   componentDidMount() {

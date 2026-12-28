@@ -7,15 +7,12 @@ import ListItem from '@mui/material/ListItem';
 import Skeleton from '@mui/material/Skeleton';
 import { ListItemButton } from '@mui/material';
 import { Link } from 'react-router';
-import { styled } from '@mui/material/styles';
 import ItemIcon from '../../../../components/ItemIcon';
 import { DataColumns } from '../../../../components/list_lines';
 import { useFormatter } from '../../../../components/i18n';
 import { SubTypesLine_node$key } from './__generated__/SubTypesLine_node.graphql';
 import { Checkbox } from '@filigran/design-system';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 const subTypesLinesFragment = graphql`
   fragment SubTypesLine_node on SubType {

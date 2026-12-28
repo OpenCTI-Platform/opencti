@@ -12,7 +12,6 @@ import {
   ContainerStixCoreObjectsSuggestedMappingLine_mappedEntity$data,
   ContainerStixCoreObjectsSuggestedMappingLine_mappedEntity$key,
 } from '@components/common/containers/__generated__/ContainerStixCoreObjectsSuggestedMappingLine_mappedEntity.graphql';
-import { styled } from '@mui/material/styles';
 import { DraftChip } from '@components/common/draft/DraftChip';
 import { ListItemButton } from '@mui/material';
 import { useFormatter } from '../../../../components/i18n';
@@ -22,14 +21,12 @@ import ItemMarkings from '../../../../components/ItemMarkings';
 import { itemEntity } from '../../../../utils/Colors';
 import { DataColumns } from '../../../../components/list_lines';
 import { EMPTY_VALUE } from '../../../../utils/String';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 const itemSx = {
   paddingLeft: '10px',
   height: 50,
 };
-
-const BodyItem = styled('div')(bodyItemStyle);
 
 interface ContainerStixCoreObjectsSuggestedMappingLineComponentProps {
   dataColumns: DataColumns;
