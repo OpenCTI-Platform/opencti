@@ -8,6 +8,7 @@ export const LANGUAGES: Record<string, string> = {
   JAPANESE: 'ja-jp',
   KOREAN: 'ko-kr',
   SPANISH: 'es-es',
+  VIETNAMESE: 'vi-vn',
 };
 
 export const DEFAULT_LANG: string = LANGUAGES.ENGLISH;
@@ -35,6 +36,7 @@ const availableLanguages: string[] = [
   LANGUAGES.JAPANESE,
   LANGUAGES.KOREAN,
   LANGUAGES.SPANISH,
+  LANGUAGES.VIETNAMESE,
 ];
 
 interface NonStandardNavigator {

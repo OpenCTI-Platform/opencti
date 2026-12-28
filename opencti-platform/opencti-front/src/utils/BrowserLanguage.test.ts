@@ -61,6 +61,13 @@ describe('BrowserLanguage utils', () => {
       expect(detectedLocale(mockNav)).toBe('it-it');
     });
 
+    it('should match Vietnamese from languages array', () => {
+      const mockNav = {
+        languages: ['vi-VN', 'en-US'],
+      };
+      expect(detectedLocale(mockNav)).toBe('vi-vn');
+    });
+
     it('should return undefined if none of the languages are supported', () => {
       const mockNav = {
         languages: ['ru-RU', 'pl-PL'],

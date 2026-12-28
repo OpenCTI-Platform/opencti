@@ -11,6 +11,7 @@ const DATE_PATTERNS: Record<string, string> = {
   'fr-fr': 'dd/MM/yyyy',
   'it-it': 'dd/MM/yyyy',
   'ja-jp': 'yyyy/MM/dd',
+  'vi-vn': 'dd/MM/yyyy',
 };
 
 const TWELVE_HOURS: Record<string, boolean> = {
@@ -18,6 +19,7 @@ const TWELVE_HOURS: Record<string, boolean> = {
   'es-es': false,
   'fr-fr': false,
   'it-it': false,
+  'vi-vn': false,
 };
 
 // Patterns (date-fns) of the chosen dates.

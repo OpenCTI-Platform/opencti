@@ -4,7 +4,7 @@ import moment from 'moment';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { LocalizationProvider } from '@mui/x-date-pickers';
 import { createFragmentContainer, graphql } from 'react-relay';
-import { Locale, de, enUS, es, fr, it, ja, ko, zhCN, ru } from 'date-fns/locale';
+import { Locale, de, enUS, es, fr, it, ja, ko, zhCN, ru, vi } from 'date-fns/locale';
 import { DEFAULT_LANG } from '../utils/BrowserLanguage';
 import { PlatformLang, UserContext } from '../utils/hooks/useAuth';
 import { AppIntlProvider_settings$data } from './__generated__/AppIntlProvider_settings.graphql';
@@ -17,6 +17,7 @@ import messages_ja_front from '../../lang/front/ja.json';
 import messages_ko_front from '../../lang/front/ko.json';
 import messages_zh_front from '../../lang/front/zh.json';
 import messages_ru_front from '../../lang/front/ru.json';
+import messages_vi_front from '../../lang/front/vi.json';
 import messages_de_back from '../../lang/back/de.json';
 import messages_en_back from '../../lang/back/en.json';
 import messages_es_back from '../../lang/back/es.json';
@@ -26,6 +27,7 @@ import messages_ja_back from '../../lang/back/ja.json';
 import messages_ko_back from '../../lang/back/ko.json';
 import messages_zh_back from '../../lang/back/zh.json';
 import messages_ru_back from '../../lang/back/ru.json';
+import messages_vi_back from '../../lang/back/vi.json';
 
 import { useDocumentLangModifier } from '../utils/hooks/useDocumentModifier';
 
@@ -39,6 +41,7 @@ const localeMap: Record<PlatformLang, Locale> = {
   'ko-kr': ko,
   'zh-cn': zhCN,
   'ru-ru': ru,
+  'vi-vn': vi,
 };
 
 const i18n: { messages: Record<PlatformLang, Record<string, string>> } = {
@@ -52,6 +55,7 @@ const i18n: { messages: Record<PlatformLang, Record<string, string>> } = {
     'ko-kr': { ...messages_ko_back, ...messages_ko_front },
     'zh-cn': { ...messages_zh_back, ...messages_zh_front },
     'ru-ru': { ...messages_ru_back, ...messages_ru_front },
+    'vi-vn': { ...messages_vi_back, ...messages_vi_front },
   },
 };
 
@@ -65,6 +69,7 @@ export const availableLanguage: { value: PlatformLang; label: string; name: stri
   { value: 'ko-kr', label: '한국어', name: 'Korean' },
   { value: 'zh-cn', label: '简化字', name: 'Chinese' },
   { value: 'ru-ru', label: 'Русский', name: 'Russian' },
+  { value: 'vi-vn', label: 'Tiếng Việt', name: 'Vietnamese' },
 ];
 
 // list of available languages for Ai text generation (minimal support : platform languages)
