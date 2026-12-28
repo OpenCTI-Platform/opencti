@@ -3,12 +3,11 @@ import { getEntityFromCache } from '../../../src/database/cache';
 import { pageEntitiesConnection } from '../../../src/database/middleware-loader';
 import { filterMembersUsersWithUsersOrgs, FilterMembersMode, SETTINGS_SET_ACCESSES, SYSTEM_USER } from '../../../src/utils/access';
 
-vi.mock('../../../src/database/cache', async (importOriginal) => ({
-  ...await importOriginal<object>(),
+// Plain factories: with importOriginal, the circular import between middleware-loader and access gives access the real module
+vi.mock('../../../src/database/cache', () => ({
   getEntityFromCache: vi.fn(),
 }));
-vi.mock('../../../src/database/middleware-loader', async (importOriginal) => ({
-  ...await importOriginal<object>(),
+vi.mock('../../../src/database/middleware-loader', () => ({
   pageEntitiesConnection: vi.fn(),
 }));
 
