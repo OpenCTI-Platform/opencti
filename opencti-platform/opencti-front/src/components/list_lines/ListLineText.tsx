@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import callbackResizeObserver from '../../utils/resizeObservers';
+import { emptyFilled } from '../../utils/String';
 
 interface ListLineTextProps {
   text?: string | null;
@@ -8,7 +9,7 @@ interface ListLineTextProps {
 
 /**
  * The text of a list cell, on one line. When its column cuts it, it ends with an ellipsis
- * and shows in full in a tooltip, on hover and on keyboard focus.
+ * and shows in full in a tooltip, on hover and on keyboard focus. An empty text shows as EMPTY_VALUE.
  */
 const ListLineText = ({ text }: ListLineTextProps) => {
   const textRef = useRef<HTMLSpanElement>(null);
@@ -37,7 +38,7 @@ const ListLineText = ({ text }: ListLineTextProps) => {
           tabIndex={isCut ? 0 : undefined}
           className="block truncate rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-focus focus-visible:ring-filigran-brand-primary"
         >
-          {text}
+          {emptyFilled(text)}
         </span>
       </TooltipTrigger>
       <TooltipContent className="break-words">{text}</TooltipContent>

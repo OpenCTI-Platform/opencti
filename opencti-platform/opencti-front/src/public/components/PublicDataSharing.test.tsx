@@ -1,6 +1,6 @@
 import React, { type ComponentType, type ReactNode, Suspense } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MockPayloadGenerator } from 'relay-test-utils';
 import type { RelayMockEnvironment } from 'relay-test-utils/lib/RelayModernMockEnvironment';
@@ -9,6 +9,7 @@ import PublicTaxiiLines from '@components/data/taxii/PublicTaxiiLines';
 import PublicFeedLines from '@components/data/feeds/PublicFeedLines';
 import { ProvidersWrapper } from '../../utils/tests/test-render';
 import { environment } from '../../relay/environment';
+import { EMPTY_VALUE } from '../../utils/String';
 
 // The lists load their query when their module is imported.
 vi.mock('../../relay/environment', async (importOriginal) => {
@@ -31,12 +32,19 @@ vi.mock('../../components/list_lines/ListLinesContent', () => ({
   ),
 }));
 
+const publicItems = () => ({
+  edges: [
+    { node: { name: 'Public item', description: 'Public description' } },
+    { node: { name: 'Undescribed item', description: null } },
+  ],
+});
+
 const relayEnv = environment as unknown as RelayMockEnvironment;
 relayEnv.mock.getAllOperations().forEach((operation) => {
   relayEnv.mock.resolve(operation, MockPayloadGenerator.generate(operation, {
-    StreamCollection: () => ({ name: 'Public item', description: 'Public description' }),
-    TaxiiCollection: () => ({ name: 'Public item', description: 'Public description' }),
-    Feed: () => ({ name: 'Public item', description: 'Public description' }),
+    StreamCollectionConnection: publicItems,
+    TaxiiCollectionConnection: publicItems,
+    FeedConnection: publicItems,
   }));
 });
 
@@ -84,6 +92,13 @@ describe('Public data sharing lists', () => {
     const iconSlot = widthBeforeColumns('Public item');
     expect(iconSlot).toBeGreaterThan(0);
     expect(widthBeforeColumns('Name')).toBe(iconSlot);
+  });
+
+  it.each(lists)('should show an empty description of the $list as the empty value', async ({ Lines }) => {
+    await renderLines(Lines);
+
+    const line = screen.getByText('Undescribed item').closest<HTMLElement>('.MuiListItemText-root');
+    expect(within(line as HTMLElement).getByText(EMPTY_VALUE)).toBeInTheDocument();
   });
 
   it.each(lists)('should show the cut texts of the $list in full on keyboard focus', async ({ Lines }) => {
