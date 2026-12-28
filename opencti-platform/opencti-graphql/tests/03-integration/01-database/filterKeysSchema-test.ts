@@ -299,4 +299,15 @@ describe('Filter keys schema generation testing', async () => {
     expect(schemaAttributesDefinition.getAttribute(ENTITY_TYPE_SECURITY_COVERAGE, 'coverage_information')?.isFilterable).toBe(false);
     expect(filterKeysSchema.get(ENTITY_TYPE_SECURITY_COVERAGE)?.get('coverage_information')).toBeUndefined();
   });
+  it.each(['coverage_last_result', 'coverage_valid_from', 'coverage_valid_to'])('should expose the %s date of a security coverage result only', (key) => {
+    // a security coverage result stores its dates: it is filterable on them
+    const resultDefinition = filterKeysSchema.get(ENTITY_TYPE_SECURITY_COVERAGE_RESULT)?.get(key);
+    expect(resultDefinition?.type).toEqual('date');
+    expect(resultDefinition?.subEntityTypes).toEqual([ENTITY_TYPE_SECURITY_COVERAGE_RESULT]);
+    // abstract types (used in playbooks) expose the key for the security coverage result only
+    expect(filterKeysSchema.get(ABSTRACT_STIX_CORE_OBJECT)?.get(key)?.subEntityTypes).toEqual([ENTITY_TYPE_SECURITY_COVERAGE_RESULT]);
+    // a security coverage computes them from its results: nothing to filter on
+    expect(schemaAttributesDefinition.getAttribute(ENTITY_TYPE_SECURITY_COVERAGE, key)?.isFilterable).toBe(false);
+    expect(filterKeysSchema.get(ENTITY_TYPE_SECURITY_COVERAGE)?.get(key)).toBeUndefined();
+  });
 });
