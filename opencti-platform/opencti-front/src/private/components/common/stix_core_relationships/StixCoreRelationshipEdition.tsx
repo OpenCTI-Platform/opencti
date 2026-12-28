@@ -1,5 +1,5 @@
 import { StixCoreRelationshipEditionOverviewQuery } from '@components/common/stix_core_relationships/__generated__/StixCoreRelationshipEditionOverviewQuery.graphql';
-import React, { Suspense } from 'react';
+import React, { Suspense, useState } from 'react';
 import { graphql, PreloadedQuery, usePreloadedQuery } from 'react-relay';
 import { useFormatter } from '../../../../components/i18n';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
@@ -107,4 +107,16 @@ const StixCoreRelationshipEditionContainerContent = ({
   );
 };
 
-export default StixCoreRelationshipEditionContainer;
+// Lists of relationships draw one closed drawer per line ("⋮" menu): load the queries of a drawer
+// the first time it opens, not when its line is drawn. Once opened, keep it mounted so it closes
+// with its animation and opens again without loading.
+const StixCoreRelationshipEdition = (props: StixCoreRelationshipEditionContainerProps) => {
+  const [hasBeenOpened, setHasBeenOpened] = useState(props.open);
+  if (props.open && !hasBeenOpened) {
+    setHasBeenOpened(true);
+  }
+  if (!hasBeenOpened) return null;
+  return <StixCoreRelationshipEditionContainer {...props} />;
+};
+
+export default StixCoreRelationshipEdition;

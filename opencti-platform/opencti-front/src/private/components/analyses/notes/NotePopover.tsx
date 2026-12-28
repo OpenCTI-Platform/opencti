@@ -56,6 +56,9 @@ const NotePopover: FunctionComponent<NotePopoverProps> = ({
 
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [displayEdit, setDisplayEdit] = useState(false);
+  // Overviews draw one popover per note card: query the note for its edition drawer the first time
+  // the drawer opens, not when the card is drawn. Then keep the drawer mounted (close animation).
+  const [hasEditBeenOpened, setHasEditBeenOpened] = useState(false);
   const [displayEnrich, setDisplayEnrich] = useState(false);
   const [displayEnroll, setDisplayEnroll] = useState(false);
 
@@ -98,6 +101,7 @@ const NotePopover: FunctionComponent<NotePopoverProps> = ({
   };
 
   const openEditDrawer = () => {
+    setHasEditBeenOpened(true);
     setDisplayEdit(true);
     closeMenu();
   };
@@ -186,22 +190,24 @@ const NotePopover: FunctionComponent<NotePopoverProps> = ({
         message={t_i18n('Do you want to delete this note?')}
       />
 
-      <QueryRenderer
-        query={noteEditionQuery}
-        variables={{ id: note.id }}
-        render={({ props }: { props: NoteEditionContainerQuery$data }) => {
-          if (props && props.note) {
-            return (
-              <NoteEditionContainer
-                note={props.note}
-                handleClose={() => setDisplayEdit(false)}
-                open={displayEdit}
-              />
-            );
-          }
-          return <div />;
-        }}
-      />
+      {hasEditBeenOpened && (
+        <QueryRenderer
+          query={noteEditionQuery}
+          variables={{ id: note.id }}
+          render={({ props }: { props: NoteEditionContainerQuery$data }) => {
+            if (props && props.note) {
+              return (
+                <NoteEditionContainer
+                  note={props.note}
+                  handleClose={() => setDisplayEdit(false)}
+                  open={displayEdit}
+                />
+              );
+            }
+            return <div />;
+          }}
+        />
+      )}
     </>
   );
 };
