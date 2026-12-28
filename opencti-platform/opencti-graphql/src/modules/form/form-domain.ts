@@ -525,6 +525,11 @@ export const planSubmission = async (
       finalIsDraft = true;
     }
   }
+  // A draft cannot be created inside a draft (indexing a Draft Workspace in a draft context is refused),
+  // so a submission made from a draft is imported in that draft instead of in a new one.
+  if (getDraftContext(context, user)) {
+    finalIsDraft = false;
+  }
 
   const isBypass = isUserHasCapability(user, BYPASS);
   validateFormSubmission(schema, values, isBypass);
