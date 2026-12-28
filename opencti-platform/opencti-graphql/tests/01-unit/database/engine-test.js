@@ -10,6 +10,7 @@ import { buildLocalMustFilter } from '../../../src/database/engine-query-builder
 import { RELATION_CREATED_BY, RELATION_OBJECT, RELATION_OBJECT_MARKING } from '../../../src/schema/stixRefRelationship';
 import { RELATION_IN_PIR } from '../../../src/schema/internalRelationship';
 import * as engineConfig from '../../../src/database/engine-config';
+import { EngineShardsError } from '../../../src/config/errors';
 
 describe('prepareElementForIndexing testing', () => {
   it('should base trim applied', async () => {
@@ -312,6 +313,15 @@ describe('isTransitoryError testing', () => {
   });
 
   // ── Text pattern branch – message field ────────────────────────────────────
+
+  it('should retry a circuit breaker reported by a search shard only when it is transient', () => {
+    const shardError = (durability) => EngineShardsError({
+      shards: { total: 3, successful: 2, failed: 1, failures: [{ reason: { type: 'circuit_breaking_exception', durability } }] },
+    });
+    expect(isTransitoryError(shardError('TRANSIENT'))).toBe(true);
+    expect(isTransitoryNonCircuitBreakingError(shardError('TRANSIENT'))).toBe(false);
+    expect(isTransitoryError(shardError('PERMANENT'))).toBe(false);
+  });
 
   it('should return true when root message contains circuit_breaking_exception', () => {
     expect(isTransitoryError({ message: 'circuit_breaking_exception: [parent] Data too large' })).toBe(true);
