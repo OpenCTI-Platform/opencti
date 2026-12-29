@@ -260,7 +260,6 @@ import { buildChanges, generateCreateMessage, generateRestoreMessage } from './d
 import {
   type AttributeDefinition,
   authorizedMembers,
-  authorizedAuthorities,
   authorizedMembersActivationDate,
   confidence,
   customFieldValues,
@@ -275,7 +274,7 @@ import {
 import { ENTITY_TYPE_INDICATOR } from '../modules/indicator/indicator-types';
 import { type EditInput, EditOperation, type FilterGroup, FilterMode, FilterOperator, Version, type Vulnerability, WidgetPerspective } from '../generated/graphql';
 import { getMandatoryAttributesForSetting } from '../modules/entitySetting/entitySetting-attributeUtils';
-import { ENTITY_TYPE_IDENTITY_ORGANIZATION, type StoreEntityOrganization } from '../modules/organization/organization-types';
+import { ENTITY_TYPE_IDENTITY_ORGANIZATION, ORGANIZATION_ACCESS_ATTRIBUTES, type StoreEntityOrganization } from '../modules/organization/organization-types';
 import {
   adaptUpdateInputsConfidence,
   controlCreateInputWithUserConfidence,
@@ -2467,8 +2466,8 @@ const mergeEntitiesRaw = async (
   // The closing reason follows the target's own workflow state: never take it from a source
   const targetFields = attributes.filter((s) => !s.startsWith(INTERNAL_PREFIX)
     && s !== X_CLOSING_REASON
-    // An organization keeps its own administrators: they are managed with the access rights, never taken from a source
-    && !(targetType === ENTITY_TYPE_IDENTITY_ORGANIZATION && s === authorizedAuthorities.name));
+    // An organization keeps its own access settings
+    && !(targetType === ENTITY_TYPE_IDENTITY_ORGANIZATION && ORGANIZATION_ACCESS_ATTRIBUTES.includes(s)));
   for (let fieldIndex = 0; fieldIndex < targetFields.length; fieldIndex += 1) {
     const targetFieldKey = targetFields[fieldIndex];
     const mergedEntityCurrentFieldValue = (targetEntity as Record<string, any>)[targetFieldKey];

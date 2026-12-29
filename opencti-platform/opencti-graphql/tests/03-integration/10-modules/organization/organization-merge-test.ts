@@ -27,8 +27,8 @@ describe('Organization merge access rules', () => {
   /**
    * Creates an organization that the test cleans up afterwards.
    */
-  const createOrganization = async (name: string) => {
-    const organization = await addOrganization(testContext, ADMIN_USER, { name });
+  const createOrganization = async (name: string, accessSettings: Record<string, string | string[]> = {}) => {
+    const organization = await addOrganization(testContext, ADMIN_USER, { name, ...accessSettings });
     createdOrganizationIds.push(organization.id);
     return organization as BasicStoreEntityOrganization;
   };
@@ -228,9 +228,14 @@ describe('Organization merge access rules', () => {
     expect(await storeLoadById(testContext, ADMIN_USER, source.id, ENTITY_TYPE_IDENTITY_SECTOR)).toBeUndefined();
   });
 
-  it('keeps the target administrators when merging organizations', async () => {
-    const target = await createOrganization('Merge target with an administrator');
-    const source = await createOrganization('Merge source with a leftover administrator');
+  it('keeps the target access settings when merging organizations', async () => {
+    const target = await createOrganization('Merge target with an administrator', { grantable_groups: ['target-group-id'] });
+    const source = await createOrganization('Merge source with a leftover administrator', {
+      grantable_groups: ['source-group-id'],
+      default_hidden_types: ['Report'],
+      default_dashboard: 'source-dashboard-id',
+      default_dashboard_preset: 'source-preset-id',
+    });
     const administrator = await createMember('Merge target administrator', target.id);
     await editAuthorizedAuthorities(testContext, ADMIN_USER, target.id, [administrator.id]);
     await editAuthorizedAuthorities(testContext, ADMIN_USER, source.id, ['stale-authority-id']);
@@ -239,6 +244,11 @@ describe('Organization merge access rules', () => {
 
     const merged = await storeLoadById<BasicStoreEntityOrganization>(testContext, ADMIN_USER, target.id, ENTITY_TYPE_IDENTITY_ORGANIZATION);
     expect(merged.authorized_authorities).toEqual([administrator.id]);
+    expect(merged.grantable_groups).toEqual(['target-group-id']);
+    // The target has no value for the others: it must not take those of the source
+    expect((merged as { default_hidden_types?: string[] }).default_hidden_types ?? []).toEqual([]);
+    expect(merged.default_dashboard).toBeFalsy();
+    expect((merged as { default_dashboard_preset?: string }).default_dashboard_preset).toBeFalsy();
   });
 
   it('keeps merging organizations with members outside the user entry point', async () => {
