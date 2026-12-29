@@ -27,8 +27,6 @@ import DataTable from '../../../../components/dataGrid/DataTable';
 import { DataTableVariant } from '../../../../components/dataGrid/dataTableTypes';
 import { useFormatter } from '../../../../components/i18n';
 import { commitMutation, handleErrorInForm, QueryRenderer } from '../../../../relay/environment';
-import { resolveAllowedRelationsTypes } from '../../../../utils/Relation';
-import { formatDate } from '../../../../utils/Time';
 import { FieldOption } from '../../../../utils/field';
 import { useBuildEntityTypeBasedFilterContext } from '../../../../utils/filters/filtersUtils';
 import { UserContext } from '../../../../utils/hooks/useAuth';
@@ -36,7 +34,8 @@ import useEntityToggle from '../../../../utils/hooks/useEntityToggle';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import { ModuleHelper } from '../../../../utils/platformModulesHelper';
 import { insertNode } from '../../../../utils/store';
-import StixCoreRelationshipCreationForm from './StixCoreRelationshipCreationForm';
+import buildRelationshipAddInput from './buildRelationshipAddInput';
+import EntityRelationshipCreationForm from './EntityRelationshipCreationForm';
 import {
   type StixCoreRelationshipCreationFromEntityStixCoreObjectsLinesQuery as StixCoreRelationshipCreationFromEntityStixCoreObjectsLinesQueryType,
 } from './__generated__/StixCoreRelationshipCreationFromEntityStixCoreObjectsLinesQuery.graphql';
@@ -628,21 +627,7 @@ const StixCoreRelationshipCreationFromEntity: FunctionComponent<StixCoreRelation
     for (const targetEntity of targetEntities) {
       const fromEntityId = isRelationReversed ? targetEntity.id : entityId;
       const toEntityId = isRelationReversed ? entityId : targetEntity.id;
-      const finalValues = R.pipe(
-        R.assoc('confidence', parseInt(values.confidence, 10)),
-        R.assoc('fromId', fromEntityId),
-        R.assoc('toId', toEntityId),
-        R.assoc('start_time', formatDate(values.start_time)),
-        R.assoc('stop_time', formatDate(values.stop_time)),
-        R.assoc('killChainPhases', R.pluck('value', values.killChainPhases)),
-        R.assoc('createdBy', values.createdBy?.value),
-        R.assoc('objectMarking', R.pluck('value', values.objectMarking)),
-        R.assoc('externalReferences', R.pluck('value', values.externalReferences)),
-        isCoverage && values.coverage_information ? R.assoc('coverage_information', values.coverage_information.map((c) => ({
-          coverage_name: c.coverage_name,
-          coverage_score: typeof c.coverage_score === 'string' ? parseInt(c.coverage_score, 10) : c.coverage_score,
-        }))) : R.identity,
-      )(values);
+      const finalValues = buildRelationshipAddInput(values, fromEntityId, toEntityId);
       try {
         await commit(finalValues);
       } catch (error) {
@@ -820,32 +805,18 @@ const StixCoreRelationshipCreationFromEntity: FunctionComponent<StixCoreRelation
       toEntities = [sourceEntity];
     }
     return (
-      <UserContext.Consumer>
-        {({ schema }) => {
-          const mapping = schema?.schemaRelationsTypesMapping ?? new Map();
-          const fromType = fromEntities[0].entity_type;
-          const toType = toEntities[0].entity_type;
-          const relationshipTypes = resolveAllowedRelationsTypes(fromType, toType, mapping, allowedRelationshipTypes);
-          const canReverse = resolveAllowedRelationsTypes(toType, fromType, mapping, allowedRelationshipTypes).length > 0;
-          return (
-            <StixCoreRelationshipCreationForm
-              fromEntities={fromEntities}
-              toEntities={toEntities}
-              relationshipTypes={relationshipTypes}
-              handleReverseRelation={canReverse ? handleReverseRelation : undefined}
-              handleResetSelection={handleResetSelection}
-              onSubmit={onSubmit}
-              handleClose={handleClose}
-              defaultStartTime={defaultStartTime}
-              defaultStopTime={defaultStopTime}
-              defaultConfidence={undefined}
-              defaultCreatedBy={undefined}
-              defaultMarkingDefinitions={undefined}
-              isCoverage={isCoverage}
-            />
-          );
-        }}
-      </UserContext.Consumer>
+      <EntityRelationshipCreationForm
+        fromEntities={fromEntities}
+        toEntities={toEntities}
+        allowedRelationshipTypes={allowedRelationshipTypes}
+        handleReverseRelation={handleReverseRelation}
+        handleResetSelection={handleResetSelection}
+        onSubmit={onSubmit}
+        handleClose={handleClose}
+        defaultStartTime={defaultStartTime}
+        defaultStopTime={defaultStopTime}
+        isCoverage={isCoverage}
+      />
     );
   };
 
