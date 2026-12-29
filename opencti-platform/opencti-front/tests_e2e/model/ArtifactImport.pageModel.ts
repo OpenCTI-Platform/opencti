@@ -8,7 +8,9 @@ export default class ArtifactImportPage {
   }
 
   getCreateArtifactImportButton() {
-    return this.page.getByRole('button', { name: 'Create' });
+    // Exact name on purpose: "Create" alone also matches the page's "Create Artifact" button behind the
+    // drawer, whose click the open drawer intercepts, so the form's own button would never be pressed.
+    return this.page.getByRole('button', { name: 'Create', exact: true });
   }
 
   getErrorMessage() {
