@@ -24,36 +24,15 @@ export interface WorkerReply {
   error?: string;
 }
 
-export const customEscapeFunction = (value: any): string => {
-  if (Array.isArray(value) && value.length === 0) {
-    return '';
-  }
-  const result = JSON.stringify(value);
-  return result && result.startsWith('"') && result.endsWith('"')
-    ? result.slice(1, -1)
-    : result;
-};
-
-// No escaping at all: for plain-text output (e.g. an email subject), where HTML entities would show up literally.
-export const plainTextEscapeFunction = (value: unknown): string => {
-  return value === null || value === undefined ? '' : String(value);
-};
-
 // The worker stays alive and renders one request at a time, so the pool can hand it to the next
 // caller instead of paying for a thread per template.
 const executeRequest = async (request: WorkerRequest) => {
   const { template, options, useJsonEscape, usePlainTextEscape, useJsonMapperHelpers } = request;
   const data = useJsonMapperHelpers ? withJsonMapperHelpers(request.data, hostCall) : request.data;
 
-  // Add escape function if needed
-  const safeEjsOptions = { ...options };
-  if (useJsonEscape) {
-    // Recreate the escape function for JSON stringification
-    safeEjsOptions.escape = customEscapeFunction;
-  } else if (usePlainTextEscape) {
-    // Recreate the escape function for plain text (no HTML escaping); useJsonEscape wins if both are set
-    safeEjsOptions.escape = plainTextEscapeFunction;
-  }
+  // useJsonEscape wins if both are set
+  const plainTextEscape = usePlainTextEscape ? 'plainText' : undefined;
+  const safeEjsOptions: SafeRenderOptions = { ...options, escapeAs: useJsonEscape ? 'json' : plainTextEscape };
 
   // Use the core logic from safeEjs (await in case it returns a Promise)
   try {
