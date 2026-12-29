@@ -143,6 +143,10 @@ describe('API filter keys validation', () => {
       expect(() => checkApiFilterKey(ADMIN_USER, k), k).not.toThrow();
     });
   });
+  it('accepts template_id to filter statuses (#21485)', () => {
+    expect(() => checkApiFilterKey(ADMIN_USER, 'template_id')).not.toThrow();
+    expect(() => checkApiFilterGroup(ADMIN_USER, groupOf('template_id', ['status-template--1']))).not.toThrow();
+  });
   it('rejects a stored filter with a malformed filter entry or key as a bad input (#20945)', () => {
     const expectBadInput = (value: string) => {
       let error: any;
