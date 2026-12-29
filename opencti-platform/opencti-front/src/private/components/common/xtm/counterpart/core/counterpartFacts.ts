@@ -5,9 +5,9 @@ type Translate = (message: string) => string;
 
 export interface FactFormatters {
   t_i18n: Translate;
-  // A whole number (a count).
+  // A whole number (a count), compact with its exact value.
   count: (value: number) => string;
-  // An amount in the other product's currency, compact.
+  // An amount in the other product's currency, compact with its exact value.
   money: (value: number) => string;
   date: (value: string) => string;
 }

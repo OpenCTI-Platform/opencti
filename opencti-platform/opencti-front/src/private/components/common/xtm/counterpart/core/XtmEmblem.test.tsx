@@ -2,9 +2,9 @@ import React from 'react';
 import { screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender from '../../../../../../utils/tests/test-render';
-import { XtmEmblem, XtmRowMark, safeCounterpartUrl } from './XtmEmblem';
-import { OPENAEV_PRODUCT, xtmProductsFor } from './xtmProducts';
-import { resetXtmCounterpartCache } from './useXtmCounterparts';
+import { XtmCounterpartPreview, XtmEmblem, XtmRowMark, safeCounterpartUrl } from './XtmEmblem';
+import { OPENAEV_PRODUCT, OPENCRQ_PRODUCT, xtmProductsFor } from './xtmProducts';
+import { resetXtmCounterpartCache, type XtmCounterpart } from './useXtmCounterparts';
 import { XTM_CONNECT_DOC_URL } from './xtmConnect';
 
 type Result = { id: string; product: string; status: string; counterpart: Record<string, unknown> | null };
@@ -45,7 +45,7 @@ const aevCounterpart = {
   key: 'host-1',
   product: 'openaev',
   object_id: 'asset-1',
-  object_type: 'Asset',
+  object_type: 'asset',
   object_name: 'host-1.example',
   object_url: 'https://aev.example/admin/assets/asset-1',
   facts: [],
@@ -178,6 +178,63 @@ describe('XtmRowMark behind the flag', () => {
     mark.click();
     expect(opened).toHaveBeenCalledWith('https://aev.example/admin/assets/asset-1', '_blank', 'noopener,noreferrer');
     opened.mockRestore();
+  });
+});
+
+describe('counterpart values, on the row card and on the header surface', () => {
+  const attackPattern = {
+    ...aevCounterpart,
+    object_type: 'attack_pattern',
+    object_name: 'T1059',
+    facts: [{ key: 'findings', value: '12345' }, { key: 'affected_assets', value: '999' }],
+  };
+  const openSurface = async (counterpart: Record<string, unknown>) => {
+    mocks.results = [result('sys-1', 'openaev', 'found', counterpart)];
+    const { user } = testRender(<XtmEmblem products={xtmProductsFor('System')} objectId="sys-1" />);
+    await user.click(await screen.findByRole('button', { name: 'Across the XTM Platform' }));
+    return screen.findByTestId('openaev-section');
+  };
+
+  beforeEach(() => {
+    resetXtmCounterpartCache();
+    mocks.flag = true;
+    mocks.granted = true;
+    mocks.connected = { xtmone: true, openaev: true, opencrq: true };
+    mocks.results = [];
+    mocks.calls = [];
+  });
+
+  it('the row card gives the exact value of a shortened count, and the translated type', () => {
+    testRender(<XtmCounterpartPreview product={OPENAEV_PRODUCT} counterpart={attackPattern as unknown as XtmCounterpart} />);
+    expect(screen.getByText('12.35K (12,345)')).toBeInTheDocument();
+    expect(screen.getByText('999')).toBeInTheDocument();
+    expect(screen.getByText('Attack Pattern')).toBeInTheDocument();
+    expect(screen.queryByText('attack_pattern')).not.toBeInTheDocument();
+  });
+
+  it('the row card gives the exact value of a shortened amount', () => {
+    const facts = [{ key: 'annual_loss', value: '1250000' }];
+    testRender(<XtmCounterpartPreview product={OPENCRQ_PRODUCT} counterpart={{ ...attackPattern, facts } as unknown as XtmCounterpart} />);
+    expect(screen.getByText('1.25M (1,250,000)')).toBeInTheDocument();
+  });
+
+  it('the row card shows no chip for an unknown type', () => {
+    testRender(<XtmCounterpartPreview product={OPENAEV_PRODUCT} counterpart={{ ...attackPattern, object_type: 'some_new_type' } as unknown as XtmCounterpart} />);
+    expect(screen.getByText('T1059')).toBeInTheDocument();
+    expect(screen.queryByText('some_new_type')).not.toBeInTheDocument();
+  });
+
+  it('the header surface gives the exact value and the translated type', async () => {
+    const section = await openSurface(attackPattern);
+    expect(section).toHaveTextContent('12.35K (12,345)');
+    expect(section).toHaveTextContent('Attack Pattern');
+    expect(section).not.toHaveTextContent('attack_pattern');
+  });
+
+  it('the header surface shows no chip for an unknown type', async () => {
+    const section = await openSurface({ ...attackPattern, object_type: 'some_new_type' });
+    expect(section).toHaveTextContent('T1059');
+    expect(section).not.toHaveTextContent('some_new_type');
   });
 });
 

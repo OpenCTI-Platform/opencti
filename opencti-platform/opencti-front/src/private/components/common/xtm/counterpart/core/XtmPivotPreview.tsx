@@ -13,7 +13,7 @@ export type PreviewFact = { label: string; value: string };
 interface PreviewProps {
   mark: React.ReactNode;
   productName: string;
-  // The object's type in the other product (Vulnerability, Asset, Attack pattern...).
+  // The translated label of the object's type (Vulnerability, Asset...), absent for an unknown type.
   entityType?: string | null;
   name?: string | null;
   facts: PreviewFact[];
