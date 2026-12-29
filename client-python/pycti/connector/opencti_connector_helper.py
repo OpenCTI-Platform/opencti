@@ -1002,6 +1002,8 @@ class ListenQueue(threading.Thread):
                         self.user, self.password
                     )
                     self.pika_parameters = pika.ConnectionParameters(
+                        # pika 1.5 drops the connection on bodies over 64 MiB.
+                        max_inbound_message_body_size=pika.ConnectionParameters.MAX_INBOUND_MESSAGE_BODY_SIZE_LIMIT,
                         heartbeat=10,
                         blocked_connection_timeout=30,
                         host=self.host,
