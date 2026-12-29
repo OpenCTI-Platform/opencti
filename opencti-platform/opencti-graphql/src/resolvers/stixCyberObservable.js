@@ -38,6 +38,7 @@ import { stixLoadByIdStringify } from '../database/middleware';
 import { observableValue } from '../utils/format';
 import { paginatedForPathWithEnrichment } from '../modules/internal/document/document-domain';
 import { countriesPaginated } from '../domain/region';
+import { stixDomainObjectPirInformation } from '../domain/stixDomainObject';
 
 const stixCyberObservableResolvers = {
   Query: {
@@ -69,6 +70,7 @@ const stixCyberObservableResolvers = {
       return 'Unknown';
     },
     observable_value: (stixCyberObservable) => observableValue(stixCyberObservable),
+    pirInformation: (stixCyberObservable, { pirId }, context) => stixDomainObjectPirInformation(context, context.user, stixCyberObservable, pirId),
     stixCoreRelationships: (rel, args, context) => stixCoreRelationshipsPaginated(context, context.user, rel.id, args),
     toStix: (stixCyberObservable, args, context) => stixLoadByIdStringify(context, context.user, stixCyberObservable.id, args),
     importFiles: (stixCyberObservable, { first }, context) => {

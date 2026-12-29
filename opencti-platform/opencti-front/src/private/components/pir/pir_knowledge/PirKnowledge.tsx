@@ -26,9 +26,7 @@ const knowledgeFragment = graphql`
     id
     pir_criteria {
       id
-      rules {
-        filters
-      }
+      name
     }
   }
 `;

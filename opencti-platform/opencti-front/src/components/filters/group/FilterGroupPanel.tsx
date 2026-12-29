@@ -4,7 +4,7 @@ import CloseOutlined from '@mui/icons-material/CloseOutlined';
 import Box from '@mui/material/Box';
 import Button from '@common/button/Button';
 import Stack from '@mui/material/Stack';
-import { IconButton, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@filigran/design-system';
+import { IconButton, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import { Fragment, FunctionComponent } from 'react';
 import type { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
 import { getFirstDefaultConditionFilter, useBuildFilterKeysMapFromEntityType } from '../../../utils/filters/filtersUtils';
@@ -33,7 +33,7 @@ export interface FilterGroupPanelProps {
  */
 const FilterGroupPanel: FunctionComponent<FilterGroupPanelProps> = ({ group }) => {
   const { t_i18n } = useFormatter();
-  const { helpers, availableFilterKeys, entityTypes } = useFilterEditorContext();
+  const { helpers, availableFilterKeys, entityTypes, disableNestedFilterGroup } = useFilterEditorContext();
   const isReadOnly = !helpers;
   const filterKeysMap = useBuildFilterKeysMapFromEntityType(entityTypes);
   const keyOptions = buildGroupedFilterKeyOptions(availableFilterKeys, entityTypes ?? [], filterKeysMap, t_i18n);
@@ -50,6 +50,19 @@ const FilterGroupPanel: FunctionComponent<FilterGroupPanelProps> = ({ group }) =
     if (!initialFilter) return;
     helpers?.handleAddFilterWithEmptyValue(initialFilter, groupId);
   };
+
+  const addGroupButton = (
+    <Button
+      variant="tertiary"
+      size="small"
+      disabled={disableNestedFilterGroup}
+      startIcon={<LibraryAddOutlinedIcon fontSize="small" />}
+      onClick={() => helpers?.handleAddFilterGroup(groupId, getFirstDefaultConditionFilter(keyOptions, filterKeysMap))}
+      data-testid={`filter-group-add-group-${groupId ?? 'root'}`}
+    >
+      {t_i18n('Group')}
+    </Button>
+  );
 
   return (
     <Box
@@ -98,15 +111,16 @@ const FilterGroupPanel: FunctionComponent<FilterGroupPanelProps> = ({ group }) =
             >
               {t_i18n('Condition')}
             </Button>
-            <Button
-              variant="tertiary"
-              size="small"
-              startIcon={<LibraryAddOutlinedIcon fontSize="small" />}
-              onClick={() => helpers?.handleAddFilterGroup(groupId, getFirstDefaultConditionFilter(keyOptions, filterKeysMap))}
-              data-testid={`filter-group-add-group-${groupId ?? 'root'}`}
-            >
-              {t_i18n('Group')}
-            </Button>
+            {disableNestedFilterGroup ? (
+              <Tooltip>
+                {/* A disabled button gets no pointer event: the tooltip is on its wrapper. */}
+                <TooltipTrigger asChild>
+                  {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+                  <span tabIndex={0}>{addGroupButton}</span>
+                </TooltipTrigger>
+                <TooltipContent>{t_i18n('Only one level of filter groups is allowed')}</TooltipContent>
+              </Tooltip>
+            ) : addGroupButton}
             <IconButton
               priority="tertiary"
               variant="destructive"

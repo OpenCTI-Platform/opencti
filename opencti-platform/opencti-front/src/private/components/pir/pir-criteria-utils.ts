@@ -14,6 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
+import { deserializeFilterGroupForFrontend, emptyFilterGroup } from '../../../utils/filters/filtersUtils';
 
 /**
  * The part of a PIR criterion the screens need: its id and the filters of its rules.
@@ -62,39 +63,85 @@ export const pirCriteriaToFilterGroups = (criteria: ReadonlyArray<PirCriterionRu
 };
 
 /**
- * Lists the filter groups of the criteria an entity is flagged for.
+ * The filters selecting the objects of a container to show for a PIR: the entities its criteria name, and the ones it
+ * flags. The API refuses a filter without value, so the criteria that name no entity add none.
  *
- * @param explanations Explanations of the flag, each naming its criterion by id.
- * @param criteria Criteria of the PIR.
- * @returns The filters of each explained criterion once, in the order of the explanations;
- * an explanation whose criterion is unknown is skipped.
+ * @param referencedIds The ids named by the criteria of the PIR.
+ * @param pirId The id of the PIR.
+ * @returns The filter group.
  */
-export const pirExplanationsToFilterGroups = (
-  explanations: ReadonlyArray<{ readonly criterion: { readonly id: string } }>,
-  criteria: ReadonlyArray<PirCriterionRules>,
-): FilterGroup[] => {
-  const criterionIds = [...new Set(explanations.map(({ criterion }) => criterion.id))];
+export const pirContainerObjectsFilters = (referencedIds: string[], pirId: string) => ({
+  mode: 'or' as const,
+  filterGroups: [],
+  filters: [
+    ...(referencedIds.length > 0 ? [{ key: ['ids'], values: referencedIds }] : []),
+    {
+      key: ['regardingOf'],
+      values: [
+        { key: 'relationship_type', values: ['in-pir'] },
+        { key: 'id', values: [pirId] },
+      ],
+    },
+  ],
+});
 
-  return criterionIds.flatMap((criterionId) => {
-    const criterion = criteria.find(({ id }) => id === criterionId);
+/** A criterion as the screens that list criteria show it. */
+export interface PirDisplayedCriterion {
+  id: string;
+  name: string;
+  mode: 'and' | 'or';
+  entityTypesToFlag: string[];
+  rules: {
+    id: string;
+    kind: 'entity' | 'relationship' | 'container';
+    relationship_side: 'from' | 'to';
+    filters: FilterGroup;
+  }[];
+}
 
-    return criterion
-      ? pirCriteriaToFilterGroups([criterion])
-      : [];
-  });
-};
+/** A criterion of a custom PIR, as the API returns it. */
+export interface PirStoredCriterion {
+  readonly id: string;
+  readonly name: string;
+  readonly mode: string;
+  readonly entity_types_to_flag: ReadonlyArray<string>;
+  readonly rules: ReadonlyArray<{
+    readonly kind: string;
+    readonly relationship_side?: string | null;
+    readonly filters: string;
+  }>;
+}
+
+/** Names the relationship type as the creation form does, so that the chips say "Relationship type". */
+const asRelationshipFilters = (group: FilterGroup): FilterGroup => ({
+  ...group,
+  filters: group.filters.map((filter) => (filter.key === 'entity_type' ? { ...filter, key: 'relationship_type' } : filter)),
+  filterGroups: group.filterGroups.map(asRelationshipFilters),
+});
 
 /**
- * Keeps the filter groups the criteria chips can display: those holding a relationship type and a target.
+ * Reads the stored criteria of a custom PIR as the creation form holds them, to show them the same way.
  *
- * @param groups Filter groups of PIR criteria.
- * @returns The groups with both an `entity_type` and a `toId` filter.
+ * @param criteria Criteria of the PIR.
+ * @returns The criteria to display.
  */
-export const pirDisplayableFilterGroups = (groups: FilterGroup[]): FilterGroup[] => {
-  return groups.filter(({ filters }) => {
-    const hasRelationshipType = filters.some(({ key }) => key.includes('entity_type'));
-    const hasTarget = filters.some(({ key }) => key.includes('toId'));
+export const pirCriteriaToCustomCriteria = (criteria: ReadonlyArray<PirStoredCriterion>): PirDisplayedCriterion[] => {
+  return criteria.map((criterion) => ({
+    id: criterion.id,
+    name: criterion.name,
+    mode: criterion.mode === 'or' ? 'or' : 'and',
+    entityTypesToFlag: [...criterion.entity_types_to_flag],
+    rules: criterion.rules.map((rule, index) => {
+      const kind = rule.kind as PirDisplayedCriterion['rules'][number]['kind'];
+      const [stored] = parseRuleFilters(rule.filters);
+      const filters = (stored && deserializeFilterGroupForFrontend(rule.filters)) || emptyFilterGroup;
 
-    return hasRelationshipType && hasTarget;
-  });
+      return {
+        id: `${criterion.id}-${index}`,
+        kind,
+        relationship_side: rule.relationship_side === 'to' ? 'to' : 'from',
+        filters: kind === 'relationship' ? asRelationshipFilters(filters) : filters,
+      };
+    }),
+  }));
 };
