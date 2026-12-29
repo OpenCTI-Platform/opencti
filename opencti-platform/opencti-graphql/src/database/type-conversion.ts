@@ -6,7 +6,6 @@ import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import type { RefAttribute } from '../schema/attribute-definition';
 import {
   ENTITY_TYPE_ATTACK_PATTERN,
-  ENTITY_TYPE_CAMPAIGN,
   ENTITY_TYPE_COURSE_OF_ACTION,
   ENTITY_TYPE_INTRUSION_SET,
   ENTITY_TYPE_LOCATION_COUNTRY,
@@ -31,7 +30,6 @@ import {
   RELATION_NATIONAL_OF,
   RELATION_ORIGINATES_FROM,
   RELATION_PART_OF,
-  RELATION_PARTICIPATES_IN,
   RELATION_RELATED_TO,
   RELATION_REMEDIATES,
   RELATION_RESIDES_IN,
@@ -134,22 +132,6 @@ const EQUIVALENT_RELATION_RULES: EquivalentRelationRule[] = [
     sourceTypes: [ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL],
     isOtherEndType: isType(ENTITY_TYPE_LOCATION_COUNTRY),
     equivalents: { [ENTITY_TYPE_INTRUSION_SET]: RELATION_ORIGINATES_FROM, [ENTITY_TYPE_THREAT_ACTOR_GROUP]: RELATION_LOCATED_AT },
-  },
-  {
-    // Intrusion Set attributed to a campaign
-    relationshipTypes: [RELATION_ATTRIBUTED_TO],
-    convertedSide: 'from',
-    sourceTypes: [ENTITY_TYPE_INTRUSION_SET],
-    isOtherEndType: isType(ENTITY_TYPE_CAMPAIGN),
-    equivalents: { [ENTITY_TYPE_THREAT_ACTOR_GROUP]: RELATION_PARTICIPATES_IN, [ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL]: RELATION_PARTICIPATES_IN },
-  },
-  {
-    // Group or Individual participates in a campaign
-    relationshipTypes: [RELATION_PARTICIPATES_IN],
-    convertedSide: 'from',
-    sourceTypes: [ENTITY_TYPE_THREAT_ACTOR_GROUP, ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL],
-    isOtherEndType: isType(ENTITY_TYPE_CAMPAIGN),
-    equivalents: { [ENTITY_TYPE_INTRUSION_SET]: RELATION_ATTRIBUTED_TO },
   },
   {
     // Group or Individual part of a group
