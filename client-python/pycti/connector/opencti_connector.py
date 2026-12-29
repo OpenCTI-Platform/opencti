@@ -64,6 +64,10 @@ class OpenCTIConnector:
     :type enrichment_resolution: str
     :param listen_callback_uri: Optional callback URI for API-based listening
     :type listen_callback_uri: str or None
+    :param groups: User groups with access to connector, either as a comma-separated string
+        (e.g. ``"RestrictedConnectorAccess,Administrators"``) or as a list of strings
+        (e.g. ``["RestrictedConnectorAccess", "Administrators"]``. Both forms are normalized to a list.
+    :type groups: str or list[str] or None
 
     :raises ValueError: If the connector type is not a valid ConnectorType value
 
@@ -73,6 +77,7 @@ class OpenCTIConnector:
         ...     connector_name="My Connector",
         ...     connector_type="EXTERNAL_IMPORT",
         ...     scope="Report,Indicator",
+        ...     groups="RestrictedConnectorAccess,Administrators",
         ...     auto=False,
         ...     only_contextual=False,
         ...     playbook_compatible=True,
@@ -96,6 +101,7 @@ class OpenCTIConnector:
         xtm_one_intent=None,
         version=None,
         slug=None,
+        groups: Union[str, List[str]] = None,
     ):
         """Initialize the OpenCTIConnector instance.
 
@@ -125,6 +131,10 @@ class OpenCTIConnector:
         :type version: str or None
         :param slug: Optional catalog slug identifying the connector
         :type slug: str or None
+        :param groups: User groups with access to connector, either as a comma-separated string
+            (e.g. ``"RestrictedConnectorAccess,Administrators"``) or as a list of strings
+            (e.g. ``["RestrictedConnectorAccess", "Administrators"]``. Both forms are normalized to a list.
+        :type groups: str or list[str] or None
 
         :raises ValueError: If connector_type is not a valid ConnectorType
         """
@@ -140,6 +150,15 @@ class OpenCTIConnector:
                 # already a list/tuple
                 raw = list(scope)
             self.scope = [s.strip() for s in raw]
+        if not groups:
+            self.groups = []
+        else:
+            if isinstance(groups, str):
+                raw = groups.split(",")
+            else:
+                # already a list/tuple
+                raw = list(groups)
+            self.groups = [g.strip() for g in raw]
         self.auto = auto
         self.auto_update = auto_update
         self.enrichment_resolution = enrichment_resolution
@@ -169,6 +188,7 @@ class OpenCTIConnector:
                 "name": self.name,
                 "type": self.type.name,
                 "scope": self.scope,
+                "groups": self.groups,
                 "auto": self.auto,
                 "auto_update": self.auto_update,
                 "enrichment_resolution": self.enrichment_resolution,

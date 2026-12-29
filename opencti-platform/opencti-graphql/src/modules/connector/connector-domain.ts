@@ -233,6 +233,9 @@ export const completeConnector = (connector: any, lastSeenAt?: string | null) =>
   completed.connector_scope = Array.isArray(connector.connector_scope)
     ? connector.connector_scope
     : connector.connector_scope ? connector.connector_scope.split(',') : [];
+  completed.connector_groups = Array.isArray(connector.connector_groups)
+    ? connector.connector_groups
+    : connector.connector_groups ? connector.connector_groups.split(',') : [];
   completed.config = connectorConfig(connector.id, connector.listen_callback_uri);
   // Built-in connectors do not send heartbeats
   completed.last_seen_at = connector.built_in ? null : (lastSeenAt ?? null);
@@ -331,7 +334,8 @@ export const computeConnectorsUpdateStatus = async (context: AuthContext, user: 
   }
 };
 
-const filterConnectors = (instances: any[], type: string, scope: string | null, onlyAlive = false, onlyAuto = false, onlyContextual = false) => {
+const filterConnectors = (instances: any[], type: string, scope: string | null, groups: string[] | null, onlyAlive = false, onlyAuto = false, onlyContextual = false) => {
+  const userGroupsLower = groups ? groups.map((g) => g.toLowerCase()) : [];
   return pipe(
     filter((candidate: any) => candidate.connector_type === type),
     filter((candidate: any) => !onlyAlive || candidate.active === true),
@@ -340,6 +344,8 @@ const filterConnectors = (instances: any[], type: string, scope: string | null, 
     filter((candidate: any) => !scope
       || !candidate.connector_scope?.length
       || includes(scope.toLowerCase(), map((value: string) => value.toLowerCase(), candidate.connector_scope))),
+    filter((candidate: any) => !candidate.connector_groups?.length
+      || candidate.connector_groups.some((allowedGroup: string) => userGroupsLower.includes(allowedGroup.toLowerCase()))),
   )(instances) as any[];
 };
 
@@ -351,7 +357,11 @@ export const connectorsFor = async (
   onlyAlive = false,
   onlyAuto = false,
   onlyContextual = false,
-) => filterConnectors(await connectors(context, user), type, scope, onlyAlive, onlyAuto, onlyContextual);
+) => {
+  // @ts-expect-error group.name is not present on the type, but is included in the group object
+  const userGroups = user.groups ? user.groups.map((group) => group.name.toLowerCase()) : [];
+  return filterConnectors(await connectors(context, user), type, scope, userGroups, onlyAlive, onlyAuto, onlyContextual);
+};
 
 export const connectorsForEnrichment = (
   context: AuthContext,
@@ -361,8 +371,8 @@ export const connectorsForEnrichment = (
   onlyAuto = false,
 ) => connectorsFor(context, user, CONNECTOR_INTERNAL_ENRICHMENT, scope, onlyAlive, onlyAuto);
 
-export const connectorsEnrichment = (instances: any[], scope: string, onlyAlive = false, onlyAuto = false) => {
-  return filterConnectors(instances, CONNECTOR_INTERNAL_ENRICHMENT, scope, onlyAlive, onlyAuto);
+export const connectorsEnrichment = (instances: any[], scope: string, groups: string[] | null, onlyAlive = false, onlyAuto = false) => {
+  return filterConnectors(instances, CONNECTOR_INTERNAL_ENRICHMENT, scope, groups, onlyAlive, onlyAuto);
 };
 
 export const connectorsForImport = (
@@ -1113,7 +1123,7 @@ export const registerConnector = async (
   connectorData: RegisterConnectorInput,
   opts: RegisterOptions = {},
 ) => {
-  const { id, name, type, scope, only_contextual = null, playbook_compatible = false, listen_callback_uri } = connectorData;
+  const { id, name, type, scope, groups, only_contextual = null, playbook_compatible = false, listen_callback_uri } = connectorData;
   const { auto = null, auto_update = null, enrichment_resolution = null, xtm_one_intent = null } = connectorData;
   const { version = null, slug = null } = connectorData;
   if (!isEmptyField(version) && !semver.valid(version) && version !== 'rolling') {
@@ -1134,6 +1144,7 @@ export const registerConnector = async (
       name,
       connector_type: type,
       connector_scope: scope && scope.length > 0 ? scope.join(',') : null,
+      connector_groups: groups && groups.length > 0 ? groups.join(',') : null,
       auto,
       auto_update,
       enrichment_resolution,
@@ -1164,6 +1175,7 @@ export const registerConnector = async (
     name,
     connector_type: type,
     connector_scope: scope && scope.length > 0 ? scope.join(',') : null,
+    connector_groups: groups && groups.length > 0 ? groups.join(',') : null,
     auto,
     auto_update,
     enrichment_resolution,

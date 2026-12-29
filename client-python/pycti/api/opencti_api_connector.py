@@ -58,6 +58,7 @@ class OpenCTIApiConnector:
                     only_contextual
                     connector_type
                     connector_scope
+                    connector_groups
                     connector_state
                     connector_queue_details {
                         messages_number

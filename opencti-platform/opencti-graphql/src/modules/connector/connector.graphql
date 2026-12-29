@@ -23,6 +23,7 @@ input RegisterConnectorInput {
   name: String! @constraint(minLength:2, format: "not-blank")
   type: ConnectorType!
   scope: [String!]
+  groups: [String!]
   auto: Boolean
   auto_update: Boolean
   enrichment_resolution: String
@@ -277,6 +278,7 @@ type Connector implements BasicObject & InternalObject {
   connector_trigger_filters: String
   connector_type: String
   connector_scope: [String!]
+  connector_groups: [String!]
   connector_state: String @auth(for: [MODULES, CONNECTORAPI])
   connector_schema: String
   connector_schema_ui: String

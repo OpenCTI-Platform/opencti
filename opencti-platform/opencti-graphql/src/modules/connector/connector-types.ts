@@ -40,6 +40,7 @@ export interface BasicStoreEntityConnector extends BasicStoreEntity, IngestionHe
   only_contextual: boolean;
   connector_type: string;
   connector_scope: string;
+  connector_groups: string;
   connector_state: string;
   connector_state_reset: boolean;
   connector_state_timestamp?: string;
