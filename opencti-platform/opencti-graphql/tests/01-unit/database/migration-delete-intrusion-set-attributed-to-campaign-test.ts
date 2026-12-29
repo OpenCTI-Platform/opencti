@@ -94,7 +94,7 @@ describe('Migration: delete "Intrusion Set attributed to Campaign" relationships
     await up(next);
 
     const [, indices, body] = vi.mocked(elDeleteByQueryForMigration).mock.calls[0] as any[];
-    expect(indices).toEqual([READ_INDEX_DRAFT_OBJECTS]);
+    expect(indices).toEqual(READ_INDEX_DRAFT_OBJECTS);
     const serialized = JSON.stringify(body);
     expect(serialized).toContain('attributed-to');
     expect(serialized).toContain('attributed-to_from');

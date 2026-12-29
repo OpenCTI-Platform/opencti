@@ -77,7 +77,7 @@ export const up = async (next: () => void) => {
     await deleteLive();
   });
   // A draft keeps a marker of what it deletes: validating it would replay the deletion of a relationship that no longer exists
-  await elDeleteByQueryForMigration(`${message} > cleaning drafts`, [READ_INDEX_DRAFT_OBJECTS], {
+  await elDeleteByQueryForMigration(`${message} > cleaning drafts`, READ_INDEX_DRAFT_OBJECTS, {
     query: {
       bool: {
         must: [
