@@ -21733,10 +21733,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"seroval@npm:1.9.9":
-  version: 1.9.9
-  resolution: "seroval@npm:1.9.9"
-  checksum: 10c0/e615a8644e92d9701b72525487ed08b0252e06f3fd41c8b72186af10ff08b8ed8b341be75b2440fe05c3792f22e18a55e3fdc7773589b19b2f0cb18dded609be
+"seroval@npm:1.9.10":
+  version: 1.9.10
+  resolution: "seroval@npm:1.9.10"
+  checksum: 10c0/b6c3dca14fd61a139ab925a453ec15a2ed67c27e4724c1cebf8e27d81a89cadae84f49cfb1830e533b4f9e2b2ac5cf9fbf1ab5d9865a0141a23ec41d0ae1d7ff
   languageName: node
   linkType: hard
 
