@@ -10,6 +10,9 @@ import { Chip, Skeleton } from '@filigran/design-system';
 
 export type PreviewFact = { label: string; value: string };
 
+// Label then value: the value stays on one line, a label too long for the space left wraps.
+export const FACT_COLUMNS = 'minmax(0, max-content) max-content';
+
 interface PreviewProps {
   mark: React.ReactNode;
   productName: string;
@@ -26,7 +29,7 @@ const FactList: React.FC<{ facts: PreviewFact[]; testId: string; example?: boole
     component="dl"
     aria-hidden={example || undefined}
     data-testid={testId}
-    sx={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 2, rowGap: 0.5, m: 0, alignItems: 'center' }}
+    sx={{ display: 'grid', gridTemplateColumns: FACT_COLUMNS, columnGap: 2, rowGap: 0.5, m: 0, alignItems: 'center' }}
   >
     {facts.map((fact) => (
       <Box key={fact.label} sx={{ display: 'contents' }}>

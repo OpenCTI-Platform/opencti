@@ -10,7 +10,7 @@ import useGranted, { SETTINGS_SETPARAMETERS } from '../../../../../../utils/hook
 import useXtmCounterpart, { useXtmCounterpartStates, type XtmCounterpart, type XtmCounterpartState } from './useXtmCounterparts';
 import { XTM_CONNECT_DOC_URL } from './xtmConnect';
 import { XtmMark } from './XtmMark';
-import { XtmPivotPreview } from './XtmPivotPreview';
+import { FACT_COLUMNS, XtmPivotPreview } from './XtmPivotPreview';
 import { previewFactsOf, type FactFormatters } from './counterpartFacts';
 import { counterpartTypeLabelOf } from './counterpartTypes';
 import { XTMONE_PRODUCT, type XtmProduct } from './xtmProducts';
@@ -122,7 +122,7 @@ const ProductSection: React.FC<{ product: XtmProduct; state: XtmCounterpartState
             )}
           </Box>
           {facts.length > 0 && (
-            <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 2, rowGap: 0.5, m: 0 }}>
+            <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: FACT_COLUMNS, columnGap: 2, rowGap: 0.5, m: 0 }}>
               {facts.map((fact) => (
                 <Box key={fact.label} sx={{ display: 'contents' }}>
                   <Box component="dt" sx={{ color: SECONDARY_INK }}>{fact.label}</Box>
