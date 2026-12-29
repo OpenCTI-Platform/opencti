@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Worker } from 'worker_threads';
-import jsonMappingExecution from '../../../src/parser/json-mapper';
+import { enableJsonMapperFormulas } from '../../utils/jsonMapper';
+import prepareJsonMapper from '../../../src/parser/json-mapper';
 import { JsonMapperRepresentationType } from '../../../src/modules/internal/jsonMapper/jsonMapper-types';
+import { ENTITY_TYPE_INDICATOR } from '../../../src/modules/indicator/indicator-types';
 import { ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { cisa_data, cisa_mapper } from './json-mapper-cisa';
@@ -32,7 +34,7 @@ const buildMaps = (objects) => {
 
 describe('JSON mapper testing', () => {
   it('should cisa correctly parsed', async () => {
-    const objects = await jsonMappingExecution(testContext, ADMIN_USER, cisa_data, cisa_mapper);
+    const objects = await prepareJsonMapper(cisa_mapper)(testContext, ADMIN_USER, cisa_data);
     const { mapById, mapByType, mapByFromAndTo } = buildMaps(objects);
     expect(objects.length).toBe(3556);
     expect(mapByType.get('marking-definition').length).toBe(1);
@@ -55,7 +57,7 @@ describe('JSON mapper testing', () => {
     expect(relationship).not.toBeNull();
   });
   it('should trino correctly parsed', async () => {
-    const objects = await jsonMappingExecution(testContext, ADMIN_USER, trino_data, trino_mapper);
+    const objects = await prepareJsonMapper(trino_mapper)(testContext, ADMIN_USER, trino_data);
     const { mapById, mapByType } = buildMaps(objects);
     expect(mapByType.get('identity').length).toBe(40);
     // Test organization binding
@@ -63,8 +65,40 @@ describe('JSON mapper testing', () => {
     expect(organization.name).toBe('c6f0e1718c2140b348432e9b00000019');
     expect(organization.identity_class).toBe('organization');
   });
-  it('should misp correctly parsed', async () => {
-    const objects = await jsonMappingExecution(testContext, ADMIN_USER, misp_data, misp_mapper, { externalUri: 'http://localhost' });
+  it('rejects legacy mapper variables before mapping records', () => {
+    expect(() => prepareJsonMapper(misp_mapper)).toThrow('JSON mapper variables');
+  });
+
+  it('rejects legacy complex attributes even when no records match', () => {
+    expect(() => prepareJsonMapper({ ...misp_mapper, variables: [] })).toThrow('Complex JSON mapper attributes');
+  });
+
+  it('maps the converted MISP configuration without calculated indicators or scores', async () => {
+    const representations = misp_mapper.representations
+      .filter((rep) => ![ENTITY_TYPE_INDICATOR, 'based-on', 'indicates'].includes(rep.target.entity_type))
+      .map((rep) => {
+        const attributes = rep.attributes.filter((attribute) => attribute.mode !== 'complex');
+        if (rep.id === 'markingRepresentation') attributes.push({ key: 'definition_type', mode: 'simple', default_values: ['tlp'] });
+        if (rep.id === 'galaxy-malpedia-malware') attributes.push({ key: 'name', mode: 'simple', attr_path: { path: '$.value' } });
+        if (rep.id === 'event-reports-reports') attributes.push({ key: 'name', mode: 'simple', attr_path: { path: '$.info' } });
+        return { ...rep, attributes };
+      });
+    const map = prepareJsonMapper({ ...misp_mapper, representations, variables: [] });
+    const objects = await map(testContext, ADMIN_USER, misp_data);
+    const { mapById, mapByType } = buildMaps(objects);
+    expect(mapByType.has('indicator')).toBe(false);
+    expect(mapByType.get('relationship')).toHaveLength(233);
+    const file = mapById.get('file--1b6bb8bc-bc12-5fe7-9d5c-43fce2a4ac84');
+    const report = mapById.get('report--589c20b9-e5c9-5239-99e8-01a1bc0529e0');
+    expect(file.object_marking_refs).toEqual(['marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9']);
+    expect(report.object_refs).toContain(file.id);
+    expect(report.object_refs).toHaveLength(63);
+    expect(report.external_references).toHaveLength(83);
+  });
+
+  it('maps MISP formulas when explicitly enabled', async () => {
+    enableJsonMapperFormulas();
+    const objects = await prepareJsonMapper(misp_mapper, { externalUri: 'http://localhost' })(testContext, ADMIN_USER, misp_data);
     const { mapById, mapByType } = buildMaps(objects);
     expect(mapByType.get('marking-definition').length).toBe(1);
     expect(mapByType.get('location').length).toBe(1);
@@ -133,21 +167,24 @@ describe('JSON mapper extractWithRegexp', () => {
   });
 
   it('should extract a capture group from a matching value', async () => {
+    enableJsonMapperFormulas();
     const data = JSON.stringify([{ name: 'CobaltStrike - T1059' }]);
-    const objects = await jsonMappingExecution(testContext, ADMIN_USER, data, makeMapper('extractWithRegexp("(.*)( - )([A-Z][0-9]{1,})", 1, name)'));
+    const objects = await prepareJsonMapper(makeMapper('extractWithRegexp("(.*)( - )([A-Z][0-9]{1,})", 1, name)'))(testContext, ADMIN_USER, data);
     expect(objects[0].name).toBe('CobaltStrike');
   });
 
   it('should return the original value when the pattern does not match', async () => {
+    enableJsonMapperFormulas();
     const data = JSON.stringify([{ name: 'Sliver' }]);
-    const objects = await jsonMappingExecution(testContext, ADMIN_USER, data, makeMapper('extractWithRegexp("(.*)( - )([A-Z][0-9]{1,})", 1, name)'));
+    const objects = await prepareJsonMapper(makeMapper('extractWithRegexp("(.*)( - )([A-Z][0-9]{1,})", 1, name)'))(testContext, ADMIN_USER, data);
     expect(objects[0].name).toBe('Sliver');
   });
 
   it('should return the original value when groupIndex is out of range', async () => {
+    enableJsonMapperFormulas();
     const data = JSON.stringify([{ name: 'CobaltStrike - T1059' }]);
     // Pattern has 3 groups; groupIndex 99 is out of range
-    const objects = await jsonMappingExecution(testContext, ADMIN_USER, data, makeMapper('extractWithRegexp("(.*)( - )([A-Z][0-9]{1,})", 99, name)'));
+    const objects = await prepareJsonMapper(makeMapper('extractWithRegexp("(.*)( - )([A-Z][0-9]{1,})", 99, name)'))(testContext, ADMIN_USER, data);
     expect(objects[0].name).toBe('CobaltStrike - T1059');
   });
 });
@@ -170,20 +207,23 @@ describe('JSON mapper patternFromValue', () => {
   });
 
   it('should build the pattern from the value as it is', async () => {
+    enableJsonMapperFormulas();
     const data = JSON.stringify({ items: [{ value: '1.1.1.1' }, { value: ['1.1.1.1', '2.2.2.2'] }] });
-    const objects = await jsonMappingExecution(testContext, ADMIN_USER, data, makeMapper('patternFromValue("IPv4-Addr", value)'));
+    const objects = await prepareJsonMapper(makeMapper('patternFromValue("IPv4-Addr", value)'))(testContext, ADMIN_USER, data);
     expect(objects.map((o) => o.name)).toEqual(["[ipv4-addr:value = '1.1.1.1']", "[ipv4-addr:value IN ('1.1.1.1','2.2.2.2')]"]);
   });
 
   it('should return invalid when the pattern cannot be built', async () => {
+    enableJsonMapperFormulas();
     const data = JSON.stringify({ items: [{ other: '1.1.1.1' }] });
-    const objects = await jsonMappingExecution(testContext, ADMIN_USER, data, makeMapper('patternFromValue("IPv4-Addr", value)'));
+    const objects = await prepareJsonMapper(makeMapper('patternFromValue("IPv4-Addr", value)'))(testContext, ADMIN_USER, data);
     expect(objects[0].name).toBe('invalid');
   });
 });
 
 describe('JSON mapper independent paths', () => {
   it('should evaluate an independent filter once per mapping execution', async () => {
+    enableJsonMapperFormulas();
     const source = "$.meta[?(@.k == 'source')].v";
     const mapper = {
       type: 'jsonMapper',
@@ -211,7 +251,7 @@ describe('JSON mapper independent paths', () => {
     const data = JSON.stringify({ meta: [{ k: 'source', v: 'feed' }], items: [{ name: 'Sliver' }, { name: 'Emotet' }, { name: 'Qakbot' }] });
     const postMessageSpy = vi.spyOn(Worker.prototype, 'postMessage');
     try {
-      const objects = await jsonMappingExecution(testContext, ADMIN_USER, data, mapper);
+      const objects = await prepareJsonMapper(mapper)(testContext, ADMIN_USER, data);
       expect(objects.map((o) => o.name)).toEqual(['Sliver (feed)', 'Emotet (feed)', 'Qakbot (feed)']);
       expect(objects.map((o) => o.description)).toEqual(['feed', 'feed', 'feed']);
       // The filter does not depend on the record: the document goes to the worker once, not once per record and attribute

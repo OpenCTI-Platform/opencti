@@ -371,6 +371,9 @@
       "stack_size_mb": 4
     }
   },
+  "json_mapper": {
+    "enable_formulas": false
+  },
   "json_path": {
     "timeout": 60000,
     "idle_pool_size": 2,

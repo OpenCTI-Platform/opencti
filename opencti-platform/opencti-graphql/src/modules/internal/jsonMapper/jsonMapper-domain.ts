@@ -25,10 +25,12 @@ import pjson from '../../../../package.json';
 import { type BasicStoreEntityIngestionJson, ENTITY_TYPE_INGESTION_JSON } from '../../ingestion/ingestion-types';
 import { FunctionalError } from '../../../config/errors';
 import { createInternalObject, deleteInternalObject, editInternalObject } from '../../../domain/internalObject';
+import { jsonMapperFormulasEnabled } from '../../../parser/json-mapper-formula';
+import { assertSupportedJsonMapper } from './jsonMapper-validation';
 import { parseJsonMapper, parseJsonMapperWithDefaultValues, validateJsonMapper } from './jsonMapper-utils';
 import type { FileUploadData } from '../../../database/file-storage';
 import { streamConverter } from '../../../database/file-storage';
-import jsonMappingExecution from '../../../parser/json-mapper';
+import prepareJsonMapper from '../../../parser/json-mapper';
 import { convertRepresentationsIds } from '../mapper-utils';
 import { isCompatibleVersionWithMinimal } from '../../../utils/version';
 
@@ -47,12 +49,12 @@ export const jsonMapperTest = async (context: AuthContext, user: AuthUser, confi
   try {
     parsedConfiguration = JSON.parse(configuration);
   } catch (error) {
-    throw FunctionalError('Could not parse CSV mapper configuration', { error });
+    throw FunctionalError('Could not parse JSON mapper configuration', { error });
   }
-  const jsonMapperParsed = parseJsonMapper(parsedConfiguration);
+  const mapSample = prepareJsonMapper(parseJsonMapper(parsedConfiguration));
   const { createReadStream } = await fileUpload;
   const data: string = await streamConverter(createReadStream());
-  const allObjects = await jsonMappingExecution(context, user, data, jsonMapperParsed);
+  const allObjects = await mapSample(context, user, data);
   return {
     objects: JSON.stringify(allObjects.slice(0, 50), null, 2), // Max 50 records to display
     nbRelationships: allObjects.filter((object) => object.type === 'relationship').length,
@@ -76,10 +78,11 @@ export const jsonMapperImport = async (context: AuthContext, user: AuthUser, fil
     );
   }
   const config = parsedData.configuration;
+  const { representations, variables } = assertSupportedJsonMapper(config);
   const importData = {
     name: config.name,
-    representations: JSON.stringify(config.representations),
-    variables: JSON.stringify(config.variables),
+    representations: JSON.stringify(representations),
+    variables: JSON.stringify(variables),
   };
   const importMapper = await createEntity(context, user, importData, ENTITY_TYPE_JSON_MAPPER);
   const importMapperId = importMapper.id;
@@ -139,5 +142,15 @@ export const createJsonMapper = async (context: AuthContext, user: AuthUser, jso
 };
 
 export const fieldPatchJsonMapper = async (context: AuthContext, user: AuthUser, jsonMapperId: string, input: EditInput[]) => {
-  return editInternalObject<StoreEntityJsonMapper>(context, user, jsonMapperId, ENTITY_TYPE_JSON_MAPPER, input);
+  for (const { key, value } of input) {
+    if (key === 'representations' || key === 'variables') {
+      for (const entry of value) {
+        assertSupportedJsonMapper({ [key]: entry });
+      }
+    }
+  }
+  // While formulas are disabled, an edit could drop the ones already stored
+  return editInternalObject<StoreEntityJsonMapper>(context, user, jsonMapperId, ENTITY_TYPE_JSON_MAPPER, input, {
+    validateExisting: jsonMapperFormulasEnabled() ? undefined : assertSupportedJsonMapper,
+  });
 };

@@ -3,7 +3,6 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import ejs from 'ejs';
 import { safeRender as safeRenderClient } from '../../../src/utils/safeEjs.client';
-import { customEscapeFunction } from '../../../src/utils/safeEjs.worker';
 import { shutdownSafeEjsPool } from '../../../src/utils/safeEjs.pool';
 import NotificationTool from '../../../src/utils/NotificationTool';
 import conf from '../../../src/config/conf';
@@ -113,6 +112,13 @@ describe('check safeRender on invalid cases', () => {
     'legacy getter accessor': "<%= ({}).__lookupGetter__('__proto__') %>",
     'legacy define accessor': '<%= ({}).__defineGetter__ %>',
     'legacy accessor bracket': "<%= ({})['__lookupGetter__']('__proto__') %>",
+    // --- comment-based sandbox escape: // hides subsequent EJS fragments from lezer verifier ---
+    'sandbox escape via line comment: exact PoC env leak': '<%//%><%- JSON.stringify(process.env) %>',
+    'sandbox escape via line comment: process.binding RCE': '<%//%><%- JSON.stringify(process.binding("spawn_sync")) %>',
+    'sandbox escape via line comment with space': '<% // %><%= process.env %>',
+    'sandbox escape via line comment: multi-fragment chain': '<%//%><%//%><%= process.env %>',
+    'sandbox escape via regex literal hiding comment': '<% /\\/\\// %><%- JSON.stringify(process.env) %>',
+    'comment-like sequence inside template literal substitution': '<% const x = `${/*z*/this[\'pro\'+\'cess\'].mainModule[\'requ\'+\'ire\'](\'child_pr\'+\'ocess\')[\'e\'+\'xecSync\'](\'id\')}`; %>',
   }).map(([name, template]) => ({ name, template }));
 
   [{ label: 'CR', code: 13 }, { label: 'LS', code: 0x2028 }, { label: 'PS', code: 0x2029 }].forEach(({ label, code }) => {
@@ -121,6 +127,39 @@ describe('check safeRender on invalid cases', () => {
 
   it.each(illegalAccessCases)('safeRender should fail with VerifierIllegalAccessError for "$name" case', ({ template }) => {
     expect(() => safeRender(template, data)).toThrowError(VerifierIllegalAccessError);
+  });
+
+  it('safeRender should reject an unterminated regex literal before dangerous code', () => {
+    const template = '<% const r = /abc; this[\'pro\'+\'cess\'].mainModule[\'requ\'+\'ire\'](\'child_pr\'+\'ocess\')[\'e\'+\'xecSync\'](\'id\'); %>';
+    expect(() => safeRender(template, data)).toThrow();
+  });
+
+  it('safeRender should error out (not silently misparse) when a runtime error occurs after a multi-line block comment, matching ejs position reporting', () => {
+    const template = 'line0<%\n/* a\n b\n c */\nuser.name.boom.bad\n%>after';
+    const ctx = { user: { name: 'x' } };
+    let ejsError: string | undefined;
+    let safeError: string | undefined;
+    try {
+      ejs.render(template, ctx);
+    } catch (e) {
+      ejsError = (e as Error).message;
+    }
+    try {
+      void safeRender(template, ctx);
+    } catch (e) {
+      safeError = (e as Error).message;
+    }
+    expect(ejsError).toBeDefined();
+    expect(safeError).toBeDefined();
+    // Same position and same excerpt of the template as ejs
+    expect(safeError).toEqual(ejsError);
+    expect(safeError).toContain("Cannot read properties of undefined (reading 'bad')");
+  });
+
+  it('safeRender should reject a "%>" inside a block comment as a tag boundary, same as ejs', () => {
+    const template = '<% const x = 1; /* has %> inside */ %><%= x %>';
+    expect(() => ejs.render(template, data)).toThrow();
+    expect(() => safeRender(template, data)).toThrow();
   });
 
   const processingQuotaExceededCases = Object.entries({
@@ -143,12 +182,16 @@ describe('check safeRender on invalid cases', () => {
     'HTML-like comment open in code': '<% let a = 2; a <!-- a %>',
     'HTML-like comment close in code': '<% let a = 2; a-->0 %>',
     // A block comment cut by a tag boundary is unterminated in its fragment: refused while parsing
-    'sandbox escape via block comment': '<%/*%><%- process.env %><%*/%>',
-    'split payload across tags fooling block comment': '<% /* %>filler text<% still comment */ this[\'pro\'+\'cess\'].mainModule[\'requ\'+\'ire\'](\'child_pr\'+\'ocess\')[\'e\'+\'xecSync\'](\'id\') %>',
+    // The statement is left unfinished
+    'sandbox escape via line comment: end of expression': '<% const x = //%><%= process.env %>',
   }).map(([name, template]) => ({ name, template }));
 
   it.each(parsingErrorCases)('safeRender should fail with VerifierParsingError for "$name" case', ({ template }) => {
     expect(() => safeRender(template, data)).toThrowError(VerifierParsingError);
+  });
+
+  it('safeRender should handle a block comment spanning several tags as ejs does', () => {
+    expect(safeRender('a<% /* %>b<% */ %>c', data)).toEqual('ac');
   });
 
   it('should explain why a template with HTML comment markers in its code is refused', () => {
@@ -702,13 +745,13 @@ describe('check safeRender on real files', () => {
     async ({ name }) => {
       const templateFile = `${testFilePath.substring(0, testFilePath.lastIndexOf('.'))}.${name}`;
       const template = await fs.readFile(templateFile, 'utf8');
-      const escape = name.includes('.json') ? customEscapeFunction : undefined;
+      const escapeAs = name.includes('.json') ? 'json' : undefined;
       // Some templates embed a live `new Date()`/timestamp. Freeze the clock so both renders
       // below see the exact same instant, avoiding a flaky 1-second drift across the second boundary.
       vi.useFakeTimers();
       vi.setSystemTime(new Date());
       try {
-        const safeRendered = await safeRender(template, data, { useNotificationTool: true, escape });
+        const safeRendered = await safeRender(template, data, { useNotificationTool: true, escapeAs });
         const tool = new NotificationTool();
         const octi = { markdownToHtml: (markdownText?: string) => tool.markdownToHtml(markdownText) };
         const unsafeRendered = ejs.render(template, { ...data, octi });
