@@ -51,7 +51,7 @@ describe('Migration: delete "Intrusion Set attributed to Campaign" relationships
     givenRelations([{ internal_id: 'rel-1' }], []);
     const relation = { entity_type: 'attributed-to', fromType: 'Intrusion-Set', toType: 'Campaign' } as StoreRelation;
     // Publishing the deletion event converts the relationship to STIX
-    vi.mocked(deleteElementById).mockImplementation(async () => isRelationBuiltin(relation) as any);
+    vi.mocked(deleteElementById).mockImplementationOnce(async () => isRelationBuiltin(relation) as any);
 
     await up(vi.fn());
 

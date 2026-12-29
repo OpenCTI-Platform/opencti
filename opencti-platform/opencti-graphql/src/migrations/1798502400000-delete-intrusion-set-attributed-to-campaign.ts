@@ -72,8 +72,10 @@ const withRemovedRelationshipDeclared = async (callback: () => Promise<void>) =>
 // STIX only defines "Campaign attributed to Intrusion Set", the opposite direction is no longer allowed.
 export const up = async (next: () => void) => {
   logMigration.info(`${message} > started`);
-  await deleteInDrafts();
-  await withRemovedRelationshipDeclared(deleteLive);
+  await withRemovedRelationshipDeclared(async () => {
+    await deleteInDrafts();
+    await deleteLive();
+  });
   // A draft keeps a marker of what it deletes: validating it would replay the deletion of a relationship that no longer exists
   await elDeleteByQueryForMigration(`${message} > cleaning drafts`, [READ_INDEX_DRAFT_OBJECTS], {
     query: {
