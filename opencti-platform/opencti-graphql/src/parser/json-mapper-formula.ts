@@ -1,5 +1,8 @@
 import { parser as jsParser } from '@lezer/javascript';
+import { booleanConf } from '../config/conf';
 import { FunctionalError } from '../config/errors';
+
+export const jsonMapperFormulasEnabled = () => booleanConf('json_mapper:enable_formulas', false);
 
 const COMMENT_NODES = ['LineComment', 'BlockComment'];
 

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { enableJsonMapperFormulas } from '../../utils/jsonMapper';
 import { safeRender } from '../../../src/utils/safeEjs.client';
 import { registerSafeEjsHostCall } from '../../../src/utils/safeEjs.pool';
 
@@ -21,7 +22,13 @@ registerSafeEjsHostCall('patternFromValue', (k, v) => {
 const OPTIONS = { delimiter: '?', async: true, maxExecutedStatementCount: 10000, maxExecutionDuration: 5000, timeout: 5000, useJsonMapperHelpers: true };
 const render = (formula: string, data: Record<string, unknown> = {}, options = {}) => safeRender(`<?- ${formula} ?>`, data, { ...OPTIONS, ...options });
 
+it('does not dispatch mapper helpers by default', async () => {
+  await expect(render('1')).rejects.toThrow('JSON mapper formulas are disabled');
+});
+
 describe('JSON mapper formulas rendered in the worker pool', () => {
+  beforeEach(enableJsonMapperFormulas);
+
   it('should call patternFromValue on the main thread through a host call', async () => {
     expect(await render('patternFromValue("ipv4-addr", ip)', { ip: '1.2.3.4' })).toEqual('"ipv4-addr"="1.2.3.4"');
   });

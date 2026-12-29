@@ -53,6 +53,7 @@ import {
   SSL_VERIFY_DISABLED_REASON,
   URI_PARAMETERS_LEFT_EMPTY_REASON,
 } from '../../../../src/modules/ingestion/ingestion-import';
+import { enableJsonMapperFormulas } from '../../../utils/jsonMapper';
 import { ConfigImportMode } from '../../../../src/modules/configImport/configImport-types';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
 import type { ConfigPresetImportPlan } from '../../../../src/modules/configPreset/import/configPreset-import-types';
@@ -515,8 +516,8 @@ describe('importConfigPresetFeed URI secrets', () => {
 describe('importConfigPresetFeed query attribute defaults', () => {
   it('finds a JSON feed whose default the platform stored as a boolean up to date when only the mapper differs', async () => {
     const attribute = { type: 'data', from: '$.sort', to: 'sort_order', data_operation: 'data', state_operation: 'replace', exposed: 'query_param' };
-    vi.mocked(fullEntitiesList).mockResolvedValue([vendorMapper('[{"id":"other"}]')] as never);
-    vi.mocked(findJsonMapperById).mockResolvedValue(vendorMapper('[{"id":"other"}]') as never);
+    vi.mocked(fullEntitiesList).mockResolvedValue([vendorMapper('[{"id":"other","attributes":[]}]')] as never);
+    vi.mocked(findJsonMapperById).mockResolvedValue(vendorMapper('[{"id":"other","attributes":[]}]') as never);
     vi.mocked(findAllJsonIngestion).mockResolvedValue([storedJson({ headers: [], query_attributes: [{ ...attribute, default: false }] })] as never);
     const result = await importConfigPresetFeed(context, user, json, jsonConfiguration({ headers: [], query_attributes: [{ ...attribute, default: 'false' }] }), overwrite);
     expect(result).toMatchObject({ status: 'skipped', code: 'unchanged' });
@@ -525,9 +526,47 @@ describe('importConfigPresetFeed query attribute defaults', () => {
 });
 
 describe('importConfigPresetFeed JSON mapper', () => {
+  it.each([true, false])('refuses only the affected feed for unsupported embedded or reused mappers (dry run: %s)', async (dryRun) => {
+    const options = { ...overwrite, dryRun };
+    const mapper = { name: 'Vendor mapper', representations: [], variables: [{ name: 'level' }] };
+    const configuration = pagedJsonConfiguration({ json_mapper: mapper });
+    const refused = { status: 'failed', code: 'invalid', reason: expect.stringContaining('JSON mapper variables') };
+    vi.mocked(findAllJsonIngestion).mockResolvedValueOnce([storedJson()] as never);
+    expect(await importConfigPresetFeed(context, user, json, configuration, options)).toMatchObject({ ...refused, exists: true });
+    expect(findJsonMapperById).not.toHaveBeenCalled();
+    vi.mocked(fullEntitiesList).mockResolvedValueOnce([{ ...vendorMapper(), variables: JSON.stringify(mapper.variables) }] as never);
+    expect(await importConfigPresetFeed(context, user, json, pagedJsonConfiguration(), options)).toMatchObject({ ...refused, exists: false });
+    expect(createJsonMapperFromConfiguration).not.toHaveBeenCalled();
+    expect(addIngestionJson).not.toHaveBeenCalled();
+    expect(ingestionJsonEditField).not.toHaveBeenCalled();
+    expect(await importConfigPresetFeed(context, user, json, pagedJsonConfiguration({ name: 'Other feed' }), { ...options, dryRun: true }))
+      .toMatchObject({ status: 'created' });
+  });
+
+  it('reuses a matching formula mapper in a preset when explicitly enabled', async () => {
+    enableJsonMapperFormulas();
+    const variables = [{ name: 'level', path: { formula: '1' } }];
+    const representations = [{ attributes: [{ key: 'name', mode: 'complex', complex_path: { formula: 'level' } }] }];
+    const configuration = pagedJsonConfiguration({ json_mapper: { name: 'Vendor mapper', variables, representations } });
+    vi.mocked(fullEntitiesList).mockResolvedValue([{ ...vendorMapper(JSON.stringify(representations)), variables: JSON.stringify(variables) }] as never);
+    expect(await importConfigPresetFeed(context, user, json, configuration, { ...overwrite, dryRun: true }))
+      .toMatchObject({ status: 'created', reason: undefined });
+  });
+
+  it('prefers a matching mapper over an invalid one with the same name', async () => {
+    vi.mocked(fullEntitiesList).mockResolvedValue([vendorMapper('invalid'), vendorMapper()] as never);
+    expect(await importConfigPresetFeed(context, user, json, pagedJsonConfiguration(), { ...overwrite, dryRun: true }))
+      .toMatchObject({ status: 'created', reason: undefined });
+  });
+
+  it('does not turn a mapper lookup failure into a configuration refusal', async () => {
+    vi.mocked(fullEntitiesList).mockRejectedValueOnce(new Error('Lookup failed'));
+    await expect(importConfigPresetFeed(context, user, json, pagedJsonConfiguration(), overwrite)).rejects.toThrow('Lookup failed');
+  });
+
   it('tells when the mapper of the same name has another content, and is up to date when nothing else changes', async () => {
-    const otherMapper = vendorMapper('[{"id":"other"}]');
-    vi.mocked(fullEntitiesList).mockResolvedValue([otherMapper] as never);
+    const otherMapper = vendorMapper('[{"id":"other","attributes":[]}]');
+    vi.mocked(fullEntitiesList).mockResolvedValue([otherMapper, vendorMapper('invalid')] as never);
     vi.mocked(createIngestionAutomaticUser).mockResolvedValue({ id: 'service-account-id' } as never);
     vi.mocked(addIngestionJson).mockResolvedValue({ id: 'created-id' } as never);
     const created = await importConfigPresetFeed(context, user, json, pagedJsonConfiguration(), overwrite);
