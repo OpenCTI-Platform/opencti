@@ -2,19 +2,8 @@ import TextField from '@mui/material/TextField';
 import ReactMde from 'react-mde';
 import FormControl from '@mui/material/FormControl';
 import InputLabel from '@mui/material/InputLabel';
-import {
-  Checkbox,
-  Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-  Tooltip as FdsTooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@filigran/design-system';
+import { Checkbox, Input, Select, SelectContent, SelectItem, SelectLabel, SelectTrigger, SelectValue, Tooltip as FdsTooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../components/common/tooltip/TooltipTrigger';
 import { stixCyberObservablesLinesAttributesQuery } from '@components/observations/stix_cyber_observables/StixCyberObservablesLines';
 import * as R from 'ramda';
 import FormControlLabel from '@mui/material/FormControlLabel';

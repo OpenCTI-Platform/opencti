@@ -1,7 +1,8 @@
 import React from 'react';
 import { graphql, useFragment } from 'react-relay';
 import { Link } from 'react-router';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../components/common/tooltip/TooltipTrigger';
 import { OpenInBrowserOutlined } from '@mui/icons-material';
 import { ListItemButton, Stack } from '@mui/material';
 import List from '@mui/material/List';

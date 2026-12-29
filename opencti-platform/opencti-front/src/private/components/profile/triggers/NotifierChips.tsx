@@ -1,6 +1,7 @@
 import React, { FunctionComponent } from 'react';
 import { Stack } from '@mui/material';
-import { Chip, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Chip, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../components/common/tooltip/TooltipTrigger';
 import FieldOrEmpty from '../../../../components/FieldOrEmpty';
 
 interface NotifierChipsProps {

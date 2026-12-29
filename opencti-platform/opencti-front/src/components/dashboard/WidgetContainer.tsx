@@ -11,7 +11,8 @@ import type { Theme } from '../Theme';
 import { useFormatter } from '../i18n';
 import Tag from '@common/tag/Tag';
 import ReportProblemOutlinedIcon from '@mui/icons-material/ReportProblemOutlined';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../common/tooltip/TooltipTrigger';
 
 interface WidgetContainerProps {
   children: ReactNode;

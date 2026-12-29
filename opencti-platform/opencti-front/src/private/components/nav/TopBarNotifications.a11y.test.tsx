@@ -1,5 +1,6 @@
 import { computeAccessibleDescription, computeAccessibleName } from 'dom-accessibility-api';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../components/common/tooltip/TooltipTrigger';
 import { NotificationsOutlined } from '@mui/icons-material';
 import React from 'react';
 import { describe, expect, it } from 'vitest';

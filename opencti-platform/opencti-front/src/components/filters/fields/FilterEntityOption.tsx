@@ -1,5 +1,6 @@
 import { FilterOptionValue } from '@components/common/lists/FilterAutocomplete';
-import { Checkbox, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Checkbox, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../common/tooltip/TooltipTrigger';
 import { useTheme } from '@mui/material/styles';
 import { FunctionComponent, HTMLAttributes } from 'react';
 import { FILTER_LINE_ITEM_HEIGHT } from '../../../utils/filters/filtersUtils';

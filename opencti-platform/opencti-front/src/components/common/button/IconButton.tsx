@@ -1,5 +1,6 @@
 import React from 'react';
-import { IconButton as LibIconButton, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { IconButton as LibIconButton, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../tooltip/TooltipTrigger';
 import Button, { CustomButtonProps } from './Button';
 
 /**

@@ -6,7 +6,8 @@ import { useTheme } from '@mui/material/styles';
 // fds:keep-mui gap #66 — paired with the Autocomplete above
 import TextField from '@mui/material/TextField';
 import { ClearOutlined, HighlightOffOutlined } from '@mui/icons-material';
-import { Chip, IconButton, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Chip, IconButton, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../common/tooltip/TooltipTrigger';
 import { Dispatch, Fragment, FunctionComponent, SetStateAction, SyntheticEvent, useEffect, useRef } from 'react';
 import { Filter, FilterEditorInputValue } from '../../../utils/filters/filtersHelpers-types';
 import { isStixObjectTypes } from '../../../utils/filters/filtersUtils';

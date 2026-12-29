@@ -1,5 +1,6 @@
 import React from 'react';
-import { Text, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Text, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../../components/common/tooltip/TooltipTrigger';
 import { formatNameList } from '@components/techniques/attack_patterns/attack_patterns_matrix/attackPatternsMatrixCellDecoration';
 import { useFormatter } from '../../../../../components/i18n';
 import { formatAttackPatternLabel, type InvestigationAttackPattern } from './investigationMatrixUtils';

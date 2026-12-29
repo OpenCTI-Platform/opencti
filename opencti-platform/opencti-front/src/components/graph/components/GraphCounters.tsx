@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Button, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../common/tooltip/TooltipTrigger';
 import { useTheme } from '@mui/material/styles';
 import { useFormatter } from '../../i18n';
 import type { Theme } from '../../Theme';

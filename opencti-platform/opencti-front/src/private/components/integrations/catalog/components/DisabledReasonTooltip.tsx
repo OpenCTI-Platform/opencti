@@ -1,5 +1,6 @@
 import React, { ReactNode } from 'react';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../../components/common/tooltip/TooltipTrigger';
 
 type DisabledReasonTooltipProps = {
   reason: string | null;

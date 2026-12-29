@@ -1,5 +1,6 @@
 import React, { ReactNode, Ref, useId } from 'react';
-import { Badge, IconButton, IconButtonProps, Menu, MenuContent, MenuTrigger, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Badge, IconButton, IconButtonProps, Menu, MenuContent, MenuTrigger, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../common/tooltip/TooltipTrigger';
 import { useFormatter } from '../../i18n';
 
 interface GraphToolbarItemProps {

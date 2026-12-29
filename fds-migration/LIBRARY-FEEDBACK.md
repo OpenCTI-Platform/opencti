@@ -3743,3 +3743,29 @@ for "the panel closed".
 **Removal test.** At a pin with that prop: commit the colour from it, delete
 `COLOR_COMMIT_DELAY_MS` and its timer, and check that dragging in the panel sends
 one update when the panel closes.
+
+## 106. A `Tooltip` opens when focus comes back to its trigger after a mouse click
+
+**Where.** `components/common/tooltip/TooltipTrigger.tsx`, which every `TooltipTrigger` in the
+product imports instead of the library's, `IconButton`'s `tooltip` included (#18929).
+
+**Needed.** A tooltip that opens on hover and on keyboard focus, and stays closed when
+a dialog, drawer or menu opened from its trigger closes and hands focus back to it.
+
+**Today.** `TooltipTrigger` opens on every focus that no pointerdown preceded. A `Dialog`,
+`Drawer` or `Menu` returns focus to its trigger when it closes, so after a mouse click the
+tooltip opens and stays until the trigger loses focus: the top bar import button, the bulk
+actions of the data tables, the graph toolbar menu. MUI's own `Tooltip` opens on focus only
+when the element matches `:focus-visible`.
+
+**Consequence.** The project `TooltipTrigger` wraps the library's and calls `preventDefault()`
+on a focus whose target is focused without matching `:focus-visible`, which skips the library's
+open-on-focus.
+
+**Ask.** Open on focus only when the focused element matches `:focus-visible`, or a prop to ask for it.
+The report, with a tested change, is the `Tooltip` entry of `FDS-GAPS.md`.
+
+**Removal test.** At a pin with that behaviour, from the library or from Radix
+(radix-ui/primitives#4208): re-export the library's `TooltipTrigger` from the project file, click
+the import button, cancel the dialog, and check that the tooltip stays closed while Tab still
+opens it.

@@ -1,5 +1,6 @@
 import React, { CSSProperties, ReactNode, useCallback, useEffect } from 'react';
-import { Switch, SwitchProps, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Switch, SwitchProps, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../common/tooltip/TooltipTrigger';
 import FormGroup from '@mui/material/FormGroup';
 import FormHelperText from '@mui/material/FormHelperText';
 import { InformationOutline } from 'mdi-material-ui';

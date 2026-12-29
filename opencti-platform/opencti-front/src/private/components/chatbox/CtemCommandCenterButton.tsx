@@ -1,5 +1,6 @@
 import { RadarOutlined } from '@mui/icons-material';
-import { IconButton, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { IconButton, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../components/common/tooltip/TooltipTrigger';
 import { CGUStatus } from '@components/settings/ExperienceFieldPatch';
 import React from 'react';
 import { useFormatter } from '../../../components/i18n';

@@ -1,4 +1,5 @@
-import { Button, IconButton, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Button, IconButton, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from './common/tooltip/TooltipTrigger';
 import ImportFilesDialog from '@components/common/files/import_files/ImportFilesDialog';
 import { FileUploadOutlined } from '@mui/icons-material';
 import React, { useState } from 'react';

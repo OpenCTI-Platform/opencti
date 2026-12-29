@@ -1,5 +1,6 @@
 import Label from '../../../../components/common/label/Label';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle, Text, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle, Text, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../components/common/tooltip/TooltipTrigger';
 import { InformationOutline } from 'mdi-material-ui';
 import Security from '../../../../utils/Security';
 import { KNOWLEDGE_KNUPDATE } from '../../../../utils/hooks/useGranted';

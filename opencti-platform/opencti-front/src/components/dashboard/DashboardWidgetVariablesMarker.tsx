@@ -1,4 +1,5 @@
-import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../common/tooltip/TooltipTrigger';
 import { Variable } from 'mdi-material-ui';
 import { useFormatter } from '../i18n';
 import { EXPORT_REMOVE_CLASS } from '../../utils/Image';

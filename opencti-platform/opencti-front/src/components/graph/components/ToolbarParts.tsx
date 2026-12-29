@@ -1,6 +1,7 @@
 import React, { CSSProperties, ReactNode, useId } from 'react';
 import Divider from '@mui/material/Divider';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../common/tooltip/TooltipTrigger';
 import { TOOLBAR_GAP_PX } from '../utils/graphToolbarOverflow';
 
 /**

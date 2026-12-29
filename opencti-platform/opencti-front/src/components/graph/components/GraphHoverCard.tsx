@@ -1,5 +1,6 @@
 import React, { CSSProperties, ReactNode, useLayoutEffect, useRef, useState } from 'react';
-import { Paper, Text, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Paper, Text, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../common/tooltip/TooltipTrigger';
 import { useTheme } from '@mui/material/styles';
 import ItemIcon from '../../ItemIcon';
 import { useFormatter } from '../../i18n';

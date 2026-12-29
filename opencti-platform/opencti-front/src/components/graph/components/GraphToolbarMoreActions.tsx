@@ -13,8 +13,8 @@ import {
   Text,
   Tooltip,
   TooltipContent,
-  TooltipTrigger,
 } from '@filigran/design-system';
+import TooltipTrigger from '../../common/tooltip/TooltipTrigger';
 import { MoreVert } from '@mui/icons-material';
 import Box from '@mui/material/Box';
 import { useTheme } from '@mui/material/styles';

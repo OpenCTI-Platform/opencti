@@ -1,7 +1,8 @@
 import React, { FunctionComponent, ReactNode, useEffect, useState } from 'react';
 import { Form, Formik, FormikConfig } from 'formik';
 import IconButton from '@common/button/IconButton';
-import { Checkbox, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Checkbox, Tooltip, TooltipContent } from '@filigran/design-system';
+import TooltipTrigger from '../../../../components/common/tooltip/TooltipTrigger';
 import { Add } from '@mui/icons-material';
 import type { SxProps, Theme } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
