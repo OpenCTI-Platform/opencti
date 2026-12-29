@@ -1,4 +1,4 @@
-import { Icon } from '@filigran/design-system';
+import { Button, Icon } from '@filigran/design-system';
 import React, { ReactNode, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import ItemIcon from '../../../components/ItemIcon';
@@ -9,6 +9,8 @@ import { useFormatter } from '../../../components/i18n';
 import useNavSearch from '../nav/useNavSearch';
 import { isAnId } from '../../../utils/SearchUtils';
 import { announceVia } from './visitHistory';
+import { bulkValues, isValueList, joinLines } from './bulkValues';
+import type { AskAI } from './useAskAI';
 import { capitalize, Inferred, Kbd, nodesOf, plural, toRef, useDebounced, useSearchQuery, runMutation, EntityRef, SearchRelation, verb } from './globalSearchKit';
 import {
   bookmarkAdd,
@@ -47,6 +49,10 @@ interface Row {
   inferred?: boolean;
   /** Opens a level of the palette, also with the right arrow. */
   opens?: boolean;
+  /** What the right arrow opens, when it is not what Enter does. */
+  more?: () => void;
+  /** Shown for what it is, with the reason next to it. */
+  disabled?: boolean;
   run: () => void;
 }
 
@@ -56,7 +62,7 @@ interface PivotGroup {
   count: number;
 }
 
-export type PaletteLevel = 'root' | 'pivot' | 'report' | 'case' | 'dashboard' | 'report-target';
+export type PaletteLevel = 'root' | 'pivot' | 'report' | 'case' | 'dashboard' | 'report-target' | 'ask';
 
 const SCOPES: { prefix: string; label: string; types?: string[] }[] = [
   { prefix: '>', label: 'Commands' },
@@ -69,14 +75,14 @@ const SCOPES: { prefix: string; label: string; types?: string[] }[] = [
 
 const CREATE_LABEL = { report: 'report', case: 'incident response case', dashboard: 'dashboard' };
 
-const CommandPalette = ({ mode, keyword, current, onClose, onAskAI }: {
+const CommandPalette = ({ mode, keyword, current, onClose, askAI }: {
   mode: PaletteLevel;
   keyword: string;
   /** Entity of the page on screen, if any: what the commands act on. */
   current: EntityRef | null;
   onClose: () => void;
-  /** Search in natural language, when the platform has it. */
-  onAskAI?: (question: string) => void;
+  /** Search in natural language, unless it is turned off. */
+  askAI?: AskAI;
 }) => {
   const { t_i18n } = useFormatter();
   const navigate = useNavigate();
@@ -96,13 +102,15 @@ const CommandPalette = ({ mode, keyword, current, onClose, onAskAI }: {
   const text = (scope ? input.slice(scope.prefix.length) : input).trim();
   const search = useDebounced(text);
   const lower = text.toLowerCase();
+  const values = bulkValues(text);
+  const isList = isValueList(values);
   const matches = (...words: (string | undefined)[]) => !lower || words.join(' ').toLowerCase().includes(lower);
 
   // "apt" means APT28 before CAPTCHA.
   const startsWord = (label: string) => ` ${label.toLowerCase()}`.includes(` ${lower}`);
 
   const isCreate = level === 'report' || level === 'case' || level === 'dashboard';
-  const searchable = level === 'root' && scope?.prefix !== '>' && scope?.prefix !== '#' && (search.length > 1 || !!scope?.types);
+  const searchable = level === 'root' && !isList && scope?.prefix !== '>' && scope?.prefix !== '#' && (search.length > 1 || !!scope?.types);
   const { data: found, loading: searching } = useSearchQuery<globalSearchQueriesSuggestionsQuery>(
     suggestionsQuery,
     { search: search || null, types: scope?.types ?? ['Stix-Core-Object'], orderBy: search ? '_score' : 'updated_at' },
@@ -127,9 +135,9 @@ const CommandPalette = ({ mode, keyword, current, onClose, onAskAI }: {
     onClose();
     if (path) navigate(path);
   };
-  const enter = (next: PaletteLevel) => {
+  const enter = (next: PaletteLevel, nextInput = '') => {
     setLevel(next);
-    setInput('');
+    setInput(nextInput);
     setIndex(0);
     field.current?.focus();
   };
@@ -143,6 +151,11 @@ const CommandPalette = ({ mode, keyword, current, onClose, onAskAI }: {
   };
   const resultsPath = (keyword: string) => `/dashboard/search/knowledge/${encodeURIComponent(keyword)}`;
   const openResults = () => go(resultsPath(text));
+  const openBulk = (toSearch: string[]) => go(`/dashboard/search_bulk${toSearch.length ? `?q=${encodeURIComponent(toSearch.join('\n'))}` : ''}`);
+  const askWith = (agentSlug?: string) => {
+    onClose();
+    askAI?.ask(text, agentSlug);
+  };
 
   const command = (key: string, groupName: string, icon: ReactNode, label: string, run: () => void, keys: string[] = [], sub?: string): Row => (
     { key, group: groupName, icon, label, run, keys, sub }
@@ -230,6 +243,14 @@ const CommandPalette = ({ mode, keyword, current, onClose, onAskAI }: {
         .filter((row) => matches(row.label))
         .sort((a, b) => Number(startsWord(b.label)) - Number(startsWord(a.label)));
     }
+    if (level === 'ask' && askAI) {
+      const icon = <Icon name="sparkles" size={16} />;
+      const title = text ? `Ask AI: "${text}"` : 'Type your question';
+      if (askAI.unavailable || !text || askAI.agents.length < 2) {
+        return [{ ...command('ask', 'Ask AI', icon, title, () => askWith(), text ? ['↵'] : [], askAI.unavailable), disabled: !!askAI.unavailable || !text }];
+      }
+      return askAI.agents.map((agent) => command(agent.id, title, icon, agent.name, () => askWith(agent.slug), [], agent.description));
+    }
     if (scope?.prefix === '#') {
       return nodesOf(labels?.labels).map((label) => command(
         label.id,
@@ -243,13 +264,19 @@ const CommandPalette = ({ mode, keyword, current, onClose, onAskAI }: {
     const rows: Row[] = [];
     if (isAnId(text)) rows.push(command('id', 'Search', <Icon name="arrow-right" size={16} />, 'Open this ID', () => go(`/dashboard/id/${text}`), ['↵']));
     const commandsOnly = scope?.prefix === '>';
-    // First, so that Enter searches as in any search bar.
-    if (text && !commandsOnly) rows.push(command('all', 'Search', <Icon name="search" size={16} />, `Search "${text}"`, openResults, ['↵']));
-    if (text && !scope && onAskAI) {
-      rows.push(command('ai', 'Search', <Icon name="sparkles" size={16} />, `Ask AI: "${text}"`, () => {
-        onClose();
-        onAskAI(text);
-      }));
+    const bulkRow = command('bulk', 'Search', <Icon name="list" size={16} />, `Bulk search: ${values.length} values`, () => openBulk(values));
+    if (isList && !commandsOnly) rows.push(bulkRow);
+    // First, so that Enter searches as in any search bar. Only a pasted list comes before.
+    if (text && !commandsOnly) rows.push(command('all', 'Search', <Icon name="search" size={16} />, `Search "${text}"`, openResults, isList ? [] : ['↵']));
+    if (values.length > 1 && !isList && !commandsOnly) rows.push(bulkRow);
+    if (text && !scope && !isList && askAI) {
+      const [agent, ...others] = askAI.agents;
+      const more = others.length ? () => enter('ask', text) : undefined;
+      rows.push({
+        ...command('ai', 'Search', <Icon name="sparkles" size={16} />, `Ask AI: "${text}"`, () => askWith(), more ? ['→'] : [], askAI.unavailable ?? agent?.name),
+        disabled: !!askAI.unavailable,
+        more,
+      });
     }
     if (!scope && context) {
       const groups: PivotGroup[] = [
@@ -308,7 +335,8 @@ const CommandPalette = ({ mode, keyword, current, onClose, onAskAI }: {
       commands.push(command('n-home', 'Navigation', <Icon name="house" size={16} />, 'Home', () => go('/dashboard')));
       commands.push(command('n-inbox', 'Navigation', <Icon name="inbox" size={16} />, 'Notifications', () => go('/dashboard/profile/notifications')));
       commands.push(command('n-advanced', 'Navigation', <Icon name="search" size={16} />, 'Advanced search', () => go('/dashboard/search/knowledge?classic=1')));
-      commands.push(command('n-bulk', 'Navigation', <Icon name="search" size={16} />, 'Bulk search', () => go('/dashboard/search_bulk')));
+      commands.push(command('n-bulk', 'Navigation', <Icon name="list" size={16} />, 'Bulk search', () => openBulk([])));
+      if (askAI) commands.push({ ...command('n-ask', 'Navigation', <Icon name="sparkles" size={16} />, 'Ask AI', () => enter('ask')), opens: true });
       commands.push(command('n-files', 'Navigation', <Icon name="file-text" size={16} />, 'Search in files', () => go(`/dashboard/search/files${text ? `/${encodeURIComponent(text)}` : ''}`)));
       rows.push(...commands.filter((row) => matches(row.label, row.group)));
       pages.slice(0, 5).forEach((page) => rows.push(command(`p-${page.path}`, 'Pages', <Icon name="arrow-right" size={16} />, page.label, () => go(page.path), [], page.parents.join(' / '))));
@@ -347,6 +375,17 @@ const CommandPalette = ({ mode, keyword, current, onClose, onAskAI }: {
       enter('root');
     }
   };
+  const run = (row: Row | undefined) => {
+    if (row && !row.disabled) row.run();
+  };
+  const onPaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = event.clipboardData.getData('text');
+    if (!/[\r\n]/.test(pasted.trim())) return;
+    event.preventDefault();
+    const { selectionStart, selectionEnd } = event.currentTarget;
+    setInput(input.slice(0, selectionStart ?? input.length) + joinLines(pasted) + input.slice(selectionEnd ?? input.length));
+    setIndex(0);
+  };
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
     const handle = (action: () => void) => {
@@ -357,8 +396,8 @@ const CommandPalette = ({ mode, keyword, current, onClose, onAskAI }: {
     if (event.key === 'ArrowDown') handle(() => setIndex((active + 1) % Math.max(rows.length, 1)));
     else if (event.key === 'ArrowUp') handle(() => setIndex((active - 1 + rows.length) % Math.max(rows.length, 1)));
     else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && text) handle(openResults);
-    else if (event.key === 'Enter') handle(() => rows[active]?.run());
-    else if (event.key === 'ArrowRight' && rows[active]?.opens && event.currentTarget.selectionStart === input.length) handle(() => rows[active].run());
+    else if (event.key === 'Enter') handle(() => run(rows[active]));
+    else if (event.key === 'ArrowRight' && (rows[active]?.more || rows[active]?.opens) && event.currentTarget.selectionStart === input.length) handle(rows[active].more ?? rows[active].run);
     else if (event.key === 'Backspace' && !input) handle(up);
     else if (event.key === 'Escape' && input) handle(() => setInput(''));
     else if (event.key === 'Escape') handle(level === 'root' ? onClose : up);
@@ -366,14 +405,16 @@ const CommandPalette = ({ mode, keyword, current, onClose, onAskAI }: {
   };
 
   const chip = [
-    context && level !== 'case' && level !== 'dashboard' && level !== 'report' ? context.name : null,
+    context && level !== 'ask' && level !== 'case' && level !== 'dashboard' && level !== 'report' ? context.name : null,
     level === 'pivot' && group ? capitalize(verb(group.type, group.outgoing)) : null,
     isCreate ? `New ${CREATE_LABEL[level]}` : null,
     level === 'report-target' ? 'Add to report' : null,
+    level === 'ask' ? 'Ask AI' : null,
     scope ? scope.label : null,
   ].filter(Boolean).join(' › ');
   let placeholder = 'Search or run a command...';
   if (isCreate) placeholder = 'Name...';
+  else if (level === 'ask') placeholder = 'Ask your question...';
   else if (level === 'pivot') placeholder = 'Filter...';
   else if (context) placeholder = `Search, or act on ${context.name}...`;
   const waiting = (searchable && (searching || search !== text)) || (level === 'pivot' && groupLoading);
@@ -398,6 +439,7 @@ const CommandPalette = ({ mode, keyword, current, onClose, onAskAI }: {
             setIndex(0);
           }}
           onKeyDown={onKeyDown}
+          onPaste={onPaste}
         />
         <Kbd>Esc</Kbd>
       </div>
@@ -429,10 +471,11 @@ const CommandPalette = ({ mode, keyword, current, onClose, onAskAI }: {
                 id={`gs-row-${i}`}
                 role="option"
                 aria-selected={i === active}
+                aria-disabled={row.disabled}
                 tabIndex={-1}
                 className={`gs-row ${i === active ? 'on' : ''}`}
                 onMouseMove={({ movementX, movementY }) => (movementX || movementY) && i !== active && setIndex(i)}
-                onClick={row.run}
+                onClick={() => run(row)}
               >
                 {row.icon}
                 <span className="gs-grow gs-ellipsis">{row.label}</span>
@@ -446,7 +489,15 @@ const CommandPalette = ({ mode, keyword, current, onClose, onAskAI }: {
         </div>
         <div className="gs-palette-foot">
           <span>↑ ↓ Navigate · ↵ Select · → Open group · ⌫ {level === 'root' ? 'Clear context' : 'Back'}</span>
-          {waiting && rows.length > 0 && <span>Searching...</span>}
+          <span className="gs-foot-actions">
+            {waiting && rows.length > 0 && <span>Searching...</span>}
+            {level === 'root' && askAI && (
+              <Button size="sm" priority="tertiary" onClick={() => enter('ask', scope ? '' : text)}>Ask AI</Button>
+            )}
+            {level === 'root' && (
+              <Button size="sm" priority="tertiary" onClick={() => openBulk(scope?.prefix === '>' ? [] : values)}>Bulk search</Button>
+            )}
+          </span>
         </div>
       </div>
     </div>

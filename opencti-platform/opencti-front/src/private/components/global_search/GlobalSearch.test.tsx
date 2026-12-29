@@ -5,7 +5,7 @@ import testRender from '../../../utils/tests/test-render';
 import GlobalSearch from './GlobalSearch';
 import { recordVisit } from './visitHistory';
 
-const ai = { enterprise: true, enabled: true, fullyActive: true, agents: false };
+const ai = { enterprise: true, enabled: true, configured: true, fullyActive: true, agents: false };
 const apt28 = { id: 'apt28', entity_type: 'Intrusion-Set', representative: { main: 'APT28' } };
 const mockNavigate = vi.fn();
 vi.mock('react-router', async (importOriginal) => ({
@@ -23,13 +23,15 @@ vi.mock('../../../relay/environment', async (importOriginal) => ({
   }),
 }));
 vi.mock('../../../utils/hooks/useEnterpriseEdition', () => ({ default: () => ai.enterprise }));
-vi.mock('../../../utils/hooks/useAI', () => ({ default: () => ({ enabled: ai.enabled, configured: true, fullyActive: ai.fullyActive }) }));
+vi.mock('../../../utils/hooks/useAI', () => ({ default: () => ({ enabled: ai.enabled, configured: ai.configured, fullyActive: ai.fullyActive }) }));
 vi.mock('../../../utils/hooks/useAppData', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../utils/hooks/useAppData')>()),
   useComputeLink: () => ({ id }: { id: string }) => `/dashboard/id/${id}`,
 }));
 vi.mock('../chatbox/ChatbotContext', () => ({ useChatbot: () => ({ xtmOneConfigured: ai.agents }) }));
-vi.mock('../../../utils/ai/agentApi', () => ({ fetchAgentsForIntent: () => Promise.resolve([{ slug: 'nlq-agent' }]) }));
+vi.mock('../../../utils/ai/agentApi', () => ({
+  fetchAgentsForIntent: () => Promise.resolve([{ id: '1', slug: 'nlq-agent', name: 'Search agent' }, { id: '2', slug: 'other-agent', name: 'Other agent' }]),
+}));
 vi.mock('../nav/useNavSearch', () => ({ default: () => [] }));
 
 const setup = () => {
@@ -43,7 +45,7 @@ describe('GlobalSearch', () => {
   beforeEach(() => {
     mockNavigate.mockClear();
     localStorage.clear();
-    Object.assign(ai, { enterprise: true, enabled: true, fullyActive: true, agents: false });
+    Object.assign(ai, { enterprise: true, enabled: true, configured: true, fullyActive: true, agents: false });
   });
 
   it('opens and closes with Ctrl K, and with the search shortcut', () => {
@@ -95,6 +97,34 @@ describe('GlobalSearch', () => {
     expect(screen.getByText('No longer available')).toBeInTheDocument();
   });
 
+  describe('bulk search', () => {
+    it('comes first for a pasted list, with its values', async () => {
+      const { user } = setup();
+      open();
+      await user.click(screen.getByRole('combobox'));
+      await user.paste('1.2.3.4\nevil.com\n');
+      expect(screen.getAllByRole('option')[0]).toHaveTextContent('Bulk search: 2 values');
+      await user.keyboard('{Enter}');
+      expect(mockNavigate).toHaveBeenCalledWith(`/dashboard/search_bulk?q=${encodeURIComponent('1.2.3.4\nevil.com')}`);
+    });
+
+    it('stays behind the plain search for a sentence', async () => {
+      const { user } = setup();
+      open();
+      await user.type(screen.getByRole('combobox'), 'who targets energy, and why');
+      expect(screen.getAllByRole('option')[0]).toHaveTextContent('Search "who targets energy, and why"');
+      expect(screen.getAllByRole('option')[1]).toHaveTextContent('Bulk search: 2 values');
+    });
+
+    it('takes the typed text from its button', async () => {
+      const { user } = setup();
+      open();
+      await user.type(screen.getByRole('combobox'), 'evil.com');
+      await user.click(screen.getByRole('button', { name: 'Bulk search' }));
+      expect(mockNavigate).toHaveBeenCalledWith('/dashboard/search_bulk?q=evil.com');
+    });
+  });
+
   describe('AI search', () => {
     it('comes second, after the plain search that Enter runs', async () => {
       const { onAskAI, user } = setup();
@@ -117,12 +147,40 @@ describe('GlobalSearch', () => {
       await waitFor(() => expect(onAskAI).toHaveBeenCalledWith('energy', 'nlq-agent'));
     });
 
-    it.each([{ enterprise: false }, { enabled: false }, { agents: true, fullyActive: false }])('is not offered with %o', async (setting) => {
+    it('lets the user choose the agent', async () => {
+      ai.agents = true;
+      const { onAskAI, user } = setup();
+      open();
+      await user.type(screen.getByRole('combobox'), 'energy');
+      await user.click(screen.getByRole('button', { name: 'Ask AI' }));
+      await user.click(await screen.findByRole('option', { name: /Other agent/ }));
+      await waitFor(() => expect(onAskAI).toHaveBeenCalledWith('energy', 'other-agent'));
+    });
+
+    it.each([
+      [{ enterprise: false }, 'Enterprise Edition only'],
+      [{ configured: false }, 'AI is not set up on this platform'],
+      [{ agents: true, fullyActive: false }, 'Ask Ariane is not activated yet'],
+    ])('says why it cannot be used with %o', async (setting, reason) => {
       Object.assign(ai, setting);
+      const { onAskAI, user } = setup();
+      open();
+      await user.type(screen.getByRole('combobox'), 'energy');
+      const option = screen.getByRole('option', { name: /Ask AI/ });
+      expect(option).toHaveTextContent(reason);
+      expect(option).toHaveAttribute('aria-disabled', 'true');
+      await user.click(option);
+      expect(onAskAI).not.toHaveBeenCalled();
+      expect(screen.getByRole('combobox')).toBeInTheDocument();
+    });
+
+    it('is hidden when an administrator turned AI off', async () => {
+      ai.enabled = false;
       const { user } = setup();
       open();
       await user.type(screen.getByRole('combobox'), 'energy');
       expect(screen.queryByRole('option', { name: /Ask AI/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Ask AI' })).not.toBeInTheDocument();
     });
   });
 });

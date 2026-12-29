@@ -1,19 +1,15 @@
 import { HeaderGroup, Icon, IconButton, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import React, { CSSProperties, ReactElement, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
-import useAI from '../../../utils/hooks/useAI';
 import useAuth from '../../../utils/hooks/useAuth';
-import useEnterpriseEdition from '../../../utils/hooks/useEnterpriseEdition';
 import useSearchShortcut from '../../../utils/hooks/useSearchShortcut';
-import { fetchAgentsForIntent } from '../../../utils/ai/agentApi';
 import { IS_MAC, isEditable, isOverlayOpen } from '../../../utils/keyboard';
 import { matchesSearchShortcut } from '../../../utils/searchShortcut';
-import { useChatbot } from '../chatbox/ChatbotContext';
-import { NLQ_INTENT } from '../common/ai/AINLQ';
 import CommandPalette, { PaletteLevel } from './CommandPalette';
 import { entityQuery } from './globalSearchQueries';
 import { Kbd, toRef, useLatest, useSearchQuery } from './globalSearchKit';
 import HistoryPanel from './HistoryPanel';
+import useAskAI from './useAskAI';
 import { openHistoryOf, pageLabelOf, recordVisit } from './visitHistory';
 import type { globalSearchQueriesEntityQuery } from './__generated__/globalSearchQueriesEntityQuery.graphql';
 
@@ -129,15 +125,7 @@ const GlobalSearch = ({ keyword, onAskAI, asking, style }: GlobalSearchProps) =>
     };
   }, []);
 
-  const isEnterpriseEdition = useEnterpriseEdition();
-  const { enabled, configured, fullyActive } = useAI();
-  const withAgents = useChatbot().xtmOneConfigured === true;
-  const canAsk = isEnterpriseEdition && enabled && configured && (!withAgents || fullyActive);
-  const ask = async (question: string) => {
-    const [agent] = withAgents ? await fetchAgentsForIntent(NLQ_INTENT) : [];
-    onAskAI(question, agent?.slug);
-  };
-
+  const askAI = useAskAI(onAskAI, !!palette);
   const index = historyIndex();
   return (
     <>
@@ -161,7 +149,7 @@ const GlobalSearch = ({ keyword, onAskAI, asking, style }: GlobalSearchProps) =>
             keyword={keyword}
             current={current}
             onClose={() => setPalette(null)}
-            onAskAI={canAsk ? ask : undefined}
+            askAI={askAI}
           />
         ) : (
           <button type="button" className="gs-search" onClick={() => setPalette('root')}>
