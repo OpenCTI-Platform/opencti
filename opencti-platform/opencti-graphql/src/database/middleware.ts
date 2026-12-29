@@ -2564,11 +2564,23 @@ type MergeEntitiesDependency = {
   [INTERNAL_FROM_FIELD]: MergeEntityDependency[];
   [INTERNAL_TO_FIELD]: MergeEntityDependency[];
 };
+interface MergeDependenciesOptions {
+  incomingFromIds?: string[];
+}
+// One batch per query: without origins, a single unrestricted one; with an empty list, none.
+const buildIncomingOriginBatches = (incomingFromIds?: string[]) => {
+  if (!incomingFromIds) {
+    return [undefined];
+  }
+  return R.splitEvery(ES_MAX_PAGINATION, R.uniq(incomingFromIds));
+};
 const loadMergeEntitiesDependencies = async (
   context: AuthContext,
   user: AuthUser,
   entityIds: string[],
+  opts?: MergeDependenciesOptions,
 ): Promise<MergeEntitiesDependency> => {
+  const incomingOriginBatches = buildIncomingOriginBatches(opts?.incomingFromIds);
   const data: MergeEntitiesDependency = { [INTERNAL_FROM_FIELD]: [], [INTERNAL_TO_FIELD]: [] };
   for (let entityIndex = 0; entityIndex < entityIds.length; entityIndex += 1) {
     const entityId = entityIds[entityIndex];
@@ -2608,10 +2620,26 @@ const loadMergeEntitiesDependencies = async (
         }
       }
     };
-    const toArgs = { baseData: true, toId: entityId, callback: listToCallback };
-    await fullRelationsList(context, user, ABSTRACT_STIX_RELATIONSHIP, toArgs);
+    for (let batchIndex = 0; batchIndex < incomingOriginBatches.length; batchIndex += 1) {
+      const toArgs = { baseData: true, toId: entityId, fromId: incomingOriginBatches[batchIndex], callback: listToCallback };
+      await fullRelationsList(context, user, ABSTRACT_STIX_RELATIONSHIP, toArgs);
+    }
   }
   return data;
+};
+
+interface MergeParticipantIds {
+  sourceIds: string[];
+  targetId: string;
+}
+// Exported for direct unit testing of what a merge loads.
+export const loadSourcesAndTargetDependencies = async (context: AuthContext, user: AuthUser, participants: MergeParticipantIds) => {
+  const { sourceIds, targetId } = participants;
+  const sourcesDependencies = await loadMergeEntitiesDependencies(context, user, sourceIds);
+  // Target incoming relations only serve to detect duplicates, so only the origins of the sources can matter.
+  const incomingFromIds = sourcesDependencies[INTERNAL_TO_FIELD].map((dependency) => dependency.internal_id);
+  const targetDependencies = await loadMergeEntitiesDependencies(context, user, [targetId], { incomingFromIds });
+  return { sourcesDependencies, targetDependencies };
 };
 
 export const mergeEntities = async (
@@ -2674,8 +2702,8 @@ export const mergeEntities = async (
       });
     });
     const sources = R.uniqBy((s) => s.internal_id, sourceEntityIds.map((id) => sourcesByIds.get(id)).filter(isNotEmptyField));
-    const sourcesDependencies = await loadMergeEntitiesDependencies(context, SYSTEM_USER, sources.map((s) => s.internal_id));
-    const targetDependencies = await loadMergeEntitiesDependencies(context, SYSTEM_USER, [initialInstance.internal_id]);
+    const participants = { sourceIds: sources.map((s) => s.internal_id), targetId: initialInstance.internal_id };
+    const { sourcesDependencies, targetDependencies } = await loadSourcesAndTargetDependencies(context, SYSTEM_USER, participants);
     // - TRANSACTION PART
     lock.signal.throwIfAborted();
     await mergeEntitiesRaw(context, user, target, sources, targetDependencies, sourcesDependencies, opts);
