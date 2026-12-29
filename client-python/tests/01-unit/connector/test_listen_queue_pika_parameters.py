@@ -25,8 +25,9 @@ def test_listen_queue_accepts_the_largest_message_the_broker_can_send():
         listen_queue.exit_event.set()
         raise ConnectionError("stop after first attempt")
 
-    with patch("pika.BlockingConnection", side_effect=capture_and_stop), patch(
-        "time.sleep"
+    with (
+        patch("pika.BlockingConnection", side_effect=capture_and_stop),
+        patch("time.sleep"),
     ):
         listen_queue.run()
 
