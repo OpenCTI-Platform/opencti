@@ -606,7 +606,13 @@ export const draftWorkspaceDeleteRelation = async (context: AuthContext, user: A
   return notify(BUS_TOPICS[ENTITY_TYPE_DRAFT_WORKSPACE].EDIT_TOPIC, draftUpdated, executionUser);
 };
 
+// Managing access needs a dedicated capability, checked by draftWorkspaceEditAuthorizedMembers only
+const DRAFT_ACCESS_KEYS = ['restricted_members', 'authorized_authorities'];
+
 export const draftWorkspaceEditField = async (context: AuthContext, user: AuthUser, draftId: string, input: EditInput[]) => {
+  if (input.some((i) => DRAFT_ACCESS_KEYS.includes(i.key))) {
+    throw ForbiddenAccess('The draft members can only change through the authorized members edition');
+  }
   const executionContext = bypassDraftContext(context);
   const executionUser = executionContext.user ?? user;
   await checkAndReturnDraft(executionContext, executionUser, draftId);
