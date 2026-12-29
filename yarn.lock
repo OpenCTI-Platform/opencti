@@ -9591,13 +9591,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"agent-base@npm:9.0.0":
-  version: 9.0.0
-  resolution: "agent-base@npm:9.0.0"
-  checksum: 10c0/0274cd9a2a0ee78e3fbe0e80e7e0c41df27102466f7f7b3a67c045bb4c00fc517ce0496de3045b55f5eeec1a0e77d9d0a9b9320b0362bfe61e0c9e6d7ebaee76
-  languageName: node
-  linkType: hard
-
 "agent-base@npm:9.0.1":
   version: 9.0.1
   resolution: "agent-base@npm:9.0.1"
@@ -14810,14 +14803,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"https-proxy-agent@npm:9.1.0":
-  version: 9.1.0
-  resolution: "https-proxy-agent@npm:9.1.0"
+"https-proxy-agent@npm:9.1.1":
+  version: 9.1.1
+  resolution: "https-proxy-agent@npm:9.1.1"
   dependencies:
-    agent-base: "npm:9.0.0"
+    agent-base: "npm:9.0.1"
     debug: "npm:^4.3.4"
-    proxy-agent-negotiate: "npm:1.1.0"
-  checksum: 10c0/95ca9504944e0b6d214f9da0b4d747512bf79187b4c6f69db667049bdcc43e2b67c7932ad2c4bd6952e99e83de9a7d42dafff63672d7898da297b2736f4b42bd
+    proxy-agent-negotiate: "npm:1.1.1"
+  checksum: 10c0/042dd26fbc51d3eb84c09201e92e4480d6f97a9e70aa0a29947fccb17a0f3569b486a07f5e434f99fe929e1b57d09f289f58ac67482919a387809419c61d4627
   languageName: node
   linkType: hard
 
@@ -18887,7 +18880,7 @@ __metadata:
     graphql-ws: "npm:6.5.0"
     helmet: "npm:9.0.0"
     http-proxy-agent: "npm:9.1.1"
-    https-proxy-agent: "npm:9.1.0"
+    https-proxy-agent: "npm:9.1.1"
     ioredis: "npm:6.2.0"
     ipaddr.js: "npm:2.5.0"
     jiti: "npm:2.7.0"
@@ -20140,18 +20133,6 @@ __metadata:
     forwarded: "npm:0.2.0"
     ipaddr.js: "npm:1.9.1"
   checksum: 10c0/58398f36e5b1f72b1011ca21844c0c41a9a3b6f2f0d101bcdb19abb3f3dd9626b27a96e53da777ded901eb67faed0304a4bc1d435b235e436f66f8e5e1fe1f5e
-  languageName: node
-  linkType: hard
-
-"proxy-agent-negotiate@npm:1.1.0":
-  version: 1.1.0
-  resolution: "proxy-agent-negotiate@npm:1.1.0"
-  peerDependencies:
-    kerberos: ^2.0.0
-  peerDependenciesMeta:
-    kerberos:
-      optional: true
-  checksum: 10c0/e1c89e46b739a790335555c8182ed919f6fa16ca244cd4c01a9806a1c471af785b3beff8bd8a891422bedfffb0f43115333d98ad426f9bc82e7cd20c6a15ceb0
   languageName: node
   linkType: hard
 
