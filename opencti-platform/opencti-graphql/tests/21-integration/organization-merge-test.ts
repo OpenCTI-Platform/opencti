@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ADMIN_USER, testContext } from '../../../utils/testQuery';
-import { addOrganization } from '../../../../src/modules/organization/organization-domain';
-import { addIntrusionSet } from '../../../../src/domain/intrusionSet';
-import { stixObjectMerge } from '../../../../src/domain/stix';
-import { createRelation, deleteElementById, storeLoadByIdWithRefs } from '../../../../src/database/middleware';
-import { fullRelationsList } from '../../../../src/database/middleware-loader';
-import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../../src/modules/organization/organization-types';
-import { ENTITY_TYPE_INTRUSION_SET } from '../../../../src/schema/stixDomainObject';
-import { RELATION_TARGETS } from '../../../../src/schema/stixCoreRelationship';
-import type { BasicStoreEntity, BasicStoreRelation, StoreObject } from '../../../../src/types/store';
+import { ADMIN_USER, testContext } from '../utils/testQuery';
+import { addOrganization } from '../../src/modules/organization/organization-domain';
+import { addIntrusionSet } from '../../src/domain/intrusionSet';
+import { stixObjectMerge } from '../../src/domain/stix';
+import { createRelation, deleteElementById, storeLoadByIdWithRefs } from '../../src/database/middleware';
+import { fullRelationsList, storeLoadById } from '../../src/database/middleware-loader';
+import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../src/modules/organization/organization-types';
+import { ENTITY_TYPE_INTRUSION_SET } from '../../src/schema/stixDomainObject';
+import { RELATION_TARGETS } from '../../src/schema/stixCoreRelationship';
+import type { BasicStoreEntity, BasicStoreRelation, StoreObject } from '../../src/types/store';
 
 interface SharingRefs {
   objectOrganization?: BasicStoreEntity[];
@@ -49,7 +49,12 @@ describe('Organization merge', () => {
     for (const intrusionSet of [onBoth, onTarget, onSource]) {
       await deleteElementById(testContext, ADMIN_USER, intrusionSet.id, ENTITY_TYPE_INTRUSION_SET);
     }
-    await deleteElementById(testContext, ADMIN_USER, target.id, ENTITY_TYPE_IDENTITY_ORGANIZATION);
+    // The source only remains when the merge failed
+    for (const organization of [target, source]) {
+      if (await storeLoadById(testContext, ADMIN_USER, organization.id, ENTITY_TYPE_IDENTITY_ORGANIZATION)) {
+        await deleteElementById(testContext, ADMIN_USER, organization.id, ENTITY_TYPE_IDENTITY_ORGANIZATION);
+      }
+    }
   });
 
   it('moves relationships and sharing to the target without duplicating them', async () => {
