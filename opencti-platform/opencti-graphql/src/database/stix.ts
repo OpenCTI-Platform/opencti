@@ -1347,12 +1347,6 @@ export const checkStixCoreRelationshipMapping = (fromType: string, toType: strin
   return R.includes(relationshipType, targetRelations);
 };
 
-// Relationships that can't be created anymore but can still exist in data: they must remain convertible to STIX,
-// at least for their deletion to be published.
-const REMOVED_RELATIONSHIPS = [
-  `${ENTITY_TYPE_INTRUSION_SET}_${RELATION_ATTRIBUTED_TO}_${ENTITY_TYPE_CAMPAIGN}`,
-];
-
 export const isRelationBuiltin = (instance: StoreRelation): boolean => {
   if (isInternalRelationship(instance.entity_type) || isStixRefRelationship(instance.entity_type)) {
     return false;
@@ -1362,9 +1356,6 @@ export const isRelationBuiltin = (instance: StoreRelation): boolean => {
     return true;
   }
   if (instance.entity_type === RELATION_REVOKED_BY) {
-    return false;
-  }
-  if (REMOVED_RELATIONSHIPS.includes(`${instance.fromType}_${instance.entity_type}_${instance.toType}`)) {
     return false;
   }
   // Well-define relationship type check

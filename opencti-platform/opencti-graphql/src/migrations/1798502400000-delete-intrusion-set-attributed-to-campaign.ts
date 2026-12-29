@@ -2,6 +2,7 @@ import { logMigration } from '../config/conf';
 import { elDeleteByQueryForMigration } from '../database/engine';
 import { deleteElementById } from '../database/middleware';
 import { fullRelationsList } from '../database/middleware-loader';
+import { REL_EXTENDED, stixCoreRelationshipsMapping } from '../database/stix';
 import { READ_INDEX_DRAFT_OBJECTS } from '../database/utils';
 import { DRAFT_OPERATION_DELETE, DRAFT_OPERATION_DELETE_LINKED } from '../modules/draftWorkspace/draftOperations';
 import { ENTITY_TYPE_CAMPAIGN, ENTITY_TYPE_INTRUSION_SET } from '../schema/stixDomainObject';
@@ -57,11 +58,22 @@ const deleteLive = async () => {
   }
 };
 
+// The relationship is not in the schema anymore, but publishing its deletion converts it to STIX, which requires it.
+const withRemovedRelationshipDeclared = async (callback: () => Promise<void>) => {
+  const key = `${ENTITY_TYPE_INTRUSION_SET}_${ENTITY_TYPE_CAMPAIGN}`;
+  stixCoreRelationshipsMapping[key] = [{ name: RELATION_ATTRIBUTED_TO, type: REL_EXTENDED }];
+  try {
+    await callback();
+  } finally {
+    delete stixCoreRelationshipsMapping[key];
+  }
+};
+
 // STIX only defines "Campaign attributed to Intrusion Set", the opposite direction is no longer allowed.
 export const up = async (next: () => void) => {
   logMigration.info(`${message} > started`);
   await deleteInDrafts();
-  await deleteLive();
+  await withRemovedRelationshipDeclared(deleteLive);
   // A draft keeps a marker of what it deletes: validating it would replay the deletion of a relationship that no longer exists
   await elDeleteByQueryForMigration(`${message} > cleaning drafts`, [READ_INDEX_DRAFT_OBJECTS], {
     query: {

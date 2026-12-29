@@ -3,17 +3,20 @@ import { up } from '../../../src/migrations/1798502400000-delete-intrusion-set-a
 import { elDeleteByQueryForMigration } from '../../../src/database/engine';
 import { deleteElementById } from '../../../src/database/middleware';
 import { fullRelationsList } from '../../../src/database/middleware-loader';
+import { checkStixCoreRelationshipMapping, isRelationBuiltin } from '../../../src/database/stix';
+import type { StoreRelation } from '../../../src/types/store';
 import { READ_INDEX_DRAFT_OBJECTS } from '../../../src/database/utils';
 
 vi.mock('../../../src/config/conf', async (importOriginal) => ({
   ...await importOriginal<any>(),
   logMigration: { info: vi.fn() },
 }));
-vi.mock('../../../src/utils/access', () => ({
+vi.mock('../../../src/utils/access', async (importOriginal) => ({
+  ...await importOriginal<any>(),
   SYSTEM_USER: {},
   executionContext: vi.fn((source: string, _user?: unknown, draftContext?: string) => ({ source, draft_context: draftContext })),
 }));
-vi.mock('../../../src/database/engine', () => ({ elDeleteByQueryForMigration: vi.fn() }));
+vi.mock('../../../src/database/engine', async (importOriginal) => ({ ...await importOriginal<any>(), elDeleteByQueryForMigration: vi.fn() }));
 vi.mock('../../../src/database/middleware-loader', () => ({ fullRelationsList: vi.fn() }));
 vi.mock('../../../src/database/middleware', () => ({ deleteElementById: vi.fn() }));
 
@@ -42,6 +45,18 @@ describe('Migration: delete "Intrusion Set attributed to Campaign" relationships
       [undefined, 'rel-2', 'attributed-to', { forceDelete: true }],
     ]);
     expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it('should be able to publish the deletion, without allowing the relationship anymore afterwards', async () => {
+    givenRelations([{ internal_id: 'rel-1' }], []);
+    const relation = { entity_type: 'attributed-to', fromType: 'Intrusion-Set', toType: 'Campaign' } as StoreRelation;
+    // Publishing the deletion event converts the relationship to STIX
+    vi.mocked(deleteElementById).mockImplementation(async () => isRelationBuiltin(relation) as any);
+
+    await up(vi.fn());
+
+    expect(deleteElementById).toHaveBeenCalledTimes(1);
+    expect(checkStixCoreRelationshipMapping('Intrusion-Set', 'Campaign', 'attributed-to')).toBe(false);
   });
 
   it('should delete the relationships of drafts in their draft, before the live ones', async () => {
