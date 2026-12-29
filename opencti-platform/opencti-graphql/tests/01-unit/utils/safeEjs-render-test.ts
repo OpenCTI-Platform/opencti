@@ -45,6 +45,16 @@ describe('template program validation', () => {
     expect(() => safeRender('<% const o = { async [await key]() {} }; %>', { key: 'name' })).toThrow(VerifierParsingError);
   });
 
+  it('hands control back in asynchronous blocks and keeps synchronous functions synchronous', async () => {
+    let yields = 0;
+    const yieldMethod = async () => {
+      yields += 1;
+    };
+    const template = '<% let sum = 0; for (const i of [1, 2, 3]) { sum += i; } const twice = (n) => { return n * 2; }; %><%= twice(sum) %>';
+    await expect(safeRender(template, {}, { async: true, yieldMethod })).resolves.toBe('12');
+    expect(yields).toBe(3);
+  });
+
   it('evaluates class field initializers outside the enclosing async function, but not their computed names', async () => {
     const options = { async: true };
     expect(() => safeRender('<% class Item { name = await (1); } %>', {}, options)).toThrow(VerifierParsingError);

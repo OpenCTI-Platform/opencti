@@ -31,8 +31,8 @@ const executeRequest = async (request: WorkerRequest) => {
   const data = useJsonMapperHelpers ? withJsonMapperHelpers(request.data, hostCall) : request.data;
 
   // useJsonEscape wins if both are set
-  const plainTextEscape = usePlainTextEscape ? 'plainText' : undefined;
-  const safeEjsOptions: SafeRenderOptions = { ...options, escapeAs: useJsonEscape ? 'json' : plainTextEscape };
+  const fallbackEscape = usePlainTextEscape ? 'plainText' : options?.escapeAs;
+  const safeEjsOptions: SafeRenderOptions = { ...options, escapeAs: useJsonEscape ? 'json' : fallbackEscape };
 
   // Use the core logic from safeEjs (await in case it returns a Promise)
   try {
