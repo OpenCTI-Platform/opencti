@@ -52,8 +52,8 @@ const deleteLive = async () => {
   const relations = await fullRelationsList<BasicStoreRelation>(context, SYSTEM_USER, RELATION_ATTRIBUTED_TO, relationsToDelete);
   for (let index = 0; index < relations.length; index += 1) {
     // Deleted through the middleware to publish the events (streams, rules) and to clean what points to the relationship.
-    // Permanent deletion: a relationship restored from the trash would be invalid.
-    await deleteElementById(context, SYSTEM_USER, relations[index].internal_id, RELATION_ATTRIBUTED_TO, { forceDelete: true });
+    // Moved to the trash for users to see what has been removed. They can't be restored.
+    await deleteElementById(context, SYSTEM_USER, relations[index].internal_id, RELATION_ATTRIBUTED_TO);
     logMigration.info(`${message} > ${index + 1}/${relations.length} deleted`);
   }
 };

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { up } from '../../../src/migrations/1798502400000-delete-intrusion-set-attributed-to-campaign';
+import { up } from '../../../src/migrations/1798502400001-delete-intrusion-set-attributed-to-campaign';
 import { elDeleteByQueryForMigration } from '../../../src/database/engine';
 import { deleteElementById } from '../../../src/database/middleware';
 import { fullRelationsList } from '../../../src/database/middleware-loader';
@@ -31,7 +31,7 @@ const deletions = () => vi.mocked(deleteElementById).mock.calls.map(([context, ,
 describe('Migration: delete "Intrusion Set attributed to Campaign" relationships', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('should permanently delete each live relationship in this direction only', async () => {
+  it('should move to the trash each live relationship in this direction only', async () => {
     givenRelations([{ internal_id: 'rel-1' }, { internal_id: 'rel-2' }], []);
     const next = vi.fn();
 
@@ -41,8 +41,8 @@ describe('Migration: delete "Intrusion Set attributed to Campaign" relationships
       ['attributed-to', { fromTypes: ['Intrusion-Set'], toTypes: ['Campaign'] }],
     );
     expect(deletions()).toEqual([
-      [undefined, 'rel-1', 'attributed-to', { forceDelete: true }],
-      [undefined, 'rel-2', 'attributed-to', { forceDelete: true }],
+      [undefined, 'rel-1', 'attributed-to', undefined],
+      [undefined, 'rel-2', 'attributed-to', undefined],
     ]);
     expect(next).toHaveBeenCalledTimes(1);
   });
@@ -75,7 +75,7 @@ describe('Migration: delete "Intrusion Set attributed to Campaign" relationships
       ['draft-1', 'rel-created', 'attributed-to', undefined],
       ['draft-2', 'rel-live', 'attributed-to', undefined],
       ['draft-2', 'rel-linked', 'attributed-to', undefined],
-      [undefined, 'rel-live', 'attributed-to', { forceDelete: true }],
+      [undefined, 'rel-live', 'attributed-to', undefined],
     ]);
   });
 

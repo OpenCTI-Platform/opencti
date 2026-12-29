@@ -20,6 +20,8 @@ import { extractRepresentative } from '../../database/entity-representative';
 import { isStixSightingRelationship } from '../../schema/stixSightingRelationship';
 import { lockResources } from '../../lock/master-lock';
 import { RULE_PREFIX } from '../../schema/general';
+import { RELATION_ATTRIBUTED_TO } from '../../schema/stixCoreRelationship';
+import { ENTITY_TYPE_CAMPAIGN, ENTITY_TYPE_INTRUSION_SET } from '../../schema/stixDomainObject';
 import { createRuleContent } from '../../rules/rules-utils';
 import { controlUserRestrictDeleteAgainstElement } from '../../utils/access';
 
@@ -104,6 +106,12 @@ const resolveEntitiesToRestore = async (context: AuthContext, user: AuthUser, de
   // check that we have main elements and all relationships in trash index
   if (!mainElementToRestore || deletedElements.length !== deleted_elements.length) {
     throw FunctionalError('Cannot restore from DeleteOperation: one or more deleted elements not found.', { id: deleteOperation.id });
+  }
+
+  // Deleted by a migration, the trash only keeps track of them
+  const { entity_type, fromType, toType } = mainElementToRestore as BasicStoreRelation;
+  if (entity_type === RELATION_ATTRIBUTED_TO && fromType === ENTITY_TYPE_INTRUSION_SET && toType === ENTITY_TYPE_CAMPAIGN) {
+    throw FunctionalError('Cannot restore: this relationship is no more supported by the platform since it does not exist in STIX', { deleteOperationId: deleteOperation.id });
   }
 
   // check that all relationships targets (from & to) exist, either in live DB or in elementsToRestore
