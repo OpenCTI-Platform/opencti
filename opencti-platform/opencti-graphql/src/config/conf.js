@@ -689,6 +689,9 @@ export const INVESTIGATION_FROM_SELECTION_FEATURE_FLAG = 'INVESTIGATION_FROM_SEL
 // (use isFeatureEnabled(DATATABLE_COLUMNS_FEATURE_FLAG) to check activation)
 export const DATATABLE_COLUMNS_FEATURE_FLAG = 'DATATABLE_COLUMNS';
 
+// Top bar search as a command palette, navigation history and new search results (front end only, checked with isFeatureEnable)
+export const COMMAND_PALETTE_FEATURE_FLAG = 'COMMAND_PALETTE';
+
 export const REDIS_PREFIX = nconf.get('redis:namespace') ? `${nconf.get('redis:namespace')}:` : '';
 export const TOPIC_PREFIX = `${REDIS_PREFIX}_OPENCTI_DATA_`;
 export const TOPIC_CONTEXT_PREFIX = `${REDIS_PREFIX}_OPENCTI_CONTEXT_`;

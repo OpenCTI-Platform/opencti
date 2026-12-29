@@ -31,6 +31,8 @@ import { newsFeedEntry, notificationCenterEntry, profileEntry } from '../profile
 import useVisibleEntries from '../common/menus/useVisibleEntries';
 import { ariaKeyShortcuts, formatSearchShortcut, TOP_BAR_SEARCH_ID } from '../../../utils/searchShortcut';
 import useFocusSearchShortcut from './useFocusSearchShortcut';
+import useHelper from '../../../utils/hooks/useHelper';
+import GlobalSearch from '../global_search/GlobalSearch';
 import { CGUStatus } from '../settings/ExperienceFieldPatch';
 import { useSettingsMessagesBannerHeight } from '../settings/settings_messages/SettingsMessagesBanner';
 import useTopBanner from '../../../utils/hooks/useTopBanner';
@@ -92,6 +94,8 @@ const TopBarComponent: FunctionComponent<TopBarProps> = ({
   const visibleIcons = useVisibleEntries([notificationCenterEntry, newsFeedEntry]);
   const searchShortcut = useFocusSearchShortcut();
   const hasKnowledgeAccess = useGranted([KNOWLEDGE]);
+  const { isFeatureEnable } = useHelper();
+  const showCommandPalette = isFeatureEnable('COMMAND_PALETTE') && hasKnowledgeAccess;
   const showAiCluster = hasKnowledgeAccess
     && filigran_chatbot_ai_cgu_status !== CGUStatus.disabled;
   const settingsMessagesBannerHeight = useSettingsMessagesBannerHeight();
@@ -232,6 +236,7 @@ const TopBarComponent: FunctionComponent<TopBarProps> = ({
   };
 
   const appBarGradient = getAppTopBarGradient();
+  const searchStyle = { minWidth: TOP_BAR_SEARCH_MIN_WIDTH, maxWidth: TOP_BAR_SEARCH_MAX_WIDTH };
 
   return (
     // Radix tooltips need a provider in scope; scoped to this bar, not the whole app.
@@ -249,30 +254,31 @@ const TopBarComponent: FunctionComponent<TopBarProps> = ({
           '--gradient-default': `linear-gradient(90deg, ${appBarGradient.start} 0%, ${appBarGradient.end} 100%)`,
         } as React.CSSProperties}
       >
-        <HeaderGroup
-          // `grow` caps below this bar's ceiling — see fds-migration/LIBRARY-FEEDBACK.md #17.
-          // NOT `HeaderSearch` (LIBRARY-FEEDBACK.md #54) — see fds-migration/MIGRATION-DECISIONS.md#topbar-search-not-headersearch
-          grow="unbounded"
-          style={{
-            minWidth: TOP_BAR_SEARCH_MIN_WIDTH,
-            maxWidth: TOP_BAR_SEARCH_MAX_WIDTH,
-          }}
-        >
-          <SearchInput
-            onSubmit={handleSearch}
-            keyword={keyword}
-            variant="topBar"
-            // Without the knowledge capability, the field still finds the pages the user can open
-            pagesOnly={!hasKnowledgeAccess}
-            placeholder={searchShortcut
-              ? t_i18n('Type {shortcut} to search', { values: { shortcut: formatSearchShortcut(searchShortcut) } })
-              : `${t_i18n('Search the platform')}...`}
-            // Target of the shortcut, which the field announces to assistive technologies as well
-            id={TOP_BAR_SEARCH_ID}
-            aria-keyshortcuts={searchShortcut ? ariaKeyShortcuts(searchShortcut) : undefined}
-            isNLQLoading={isNLQLoading}
-          />
-        </HeaderGroup>
+        {showCommandPalette
+          ? <GlobalSearch keyword={keyword} onAskAI={nlqSearch} asking={isNLQLoading} style={searchStyle} />
+          : (
+              <HeaderGroup
+              // `grow` caps below this bar's ceiling — see fds-migration/LIBRARY-FEEDBACK.md #17.
+              // NOT `HeaderSearch` (LIBRARY-FEEDBACK.md #54) — see fds-migration/MIGRATION-DECISIONS.md#topbar-search-not-headersearch
+                grow="unbounded"
+                style={searchStyle}
+              >
+                <SearchInput
+                  onSubmit={handleSearch}
+                  keyword={keyword}
+                  variant="topBar"
+                  // Without the knowledge capability, the field still finds the pages the user can open
+                  pagesOnly={!hasKnowledgeAccess}
+                  placeholder={searchShortcut
+                    ? t_i18n('Type {shortcut} to search', { values: { shortcut: formatSearchShortcut(searchShortcut) } })
+                    : `${t_i18n('Search the platform')}...`}
+                  // Target of the shortcut, which the field announces to assistive technologies as well
+                  id={TOP_BAR_SEARCH_ID}
+                  aria-keyshortcuts={searchShortcut ? ariaKeyShortcuts(searchShortcut) : undefined}
+                  isNLQLoading={isNLQLoading}
+                />
+              </HeaderGroup>
+            )}
         <HeaderGroup>
           <Security needs={[KNOWLEDGE]}>
             <>
