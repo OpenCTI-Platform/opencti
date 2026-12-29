@@ -3,7 +3,8 @@ import { Checkbox, Text } from '@filigran/design-system';
 import { useTheme } from '@mui/material/styles';
 import { useFormatter } from '../../../../components/i18n';
 import type { Theme } from '../../../../components/Theme';
-import { ConfigPresetForcedItems, ConfigPresetSelection, isConfigPresetItemSelected, toggleConfigPresetItem } from './configPresetSelection';
+import { ConfigPresetItemRequiredDescription } from './ConfigPresetDescription';
+import { ConfigPresetForcedItems, ConfigPresetRequiredBy, ConfigPresetSelection, isConfigPresetItemSelected, toggleConfigPresetItem } from './configPresetSelection';
 
 export interface ConfigPresetItem {
   readonly key: string;
@@ -15,6 +16,7 @@ export interface ConfigPresetItem {
 export interface ConfigPresetSelectionProps {
   selection: ConfigPresetSelection;
   forced: ConfigPresetForcedItems;
+  requiredBy: ConfigPresetRequiredBy;
   onSelectionChange: (selection: ConfigPresetSelection) => void;
 }
 
@@ -35,6 +37,7 @@ export const ConfigPresetItemRow: FunctionComponent<ConfigPresetItemRowProps> = 
   item,
   selection,
   forced,
+  requiredBy,
   onSelectionChange,
   statusSlot,
   disabled = false,
@@ -43,12 +46,15 @@ export const ConfigPresetItemRow: FunctionComponent<ConfigPresetItemRowProps> = 
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const isForced = (forced[typeKey] ?? []).includes(item.key);
+  const requiringItems = requiredBy[typeKey]?.[item.key] ?? [];
   const tags = item.isDefault ? [t_i18n('default')] : [];
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing(1) }}>
       <Checkbox
         label={item.translatable ? t_i18n(item.label) : item.label}
-        description={description}
+        description={requiringItems.length > 0
+          ? <ConfigPresetItemRequiredDescription description={description} requiredBy={requiringItems} />
+          : description}
         checked={isForced || isConfigPresetItemSelected(selection, typeKey, item.key)}
         disabled={isForced || disabled}
         onCheckedChange={(checked) => onSelectionChange(toggleConfigPresetItem(selection, typeKey, item.key, checked === true))}

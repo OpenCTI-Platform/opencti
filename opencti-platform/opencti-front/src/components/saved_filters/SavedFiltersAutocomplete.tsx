@@ -75,8 +75,11 @@ const SavedFiltersAutocomplete = ({
             // buttons, so it stacked with their own padding and left the glyph
             // 20px short against 18px for the label. Cancelled here only.
             <div style={{ display: 'flex', flexShrink: 0, alignItems: 'center', marginRight: -8 }}>
-              {canExport && isSavedFilterSharedOutsideUsers(option.value.authorizedMembers) && (
-                <SavedFilterExportButton standardId={option.value.standard_id} />
+              {canExport && (
+                <SavedFilterExportButton
+                  standardId={option.value.standard_id}
+                  isExportable={isSavedFilterSharedOutsideUsers(option.value.authorizedMembers)}
+                />
               )}
               <Tooltip title={t_i18n('Edit this saved filter')}>
                 <IconButton

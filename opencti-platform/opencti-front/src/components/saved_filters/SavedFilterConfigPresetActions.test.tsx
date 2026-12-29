@@ -62,11 +62,23 @@ describe('SavedFilterConfigPresetActions, the export and import of saved filters
   });
 
   it('exports the saved filter as the only item of a bundle', () => {
-    testRender(<SavedFilterExportButton standardId="saved-filter--1" />);
+    testRender(<SavedFilterExportButton standardId="saved-filter--1" isExportable />);
     fireEvent.click(screen.getByRole('button', { name: 'Export this saved filter' }));
     expect(mocks.commit).toHaveBeenCalledWith(expect.objectContaining({
       variables: { selections: [{ type: 'savedFilters', items: ['saved-filter--1'] }] },
     }));
+  });
+
+  it('disables the export of a saved filter that is not shared, says why, and does not select its row', async () => {
+    const onRowClick = vi.fn();
+    const { user } = testRender(<div role="presentation" onClick={onRowClick}><SavedFilterExportButton standardId="saved-filter--1" isExportable={false} /></div>);
+    const button = screen.getByRole('button', { name: 'Export this saved filter' });
+    expect(button).toBeDisabled();
+    fireEvent.click(button.parentElement as HTMLElement);
+    expect(onRowClick).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+    await user.hover(button.parentElement as HTMLElement);
+    expect((await screen.findAllByText('Only the saved filters shared with a group, an organization or the whole platform can be exported')).length).toBeGreaterThan(0);
   });
 
   it('imports from a bundle scoped to the list, and reads the saved filters again once imported', async () => {

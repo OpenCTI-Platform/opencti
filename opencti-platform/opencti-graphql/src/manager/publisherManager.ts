@@ -21,6 +21,7 @@ import {
 } from '../modules/notifier/notifier-statics';
 import { compileTitleVariables, normalizeEmailSubject, TITLE_VARIABLES_DATA_KEY } from '../modules/notifier/notifier-title-variables';
 import { type BasicStoreEntityNotifier, ENTITY_TYPE_NOTIFIER } from '../modules/notifier/notifier-types';
+import { normalizeWebhookHeaderName, normalizeWebhookVerb } from '../modules/notifier/notifier-webhook';
 import { ENTITY_TYPE_SETTINGS, ENTITY_TYPE_USER } from '../schema/internalObject';
 import { ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
 import type { StoreMarkingDefinition } from '../types/store';
@@ -270,10 +271,6 @@ export async function handleSimplifiedEmailNotification(
   }
 }
 
-// Header names are typed by users, often copied from a curl command ("Authorization:"),
-// node rejects such names as invalid HTTP tokens.
-export const normalizeWebhookHeaderName = (name: string) => (name ?? '').trim().replace(/:+$/, '').trim();
-
 // Values are often pasted with a trailing new line: trim them so the stored value is the one fetch sends (it strips them too).
 export const normalizeWebhookHeaders = (headers: NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE['headers'] | undefined) => {
   return (headers ?? [])
@@ -296,8 +293,7 @@ export async function handleWebhookNotification(configurationString: string | un
   const httpClientOptions: GetHttpClient = { responseType: 'json', headers: headersObject, timeout: WEBHOOK_TIMEOUT, feature: 'Webhook' };
   const httpClient = getHttpClient(httpClientOptions);
 
-  // Notifiers saved before the verb enum was fixed can hold ' DELETE'
-  await httpClient.call({ url, method: verb.trim(), params: paramsObject, data: webhookPayload });
+  await httpClient.call({ url, method: normalizeWebhookVerb(verb), params: paramsObject, data: webhookPayload });
 }
 
 export const internalProcessNotification = async (

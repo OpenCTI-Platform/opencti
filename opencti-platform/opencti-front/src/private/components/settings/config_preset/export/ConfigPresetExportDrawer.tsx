@@ -14,7 +14,14 @@ import useApiMutation from '../../../../../utils/hooks/useApiMutation';
 import useAuth from '../../../../../utils/hooks/useAuth';
 import { ConfigPresetExportDrawerQuery } from './__generated__/ConfigPresetExportDrawerQuery.graphql';
 import { ConfigPresetExportDrawerMutation } from './__generated__/ConfigPresetExportDrawerMutation.graphql';
-import { buildConfigPresetSelections, ConfigPresetSelection, getConfigPresetForcedItems, selectAllConfigPresetItems, toggleConfigPresetTypes } from '../configPresetSelection';
+import {
+  buildConfigPresetSelections,
+  ConfigPresetSelection,
+  getConfigPresetForcedItems,
+  getConfigPresetRequiredBy,
+  selectAllConfigPresetItems,
+  toggleConfigPresetTypes,
+} from '../configPresetSelection';
 import ConfigPresetExportItems from './ConfigPresetExportItems';
 import ConfigPresetSelectionAccordion from '../ConfigPresetSelectionAccordion';
 import useConfigPresetLockedTypes from '../useConfigPresetLockedTypes';
@@ -84,6 +91,7 @@ const ConfigPresetExportContent: FunctionComponent<ConfigPresetExportContentProp
   // The groups the user opened stay open when the sub-view is closed
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const forced = getConfigPresetForcedItems(types, selection);
+  const requiredBy = getConfigPresetRequiredBy(types, selection);
   const managedType = types.find((type) => type.key === managedTypeKey);
   const [commitExport, exporting] = useApiMutation<ConfigPresetExportDrawerMutation>(configPresetExportDrawerMutation);
   const selections = buildConfigPresetSelections(types, selection);
@@ -105,6 +113,7 @@ const ConfigPresetExportContent: FunctionComponent<ConfigPresetExportContentProp
         type={managedType}
         selection={selection}
         forced={forced}
+        requiredBy={requiredBy}
         onSelectionChange={setSelection}
         onBack={() => setManagedTypeKey(null)}
       />
@@ -121,6 +130,7 @@ const ConfigPresetExportContent: FunctionComponent<ConfigPresetExportContentProp
           types={types}
           selection={selection}
           forced={forced}
+          requiredBy={requiredBy}
           onSelectionChange={setSelection}
           onManageType={setManagedTypeKey}
           expandedGroups={expandedGroups}

@@ -36,6 +36,7 @@ import {
   buildConfigPresetSelections,
   ConfigPresetSelection,
   getConfigPresetForcedItems,
+  getConfigPresetRequiredBy,
   isConfigPresetItemSelected,
   isSingletonConfigPresetType,
   selectAllConfigPresetItems,
@@ -403,6 +404,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
   const importableSelection = types.reduce((current, type) => credentialsLockedItems[type.key]
     .reduce((next, itemKey) => toggleConfigPresetItem(next, type.key, itemKey, false), current), selection);
   const forced = getConfigPresetForcedItems(types, importableSelection);
+  const requiredBy = getConfigPresetRequiredBy(types, importableSelection);
   const selections = buildConfigPresetSelections(types, importableSelection, importModes, forced);
   // Selected, or required by a selected item
   const isImportedItem = (typeKey: string, itemKey: string) => (forced[typeKey] ?? []).includes(itemKey) || isConfigPresetItemSelected(importableSelection, typeKey, itemKey);
@@ -668,6 +670,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
           description={description}
           selection={importableSelection}
           forced={forced}
+          requiredBy={requiredBy}
           disabled={isStarting}
           onSelectionChange={handleSelectionChange}
           statusSlot={(hasChoice || hasCredentials || needsServiceAccount) ? (
@@ -743,6 +746,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
         types={types}
         selection={importableSelection}
         forced={forced}
+        requiredBy={requiredBy}
         isExpandedByDefault={(type) => openTypeKeysRef.current.has(type.key)}
         disabled={isStarting}
         lockedTitle="Activate the Enterprise Edition to import this item"

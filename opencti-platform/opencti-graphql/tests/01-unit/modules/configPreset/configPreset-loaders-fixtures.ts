@@ -29,6 +29,7 @@ import { ALL_FORM_INTAKES, FORM_REFERENCED_ENTITIES } from './configPreset-formI
 import { ALL_PLAYBOOKS } from './configPreset-playbooks-fixtures';
 import { ALL_CUSTOM_VIEWS } from './configPreset-customViews-fixtures';
 import { ALL_DECAY_EXCLUSION_RULES, ALL_DECAY_RULES } from './configPreset-decayRules-fixtures';
+import { ALL_NOTIFIERS } from './configPreset-notifiers-fixtures';
 
 interface ListingArgs {
   search?: string | null;
@@ -63,6 +64,7 @@ const FIXTURE_ENTITIES: Record<string, { id: string; name?: string; definition?:
   CustomView: ALL_CUSTOM_VIEWS,
   DecayRule: ALL_DECAY_RULES,
   DecayExclusionRule: ALL_DECAY_EXCLUSION_RULES,
+  Notifier: ALL_NOTIFIERS,
 };
 const labelOf = (entity: { name?: string; definition?: string; value?: string }) => entity.name ?? entity.definition ?? entity.value ?? '';
 

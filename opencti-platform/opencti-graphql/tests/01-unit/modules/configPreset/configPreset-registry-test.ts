@@ -79,6 +79,9 @@ import { FINTEL_DESIGN_LOGO_MAX_SIZE } from '../../../../src/modules/fintelDesig
 import { incidentForm, reportForm } from './configPreset-formIntakes-fixtures';
 import { executiveCustomView, malwareCustomView } from './configPreset-customViews-fixtures';
 import { allowListDecayExclusionRule, IP_DECAY_FILTERS, ipDecayRule } from './configPreset-decayRules-fixtures';
+import { emailNotifier, webhookNotifier, WEBHOOK_AUTHORIZATION, WEBHOOK_TOKEN, WEBHOOK_URL } from './configPreset-notifiers-fixtures';
+import { ENTITY_TYPE_GROUP } from '../../../../src/schema/internalObject';
+import { MEMBER_ACCESS_ALL } from '../../../../src/utils/access';
 
 const context = { source: 'test' } as AuthContext;
 const user = { id: 'admin-id', capabilities: [{ name: 'BYPASS' }] } as AuthUser;
@@ -256,7 +259,7 @@ describe('Config preset registry', () => {
       // The published workflows: none of the entity settings of the fixtures has one
       { id: 'workflows', label: 'Workflows', description: 'Workflows of the entity types, published on import', group: 'customization', itemIds: [] },
       // The shared saved filters: the fixtures have none
-      { id: 'savedFilters', label: 'Saved searches', description: 'Saved filters shared with groups, organizations or the whole platform', group: 'customization', itemIds: [] },
+      { id: 'savedFilters', label: 'Saved filters', description: 'Saved filters shared with groups, organizations or the whole platform', group: 'customization', itemIds: [] },
       // The custom decay rules by name, never a built-in one, and the decay exclusion rules by name
       { id: 'decayRules', label: 'Decay rules', description: 'Custom decay rules, imported inactive', group: 'customization', itemIds: [ipDecayRule.standard_id] },
       {
@@ -266,6 +269,8 @@ describe('Config preset registry', () => {
         group: 'customization',
         itemIds: [allowListDecayExclusionRule.standard_id],
       },
+      // The notifiers by name
+      { id: 'notifiers', label: 'Notifiers', description: 'Notifiers of triggers and playbooks, without their credentials', group: 'customization', itemIds: [emailNotifier.standard_id, webhookNotifier.standard_id] },
       { id: 'connectors', label: 'Connectors', description: 'Managed connectors and their parameters, without their secrets', group: 'integrations', itemIds: ['mitre'] },
       // The feeds by name; the next feeds of the same name by creation date
       { id: 'rssFeeds', label: 'RSS feeds', description: 'RSS feeds and their parameters, without their state', group: 'integrations', itemIds: ['Security news', 'Security news (1)'] },
@@ -364,6 +369,8 @@ describe('Config preset registry', () => {
       ['Malware triage (Malware)', false],
       ['IP short lifetime', false],
       ['Allow-listed indicators', false],
+      ['Email to SOC', false],
+      ['Slack webhook', false],
       ['MITRE', false],
       ['Security news', false],
       ['Security news', false],
@@ -429,6 +436,8 @@ describe('Config preset registry', () => {
       `customization/custom_views/${malwareCustomView.standard_id}.json`,
       `customization/decay_rules/decay_rules/${ipDecayRule.standard_id}.json`,
       `customization/decay_rules/decay_exclusion_rules/${allowListDecayExclusionRule.standard_id}.json`,
+      `customization/notifiers/${emailNotifier.standard_id}.json`,
+      `customization/notifiers/${webhookNotifier.standard_id}.json`,
       'integrations/connectors/mitre.json',
       'integrations/rss_feeds/Security news.json',
       'integrations/rss_feeds/Security news (1).json',
@@ -949,6 +958,89 @@ describe('Config preset registry', () => {
       vi.mocked(fullEntitiesList).mockClear();
       expect(await ids([], [])).toEqual([]);
       expect(fullEntitiesList).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('notifiers', () => {
+    const notifiers = findFamily('notifiers');
+    const pageIds = async (args: Parameters<typeof notifiers.listItems>[2]) => (await notifiers.listItems(context, user, args)).edges.map(({ node }) => node.id);
+
+    it('exports into the Customization folder, overwritten or copied, without the Enterprise Edition', () => {
+      expect(notifiers.requiresEnterpriseEdition).toBeFalsy();
+      expect(notifiers.directory).toBe('customization/notifiers');
+      expect(notifiers.importModes).toEqual(['OVERWRITE', 'COPY']);
+    });
+
+    it('exports an email notifier in the import format only', async () => {
+      const file = await exportConfigPresetItem(context, user, notifiers, await findItem('notifiers', emailNotifier.standard_id));
+      expect(file).toEqual({
+        openCTI_version: PLATFORM_VERSION,
+        type: 'customization.notifiers',
+        id: emailNotifier.standard_id,
+        configuration: {
+          name: 'Email to SOC',
+          description: 'Mails the SOC',
+          notifier_connector_id: emailNotifier.notifier_connector_id,
+          notifier_configuration: { title: 'Alert', template: '<p>Hello</p>' },
+          authorized_members: [],
+        },
+      });
+      expect(JSON.stringify(file)).not.toMatch(/creator-secret-id|created_at|email-notifier-id/);
+    });
+
+    it('exports a webhook without its url, with its sensitive values blank and the groups it is shared with', async () => {
+      vi.mocked(internalFindByIdsMapped).mockResolvedValue({
+        'group-internal-id': { internal_id: 'group-internal-id', standard_id: 'group--std', entity_type: ENTITY_TYPE_GROUP },
+        'user-internal-id': { internal_id: 'user-internal-id', standard_id: 'user--std', entity_type: 'User' },
+      } as never);
+      const file = await exportConfigPresetItem(context, user, notifiers, await findItem('notifiers', webhookNotifier.standard_id));
+      expect(file.configuration).toEqual({
+        name: 'Slack webhook',
+        description: '',
+        notifier_connector_id: webhookNotifier.notifier_connector_id,
+        notifier_configuration: {
+          verb: 'POST',
+          template: '{"text":"hello"}',
+          headers: [{ attribute: 'Authorization', value: '' }, { attribute: 'Content-Type', value: 'application/json' }],
+          params: [{ attribute: 'token', value: '' }],
+        },
+        authorized_members: [{ id: 'group--std', access_right: 'admin' }, { id: MEMBER_ACCESS_ALL, access_right: 'view' }],
+      });
+      const json = JSON.stringify(file);
+      expect(json).not.toContain(WEBHOOK_URL);
+      expect(json).not.toContain('secret-token-in-path');
+      expect(json).not.toContain(WEBHOOK_AUTHORIZATION);
+      expect(json).not.toContain(WEBHOOK_TOKEN);
+      expect(json).not.toContain('"url"');
+    });
+
+    it('lists the groups a notifier is shared with as its dependencies', async () => {
+      vi.mocked(internalFindByIdsMapped).mockResolvedValue({
+        'group-internal-id': { internal_id: 'group-internal-id', standard_id: 'group--std', entity_type: ENTITY_TYPE_GROUP },
+      } as never);
+      const item = await findItem('notifiers', webhookNotifier.standard_id);
+      expect(item.dependsOn).toEqual([{ type: 'groups', id: 'group--std' }]);
+    });
+
+    it('opens the first page with the notifiers by name, and counts them', async () => {
+      const page = await notifiers.listItems(context, user, { first: 1 });
+      expect(page.edges.map(({ node }) => [node.id, node.label, node.translatable])).toEqual([[emailNotifier.standard_id, 'Email to SOC', false]]);
+      expect(page.pageInfo).toMatchObject({ hasNextPage: true, endCursor: page.edges[0].cursor, globalCount: 2 });
+    });
+
+    it('applies search, ids and excluded ids to the notifiers', async () => {
+      expect(await pageIds({ search: 'SLACK' })).toEqual([webhookNotifier.standard_id]);
+      expect(await pageIds({ ids: [emailNotifier.standard_id] })).toEqual([emailNotifier.standard_id]);
+      expect(await pageIds({ excludedIds: [emailNotifier.standard_id] })).toEqual([webhookNotifier.standard_id]);
+      expect(await pageIds({ ids: [] })).toEqual([]);
+    });
+
+    it('resolves the notifiers to export, with the same rules as the listing', async () => {
+      const ids = async (selected: string[] | null, excluded: string[]) => (await notifiers.resolveItems(context, user, selected, excluded)).map((item) => item.id);
+      expect(await ids(null, [])).toEqual([emailNotifier.standard_id, webhookNotifier.standard_id]);
+      expect(await ids(null, [emailNotifier.standard_id])).toEqual([webhookNotifier.standard_id]);
+      expect(await ids([webhookNotifier.standard_id], [])).toEqual([webhookNotifier.standard_id]);
+      expect(await ids([], [])).toEqual([]);
     });
   });
 

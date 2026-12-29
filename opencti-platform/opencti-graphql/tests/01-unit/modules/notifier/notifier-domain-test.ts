@@ -87,6 +87,20 @@ describe('notifierEdit', () => {
     ]);
   });
 
+  it('should keep the groups that restrict a member given as an object', async () => {
+    const inputWithMembers: EditInput[] = [
+      ...baseInput.filter((i) => i.key !== 'restricted_members'),
+      { key: 'restricted_members', value: [{ id: 'ALL', access_right: 'admin', groups_restriction_ids: ['group-a'] }] },
+    ];
+
+    await notifierEdit(mockContext, mockUser, notifierId, inputWithMembers);
+
+    const finalInput: EditInput[] = (middleware.updateAttribute as any).mock.calls[0][4];
+    expect(finalInput.find((i) => i.key === 'restricted_members')?.value).toEqual([
+      { id: 'ALL', access_right: 'view', groups_restriction_ids: ['group-a'] },
+    ]);
+  });
+
   it('should throw when webhook url is in the deny list', async () => {
     vi.spyOn(uriDenyListConfig, 'uriDenyList').mockReturnValue(['blocked.com']);
     const inputWithBlockedUrl: EditInput[] = [

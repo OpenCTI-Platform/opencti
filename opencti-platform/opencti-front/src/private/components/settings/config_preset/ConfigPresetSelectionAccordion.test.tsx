@@ -24,7 +24,7 @@ describe('ConfigPresetSelectionAccordion', () => {
     const onSelectionChange = vi.fn();
     const onManageType = vi.fn();
     const { user } = testRender(
-      <ConfigPresetSelectionAccordion types={[themes]} selection={{}} forced={{}} onSelectionChange={onSelectionChange} onManageType={onManageType} />,
+      <ConfigPresetSelectionAccordion types={[themes]} selection={{}} forced={{}} requiredBy={{}} onSelectionChange={onSelectionChange} onManageType={onManageType} />,
     );
     expandConfigPresetGroups();
     await user.click(screen.getByRole('checkbox', { name: 'Branding (0/40)' }));
@@ -40,6 +40,7 @@ describe('ConfigPresetSelectionAccordion', () => {
         types={[themes]}
         selection={{ branding: { mode: 'all', ids: [] } }}
         forced={{}}
+        requiredBy={{}}
         onSelectionChange={onSelectionChange}
         onManageType={vi.fn()}
       />,
@@ -58,14 +59,14 @@ describe('ConfigPresetSelectionAccordion', () => {
       items: [{ key: 'whitemark', label: 'Remove Filigran logos', translatable: true, isDefault: false, dependsOn: [] }],
       itemsPageInfo: { globalCount: 1 },
     };
-    testRender(<ConfigPresetSelectionAccordion types={[type]} selection={{}} forced={{}} onSelectionChange={vi.fn()} />);
+    testRender(<ConfigPresetSelectionAccordion types={[type]} selection={{}} forced={{}} requiredBy={{}} onSelectionChange={vi.fn()} />);
     expandConfigPresetGroups();
     expect(screen.getByRole('checkbox', { name: 'Remove Filigran logos' })).toBeInTheDocument();
   });
 
   it('starts with its groups collapsed, and shows their types once opened', async () => {
     const { user } = testRender(
-      <ConfigPresetSelectionAccordion types={[themes]} selection={{}} forced={{}} onSelectionChange={vi.fn()} onManageType={vi.fn()} />,
+      <ConfigPresetSelectionAccordion types={[themes]} selection={{}} forced={{}} requiredBy={{}} onSelectionChange={vi.fn()} onManageType={vi.fn()} />,
     );
     expect(screen.getByRole('checkbox', { name: 'Platform settings (0/40)' })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: 'Branding (0/40)' })).not.toBeInTheDocument();
@@ -85,7 +86,7 @@ describe('ConfigPresetSelectionAccordion', () => {
       itemsPageInfo: { globalCount: 5000 },
     };
     const { user } = testRender(
-      <ConfigPresetSelectionAccordion types={[labels]} selection={{ labels: { mode: 'all', ids: [] } }} forced={{}} onSelectionChange={vi.fn()} />,
+      <ConfigPresetSelectionAccordion types={[labels]} selection={{ labels: { mode: 'all', ids: [] } }} forced={{}} requiredBy={{}} onSelectionChange={vi.fn()} />,
     );
     expandConfigPresetGroups();
     await user.click(screen.getByRole('button', { name: /^Expand Labels/ }));

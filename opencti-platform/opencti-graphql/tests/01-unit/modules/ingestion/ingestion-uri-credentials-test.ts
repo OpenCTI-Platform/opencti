@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   encodeUriCredential,
   isSameUriDestination,
+  isSensitiveHeaderName,
   isSensitiveParameterName,
   sanitizeExportedUri,
   uriCredentials,
@@ -14,6 +15,17 @@ const roundTrip = (uri: string) => {
   const values = Object.fromEntries(uriCredentials(exported, uri).map(({ key, stored }) => [key, stored]));
   return { exported, imported: uriWithCredentials(exported, values) };
 };
+
+describe('isSensitiveHeaderName', () => {
+  it('finds the headers that hold a credential, a short name included', () => {
+    ['Authorization', 'X-Auth', 'X-Auth-User', 'X-Api-Pwd', 'X-API-Key', 'X-Goog-Apikey', 'Cookie'].forEach((name) => {
+      expect(isSensitiveHeaderName(name), name).toBe(true);
+    });
+    ['Content-Type', 'Accept', 'X-Author', 'User-Agent'].forEach((name) => {
+      expect(isSensitiveHeaderName(name), name).toBe(false);
+    });
+  });
+});
 
 describe('isSensitiveParameterName', () => {
   it('compares the words of the name, not substrings', () => {

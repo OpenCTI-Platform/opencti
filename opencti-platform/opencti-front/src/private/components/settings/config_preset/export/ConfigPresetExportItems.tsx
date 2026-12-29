@@ -101,7 +101,7 @@ interface ConfigPresetExportItemsProps extends ConfigPresetSelectionProps {
 }
 
 // Sub-view of the drawer for a type with more items than its first page: search, filters, infinite scroll
-const ConfigPresetExportItems: FunctionComponent<ConfigPresetExportItemsProps> = ({ type, selection, forced, onSelectionChange, onBack }) => {
+const ConfigPresetExportItems: FunctionComponent<ConfigPresetExportItemsProps> = ({ type, selection, forced, requiredBy, onSelectionChange, onBack }) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const [searchInput, setSearchInput] = useState('');
@@ -115,7 +115,7 @@ const ConfigPresetExportItems: FunctionComponent<ConfigPresetExportItemsProps> =
   const debouncedSearch = useDebounceCallback((search: string) => applyQuery(search, query.filter), 300);
   const total = type.itemsPageInfo.globalCount;
   const selected = countConfigPresetCheckedItems([type], selection, forced);
-  const rowProps = { selection, forced, onSelectionChange };
+  const rowProps = { selection, forced, requiredBy, onSelectionChange };
   const filters: { id: ConfigPresetItemsFilter; label: string; count: number }[] = [
     { id: 'all', label: t_i18n('All'), count: total },
     { id: 'selected', label: t_i18n('Selected'), count: selected },
