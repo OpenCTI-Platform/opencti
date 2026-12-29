@@ -1,19 +1,21 @@
 import { useSyncExternalStore } from 'react';
+import { allMenuEntries } from '../nav/menuEntries';
 
-/** One visited page. `via` is the relationship followed to get there, when there is one. */
+/**
+ * One visited page. It stays in the browser after sign out: ids and paths only, never the name of an entity.
+ * `via` is the relationship followed to get there, when there is one.
+ */
 export interface Visit {
-  key: string;
   path: string;
-  name: string;
-  type: string;
   entityId?: string;
   via?: string;
+  /** Time of the visit, unique in the history. */
   at: number;
 }
 
 const MAX_VISITS = 40;
 
-// One history per user: names of entities must not show to the next person using this browser.
+// One history per user: it must not show to the next person using this browser.
 let storageKey = '';
 
 const read = (): Visit[] => {
@@ -52,6 +54,14 @@ export const announceVia = (via: string) => {
   pendingVia = via;
 };
 
+/** Menu label of a page that is not about one entity. */
+export const pageLabelOf = (pathname: string) => {
+  const entry = allMenuEntries
+    .filter(({ path }) => pathname === path || pathname.startsWith(`${path}/`))
+    .sort((a, b) => b.path.length - a.path.length)[0];
+  return entry && (entry.path !== '/dashboard' || pathname === '/dashboard') ? entry.label : undefined;
+};
+
 export const recordVisit = (visit: Omit<Visit, 'at' | 'via'>) => {
   const last = visits.at(-1);
   const same = last && (visit.entityId ? last.entityId === visit.entityId : last.path === visit.path);
@@ -59,7 +69,7 @@ export const recordVisit = (visit: Omit<Visit, 'at' | 'via'>) => {
     // Tabs and sub pages of one entity are one step.
     save([...visits.slice(0, -1), { ...last, ...visit, at: Date.now() }]);
   } else {
-    save([...visits, { ...visit, via: visit.entityId ? pendingVia : undefined, at: Date.now() }]);
+    save([...visits, { ...visit, via: visit.entityId ? pendingVia : undefined, at: Math.max(Date.now(), (last?.at ?? 0) + 1) }]);
   }
   pendingVia = undefined;
 };

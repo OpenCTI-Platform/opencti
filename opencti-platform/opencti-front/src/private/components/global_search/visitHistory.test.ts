@@ -2,9 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { announceVia, openHistoryOf, recentVisits, recordVisit, useVisits } from './visitHistory';
 
-const visit = (id: string, path = `/dashboard/id/${id}`) => ({ key: id, path, name: id, type: 'Malware', entityId: id });
-const page = (path: string) => ({ key: path, path, name: path, type: 'page' });
-const names = () => renderHook(() => useVisits()).result.current.map(({ name }) => name);
+const visit = (id: string, path = `/dashboard/id/${id}`) => ({ path, entityId: id });
+const names = () => renderHook(() => useVisits()).result.current.map(({ entityId }) => entityId);
 
 let user = 0;
 describe('visitHistory', () => {
@@ -31,9 +30,9 @@ describe('visitHistory', () => {
 
   it('lists the recent ones newest first, without duplicates', () => {
     ['a', 'b', 'a'].forEach((id) => recordVisit(visit(id)));
-    recordVisit(page('/dashboard'));
+    recordVisit({ path: '/dashboard' });
     const { result } = renderHook(() => useVisits());
-    expect(recentVisits(result.current).map(({ name }) => name)).toEqual(['/dashboard', 'a', 'b']);
+    expect(recentVisits(result.current).map(({ path }) => path)).toEqual(['/dashboard', '/dashboard/id/a', '/dashboard/id/b']);
   });
 
   it('stops at 40 visits', () => {
@@ -45,10 +44,10 @@ describe('visitHistory', () => {
   });
 
   it('does not show the history of a user to another one', () => {
-    recordVisit(visit('secret'));
+    recordVisit(visit('apt28'));
     openHistoryOf('someone-else');
     expect(names()).toEqual([]);
     openHistoryOf(`user-${user}`);
-    expect(names()).toEqual(['secret']);
+    expect(names()).toEqual(['apt28']);
   });
 });

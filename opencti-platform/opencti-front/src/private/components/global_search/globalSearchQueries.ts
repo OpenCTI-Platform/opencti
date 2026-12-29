@@ -114,6 +114,23 @@ export const entityQuery = graphql`
   }
 `;
 
+/** Names of the visited entities: only those the user can still see come back. */
+export const visitedQuery = graphql`
+  query globalSearchQueriesVisitedQuery($filters: FilterGroup) {
+    stixCoreObjects(first: 40, filters: $filters) {
+      edges {
+        node {
+          id
+          entity_type
+          representative {
+            main
+          }
+        }
+      }
+    }
+  }
+`;
+
 /** Where the entity on screen leads and what can enrich it. Only asked for once the palette is open. */
 export const pivotQuery = graphql`
   query globalSearchQueriesPivotQuery($id: String!) {

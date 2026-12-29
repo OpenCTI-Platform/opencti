@@ -4,19 +4,27 @@ import { useNavigate } from 'react-router';
 import ItemIcon from '../../../components/ItemIcon';
 import { fetchQuery, MESSAGING$ } from '../../../relay/environment';
 import { IS_MAC } from '../../../utils/keyboard';
-import { clearVisits, recentVisits, setVia, useVisits, Visit } from './visitHistory';
-import { ago, Kbd, nodesOf, Seg, TypeLabel, runMutation, SearchRelation, verb } from './globalSearchKit';
-import { relationsQuery, workspaceAdd } from './globalSearchQueries';
+import { clearVisits, pageLabelOf, recentVisits, setVia, useVisits, Visit } from './visitHistory';
+import { ago, EntityRef, Kbd, nodesOf, Seg, TypeLabel, runMutation, SearchRelation, toRef, useSearchQuery, verb } from './globalSearchKit';
+import { relationsQuery, visitedQuery, workspaceAdd } from './globalSearchQueries';
 import type { globalSearchQueriesRelationsQuery } from './__generated__/globalSearchQueriesRelationsQuery.graphql';
+import type { globalSearchQueriesVisitedQuery } from './__generated__/globalSearchQueriesVisitedQuery.graphql';
 import type { globalSearchQueriesWorkspaceAddMutation } from './__generated__/globalSearchQueriesWorkspaceAddMutation.graphql';
 
-const VisitIcon = ({ visit }: { visit: Visit }) => (visit.entityId ? <ItemIcon type={visit.type} size="small" /> : <Icon name="file-text" size={16} />);
-const VisitText = ({ visit }: { visit: Visit }) => (
-  <span className="gs-grow">
-    <span className="gs-ellipsis">{visit.name}</span>
-    <small>{visit.entityId ? <TypeLabel type={visit.type} /> : 'Page'}</small>
-  </span>
-);
+/** `entity` is missing when it was deleted, or when the user lost access to it. */
+const VisitRow = ({ visit, entity, onOpen }: { visit: Visit; entity?: EntityRef; onOpen: (visit: Visit) => void }) => {
+  if (visit.entityId && !entity) return <div className="gs-row"><span className="gs-grow gs-mute">No longer available</span></div>;
+  return (
+    <button type="button" className="gs-row" onClick={() => onOpen(visit)}>
+      {entity ? <ItemIcon type={entity.type} size="small" /> : <Icon name="file-text" size={16} />}
+      <span className="gs-grow">
+        <span className="gs-ellipsis">{entity ? entity.name : pageLabelOf(visit.path)}</span>
+        <small>{entity ? <TypeLabel type={entity.type} /> : 'Page'}</small>
+      </span>
+      <time>{ago(visit.at)}</time>
+    </button>
+  );
+};
 
 const HistoryPanel = ({ onClose }: { onClose: () => void }) => {
   const visits = useVisits();
@@ -25,7 +33,18 @@ const HistoryPanel = ({ onClose }: { onClose: () => void }) => {
   const [saved, setSaved] = useState<string | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const path = visits.slice(-8);
-  const entities = [...new Set(path.flatMap((visit) => (visit.entityId ? [visit.entityId] : [])))];
+  // Names come from the platform each time, so the panel follows the current access rights.
+  const visitedIds = [...new Set(visits.flatMap(({ entityId }) => (entityId ? [entityId] : [])))].sort();
+  const { data, loading, error } = useSearchQuery<globalSearchQueriesVisitedQuery>(visitedQuery, {
+    filters: { mode: 'and', filters: [{ key: ['ids'], values: visitedIds, operator: 'eq', mode: 'or' }], filterGroups: [] },
+  }, { skip: visitedIds.length === 0 });
+  const known = new Map(nodesOf(data?.stixCoreObjects).flatMap((node) => {
+    const ref = toRef(node);
+    return ref ? [[ref.id, ref] as const] : [];
+  }));
+  const entityOf = ({ entityId }: Visit) => (entityId ? known.get(entityId) : undefined);
+  const ready = visitedIds.length === 0 || !!data || (!loading && !error);
+  const entities = [...new Map(path.flatMap((visit) => entityOf(visit) ?? []).map((entity) => [entity.id, entity])).values()];
 
   useEffect(() => {
     const onPointer = (event: PointerEvent) => {
@@ -65,7 +84,7 @@ const HistoryPanel = ({ onClose }: { onClose: () => void }) => {
   };
   const saveTrail = async () => {
     const response = await runMutation<globalSearchQueriesWorkspaceAddMutation>(workspaceAdd, {
-      input: { type: 'investigation', name: `Trail: ${path.filter((v) => v.entityId).map((v) => v.name).join(' → ')}`.slice(0, 200), investigated_entities_ids: entities },
+      input: { type: 'investigation', name: `Trail: ${path.flatMap((visit) => entityOf(visit)?.name ?? []).join(' → ')}`.slice(0, 200), investigated_entities_ids: entities.map(({ id }) => id) },
     });
     if (response.workspaceAdd) {
       setSaved(response.workspaceAdd.id);
@@ -81,23 +100,16 @@ const HistoryPanel = ({ onClose }: { onClose: () => void }) => {
         <Kbd>{IS_MAC ? '⌘ ⇧ H' : 'Ctrl Shift H'}</Kbd>
       </div>
       {visits.length === 0 && <div className="gs-empty">Pages you open will show here.</div>}
-      {mode === 'list' && recentVisits(visits).slice(0, 10).map((visit) => (
-        <button type="button" className="gs-row" key={visit.at} onClick={() => go(visit)}>
-          <VisitIcon visit={visit} />
-          <VisitText visit={visit} />
-          <time>{ago(visit.at)}</time>
-        </button>
+      {!ready && <div className="gs-empty">{error ? 'The history could not be loaded.' : 'Loading...'}</div>}
+      {ready && mode === 'list' && recentVisits(visits).filter((visit) => !visit.entityId || entityOf(visit)).slice(0, 10).map((visit) => (
+        <VisitRow key={visit.at} visit={visit} entity={entityOf(visit)} onOpen={go} />
       ))}
-      {mode === 'path' && path.map((visit, i) => (
+      {ready && mode === 'path' && path.map((visit, i) => (
         <React.Fragment key={visit.at}>
           {i > 0 && (
             <div className={`gs-hop ${visit.via ? 'rel' : ''}`}><span>{visit.via || 'opened'}</span></div>
           )}
-          <button type="button" className="gs-row" onClick={() => go(visit)}>
-            <VisitIcon visit={visit} />
-            <VisitText visit={visit} />
-            <time>{ago(visit.at)}</time>
-          </button>
+          <VisitRow visit={visit} entity={entityOf(visit)} onOpen={go} />
         </React.Fragment>
       ))}
       <div className="gs-history-foot">

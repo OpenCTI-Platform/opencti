@@ -10,26 +10,17 @@ import { IS_MAC, isEditable, isOverlayOpen } from '../../../utils/keyboard';
 import { matchesSearchShortcut } from '../../../utils/searchShortcut';
 import { useChatbot } from '../chatbox/ChatbotContext';
 import { NLQ_INTENT } from '../common/ai/AINLQ';
-import { allMenuEntries } from '../nav/menuEntries';
 import CommandPalette, { PaletteLevel } from './CommandPalette';
 import { entityQuery } from './globalSearchQueries';
 import { Kbd, toRef, useLatest, useSearchQuery } from './globalSearchKit';
 import HistoryPanel from './HistoryPanel';
-import { openHistoryOf, recordVisit } from './visitHistory';
+import { openHistoryOf, pageLabelOf, recordVisit } from './visitHistory';
 import type { globalSearchQueriesEntityQuery } from './__generated__/globalSearchQueriesEntityQuery.graphql';
 
 const ENTITY_ID = /\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/|$)/;
 const MAX_INDEX_KEY = 'navigation-history-max-index';
 const SEQUENCE_DELAY = 900;
 const historyIndex = () => (window.history.state?.idx as number | undefined) ?? 0;
-
-/** Menu label of a page that is not about one entity. */
-const pageLabelOf = (pathname: string) => {
-  const entry = allMenuEntries
-    .filter(({ path }) => pathname === path || pathname.startsWith(`${path}/`))
-    .sort((a, b) => b.path.length - a.path.length)[0];
-  return entry && (entry.path !== '/dashboard' || pathname === '/dashboard') ? entry.label : undefined;
-};
 
 const Control = ({ label, icon, onClick, disabled }: { label: string; icon: ReactElement; onClick: () => void; disabled?: boolean }) => (
   <Tooltip>
@@ -73,17 +64,13 @@ const GlobalSearch = ({ keyword, onAskAI, asking, style }: GlobalSearchProps) =>
     sessionStorage.setItem(MAX_INDEX_KEY, String(next));
   }, [location.key]);
 
-  // Visits: an entity is recorded once its name is known, a page right away.
+  // Visits: an entity is recorded once the platform confirms it, a page right away. No query string: it can hold search terms.
   useEffect(() => {
     openHistoryOf(me.id);
     if (entityId && !current && loading) return;
-    const path = `${location.pathname}${location.search}`;
-    if (current) {
-      recordVisit({ key: location.key, path, name: current.name, type: current.type, entityId: current.id });
-      return;
-    }
-    const label = pageLabelOf(location.pathname);
-    if (label && !entityId) recordVisit({ key: location.key, path, name: label, type: 'page' });
+    const path = location.pathname;
+    if (current) recordVisit({ path, entityId: current.id });
+    else if (!entityId && pageLabelOf(path)) recordVisit({ path });
   }, [me.id, location.key, current?.id, loading]);
 
   const shortcut = useSearchShortcut();

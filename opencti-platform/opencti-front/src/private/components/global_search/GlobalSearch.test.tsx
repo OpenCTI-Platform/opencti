@@ -1,8 +1,9 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import testRender from '../../../utils/tests/test-render';
 import GlobalSearch from './GlobalSearch';
+import { recordVisit } from './visitHistory';
 
 const ai = { enterprise: true, enabled: true, fullyActive: true, agents: false };
 const apt28 = { id: 'apt28', entity_type: 'Intrusion-Set', representative: { main: 'APT28' } };
@@ -13,11 +14,12 @@ vi.mock('react-router', async (importOriginal) => ({
 }));
 vi.mock('../../../relay/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../relay/environment')>()),
-  fetchQuery: (_: unknown, variables: { search?: string }) => ({
+  fetchQuery: (_: unknown, variables: { search?: string; filters?: unknown }) => ({
     subscribe: ({ next }: { next: (data: unknown) => void }) => {
-      next({ stixCoreObjects: { edges: variables.search === 'apt' ? [{ node: apt28 }] : [] } });
+      next({ stixCoreObjects: { edges: variables.search === 'apt' || variables.filters ? [{ node: apt28 }] : [] } });
       return { unsubscribe: () => undefined };
     },
+    toPromise: () => Promise.resolve({ stixCoreRelationships: { edges: [] } }),
   }),
 }));
 vi.mock('../../../utils/hooks/useEnterpriseEdition', () => ({ default: () => ai.enterprise }));
@@ -77,6 +79,20 @@ describe('GlobalSearch', () => {
     expect(screen.getByRole('region', { name: 'Navigation history' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('region', { name: 'Navigation history' })).not.toBeInTheDocument();
+  });
+
+  it('names the visited entities from the platform, and leaves out those it does not return', async () => {
+    const { user } = setup();
+    act(() => {
+      recordVisit({ path: '/dashboard/id/apt28', entityId: 'apt28' });
+      recordVisit({ path: '/dashboard/id/deleted', entityId: 'deleted' });
+    });
+    expect(JSON.stringify(localStorage)).not.toContain('APT28');
+    await user.click(screen.getByRole('button', { name: /Navigation history/ }));
+    expect(await screen.findByRole('button', { name: /APT28/ })).toBeInTheDocument();
+    expect(screen.queryByText('No longer available')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Path' }));
+    expect(screen.getByText('No longer available')).toBeInTheDocument();
   });
 
   describe('AI search', () => {
