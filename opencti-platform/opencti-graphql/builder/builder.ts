@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -22,6 +23,18 @@ const isScript = arg === '--script';
 const isDev = isScript || arg === '--development';
 const scriptName = isScript ? args.shift() : undefined;
 
+const gitRevision = () => {
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return '';
+  }
+};
+// Frozen in the bundle: a runtime environment variable must not contradict the code that actually runs
+const buildCommit = process.env.BUILD_COMMIT || gitRevision();
+// A release build is the one made from a tag
+const buildIsRelease = process.env.TAG_VERSION ? 'true' : '';
+
 const entryPoints: string[] = [];
 
 if (scriptName) {
@@ -38,6 +51,8 @@ const buildOptions = {
   logLevel: 'info',
   define: {
     'process.env.NODE_ENV': JSON.stringify(isDev ? 'development' : 'production'),
+    'process.env.BUILD_COMMIT': JSON.stringify(buildCommit),
+    'process.env.BUILD_IS_RELEASE': JSON.stringify(buildIsRelease),
     __SAFE_EJS_SOURCES__: JSON.stringify(safeEjsSources),
   },
   plugins: [

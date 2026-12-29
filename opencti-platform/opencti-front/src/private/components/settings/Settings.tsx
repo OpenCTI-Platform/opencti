@@ -134,6 +134,7 @@ const settingsQuery = graphql`
     }
     about {
       version
+      build_commit
       dependencies {
         name
         version
@@ -237,7 +238,7 @@ const SettingsComponent = ({ queryRef }: SettingsComponentProps) => {
   };
 
   const modules = settings.platform_modules;
-  const { version, dependencies } = about || { version: '', dependencies: [] };
+  const { version, build_commit: buildCommit, dependencies } = about || { version: '', build_commit: null, dependencies: [] };
   const isEnterpriseEditionActivated = settings.platform_enterprise_edition.license_enterprise;
   const isEnterpriseEditionByConfig = settings.platform_enterprise_edition.license_by_configuration;
   const isEnterpriseEditionValid = settings.platform_enterprise_edition.license_validated;
@@ -352,6 +353,7 @@ const SettingsComponent = ({ queryRef }: SettingsComponentProps) => {
         <SettingsPlatformSummary
           platformId={settings.id}
           version={version}
+          buildCommit={buildCommit}
           isEnterpriseEditionValid={isEnterpriseEditionValid}
           instancesNumber={settings.platform_cluster.instances_number}
           modules={modules ?? []}
