@@ -7,7 +7,6 @@ import { ListItemButton } from '@mui/material';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import { LockPersonOutlined, NorthEastOutlined, ShortTextOutlined } from '@mui/icons-material';
 import EEChip from '@components/common/entreprise_edition/EEChip';
-import { styled } from '@mui/material/styles';
 import { DataColumns } from '../../../../../components/list_lines';
 import ErrorNotFound from '../../../../../components/ErrorNotFound';
 import EntitySettingAttributeEdition from './EntitySettingAttributeEdition';
@@ -15,9 +14,7 @@ import { EntitySettingAttributeLine_attribute$key } from './__generated__/Entity
 import { EntitySettingAttributes_entitySetting$data } from './__generated__/EntitySettingAttributes_entitySetting.graphql';
 import { INPUT_AUTHORIZED_MEMBERS } from '../../../../../utils/authorizedMembers';
 import useEnterpriseEdition from '../../../../../utils/hooks/useEnterpriseEdition';
-import { bodyItemStyle } from '../../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../../components/list_lines/BodyItem';
 
 const entitySettingAttributeLineFragment = graphql`
   fragment EntitySettingAttributeLine_attribute on TypeAttribute {

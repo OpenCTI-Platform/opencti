@@ -6,7 +6,6 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import { KeyboardArrowRightOutlined } from '@mui/icons-material';
 import Skeleton from '@mui/material/Skeleton';
-import { styled } from '@mui/material/styles';
 import { SystemLine_node$key } from '@components/entities/systems/__generated__/SystemLine_node.graphql';
 import { DraftChip } from '@components/common/draft/DraftChip';
 import { ListItemButton } from '@mui/material';
@@ -15,13 +14,11 @@ import StixCoreObjectLabels from '../../common/stix_core_objects/StixCoreObjectL
 import ItemIcon from '../../../../components/ItemIcon';
 import { DataColumns } from '../../../../components/list_lines';
 import { HandleAddFilter } from '../../../../utils/hooks/useLocalStorage';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
+import BodyItem from '../../../../components/list_lines/BodyItem';
 import ItemOpenVocab from '../../../../components/ItemOpenVocab';
 import XtmOneRowMark from '../../common/xtm/counterpart/xtmone/XtmOneRowMark';
 import OpenAevRowMark from '../../common/xtm/counterpart/openaev/OpenAevRowMark';
 import OpenCrqRowMark from '../../common/xtm/counterpart/opencrq/OpenCrqRowMark';
-
-const BodyItem = styled('div')(bodyItemStyle);
 
 interface SystemLineProps {
   node: SystemLine_node$key;
@@ -79,13 +76,11 @@ export const SystemLine: FunctionComponent<SystemLineProps> = ({
             <BodyItem
               style={{ width: dataColumns.name.width }}
             >
-              <span style={{ display: 'inline-flex', alignItems: 'center', maxWidth: '100%', overflow: 'hidden' }}>
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{data.name}</span>
-                {data.draftVersion && (<DraftChip />)}
-                <XtmOneRowMark objectId={data.id} />
-                <OpenAevRowMark objectId={data.id} />
-                <OpenCrqRowMark objectId={data.id} />
-              </span>
+              {data.name}
+              {data.draftVersion && (<DraftChip />)}
+              <XtmOneRowMark objectId={data.id} />
+              <OpenAevRowMark objectId={data.id} />
+              <OpenCrqRowMark objectId={data.id} />
             </BodyItem>
             <BodyItem
               style={{ width: dataColumns.x_opencti_criticality.width }}

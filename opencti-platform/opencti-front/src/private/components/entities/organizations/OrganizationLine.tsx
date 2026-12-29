@@ -6,7 +6,6 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import { KeyboardArrowRightOutlined } from '@mui/icons-material';
 import Skeleton from '@mui/material/Skeleton';
-import { styled } from '@mui/material/styles';
 import { OrganizationLine_node$key } from '@components/entities/organizations/__generated__/OrganizationLine_node.graphql';
 import { DraftChip } from '@components/common/draft/DraftChip';
 import { ListItemButton } from '@mui/material';
@@ -14,11 +13,9 @@ import { useFormatter } from '../../../../components/i18n';
 import StixCoreObjectLabels from '../../common/stix_core_objects/StixCoreObjectLabels';
 import ItemIcon from '../../../../components/ItemIcon';
 import { DataColumns } from '../../../../components/list_lines';
-import FieldOrEmpty from '../../../../components/FieldOrEmpty';
+import { emptyFilled } from '../../../../utils/String';
 import { HandleAddFilter } from '../../../../utils/hooks/useLocalStorage';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 interface OrganizationLineProps {
   node: OrganizationLine_node$key;
@@ -80,7 +77,7 @@ export const OrganizationLine: FunctionComponent<OrganizationLineProps> = ({
             <BodyItem
               style={{ width: dataColumns.x_opencti_organization_type.width }}
             >
-              <FieldOrEmpty source={data.x_opencti_organization_type}>{data.x_opencti_organization_type}</FieldOrEmpty>
+              {emptyFilled(data.x_opencti_organization_type)}
             </BodyItem>
             <BodyItem
               style={{ width: dataColumns.objectLabel.width }}

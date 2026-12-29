@@ -7,7 +7,6 @@ import Skeleton from '@mui/material/Skeleton';
 import { Link } from 'react-router';
 import { KeyboardArrowRight } from '@mui/icons-material';
 import { ListItemButton } from '@mui/material';
-import { styled } from '@mui/material/styles';
 import { useFormatter } from '../../../../components/i18n';
 import StixCoreObjectLabels from '../../common/stix_core_objects/StixCoreObjectLabels';
 import ItemIcon from '../../../../components/ItemIcon';
@@ -17,9 +16,7 @@ import { getMainRepresentative } from '../../../../utils/defaultRepresentatives'
 import ItemEntityType from '../../../../components/ItemEntityType';
 import { EMPTY_VALUE } from '../../../../utils/String';
 import { Checkbox } from '@filigran/design-system';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 const EntitiesStixDomainObjectLineComponent = ({
   dataColumns,

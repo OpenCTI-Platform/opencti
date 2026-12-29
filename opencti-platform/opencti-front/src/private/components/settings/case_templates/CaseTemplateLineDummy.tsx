@@ -3,13 +3,10 @@ import ListItem from '@mui/material/ListItem';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Skeleton from '@mui/material/Skeleton';
-import { styled } from '@mui/material/styles';
 import React, { FunctionComponent } from 'react';
 import { DataColumns } from '../../../../components/list_lines';
 import { Checkbox } from '@filigran/design-system';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 interface CaseTemplateLineDummyProps {
   dataColumns: DataColumns;

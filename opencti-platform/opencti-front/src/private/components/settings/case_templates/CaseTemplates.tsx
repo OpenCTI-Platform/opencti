@@ -11,7 +11,7 @@ import CaseTemplateLines, { caseTemplatesLinesQuery } from './CaseTemplateLines'
 import Breadcrumbs from '../../../../components/Breadcrumbs';
 import { useFormatter } from '../../../../components/i18n';
 import useConnectedDocumentModifier from '../../../../utils/hooks/useConnectedDocumentModifier';
-import FieldOrEmpty from '../../../../components/FieldOrEmpty';
+import { emptyFilled } from '../../../../utils/String';
 
 const Container = styled('div')({
   margin: 0,
@@ -46,7 +46,7 @@ const CaseTemplates = () => {
         label: 'Description',
         width: '50%',
         isSortable: false,
-        render: (data: CaseTemplateLine_node$data) => (<FieldOrEmpty source={data.description}>{data.description}</FieldOrEmpty>),
+        render: (data: CaseTemplateLine_node$data) => emptyFilled(data.description),
       },
       tasks: {
         label: 'Tasks',

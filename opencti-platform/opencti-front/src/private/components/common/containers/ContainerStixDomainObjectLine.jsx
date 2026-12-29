@@ -6,7 +6,6 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import { MoreVert } from '@mui/icons-material';
 import Skeleton from '@mui/material/Skeleton';
-import { styled } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
 import { AutoFix } from 'mdi-material-ui';
 import { Chip } from '@filigran/design-system';
@@ -24,15 +23,13 @@ import ItemEntityType from '../../../../components/ItemEntityType';
 import { DraftChip } from '../draft/DraftChip';
 import { EMPTY_VALUE } from '../../../../utils/String';
 import { Checkbox } from '@filigran/design-system';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
+import BodyItem from '../../../../components/list_lines/BodyItem';
 import { useComputeLink } from '../../../../utils/hooks/useAppData';
 
 const itemSx = {
   paddingLeft: '10px',
   height: 50,
 };
-
-const BodyItem = styled('div')(bodyItemStyle);
 
 const ContainerStixDomainObjectLineComponent = (props) => {
   const {

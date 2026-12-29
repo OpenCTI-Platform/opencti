@@ -2,16 +2,13 @@ import React, { FunctionComponent } from 'react';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import { KeyboardArrowRightOutlined } from '@mui/icons-material';
-import { styled } from '@mui/material/styles';
 import { graphql, useFragment } from 'react-relay';
 import { Link } from 'react-router';
 import { ListItemButton } from '@mui/material';
 import { CaseTemplateLine_node$key } from './__generated__/CaseTemplateLine_node.graphql';
 import { DataColumns } from '../../../../components/list_lines';
 import ItemIcon from '../../../../components/ItemIcon';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 export const CaseTemplateLineFragment = graphql`
   fragment CaseTemplateLine_node on CaseTemplate {

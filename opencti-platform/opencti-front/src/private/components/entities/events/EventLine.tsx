@@ -6,17 +6,14 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import { KeyboardArrowRightOutlined } from '@mui/icons-material';
 import Skeleton from '@mui/material/Skeleton';
-import { styled } from '@mui/material/styles';
 import { EventLine_node$key } from '@components/entities/events/__generated__/EventLine_node.graphql';
 import { DraftChip } from '@components/common/draft/DraftChip';
 import { ListItemButton } from '@mui/material';
 import ItemIcon from '../../../../components/ItemIcon';
 import { useFormatter } from '../../../../components/i18n';
 import { DataColumns } from '../../../../components/list_lines';
-import FieldOrEmpty from '../../../../components/FieldOrEmpty';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import { emptyFilled } from '../../../../utils/String';
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 interface EventLineProps {
   node: EventLine_node$key;
@@ -74,7 +71,7 @@ export const EventLine: FunctionComponent<EventLineProps> = ({
             <BodyItem
               style={{ width: dataColumns.event_types.width }}
             >
-              <FieldOrEmpty source={data.event_types}>{data.event_types?.join(', ')}</FieldOrEmpty>
+              {emptyFilled(data.event_types?.join(', '))}
             </BodyItem>
             <BodyItem
               style={{ width: dataColumns.start_time.width }}
