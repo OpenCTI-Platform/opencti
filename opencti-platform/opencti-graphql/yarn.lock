@@ -7015,10 +7015,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fast-json-patch@npm:3.1.1":
-  version: 3.1.1
-  resolution: "fast-json-patch@npm:3.1.1"
-  checksum: 10c0/8a0438b4818bb53153275fe5b38033610e8c9d9eb11869e6a7dc05eb92fa70f3caa57015e344eb3ae1e71c7a75ad4cc6bc2dc9e0ff281d6ed8ecd44505210ca8
+"fast-json-patch@npm:3.2.0":
+  version: 3.2.0
+  resolution: "fast-json-patch@npm:3.2.0"
+  checksum: 10c0/8e2273e13baa9e502d675542bf399e802216875f053dfac4839252f019361beb46bb3e03cc8ce5858a5c60fbe0a12f0360757d105f3e5865a5d41af47fb8e69b
   languageName: node
   linkType: hard
 
@@ -9603,10 +9603,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nodemailer@npm:10.6.7":
-  version: 10.6.7
-  resolution: "nodemailer@npm:10.6.7"
-  checksum: 10c0/1934eda4d79a7c0767ef2a964bcd312eb1d38e578da4e29500935b029b5e146d7e8eb995f64b2305bae92156a063603d80b176ab352e355d31d5e45580851b06
+"nodemailer@npm:10.6.11":
+  version: 10.6.11
+  resolution: "nodemailer@npm:10.6.11"
+  checksum: 10c0/fca1dc65f548424ec09698e9ba311b40c16537563193c0c58bb65239984a8f9d52955fdf220be703b277f3b364d8ab88bb8cd8e73f2ba9849f03b935e40fe4f0
   languageName: node
   linkType: hard
 
@@ -9984,7 +9984,7 @@ __metadata:
     express: "npm:5.2.1"
     express-rate-limit: "npm:8.5.1"
     express-session: "npm:1.19.0"
-    fast-json-patch: "npm:3.1.1"
+    fast-json-patch: "npm:3.2.0"
     file-type: "npm:21.3.3"
     github-api: "npm:3.4.0"
     globals: "npm:17.3.0"
@@ -10020,7 +10020,7 @@ __metadata:
     node-calls-python: "npm:1.11.1"
     node-fetch: "npm:3.3.2"
     node-forge: "npm:1.4.5"
-    nodemailer: "npm:10.6.7"
+    nodemailer: "npm:10.6.11"
     openai: "npm:6.33.0"
     openid-client: "npm:6.8.2"
     openid-clientv5: "npm:openid-client@5.7.1"
