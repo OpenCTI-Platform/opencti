@@ -1,9 +1,9 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useState } from 'react';
 import { useFormatter } from '../../../../components/i18n';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import CardListSkeleton from '../../common/CardListSkeleton';
 import StixSightingRelationshipExternalReferencesLines, { stixSightingRelationshipExternalReferencesLinesQuery } from './StixSightingRelationshipExternalReferencesLines';
-import { EXTERNAL_REFERENCES_FIRST_BATCH } from './externalReferencesShowMore';
+import { SHOW_MORE_BATCHES } from '../../../../utils/hooks/useShowMore';
 import { StixSightingRelationshipExternalReferencesLinesQuery } from './__generated__/StixSightingRelationshipExternalReferencesLinesQuery.graphql';
 
 interface StixSightingRelationshipExternalReferencesProps {
@@ -13,9 +13,11 @@ interface StixSightingRelationshipExternalReferencesProps {
 // The "External references" panel of a sighting overview
 const StixSightingRelationshipExternalReferences = ({ stixSightingRelationshipId }: StixSightingRelationshipExternalReferencesProps) => {
   const { t_i18n } = useFormatter();
+  // The references are searched by the API, with the term in the variables of the query
+  const [search, setSearch] = useState('');
   const queryRef = useQueryLoading<StixSightingRelationshipExternalReferencesLinesQuery>(
     stixSightingRelationshipExternalReferencesLinesQuery,
-    { id: stixSightingRelationshipId, count: EXTERNAL_REFERENCES_FIRST_BATCH },
+    { id: stixSightingRelationshipId, count: SHOW_MORE_BATCHES.first, ...(search ? { search } : {}) },
   );
   const skeleton = <CardListSkeleton title={t_i18n('External references')} />;
   if (!queryRef) return skeleton;
@@ -24,6 +26,8 @@ const StixSightingRelationshipExternalReferences = ({ stixSightingRelationshipId
       <StixSightingRelationshipExternalReferencesLines
         stixSightingRelationshipId={stixSightingRelationshipId}
         queryRef={queryRef}
+        search={search}
+        onSearch={setSearch}
       />
     </Suspense>
   );

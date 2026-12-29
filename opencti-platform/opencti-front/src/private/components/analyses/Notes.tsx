@@ -18,7 +18,7 @@ import useConnectedDocumentModifier from '../../../utils/hooks/useConnectedDocum
 
 const LOCAL_STORAGE_KEY = 'notes';
 
-const notesLineFragment = graphql`
+export const notesLineFragment = graphql`
   fragment NotesLine_node on Note {
     id
     entity_type
@@ -67,7 +67,7 @@ const notesLineFragment = graphql`
   }
 `;
 
-const notesLinesQuery = graphql`
+export const notesLinesQuery = graphql`
   query NotesLinesPaginationQuery(
     $search: String
     $count: Int!
@@ -88,7 +88,7 @@ const notesLinesQuery = graphql`
   }
 `;
 
-const notesLinesFragment = graphql`
+export const notesLinesFragment = graphql`
   fragment NotesLines_data on Query
   @argumentDefinitions(
     search: { type: "String" }

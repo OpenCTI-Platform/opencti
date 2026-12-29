@@ -98,6 +98,8 @@ interface NoteFormProps {
   defaultMarkingDefinitions?: FieldOption[];
   defaultConfidence?: number;
   marginTop?: boolean;
+  // Entities or relationships the note is created about: it is attached to them as soon as it is created
+  objects?: string[];
 }
 
 export const NOTE_TYPE = 'Note';
@@ -110,6 +112,7 @@ export const NoteCreationForm: FunctionComponent<NoteFormProps> = ({
   defaultCreatedBy,
   defaultMarkingDefinitions,
   marginTop,
+  objects,
 }) => {
   const { t_i18n } = useFormatter();
   const userIsKnowledgeEditor = useGranted([KNOWLEDGE_KNUPDATE]);
@@ -162,6 +165,7 @@ export const NoteCreationForm: FunctionComponent<NoteFormProps> = ({
       objectMarking: values.objectMarking.map((v) => v.value),
       objectLabel: values.objectLabel.map((v) => v.value),
       externalReferences: values.externalReferences.map(({ value }) => value),
+      ...(objects ? { objects } : {}),
     };
     if (!userIsKnowledgeEditor) {
       delete input.createdBy;
