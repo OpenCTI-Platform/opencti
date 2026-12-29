@@ -13,7 +13,7 @@ import { handleErrorInForm } from '../../../../relay/environment';
 import { insertNode } from '../../../../utils/store';
 import { formatDate } from '../../../../utils/Time';
 import { UserContext } from '../../../../utils/hooks/useAuth';
-import { resolveRelationsTypes } from '../../../../utils/Relation';
+import { resolveAllowedRelationsTypes } from '../../../../utils/Relation';
 import StixCoreRelationshipCreationForm from './StixCoreRelationshipCreationForm';
 import { CreateRelationshipContext } from './CreateRelationshipContextProvider';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
@@ -137,24 +137,17 @@ const StixCoreRelationshipCreationFormStage: FunctionComponent<StixCoreRelations
   return (
     <UserContext.Consumer>
       {({ schema }) => {
-        const relationshipTypes = resolveRelationsTypes(
-          fromEntities[0].entity_type,
-          toEntities[0].entity_type,
-          schema?.schemaRelationsTypesMapping ?? new Map(),
-        ).filter( // Unique filter
-          (value, index, self) => self.indexOf(value) === index,
-        ).filter(
-          (n) => !allowedRelationshipTypes
-            || allowedRelationshipTypes.length === 0
-            || allowedRelationshipTypes.includes('stix-core-relationship')
-            || allowedRelationshipTypes.includes(n),
-        );
+        const mapping = schema?.schemaRelationsTypesMapping ?? new Map();
+        const fromType = fromEntities[0].entity_type;
+        const toType = toEntities[0].entity_type;
+        const relationshipTypes = resolveAllowedRelationsTypes(fromType, toType, mapping, allowedRelationshipTypes);
+        const canReverse = resolveAllowedRelationsTypes(toType, fromType, mapping, allowedRelationshipTypes).length > 0;
         return (
           <StixCoreRelationshipCreationForm
             fromEntities={fromEntities}
             toEntities={toEntities}
             relationshipTypes={relationshipTypes}
-            handleReverseRelation={handleReverseRelation}
+            handleReverseRelation={canReverse ? handleReverseRelation : undefined}
             handleResetSelection={handleResetSelection}
             onSubmit={onSubmit}
             handleClose={handleClose}
