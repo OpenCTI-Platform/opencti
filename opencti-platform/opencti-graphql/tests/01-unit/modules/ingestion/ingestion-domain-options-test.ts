@@ -56,7 +56,7 @@ vi.mock('../../../../src/database/cache', () => ({
 }));
 
 vi.mock('../../../../src/parser/json-mapper', () => ({
-  default: jsonMappingExecutionMock,
+  default: () => jsonMappingExecutionMock,
 }));
 
 import { Readable } from 'node:stream';

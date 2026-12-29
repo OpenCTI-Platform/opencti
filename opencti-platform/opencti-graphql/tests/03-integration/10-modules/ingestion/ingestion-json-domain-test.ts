@@ -12,10 +12,21 @@ import {
 } from '../../../../src/modules/ingestion/ingestion-json-domain';
 import { ADMIN_USER, testContext } from '../../../utils/testQuery';
 import { type EditInput, IngestionAuthType, type IngestionJsonAddInput, JsonMapperRepresentationType } from '../../../../src/generated/graphql';
+import { enableJsonMapperFormulas } from '../../../utils/jsonMapper';
 import * as uriDenyListConfigMock from '../../../../src/config/uriDenyList';
+import { parseJsonMapper, validateJsonMapper } from '../../../../src/modules/internal/jsonMapper/jsonMapper-utils';
+import * as jsonMapperDomain from '../../../../src/modules/internal/jsonMapper/jsonMapper-domain';
+import * as loader from '../../../../src/database/middleware-loader';
+import * as middleware from '../../../../src/database/middleware';
 import * as httpClientModule from '../../../../src/utils/http-client';
 import type { BasicStoreEntityIngestionJson } from '../../../../src/modules/ingestion/ingestion-types';
-import { createJsonMapper, deleteJsonMapper, jsonMapperTest } from '../../../../src/modules/internal/jsonMapper/jsonMapper-domain';
+import {
+  createJsonMapper,
+  createJsonMapperFromConfiguration,
+  fieldPatchJsonMapper,
+  deleteJsonMapper,
+  jsonMapperTest,
+} from '../../../../src/modules/internal/jsonMapper/jsonMapper-domain';
 import type { FileUploadData } from '../../../../src/database/file-storage';
 import { regexpTestData, representationsFormulaMatrix, representationsRegExpr, stixBundleDataFormulaMatrix } from './ingestionManager-testData/ingestion-json-data';
 import { ENTITY_TYPE_TOOL } from '../../../../src/schema/stixDomainObject';
@@ -102,7 +113,7 @@ describe('Ingestion Json domain - Deny list coverage', async () => {
   });
 });
 
-describe('Ingestion Json domain - complex path coverage', async () => {
+describe('Ingestion Json domain - mapper configuration', async () => {
   let mapperId: string;
 
   afterAll(async () => {
@@ -111,20 +122,98 @@ describe('Ingestion Json domain - complex path coverage', async () => {
     }
   });
 
-  it('should be able to create a JSON mapper using formula', async () => {
-    const input = {
-      name: 'STIX Bundle Formula Mapper',
-      representations: JSON.stringify(representationsFormulaMatrix),
-    };
+  const representations = representationsFormulaMatrix.map((rep) => ({
+    ...rep,
+    identifier: '$.id',
+    attributes: rep.attributes.filter((attribute) => attribute.mode !== 'complex'),
+  }));
 
-    const mapper = await createJsonMapper(testContext, ADMIN_USER, input);
-    expect(mapper).toBeDefined();
-    expect(mapper.id).toBeDefined();
-    expect(mapper.name).toBe('STIX Bundle Formula Mapper');
+  const name = 'STIX Bundle Mapper';
+  beforeAll(async () => {
+    const mapper = await createJsonMapper(testContext, ADMIN_USER, { name, representations: JSON.stringify(representations) });
     mapperId = mapper.id;
   });
 
+  it('rejects complex configurations on creation and replacement', async () => {
+    const value = JSON.stringify(representationsFormulaMatrix);
+    await expect(createJsonMapper(testContext, ADMIN_USER, { name, representations: value })).rejects.toThrow('Complex JSON mapper attributes');
+    await expect(fieldPatchJsonMapper(testContext, ADMIN_USER, mapperId, [{ key: 'representations', value: [value] }]))
+      .rejects.toThrow('Complex JSON mapper attributes');
+    await expect(fieldPatchJsonMapper(testContext, ADMIN_USER, mapperId, [{ key: 'name', value: ['Updated STIX Bundle Mapper'] }]))
+      .resolves.toMatchObject({ name: 'Updated STIX Bundle Mapper' });
+  });
+
+  it('preserves a stored legacy mapper when the editor submits only supported fields', async () => {
+    const stored = await jsonMapperDomain.findById(testContext, ADMIN_USER, mapperId);
+    const legacy = { ...stored, representations: JSON.stringify(representationsFormulaMatrix) };
+    const load = vi.spyOn(loader, 'storeLoadById').mockResolvedValueOnce(legacy);
+    const update = vi.spyOn(middleware, 'updateAttribute');
+    try {
+      await expect(fieldPatchJsonMapper(testContext, ADMIN_USER, mapperId, [{ key: 'representations', value: [JSON.stringify(representations)] }]))
+        .rejects.toThrow('Complex JSON mapper attributes');
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(update).not.toHaveBeenCalled();
+    } finally {
+      load.mockRestore();
+      update.mockRestore();
+    }
+    const exported = JSON.parse(await jsonMapperDomain.jsonMapperExport(testContext, ADMIN_USER, legacy));
+    expect(exported.configuration.representations).toEqual(representationsFormulaMatrix);
+  });
+
+  it('allows repairing a stored mapper with an invalid formula once formulas are enabled', async () => {
+    enableJsonMapperFormulas();
+    const stored = await jsonMapperDomain.findById(testContext, ADMIN_USER, mapperId);
+    const invalid = representations.map((rep) => ({ ...rep, attributes: [{ key: 'name', mode: 'complex', complex_path: { formula: '1; 2' } }] }));
+    const broken = { ...stored, representations: JSON.stringify(invalid) };
+    const load = vi.spyOn(loader, 'storeLoadById').mockResolvedValueOnce(broken);
+    try {
+      await expect(fieldPatchJsonMapper(testContext, ADMIN_USER, mapperId, [{ key: 'representations', value: [JSON.stringify(invalid)] }]))
+        .rejects.toThrow('single expression');
+      expect(load).not.toHaveBeenCalled();
+      await expect(fieldPatchJsonMapper(testContext, ADMIN_USER, mapperId, [{ key: 'representations', value: [JSON.stringify(representations)] }]))
+        .resolves.toMatchObject({ id: mapperId });
+      expect(load).toHaveBeenCalled();
+    } finally {
+      load.mockRestore();
+    }
+  });
+
+  it('previews simple attributes and references from the converted STIX bundle mapper', async () => {
+    const configuration = JSON.stringify({ name, representations });
+    const fileUpload = Promise.resolve({
+      createReadStream: () => Readable.from(Buffer.from(stixBundleDataFormulaMatrix)),
+      filename: 'stix-bundle.json',
+      mimeType: 'application/json',
+    });
+    const result = await jsonMapperTest(testContext, ADMIN_USER, configuration, fileUpload);
+    expect(result).toMatchObject({ nbEntities: 4, nbRelationships: 0 });
+    const objects = JSON.parse(result.objects);
+    const organization = objects.find((object: { type: string }) => object.type === 'identity');
+    expect(organization.name).toBe('AlienVault');
+    expect(objects).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'tool', name: '7-Zip', description: '7-Zip is a free and open-source file archiver.', created_by_ref: organization.id }),
+      expect.objectContaining({ type: 'tool', name: '3proxy' }),
+      expect.objectContaining({ type: 'tool', name: '16Shop' }),
+    ]));
+  });
+
+  it('refuses formulas on import and test', async () => {
+    const configuration = { name: 'Regexp Formula Mapper', representations: representationsRegExpr, variables: [] };
+    await expect(createJsonMapperFromConfiguration(testContext, ADMIN_USER, configuration)).rejects.toThrow('Complex JSON mapper attributes');
+    const createReadStream = vi.fn(() => Readable.from(Buffer.from(regexpTestData)));
+    const fileUpload = Promise.resolve({
+      createReadStream,
+      filename: 'regexp-test.json',
+      mimeType: 'application/json',
+    });
+    await expect(jsonMapperTest(testContext, ADMIN_USER, JSON.stringify(configuration), fileUpload)).rejects.toThrow('Complex JSON mapper attributes');
+    await expect(jsonMapperTest(testContext, ADMIN_USER, 'invalid', fileUpload)).rejects.toThrow('Could not parse JSON mapper configuration');
+    expect(createReadStream).not.toHaveBeenCalled();
+  });
+
   it('should parse STIX bundle data using jsonMapperTest with formulas', async () => {
+    enableJsonMapperFormulas();
     const configuration = JSON.stringify({
       name: 'STIX Bundle Formula Mapper',
       representations: representationsFormulaMatrix,
@@ -162,6 +251,8 @@ describe('Ingestion Json domain - complex path coverage', async () => {
   });
 
   it('should parse data using jsonMapperTest with extractWithRegexp formula', async () => {
+    enableJsonMapperFormulas();
+    await validateJsonMapper(testContext, ADMIN_USER, parseJsonMapper({ representations: representationsRegExpr }));
     const configuration = JSON.stringify({
       name: 'Regexp Formula Mapper',
       representations: representationsRegExpr,
@@ -285,6 +376,28 @@ describe('Ingestion Json domain - pagination with sub-page coverage', async () =
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('fetches records for a stored formula mapper only after opt-in', async () => {
+    const mapper = await jsonMapperDomain.findById(testContext, ADMIN_USER, mapperId);
+    vi.spyOn(jsonMapperDomain, 'findById').mockResolvedValue({ ...mapper, representations: JSON.stringify(representationsFormulaMatrix) });
+    const request = vi.fn().mockResolvedValue({ data: JSON.parse(stixBundleDataFormulaMatrix), headers: {} });
+    vi.spyOn(httpClientModule, 'getHttpClient').mockReturnValue({ call: request } as never);
+    const input: IngestionJsonAddInput = {
+      authentication_type: IngestionAuthType.None,
+      name: 'Feed using a formula mapper',
+      uri: 'https://example.com/feed.json',
+      json_mapper_id: mapperId,
+      verb: 'GET',
+      user_id: ADMIN_USER.id,
+    };
+    await expect(testJsonIngestionMapping(testContext, ADMIN_USER, input)).rejects.toThrow('Complex JSON mapper attributes');
+    expect(request).not.toHaveBeenCalled();
+
+    enableJsonMapperFormulas();
+    const result = await testJsonIngestionMapping(testContext, ADMIN_USER, input);
+    expect(request).toHaveBeenCalledOnce();
+    expect(JSON.parse(result.objects)).toContainEqual(expect.objectContaining({ name: '3proxy', confidence: 75 }));
   });
 
   it('should follow the next-page URL and combine results from multiple pages', async () => {

@@ -14,6 +14,33 @@ const MINIMAL_REPRESENTATIONS = JSON.stringify([
   },
 ]);
 
+describe('JSON mapper preview', () => {
+  const preview = async (configuration: object) => {
+    const file = await createUploadFromTestDataFile('jsonFeed/test-json-feed.json', 'test-json-feed.json', 'application/json');
+    return queryAsAdmin({
+      query: gql`
+        mutation previewMapper($configuration: String!, $file: Upload!) {
+          jsonMapperTest(configuration: $configuration, file: $file) { nbEntities }
+        }
+      `,
+      variables: { file, configuration: JSON.stringify(configuration) },
+    });
+  };
+
+  it('previews simple attributes and refuses mapper variables', async () => {
+    const representations = [{
+      id: 'tool',
+      type: 'entity',
+      target: { entity_type: 'Tool', path: '$.configuration' },
+      attributes: [{ mode: 'simple', key: 'name', attr_path: { path: '$.name' } }],
+    }];
+    const result = await preview({ representations });
+    expect(result.data?.jsonMapperTest.nbEntities).toBe(1);
+    const unsupported = await preview({ representations, variables: [{ name: 'label', path: { formula: '"example"' } }] });
+    expect(unsupported.errors?.[0].message).toContain('JSON mapper variables');
+  });
+});
+
 describe('JSON ingestion resolver — authentication encryption', () => {
   let jsonMapperId: string;
   let jsonIngestionId: string;
