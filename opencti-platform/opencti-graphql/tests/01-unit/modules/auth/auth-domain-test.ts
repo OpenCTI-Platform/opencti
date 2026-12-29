@@ -1,9 +1,11 @@
 import bcrypt from 'bcryptjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { changePassword, verifyMfa, verifyOtp } from '../../../../src/modules/auth/auth-domain';
-import { redisGetForgotPasswordOtp } from '../../../../src/database/redis';
-import { findById, userEditField } from '../../../../src/modules/user/user-domain';
+import { askSendOtp, changePassword, verifyMfa, verifyOtp } from '../../../../src/modules/auth/auth-domain';
+import { redisGetForgotPasswordOtp, redisGetForgotPasswordOtpPointer } from '../../../../src/database/redis';
+import { findById, getUserByEmail, userEditField } from '../../../../src/modules/user/user-domain';
 import { loadLocalAuthLockout } from '../../../../src/domain/local-auth-lockout';
+import { sendMail } from '../../../../src/database/smtp';
+import { FunctionalError } from '../../../../src/config/errors';
 import { testContext } from '../../../utils/testQuery';
 
 vi.mock('../../../../src/database/redis', () => ({
@@ -32,6 +34,15 @@ vi.mock('../../../../src/database/cache', () => ({
 
 vi.mock('../../../../src/listener/UserActionListener', () => ({
   publishUserAction: vi.fn(),
+}));
+
+vi.mock('../../../../src/database/smtp', () => ({
+  sendMail: vi.fn(),
+  smtpComputeFrom: vi.fn(async () => 'opencti@test.com'),
+}));
+
+vi.mock('../../../../src/utils/safeEjs.client', () => ({
+  safeRender: vi.fn(async () => '<p>mail</p>'),
 }));
 
 describe('forgot password with an unknown transaction', () => {
@@ -92,5 +103,49 @@ describe('forgot password for a user deleted after the code was sent', () => {
       .rejects.toThrow('Bad login or password');
     expect(findById).toHaveBeenCalledWith(testContext, expect.anything(), 'deleted-user-id');
     expect(loadLocalAuthLockout).not.toHaveBeenCalled();
+  });
+});
+
+describe('forgot password when a step fails', () => {
+  const OTP = '12345678';
+
+  beforeEach(() => {
+    vi.mocked(redisGetForgotPasswordOtp).mockResolvedValue({ hashedOtp: bcrypt.hashSync(OTP, 4), email: 'user@test.com', mfa_activated: false, mfa_validated: false, userId: 'user-id', ttl: 600 });
+    vi.mocked(findById).mockResolvedValue({ id: 'user-id', name: 'User' } as never);
+  });
+
+  afterEach(() => {
+    vi.mocked(redisGetForgotPasswordOtp).mockReset();
+    vi.mocked(findById).mockReset();
+    vi.mocked(userEditField).mockReset();
+  });
+
+  it('should let a password policy refusal reach the user', async () => {
+    vi.mocked(userEditField).mockRejectedValue(FunctionalError('Invalid password: Must contain at least 1 number'));
+    await expect(changePassword(testContext, { transactionId: 'transaction', otp: OTP, newPassword: 'password' })).rejects.toMatchObject({
+      message: 'Invalid password: Must contain at least 1 number',
+      extensions: { code: 'FUNCTIONAL_ERROR' },
+    });
+  });
+
+  it('should answer an unknown error without its cause when the change fails otherwise', async () => {
+    vi.mocked(userEditField).mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.12:9200'));
+    const result = changePassword(testContext, { transactionId: 'transaction', otp: OTP, newPassword: 'password' });
+    await expect(result).rejects.toMatchObject({
+      message: 'Password change failed, please try again.',
+      extensions: { code: 'UNKNOWN_ERROR', data: { http_status: 500 } },
+    });
+    await expect(result).rejects.not.toHaveProperty('extensions.data.cause');
+  });
+
+  it('should answer an unknown error when the reset code cannot be sent', async () => {
+    vi.mocked(getUserByEmail).mockResolvedValue({ user_email: 'user@test.com', name: 'User', id: 'user-id' } as never);
+    vi.mocked(redisGetForgotPasswordOtpPointer).mockResolvedValue({ ttl: 0 } as never);
+    vi.mocked(sendMail).mockRejectedValue(new Error('SMTP connection refused'));
+    await expect(askSendOtp(testContext, { email: 'user@test.com' })).rejects.toMatchObject({
+      message: 'Unable to send password reset code. Please try again later or contact your administrator.',
+      extensions: { code: 'UNKNOWN_ERROR', data: { http_status: 500 } },
+    });
+    expect(sendMail).toHaveBeenCalled();
   });
 });

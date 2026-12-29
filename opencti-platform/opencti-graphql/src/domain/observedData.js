@@ -1,14 +1,14 @@
 import * as R from 'ramda';
 import { createEntity, distributionEntities, timeSeriesEntities } from '../database/middleware';
 import { internalLoadById, pageEntitiesConnection, topRelationsList, storeLoadById } from '../database/middleware-loader';
-import { BUS_TOPICS } from '../config/conf';
+import { BUS_TOPICS, extendedErrors } from '../config/conf';
 import { notify } from '../database/redis';
 import { ENTITY_TYPE_CONTAINER_OBSERVED_DATA } from '../schema/stixDomainObject';
 import { RELATION_CREATED_BY, RELATION_OBJECT } from '../schema/stixRefRelationship';
 import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_DOMAIN_OBJECT, buildRefRelationKey } from '../schema/general';
 import { elCount } from '../database/engine';
 import { isEmptyField, READ_INDEX_STIX_DOMAIN_OBJECTS } from '../database/utils';
-import { DatabaseError } from '../config/errors';
+import { ValidationError } from '../config/errors';
 import { isStixId } from '../schema/schemaUtils';
 import { extractEntityRepresentativeName } from '../database/entity-representative';
 import { addFilter } from '../utils/filtering/filtering-utils';
@@ -104,8 +104,8 @@ export const observedDatasDistributionByEntity = async (context, user, args) => 
 // region mutations
 export const addObservedData = async (context, user, observedData) => {
   if (observedData.first_observed > observedData.last_observed) {
-    throw DatabaseError('You cant create an observed data with last_observed less than first_observed', {
-      input: observedData,
+    throw ValidationError('You cant create an observed data with last_observed less than first_observed', 'last_observed', {
+      ...extendedErrors({ input: observedData }),
     });
   }
   // number_seen counts observation events: a newly created observed data has been seen once by default

@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import { v4 as uuid } from 'uuid';
 import { findById, getUserByEmail, lockAccountAfterFailedAttempts, userEditField, userWithOrigin } from '../user/user-domain';
 import { clearLocalAuthLockout, loadLocalAuthLockout } from '../../domain/local-auth-lockout';
-import { AuthenticationFailure, PASSWORD_CHANGE_THROTTLED, PASSWORD_REUSED, PasswordResetExpired, UnsupportedError } from '../../config/errors';
+import { AuthenticationFailure, FUNCTIONAL_ERROR, PASSWORD_CHANGE_THROTTLED, PASSWORD_REUSED, PasswordResetExpired, UnknownError, UnsupportedError } from '../../config/errors';
 import { sendMail, smtpComputeFrom } from '../../database/smtp';
 import type { AuthContext } from '../../types/user';
 import type { AskSendOtpInput, ChangePasswordInput, VerifyMfaInput, VerifyOtpInput } from '../../generated/graphql';
@@ -107,7 +107,7 @@ export const askSendOtp = async (context: AuthContext, input: AskSendOtpInput) =
       context_data: undefined,
       message: `Failed to send password reset code to ${input.email}`,
     });
-    throw UnsupportedError('Unable to send password reset code. Please try again later or contact your administrator.');
+    throw UnknownError('Unable to send password reset code. Please try again later or contact your administrator.');
   }
   await addForgotPasswordCount();
 
@@ -230,11 +230,13 @@ export const changePassword = async (context: AuthContext, input: ChangePassword
     await sendMail(sendMailArgs, { identifier: userId, category: 'password-change' });
     return true;
   } catch (error) {
-    // The user stays on the new-password step: these two tell them what to do there
+    // The user stays on the new-password step: these tell them what to do there, a policy refusal names the failed rules
     const code = (error as { extensions?: { code?: string } })?.extensions?.code;
-    if (code === PASSWORD_REUSED || code === PASSWORD_CHANGE_THROTTLED) {
+    if (code === PASSWORD_REUSED || code === PASSWORD_CHANGE_THROTTLED || code === FUNCTIONAL_ERROR) {
       throw error;
     }
-    throw UnsupportedError('Password change failed, please try again.');
+    // Nobody is logged in yet: the cause is only logged, never returned
+    logApp.error('Error occurred while changing the password', { cause: error });
+    throw UnknownError('Password change failed, please try again.');
   }
 };

@@ -14,7 +14,7 @@ import { FROM_START, now, UNTIL_END } from '../utils/format';
 import { inferIndexFromConceptType, isEmptyField, isNotEmptyField } from './utils';
 import { isStixRelationshipExceptRef } from '../schema/stixRelationship';
 import { isStixCoreRelationship, RELATION_HAS_COVERED } from '../schema/stixCoreRelationship';
-import { DatabaseError } from '../config/errors';
+import { ValidationError } from '../config/errors';
 import {
   isStixRefRelationship,
   RELATION_CREATED_BY,
@@ -253,7 +253,7 @@ export const buildRelationData = async (context, user, input, opts = {}) => {
     data.modified = R.isNil(input.modified) ? today : input.modified;
     //* v8 ignore if */
     if (data.start_time > data.stop_time) {
-      throw DatabaseError('You cant create a relation with a stop_time less than the start_time', {
+      throw ValidationError('You cant create a relation with a stop_time less than the start_time', 'stop_time', {
         from: input.fromId,
         to: input.toId,
         type: relationshipType,
@@ -271,7 +271,7 @@ export const buildRelationData = async (context, user, input, opts = {}) => {
     data.stop_time = isEmptyField(input.stop_time) ? new Date(UNTIL_END) : input.stop_time;
     //* v8 ignore if */
     if (data.start_time > data.stop_time) {
-      throw DatabaseError('You cant create a relation with a stop_time less than the start_time', {
+      throw ValidationError('You cant create a relation with a stop_time less than the start_time', 'stop_time', {
         from: input.fromId,
         to: input.toId,
         type: relationshipType,
@@ -287,7 +287,7 @@ export const buildRelationData = async (context, user, input, opts = {}) => {
     data.last_seen = R.isNil(input.last_seen) ? new Date(UNTIL_END) : input.last_seen;
     //* v8 ignore if */
     if (data.first_seen > data.last_seen) {
-      throw DatabaseError('You cant create a relation with last_seen less than first_seen', {
+      throw ValidationError('You cant create a relation with last_seen less than first_seen', 'last_seen', {
         from: input.fromId,
         to: input.toId,
         type: relationshipType,
@@ -388,7 +388,7 @@ const buildRelationInput = (input) => {
     relationAttributes.stop_time = R.isNil(input.stop_time) ? new Date(UNTIL_END) : input.stop_time;
     //* v8 ignore if */
     if (relationAttributes.start_time > relationAttributes.stop_time) {
-      throw DatabaseError('You cant create a relation with stop_time less than start_time', {
+      throw ValidationError('You cant create a relation with stop_time less than start_time', 'stop_time', {
         from: input.fromId,
         to: input.toId,
         type: relationshipType,
@@ -403,7 +403,7 @@ const buildRelationInput = (input) => {
     relationAttributes.modified = R.isNil(input.modified) ? today : input.modified;
     //* v8 ignore if */
     if (relationAttributes.start_time > relationAttributes.stop_time) {
-      throw DatabaseError('You cant create a relation with stop_time less than start_time', {
+      throw ValidationError('You cant create a relation with stop_time less than start_time', 'stop_time', {
         from: input.fromId,
         to: input.toId,
         type: relationshipType,
@@ -419,7 +419,7 @@ const buildRelationInput = (input) => {
     relationAttributes.last_seen = R.isNil(input.last_seen) ? new Date(UNTIL_END) : input.last_seen;
     //* v8 ignore if */
     if (relationAttributes.first_seen > relationAttributes.last_seen) {
-      throw DatabaseError('You cant create a relation with a first_seen greater than the last_seen', {
+      throw ValidationError('You cant create a relation with a first_seen greater than the last_seen', 'last_seen', {
         from: input.fromId,
         to: input.toId,
         type: relationshipType,

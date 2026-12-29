@@ -13,7 +13,7 @@ import { INTERNAL_REFS } from '../../../domain/attribute-utils';
 import { internalFindByIds } from '../../../database/middleware-loader';
 import type { BasicStoreEntity } from '../../../types/store';
 import { extractRepresentative } from '../../../database/entity-representative';
-import { FunctionalError } from '../../../config/errors';
+import { BadUserInputError, FunctionalError } from '../../../config/errors';
 import { fillDefaultValues, getEntitySettingFromCache } from '../../entitySetting/entitySetting-utils';
 import { schemaAttributesDefinition } from '../../../schema/schema-attributes';
 import { isEmptyField, isNotEmptyField } from '../../../database/utils';
@@ -21,6 +21,8 @@ import { representationLabel } from '../mapper-utils';
 import { isStixRelationshipExceptRef } from '../../../schema/stixRelationship';
 import { isStixObject } from '../../../schema/stixCoreObject';
 import { checkJsonMapperFormula } from '../../../parser/json-mapper-formula';
+import { getCustomFieldAttributeDefinitions } from '../../customField/custom-field-attributes';
+import { getHashesNames } from '../csvMapper/csvMapper-utils';
 
 export const parseJsonMapper = (mapper: any): JsonMapperParsed => {
   let representations: JsonMapperRepresentation[];
@@ -138,6 +140,24 @@ export const validateJsonMapper = async (context: AuthContext, user: AuthUser, m
   await Promise.all(Array.from(mapper.representations.entries()).map(async ([idx, representation]) => {
     // Validate target type
     isValidJsonRepresentationType(representation);
+    const entityType = representation.target.entity_type;
+
+    // Validate attribute keys, as the mapping resolves them for each mode: otherwise the mapping fails on the same key
+    const hashesNames = getHashesNames(entityType);
+    const customFieldAttributes = await getCustomFieldAttributeDefinitions(context, user, entityType, representation.attributes.map((a) => a.key));
+    representation.attributes.forEach((attribute) => {
+      let isKnownKey = false;
+      if (attribute.mode === 'simple' || attribute.mode === 'complex') {
+        isKnownKey = hashesNames.includes(attribute.key)
+          || !!schemaAttributesDefinition.getAttribute(entityType, attribute.key)
+          || customFieldAttributes.has(attribute.key);
+      } else if (attribute.mode === 'base') {
+        isKnownKey = !!schemaRelationsRefDefinition.getRelationRef(entityType, attribute.key) || ['from', 'to'].includes(attribute.key);
+      }
+      if (!isKnownKey) {
+        throw BadUserInputError('Unknown attribute for the representation target type', { representation: representationLabel(idx, representation), attribute: attribute.key });
+      }
+    });
 
     // Validate required attributes
     const entitySetting = await getEntitySettingFromCache(context, representation.target.entity_type);

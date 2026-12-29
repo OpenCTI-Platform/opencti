@@ -7,6 +7,9 @@ import { type JsonMapperParsed, JsonMapperRepresentationType } from '../../../sr
 import { ENTITY_TYPE_CUSTOM_FIELD_DEFINITION } from '../../../src/modules/customField/custom-field-types';
 import { ENTITY_TYPE_CONTAINER_CASE_INCIDENT } from '../../../src/modules/case/case-incident/case-incident-types';
 import { STIX_EXT_OCTI } from '../../../src/types/stix-2-1-extensions';
+import { validateCsvMapper } from '../../../src/modules/internal/csvMapper/csvMapper-utils';
+import { validateJsonMapper } from '../../../src/modules/internal/jsonMapper/jsonMapper-utils';
+import { BAD_USER_INPUT_ERROR } from '../../../src/config/errors';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 
 const definitions = [
@@ -68,5 +71,71 @@ describe('Mappers with custom fields', () => {
     const objects = await jsonMappingExecution(testContext, ADMIN_USER, '[{ "name": "Case from json", "score": 7 }]', mapper as JsonMapperParsed);
     const caseIncident = objects.find((o: any) => o.name === 'Case from json') as any;
     expect(caseIncident.extensions[STIX_EXT_OCTI].x_opencti_cf_score).toEqual(7);
+  });
+
+  const caseMapperWithKeys = (keys: string[]) => ({
+    has_header: false,
+    separator: ',',
+    representations: [{
+      id: 'representation-case',
+      type: CsvMapperRepresentationType.Entity,
+      target: { entity_type: ENTITY_TYPE_CONTAINER_CASE_INCIDENT },
+      attributes: keys.map((key, i) => ({ key, column: { column_name: String.fromCharCode(65 + i) } })),
+    }],
+  } as unknown as CsvMapperParsed);
+
+  it('should accept a CSV mapper on custom fields of the target type', async () => {
+    await expect(validateCsvMapper(testContext, ADMIN_USER, caseMapperWithKeys(['name', 'x_opencti_cf_score', 'x_opencti_cf_tags'])))
+      .resolves.toBeUndefined();
+  });
+
+  it('should reject a CSV mapper on a deleted custom field once, instead of failing on every row', async () => {
+    await expect(validateCsvMapper(testContext, ADMIN_USER, caseMapperWithKeys(['name', 'x_opencti_cf_deleted'])))
+      .rejects.toMatchObject({
+        message: 'Unknown attribute for the representation target type',
+        extensions: { code: BAD_USER_INPUT_ERROR, data: { attribute: 'x_opencti_cf_deleted' } },
+      });
+  });
+
+  const caseJsonMapperWithAttributes = (attributes: { mode: string; key: string }[]) => ({
+    type: 'jsonMapper',
+    name: 'cases',
+    variables: [],
+    representations: [{
+      id: 'representation-case',
+      type: JsonMapperRepresentationType.Entity,
+      target: { entity_type: ENTITY_TYPE_CONTAINER_CASE_INCIDENT, path: '$[*]' },
+      attributes: attributes.map(({ mode, key }) => (mode === 'base'
+        ? { mode, key, based_on: { representations: [] } }
+        : { mode, key, attr_path: { path: `$.${key}` } })),
+    }],
+  } as unknown as JsonMapperParsed);
+
+  it('should accept a JSON mapper on custom fields of the target type', async () => {
+    await expect(validateJsonMapper(testContext, ADMIN_USER, caseJsonMapperWithAttributes([
+      { mode: 'simple', key: 'name' },
+      { mode: 'simple', key: 'x_opencti_cf_score' },
+    ]))).resolves.toBeUndefined();
+  });
+
+  it('should reject a JSON mapper on a deleted custom field', async () => {
+    await expect(validateJsonMapper(testContext, ADMIN_USER, caseJsonMapperWithAttributes([
+      { mode: 'simple', key: 'name' },
+      { mode: 'simple', key: 'x_opencti_cf_deleted' },
+    ]))).rejects.toMatchObject({
+      message: 'Unknown attribute for the representation target type',
+      extensions: { code: BAD_USER_INPUT_ERROR, data: { attribute: 'x_opencti_cf_deleted' } },
+    });
+  });
+
+  it('should reject a JSON mapper reading a reference from a path, as the mapping only resolves references in base mode', async () => {
+    await expect(validateJsonMapper(testContext, ADMIN_USER, caseJsonMapperWithAttributes([
+      { mode: 'simple', key: 'name' },
+      { mode: 'simple', key: 'createdBy' },
+    ]))).rejects.toMatchObject({ extensions: { code: BAD_USER_INPUT_ERROR, data: { attribute: 'createdBy' } } });
+    await expect(validateJsonMapper(testContext, ADMIN_USER, caseJsonMapperWithAttributes([
+      { mode: 'simple', key: 'name' },
+      { mode: 'base', key: 'createdBy' },
+    ]))).resolves.toBeUndefined();
   });
 });

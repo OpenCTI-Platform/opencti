@@ -22,6 +22,9 @@ vi.mock('../../../src/database/rabbitmq', () => ({
 }));
 
 const { generateAndSendBundleProcess } = await import('../../../src/parser/csv-bundler');
+const { mappingProcess } = await import('../../../src/parser/csv-mapper');
+const { logApp } = await import('../../../src/config/conf');
+const { BadUserInputError } = await import('../../../src/config/errors');
 
 describe('csv-bundler: worker expectations tracking', () => {
   beforeEach(() => {
@@ -75,5 +78,42 @@ describe('csv-bundler: stopping the feed during a run', () => {
 
     expect(pushBundleToWorkerMock).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ aborted: false, bundleCount: 1 });
+  });
+});
+
+describe('csv-bundler: a row that cannot be mapped', () => {
+  const baseOpts = {
+    workId: 'work--1',
+    applicantUser: { id: 'user--1', internal_id: 'user--1' } as any,
+    entity: undefined,
+    csvMapper: {} as any,
+    connectorId: 'connector--1',
+  };
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    pushBundleToWorkerMock.mockClear();
+  });
+
+  it('logs a warning, not an error, when the mapper or the row is at fault', async () => {
+    const warnSpy = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
+    const errorSpy = vi.spyOn(logApp, 'error').mockImplementation(() => {});
+    vi.mocked(mappingProcess).mockRejectedValueOnce(BadUserInputError('Unknown schema for attribute:', { attribute: { key: 'unknown' } }));
+
+    await generateAndSendBundleProcess({} as any, ['line1'], baseOpts);
+
+    expect(warnSpy).toHaveBeenCalledWith('CSV generate handler error', expect.objectContaining({ cause: expect.anything() }));
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it('logs an error when the platform fails', async () => {
+    const warnSpy = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
+    const errorSpy = vi.spyOn(logApp, 'error').mockImplementation(() => {});
+    vi.mocked(mappingProcess).mockRejectedValueOnce(new Error('Unexpected failure'));
+
+    await generateAndSendBundleProcess({} as any, ['line1'], baseOpts);
+
+    expect(errorSpy).toHaveBeenCalledWith('CSV generate handler error', expect.objectContaining({ cause: expect.anything() }));
+    expect(warnSpy).not.toHaveBeenCalled();
   });
 });
