@@ -26,15 +26,16 @@ const mockRelationsTargetingSource = (fromIds: string[]) => {
     return [];
   });
   vi.mocked(internalFindByIds).mockImplementation(async (_context, _user, ids) => {
-    return Object.fromEntries(ids.map((id) => [id, { _index: 'index' } as BasicStoreBase])) as never;
+    const found: Record<string, BasicStoreBase> = Object.fromEntries(ids.map((id) => [id, { _index: 'index' } as BasicStoreBase]));
+    return found as unknown as Awaited<ReturnType<typeof internalFindByIds>>;
   });
 };
 
-const targetIncomingQueries = () => vi.mocked(fullRelationsList).mock.calls
-  .map((call) => call[3] as unknown as RelationQuery)
-  .filter((query) => query.toId === 'target');
+const relationQueries = () => vi.mocked(fullRelationsList).mock.calls.map((call) => call[3] as unknown as RelationQuery);
 
-const load = () => loadSourcesAndTargetDependencies(testContext, ADMIN_USER, ['source'], 'target');
+const targetIncomingQueries = () => relationQueries().filter((query) => query.toId === 'target');
+
+const load = () => loadSourcesAndTargetDependencies(testContext, ADMIN_USER, { sourceIds: ['source'], targetId: 'target' });
 
 describe('merge dependencies loading', () => {
   beforeEach(() => vi.resetAllMocks());
@@ -49,6 +50,13 @@ describe('merge dependencies loading', () => {
     mockRelationsTargetingSource([]);
     await load();
     expect(targetIncomingQueries()).toEqual([]);
+  });
+
+  it('should only restrict the target incoming relations', async () => {
+    mockRelationsTargetingSource(['a']);
+    await load();
+    const unrestricted = relationQueries().filter((query) => query.toId !== 'target');
+    expect(unrestricted.map((query) => query.fromId)).toEqual(['source', undefined, 'target']);
   });
 
   it('should split the origins so that each query stays bounded', async () => {
