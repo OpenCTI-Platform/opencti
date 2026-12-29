@@ -129,7 +129,12 @@ export const taskList = async (context, user, task, callback) => {
     includeDeletedInDraft: true,
   };
   const elements = await internalFindByIds(context, user, ids, options);
-  callback(elements);
+  // Awaited so the callback finishes before the task completes; a failure is logged and the task still completes
+  try {
+    await callback(elements);
+  } catch (error) {
+    logApp.error('[OPENCTI-MODULE][TASK-MANAGER] Task manager error during list task, completing the task', { cause: error, taskId: task.id });
+  }
 };
 
 const throwErrorInDraftContext = (context, user, actionType) => {
