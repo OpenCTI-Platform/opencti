@@ -14999,14 +14999,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"install-artifact-from-github@npm:^1.8.1":
-  version: 1.8.1
-  resolution: "install-artifact-from-github@npm:1.8.1"
+"install-artifact-from-github@npm:^1.8.2":
+  version: 1.8.2
+  resolution: "install-artifact-from-github@npm:1.8.2"
   bin:
     hash-github-cache: bin/hash-github-cache.js
     install-from-cache: bin/install-from-cache.js
     save-to-github-cache: bin/save-to-github-cache.js
-  checksum: 10c0/7689ed1470d558c5783ee1ab57253ce9d21db3aa5d3126237609a7bf7e24b45a6c38bde6b821769d8cfc8b4956c141223ac9c25f79dfb709802e9e517ddf5325
+  checksum: 10c0/283a7eb10f0d22500c00a56da734042d995192eba7af9cd156ca0b0a7613a5cccd08af78a58ca4757918b1faf683f3a6c7768ae6dd79599f70b6f31926da935f
   languageName: node
   linkType: hard
 
@@ -18917,7 +18917,7 @@ __metadata:
     python-shell: "npm:5.0.0"
     ramda: "npm:0.33.0"
     rate-limiter-flexible: "npm:11.9.0"
-    re2: "npm:1.27.3"
+    re2: "npm:1.28.0"
     sanitize-html: "npm:2.19.0"
     semver: "npm:7.8.6"
     set-interval-async: "npm:3.0.6"
@@ -20262,14 +20262,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"re2@npm:1.27.3":
-  version: 1.27.3
-  resolution: "re2@npm:1.27.3"
+"re2@npm:1.28.0":
+  version: 1.28.0
+  resolution: "re2@npm:1.28.0"
   dependencies:
-    install-artifact-from-github: "npm:^1.8.1"
+    install-artifact-from-github: "npm:^1.8.2"
     nan: "npm:^2.30.0"
     node-gyp: "npm:^13.2.0"
-  checksum: 10c0/16d6365d6eae02668622f96afe1b7f588e3783a6a54ea403c90905225ab5b5784ceb26944ba04c58128eea16a2f28afd3c70b06c2f9059547a24092d745f7eef
+  checksum: 10c0/7290ccb5ccf0816d54a24d53c00037f1b1c41b4881655d665e032bbb7bdbf60b771015cb02776d77e66ccfc1bc6c82fe2930521de1cd96bcd31c716c6fcdc9a2
   languageName: node
   linkType: hard
 
