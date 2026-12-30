@@ -26,6 +26,7 @@ import {
   type AttributeBasedOnIdentifierComplex,
   type BasedRepresentationAttribute,
   type ComplexAttributePath,
+  type BasicStoreEntityJsonMapper,
   type JsonMapperParsed,
   type JsonMapperRepresentation,
   JsonMapperRepresentationType,
@@ -43,6 +44,7 @@ import { isStixRelationshipExceptRef } from '../schema/stixRelationship';
 import type { BasicStoreObject, StoreCommon } from '../types/store';
 import type { AuthContext, AuthUser } from '../types/user';
 import { SYSTEM_USER } from '../utils/access';
+import { assertSupportedJsonMapper } from '../modules/internal/jsonMapper/jsonMapper-validation';
 import { safeRender } from '../utils/safeEjs.client';
 import { registerSafeEjsHostCall } from '../utils/safeEjs.pool';
 import { checkJsonMapperFormula } from './json-mapper-formula';
@@ -504,4 +506,12 @@ const jsonMappingExecution = async (
   return finalObjects;
 };
 
-export default jsonMappingExecution;
+// Validate once before reading an upload or fetching a feed, including all its pages.
+const prepareJsonMapper = (mapper: JsonMapperParsed | BasicStoreEntityJsonMapper, variables: Record<string, unknown> = {}) => {
+  const parsed = { ...mapper, ...assertSupportedJsonMapper(mapper) };
+  return (context: AuthContext, user: AuthUser, data: string | object, maxRecords?: number) => (
+    jsonMappingExecution(context, user, data, parsed, maxRecords, variables)
+  );
+};
+
+export default prepareJsonMapper;

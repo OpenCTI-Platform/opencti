@@ -1,5 +1,6 @@
 import type { Data } from 'ejs';
 import type { SafeRenderOptions } from './safeEjs';
+import { jsonMapperFormulasEnabled } from '../parser/json-mapper-formula';
 import { renderInPool } from './safeEjs.pool';
 
 export type WorkerOptions = {
@@ -10,6 +11,9 @@ export type WorkerOptions = {
 };
 
 export const safeRender = async (template: string, data: Data, options?: SafeRenderOptions & WorkerOptions): Promise<string> => {
+  if (options?.useJsonMapperHelpers && !jsonMapperFormulasEnabled()) {
+    throw new Error('JSON mapper formulas are disabled');
+  }
   // Handle empty template directly without worker
   if (!template) {
     return '';
