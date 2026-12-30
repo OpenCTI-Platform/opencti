@@ -24,6 +24,7 @@ import type { BasicStoreEntityUser } from '../user/user-types';
 import { convertRepresentationsIds } from '../internal/mapper-utils';
 import type { CsvMapperRepresentation } from '../internal/csvMapper/csvMapper-types';
 import { ENTITY_TYPE_JSON_MAPPER, type BasicStoreEntityJsonMapper, type JsonMapperRepresentation } from '../internal/jsonMapper/jsonMapper-types';
+import { assertSupportedJsonMapper, checkJsonMapper } from '../internal/jsonMapper/jsonMapper-validation';
 import { createJsonMapperFromConfiguration, deleteJsonMapper } from '../internal/jsonMapper/jsonMapper-domain';
 import { CONFIDENCE_NOT_CHANGED_REASON, NO_INGESTION_GROUP_REASON } from '../connector/connector-import';
 import type { ConfigPresetImportCredential } from '../configPreset/import/configPreset-import-types';
@@ -99,7 +100,7 @@ interface FeedAdapter<C extends FeedImportConfiguration, F extends StoredFeed> {
   schema: ZodType<C>;
   list: (context: AuthContext, user: AuthUser) => Promise<F[]>;
   exportFeed: (context: AuthContext, user: AuthUser, feed: F) => Promise<C>;
-  fields: (context: AuthContext, user: AuthUser, configuration: C, write: WriteContext, target?: F) => Promise<FeedWrite>;
+  fields: (context: AuthContext, user: AuthUser, configuration: C, write: WriteContext, target?: F) => Promise<FeedWrite | { invalid: string }>;
   add: (context: AuthContext, user: AuthUser, input: FeedFields) => Promise<BasicStoreEntity>;
   edit: (context: AuthContext, user: AuthUser, id: string, input: EditInput[]) => Promise<unknown>;
   supportsAutomaticUser: boolean;
@@ -274,23 +275,24 @@ const findJsonMappersByName = async (context: AuthContext, user: AuthUser, name:
   return mappers.filter((mapper) => mapper.name === name);
 };
 
-// Compared as the export writes it: representations with standard ids
-const isSameJsonMapper = async (context: AuthContext, user: AuthUser, mapper: BasicStoreEntityJsonMapper, configuration: JsonFeedImportConfiguration) => {
-  const representations = JSON.parse(mapper.representations ?? '[]') as JsonMapperRepresentation[];
-  await convertRepresentationsIds(context, user, representations, 'internal');
-  const variables = mapper.variables ? JSON.parse(mapper.variables) : [];
-  const { variables: bundleVariables, representations: bundleRepresentations } = configuration.json_mapper;
-  return R.equals(withoutNil({ variables, representations }), withoutNil({ variables: bundleVariables, representations: bundleRepresentations }));
-};
-
 const findJsonMapper = async (context: AuthContext, user: AuthUser, configuration: JsonFeedImportConfiguration) => {
   const mappers = await findJsonMappersByName(context, user, configuration.json_mapper.name);
-  for (let i = 0; i < mappers.length; i += 1) {
-    if (await isSameJsonMapper(context, user, mappers[i], configuration)) {
-      return { mapper: mappers[i], sameContent: true };
+  const { variables, representations } = configuration.json_mapper;
+  let invalid: string | undefined;
+  for (const mapper of mappers) {
+    const checked = checkJsonMapper(mapper);
+    if (checked.error !== undefined) {
+      // Only the first mapper is reused by name if no exact match is found.
+      if (mapper === mappers[0]) invalid = checked.error;
+      continue;
+    }
+    // Compared as the export writes it: representations with standard ids
+    await convertRepresentationsIds(context, user, checked.representations, 'internal');
+    if (R.equals(withoutNil(checked), withoutNil({ variables, representations }))) {
+      return { mapper, sameContent: true };
     }
   }
-  return { mapper: mappers[0], sameContent: false };
+  return { mapper: mappers[0], sameContent: false, invalid };
 };
 
 const jsonAdapter: FeedAdapter<JsonFeedImportConfiguration, BasicStoreEntityIngestionJson> = {
@@ -300,7 +302,10 @@ const jsonAdapter: FeedAdapter<JsonFeedImportConfiguration, BasicStoreEntityInge
   fields: async (context, user, configuration, write) => {
     let jsonMapperId: string | undefined;
     let rollback: (() => Promise<void>) | undefined;
-    const { mapper: existingMapper, sameContent } = await findJsonMapper(context, user, configuration);
+    const { mapper: existingMapper, sameContent, invalid } = await findJsonMapper(context, user, configuration);
+    if (invalid) {
+      return { invalid };
+    }
     const missing = existingMapper
       ? { markings: [], attributes: [] }
       : await missingDefaultValues(context, user, configuration.json_mapper.representations, write.plannedMarkings);
@@ -507,6 +512,9 @@ export const importConfigPresetFeed = async <C extends FeedImportConfiguration, 
   const shownCredentials = feedCredentials(bundleFeed, sameName.length === 1 ? sameName[0] : undefined);
   try {
     verifyIngestionUri(bundleFeed.uri);
+    if ('json_mapper' in bundleFeed) {
+      assertSupportedJsonMapper(bundleFeed.json_mapper);
+    }
   } catch (error) {
     return refused('invalid', error instanceof Error ? error.message : String(error), exists, bundleFeed, shownCredentials);
   }
@@ -576,7 +584,11 @@ export const importConfigPresetFeed = async <C extends FeedImportConfiguration, 
   const emptyParameters = uriSecrets.filter(({ key, stored }) => !given[key] && stored === '').map(({ key }) => uriParameterNameOf(key)).filter((parameter) => !!parameter);
   const emptyParametersReason = emptyParameters.length > 0 ? `${URI_PARAMETERS_LEFT_EMPTY_REASON}: ${configImportReasonValue(emptyParameters.join(', '))}` : undefined;
   const write: WriteContext = { dryRun, markingIds, authenticationValue, headerValues, queryDefaults, plannedMarkings };
-  const { fields: specificFields, reasons, missingMarkings = [], rollback } = await adapter.fields(context, user, bundleFeed, write, target);
+  const prepared = await adapter.fields(context, user, bundleFeed, write, target);
+  if ('invalid' in prepared) {
+    return refused('invalid', prepared.invalid, exists, bundleFeed, shownCredentials);
+  }
+  const { fields: specificFields, reasons, missingMarkings = [], rollback } = prepared;
   if (missingMarkings.length > 0) {
     return refused('markings_not_found', `Markings not found: ${configImportReasonValue(missingMarkings.join(', '))}`, exists, bundleFeed, shownCredentials);
   }

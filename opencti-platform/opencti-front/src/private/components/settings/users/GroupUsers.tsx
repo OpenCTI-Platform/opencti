@@ -51,24 +51,25 @@ const GroupUsers: FunctionComponent<GroupUsersProps> = ({ groupId }) => {
     paginationOptions,
   );
   const dataColumns = {
+    // The widths stop short of 100%: the arrow at the end of the line is drawn over the row
     name: {
       label: 'Name',
-      width: '20%',
+      width: '16%',
       isSortable: true,
     },
     user_email: {
       label: 'Email',
-      width: '20%',
+      width: '16%',
       isSortable: true,
     },
     firstname: {
       label: 'Firstname',
-      width: '12.5%',
+      width: '10%',
       isSortable: true,
     },
     lastname: {
       label: 'Lastname',
-      width: '12.5%',
+      width: '10%',
       isSortable: true,
     },
     effective_confidence_level: {
@@ -83,13 +84,13 @@ const GroupUsers: FunctionComponent<GroupUsersProps> = ({ groupId }) => {
     },
     password_valid_until: {
       label: 'Password valid until',
-      width: '10%',
+      width: '14.5%',
       isSortable: true,
       render: (v: string) => ftd(v),
     },
     created_at: {
       label: 'Platform creation date',
-      width: '10%',
+      width: '14.5%',
       isSortable: true,
     },
   };

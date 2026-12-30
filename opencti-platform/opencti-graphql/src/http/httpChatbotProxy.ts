@@ -357,6 +357,41 @@ export const postChatbotMessageSteer = async (req: Express.Request, res: Express
   }
 };
 
+// ── POST /chatbot/messages/cancel ───────────────────────────────────────
+// Stop: ends the conversation's running turn, which XTM One may keep running
+// when its stream closes once a send carries `supports_cancel`. The upstream
+// status and reason are passed through: the chatbot tells an XTM One without
+// this route (`Not Found`) from a conversation it does not know.
+export const postChatbotMessageCancel = async (req: Express.Request, res: Express.Response) => {
+  try {
+    const context = await authenticateAndVerify(req, res);
+    if (!context?.user) return;
+    if (!req.body) {
+      res.status(400).json({ error: 'Request body is missing' });
+      return;
+    }
+    const jwt = await issueXtmJwt(context.user, XTM_ONE_URL);
+    const httpClient = getXtmClient('json', {
+      Authorization: `Bearer ${jwt}`,
+      'Content-Type': 'application/json',
+    });
+    const response = await httpClient.post('/api/v1/platform/chat/messages/cancel', req.body, {
+      timeout: DEFAULT_XTM_TIMEOUT,
+      headers: chatClientIdHeaders(req),
+    });
+    res.status(response.status).json(response.data);
+  } catch (e: unknown) {
+    logApp.error('Error in chatbot cancel', { cause: e, request_id: getRequestId(res) });
+    const httpErr = getResponseError(e);
+    if (httpErr) {
+      const error = upstreamErrorText(httpErr.status, httpErr.data?.detail ?? httpErr.data?.message);
+      res.status(httpErr.status).send({ status: 'error', error, request_id: getRequestId(res) });
+    } else {
+      res.status(503).send(errorBody(res, e));
+    }
+  }
+};
+
 // ── POST /chatbot/messages/approve ──────────────────────────────────────
 // Human-in-the-loop: answers a turn that XTM One paused because the agent
 // proposed a tool call needing a person's consent. Shaped exactly like the

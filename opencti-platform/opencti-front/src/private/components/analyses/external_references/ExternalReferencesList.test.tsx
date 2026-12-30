@@ -6,8 +6,21 @@ import { MockPayloadGenerator } from 'relay-test-utils';
 import testRender, { createMockUserContext } from '../../../../utils/tests/test-render';
 import { NO_DATA_WIDGET_MESSAGE } from '../../../../components/dashboard/WidgetNoData';
 import ExternalReferencesList from './ExternalReferencesList';
-import { ExternalReferencesPagination } from './useExternalReferencesShowMore';
+import { ShowMorePagination } from '../../../../utils/hooks/useShowMore';
 import { ExternalReferencesListTestQuery } from './__generated__/ExternalReferencesListTestQuery.graphql';
+
+// The search input needs the chatbot context of the application: a plain field stands for it
+vi.mock('../../../../components/SearchInput', () => ({
+  default: ({ onSubmit, keyword }: { onSubmit: (value: string) => void; keyword?: string }) => (
+    <input
+      aria-label="Search"
+      defaultValue={keyword}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') onSubmit(event.currentTarget.value);
+      }}
+    />
+  ),
+}));
 
 const ENTITY_ID = 'malware--test';
 
@@ -33,14 +46,14 @@ const testQuery = graphql`
 const admin = createMockUserContext({ me: { id: 'user-1', capabilities: [{ name: 'BYPASS' }] } });
 
 // Everything the test displays is already loaded: the pagination is never asked
-const fakePagination: ExternalReferencesPagination = {
+const fakePagination: ShowMorePagination = {
   hasNext: false,
   isLoadingNext: false,
   loadNext: vi.fn(),
   refetch: vi.fn(),
 };
 
-const Panel = () => {
+const Panel = ({ search, onSearch }: { search?: string; onSearch?: (term: string) => void }) => {
   const environment = useRelayEnvironment();
   return (
     <QueryRenderer<ExternalReferencesListTestQuery>
@@ -54,6 +67,8 @@ const Panel = () => {
               edges={props.stixCoreObject.externalReferences?.edges ?? []}
               globalCount={props.stixCoreObject.externalReferences?.pageInfo.globalCount}
               pagination={fakePagination}
+              search={search}
+              onSearch={onSearch}
             />
           )
         : <span>loading</span>
@@ -62,8 +77,14 @@ const Panel = () => {
   );
 };
 
-const renderPanel = (count: number, url: string | null = null) => {
-  const { relayEnv, user } = testRender(<Panel />, { userContext: admin });
+interface RenderOptions {
+  // The term already searched
+  search?: string;
+  onSearch?: (term: string) => void;
+}
+
+const renderPanel = (count: number, url: string | null = null, options: RenderOptions = {}) => {
+  const { relayEnv, user } = testRender(<Panel search={options.search} onSearch={options.onSearch} />, { userContext: admin });
   act(() => {
     relayEnv.mock.resolveMostRecentOperation((operation) => MockPayloadGenerator.generate(operation, {
       StixCoreObject: () => ({ __typename: 'Malware', id: ENTITY_ID }),
@@ -100,6 +121,50 @@ describe('ExternalReferencesList', () => {
     expect(screen.getByText('Source 6')).toBeInTheDocument();
     expect(screen.queryByText('Source 7')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Show more (13)' })).toBeInTheDocument();
+  });
+
+  describe('search', () => {
+    it('should show no search input when the panel cannot search', () => {
+      renderPanel(3);
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
+    it('should show no search input when there is no reference', () => {
+      renderPanel(0, null, { onSearch: vi.fn() });
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
+    it('should keep the search input when a search found no reference, to change or clear the term', () => {
+      renderPanel(0, null, { search: 'phishing', onSearch: vi.fn() });
+      expect(screen.getByRole('textbox')).toHaveValue('phishing');
+      expect(screen.getByText(NO_DATA_WIDGET_MESSAGE)).toBeInTheDocument();
+    });
+
+    it('should ask to search the term when the user presses Enter, not before', async () => {
+      const onSearch = vi.fn();
+      const { user } = renderPanel(3, null, { onSearch });
+      await user.type(screen.getByRole('textbox'), 'phishing');
+      expect(onSearch).not.toHaveBeenCalled();
+      await user.keyboard('{Enter}');
+      expect(onSearch).toHaveBeenCalledTimes(1);
+      expect(onSearch).toHaveBeenCalledWith('phishing');
+    });
+
+    it('should ignore the spaces around the term', async () => {
+      const onSearch = vi.fn();
+      const { user } = renderPanel(3, null, { onSearch });
+      await user.type(screen.getByRole('textbox'), '  phishing {Enter}');
+      expect(onSearch).toHaveBeenCalledWith('phishing');
+    });
+
+    it('should ask to list all the references when the search is submitted empty', async () => {
+      const onSearch = vi.fn();
+      const { user } = renderPanel(3, null, { onSearch });
+      await user.type(screen.getByRole('textbox'), 'phishing{Enter}');
+      await user.clear(screen.getByRole('textbox'));
+      await user.keyboard('{Enter}');
+      expect(onSearch).toHaveBeenLastCalledWith('');
+    });
   });
 
   it('should ask to confirm before browsing a link', async () => {

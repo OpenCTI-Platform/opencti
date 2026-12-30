@@ -6,7 +6,6 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import { KeyboardArrowRightOutlined } from '@mui/icons-material';
 import Skeleton from '@mui/material/Skeleton';
-import { styled } from '@mui/material/styles';
 import { ListItemButton } from '@mui/material';
 import { typesWithFintelTemplates } from 'src/utils/hooks/useAttributes';
 import { useFormatter } from '../../../../components/i18n';
@@ -21,7 +20,7 @@ import { StixCoreObjectOrStixCoreRelationshipContainerLine_node$data } from './_
 import ItemEntityType from '../../../../components/ItemEntityType';
 import { HandleAddFilter } from '../../../../utils/hooks/useLocalStorage';
 import { EMPTY_VALUE } from '../../../../utils/String';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 const itemSx = {
   paddingLeft: '10px',
@@ -32,8 +31,6 @@ const goIconSx = {
   position: 'absolute',
   right: -10,
 } as const;
-
-const BodyItem = styled('div')(bodyItemStyle);
 
 interface StixCoreObjectOrStixCoreRelationshipContainerLineComponentProps {
   node: StixCoreObjectOrStixCoreRelationshipContainerLine_node$data;

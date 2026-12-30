@@ -1,4 +1,3 @@
-import { styled } from '@mui/material/styles';
 import { graphql, useFragment } from 'react-relay';
 import React, { FunctionComponent } from 'react';
 import ListItem from '@mui/material/ListItem';
@@ -18,9 +17,7 @@ import { INGESTION_SETINGESTIONS } from '../../../../utils/hooks/useGranted';
 import Security from '../../../../utils/Security';
 import { HandleAddFilter } from '../../../../utils/hooks/useLocalStorage';
 import { EMPTY_VALUE } from '../../../../utils/String';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 interface IngestionJsonLineProps {
   node: IngestionJsonLine_node$key;

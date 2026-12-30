@@ -69,6 +69,12 @@ if (!('ResizeObserver' in globalThis)) {
   globalThis.ResizeObserver = ResizeObserverStub;
 }
 
+// jsdom measures elements (every size is 0) but not ranges, which ListLineText
+// uses to tell whether a text is cut.
+if (!Range.prototype.getBoundingClientRect) {
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+}
+
 expect.extend(matchers);
 
 afterEach(() => {

@@ -26,7 +26,7 @@ import { resolveLink } from '../../../../../utils/Entity';
 import { isFilterGroupNotEmpty, useRemoveIdAndIncorrectKeysFromFilterGroupObject } from '../../../../../utils/filters/filtersUtils';
 import { FilterGroup } from '../../../../../utils/filters/filtersHelpers-types';
 import ItemEntityType from '../../../../../components/ItemEntityType';
-import { defaultRender } from '../../../../../components/dataGrid/dataTableUtils';
+import { emptyFilled } from '../../../../../utils/String';
 
 const contextualViewFragment = graphql`
   fragment EntityStixCoreRelationshipsContextualViewFragment_stixDomainObject on StixDomainObject
@@ -127,13 +127,13 @@ const EntityStixCoreRelationshipsContextualViewComponent: FunctionComponent<Enti
       label: 'Author',
       width: '10%',
       isSortable: isRuntimeSort ?? false,
-      render: (stixCoreObject: EntityStixCoreRelationshipsContextualViewLine_node$data) => defaultRender(stixCoreObject.createdBy?.name),
+      render: (stixCoreObject: EntityStixCoreRelationshipsContextualViewLine_node$data) => emptyFilled(stixCoreObject.createdBy?.name),
     },
     creator: {
       label: 'Creators',
       width: '10%',
       isSortable: isRuntimeSort ?? false,
-      render: (stixCoreObject: EntityStixCoreRelationshipsContextualViewLine_node$data) => defaultRender(stixCoreObject.creators?.map((c) => c?.name)),
+      render: (stixCoreObject: EntityStixCoreRelationshipsContextualViewLine_node$data) => emptyFilled(stixCoreObject.creators?.map((c) => c?.name).join(', ')),
     },
     objectLabel: {
       label: 'Labels',

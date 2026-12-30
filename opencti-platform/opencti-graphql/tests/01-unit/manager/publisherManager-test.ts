@@ -46,6 +46,13 @@ describe('handleWebhookNotification', () => {
     expect(callArgs.data).toEqual({});
   });
 
+  it('rejects invalid template programs before sending a webhook', async () => {
+    const configuration = JSON.stringify({ url: 'https://example.org/hook', verb: 'POST', template: '<% await 1 %>{}' });
+    await expect(handleWebhookNotification(configuration, {})).rejects.toThrow('Invalid javascript');
+    expect(getHttpClient).not.toHaveBeenCalled();
+    expect(mockedCall).not.toHaveBeenCalled();
+  });
+
   it('should normalize header names and values copied from a curl command', async () => {
     const configurationString = JSON.stringify({
       url: 'https://my-webhook-endpoint.com/test',

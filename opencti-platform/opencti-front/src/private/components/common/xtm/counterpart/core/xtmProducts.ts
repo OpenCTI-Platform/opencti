@@ -62,7 +62,7 @@ export const OPENAEV_PRODUCT: XtmProduct = {
   unavailable: 'OpenAEV is unavailable',
   connect: 'Connect OpenAEV',
   notConnected: 'OpenAEV is not connected',
-  action: 'See the simulations, findings and exposed assets of this object in OpenAEV.',
+  action: 'Open this object in OpenAEV.',
   howItGetsThere: 'It appears once a simulation or a collector in OpenAEV uses it.',
   pitch: 'Connect OpenAEV to see how this object is simulated and what it exposes.',
   entityTypes: ['System', 'Attack-Pattern', 'Vulnerability', 'Malware', 'Intrusion-Set', 'Campaign', 'Threat-Actor-Group', 'Threat-Actor-Individual', 'Incident', 'stix-sighting-relationship'],

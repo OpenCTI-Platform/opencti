@@ -146,7 +146,8 @@ const AddExternalReferencesTableContent = ({
   const isAttached = (externalReferenceId: string) => toggled[externalReferenceId] ?? attachedIds.has(externalReferenceId);
 
   return (
-    <div style={{ flex: '1 0 0', overflow: 'hidden' }} ref={setTableRootRef}>
+    // The padding keeps the focus ring of the search and filters from being cut by the hidden overflow
+    <div style={{ flex: '1 0 0', overflow: 'hidden', padding: '4px 4px 0' }} ref={setTableRootRef}>
       <DataTable
         disableToolBar
         disableNavigation

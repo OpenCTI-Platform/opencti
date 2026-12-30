@@ -6,7 +6,6 @@ import ListItemText from '@mui/material/ListItemText';
 import { ErrorOutlined, LayersClearOutlined, MoreVert } from '@mui/icons-material';
 import Skeleton from '@mui/material/Skeleton';
 import { Chip, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
-import { styled } from '@mui/material/styles';
 import { RetentionLinesPaginationQuery$variables } from '@components/settings/retention/__generated__/RetentionLinesPaginationQuery.graphql';
 import { RetentionLine_node$key } from '@components/settings/retention/__generated__/RetentionLine_node.graphql';
 import { InformationOutline } from 'mdi-material-ui';
@@ -16,9 +15,7 @@ import { deserializeFilterGroupForFrontend, isFilterGroupNotEmpty } from '../../
 import FilterIconButton from '../../../../components/FilterIconButton';
 import { DataColumns } from '../../../../components/list_lines';
 import ItemBoolean from '../../../../components/ItemBoolean';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 const RetentionLineFragment = graphql`
     fragment RetentionLine_node on RetentionRule {
@@ -144,7 +141,7 @@ export const RetentionLine: FunctionComponent<RetentionLineProps> = ({ dataColum
               />
             ) : (
               <BodyItem style={{ width: dataColumns.filters.width }}>
-                <span>{appliedOnContent}</span>
+                {appliedOnContent}
                 {data.scope !== 'knowledge' && data.scope !== 'history' && data.scope !== 'activity' && data.scope !== 'draft'
                   && (
                     <Tooltip>

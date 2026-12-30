@@ -173,6 +173,10 @@ const AskArianePanel: React.FC<AskArianePanelProps> = ({
         // default ('/chat/messages/steer') assumes XTM One-style paths,
         // while the OpenCTI proxy exposes '/messages/steer'.
         steer: '/messages/steer',
+        // Stop asks XTM One to end the turn, and the widget advertises
+        // `supports_cancel`: a turn then goes on when the tab is hidden or its
+        // connection drops.
+        cancel: '/messages/cancel',
         // Human-in-the-loop tool approval. Setting `approve` is what makes the
         // widget advertise `supports_tool_approval`, and that flag is a promise
         // to answer — XTM One pauses the turn and waits indefinitely — so it

@@ -1,5 +1,5 @@
 import React, { FunctionComponent, useState } from 'react';
-import { styled, useTheme } from '@mui/material/styles';
+import { useTheme } from '@mui/material/styles';
 import { graphql, useFragment } from 'react-relay';
 import ListItem from '@mui/material/ListItem';
 import ListItemIcon from '@mui/material/ListItemIcon';
@@ -16,9 +16,8 @@ import { HandleAddFilter } from '../../../../../utils/hooks/useLocalStorage';
 import AuditDrawer from './AuditDrawer';
 import { EMPTY_VALUE } from '../../../../../utils/String';
 import MarkdownDisplay from '../../../../../components/markdownDisplay/MarkdownDisplay';
-import { bodyItemStyle } from '../../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../../components/list_lines/BodyItem';
+import ListLineText from '../../../../../components/list_lines/ListLineText';
 
 interface AuditLineProps {
   node: AuditLine_node$key;
@@ -105,14 +104,16 @@ export const AuditLine: FunctionComponent<AuditLineProps> = ({
                 {data.event_scope ?? EMPTY_VALUE}
               </BodyItem>
               <BodyItem
-                style={{ width: dataColumns.message.width }}
+                style={{ width: dataColumns.message.width, overflow: 'visible' }}
               >
-                <span style={{ color }}>
-                  <MarkdownDisplay
-                    content={`\`${data.user?.name}\` ${message}`}
-                    remarkGfmPlugin={true}
-                    commonmark={true}
-                  />
+                <span style={{ color, minWidth: 0 }}>
+                  <ListLineText>
+                    <MarkdownDisplay
+                      content={`\`${data.user?.name}\` ${message}`}
+                      remarkGfmPlugin={true}
+                      commonmark={true}
+                    />
+                  </ListLineText>
                 </span>
               </BodyItem>
             </div>

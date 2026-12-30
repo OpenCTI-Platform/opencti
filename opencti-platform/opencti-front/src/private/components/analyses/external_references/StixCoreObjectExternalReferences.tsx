@@ -1,9 +1,9 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useState } from 'react';
 import { useFormatter } from '../../../../components/i18n';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import CardListSkeleton from '../../common/CardListSkeleton';
 import StixCoreObjectExternalReferencesLines, { stixCoreObjectExternalReferencesLinesQuery } from './StixCoreObjectExternalReferencesLines';
-import { EXTERNAL_REFERENCES_FIRST_BATCH } from './externalReferencesShowMore';
+import { SHOW_MORE_BATCHES } from '../../../../utils/hooks/useShowMore';
 import { StixCoreObjectExternalReferencesLinesQuery } from './__generated__/StixCoreObjectExternalReferencesLinesQuery.graphql';
 
 interface StixCoreObjectExternalReferencesProps {
@@ -13,9 +13,11 @@ interface StixCoreObjectExternalReferencesProps {
 // The "External references" panel of an entity overview
 const StixCoreObjectExternalReferences = ({ stixCoreObjectId }: StixCoreObjectExternalReferencesProps) => {
   const { t_i18n } = useFormatter();
+  // The references are searched by the API, with the term in the variables of the query
+  const [search, setSearch] = useState('');
   const queryRef = useQueryLoading<StixCoreObjectExternalReferencesLinesQuery>(
     stixCoreObjectExternalReferencesLinesQuery,
-    { id: stixCoreObjectId, count: EXTERNAL_REFERENCES_FIRST_BATCH },
+    { id: stixCoreObjectId, count: SHOW_MORE_BATCHES.first, ...(search ? { search } : {}) },
   );
   const skeleton = <CardListSkeleton title={t_i18n('External references')} />;
   if (!queryRef) return skeleton;
@@ -24,6 +26,8 @@ const StixCoreObjectExternalReferences = ({ stixCoreObjectId }: StixCoreObjectEx
       <StixCoreObjectExternalReferencesLines
         stixCoreObjectId={stixCoreObjectId}
         queryRef={queryRef}
+        search={search}
+        onSearch={setSearch}
       />
     </Suspense>
   );

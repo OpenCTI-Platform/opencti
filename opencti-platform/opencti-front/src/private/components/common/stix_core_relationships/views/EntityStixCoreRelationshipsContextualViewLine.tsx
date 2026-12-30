@@ -3,7 +3,6 @@ import { Link } from 'react-router';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import { KeyboardArrowRight } from '@mui/icons-material';
-import { styled } from '@mui/material/styles';
 import { graphql, useFragment } from 'react-relay';
 import { ListItemButton } from '@mui/material';
 import { UseEntityToggle } from '../../../../../utils/hooks/useEntityToggle';
@@ -11,13 +10,11 @@ import { DataColumns } from '../../../../../components/list_lines';
 import { resolveLink } from '../../../../../utils/Entity';
 import ItemIcon from '../../../../../components/ItemIcon';
 import { Checkbox } from '@filigran/design-system';
-import { bodyItemStyle } from '../../../../../components/list_lines/listLineStyles';
+import BodyItem from '../../../../../components/list_lines/BodyItem';
 import {
   EntityStixCoreRelationshipsContextualViewLine_node$data,
   EntityStixCoreRelationshipsContextualViewLine_node$key,
 } from './__generated__/EntityStixCoreRelationshipsContextualViewLine_node.graphql';
-
-const BodyItem = styled('div')(bodyItemStyle);
 
 const contextualViewLineFragment = graphql`
   fragment EntityStixCoreRelationshipsContextualViewLine_node on StixCoreObject

@@ -15,7 +15,7 @@ import useAuth from '../../../utils/hooks/useAuth';
 import Breadcrumbs from '../../../components/Breadcrumbs';
 import useConnectedDocumentModifier from '../../../utils/hooks/useConnectedDocumentModifier';
 import useGranted, { SETTINGS_SETACCESSES } from '../../../utils/hooks/useGranted';
-import { defaultRender } from '../../../components/dataGrid/dataTableUtils';
+import { emptyFilled } from '../../../utils/String';
 
 const SettingsOrganizations = () => {
   const { me } = useAuth();
@@ -55,7 +55,7 @@ const SettingsOrganizations = () => {
       label: 'Type',
       width: '20%',
       isSortable: true,
-      render: (node: Organization) => defaultRender(node.x_opencti_organization_type),
+      render: (node: Organization) => emptyFilled(node.x_opencti_organization_type),
     },
     created: {
       label: 'Original creation date',

@@ -24,6 +24,8 @@ export type SafeOptions = {
   maxExecutionDuration?: number | undefined;
   yieldMethod?: (() => Promise<void>) | undefined;
   useNotificationTool?: boolean | undefined;
+  // Escape applied to <%= %> instead of HTML; takes precedence over the ejs `escape` option
+  escapeAs?: 'json' | 'plainText' | undefined;
 };
 
 export type SafeRenderOptions = Options & SafeOptions;
@@ -79,6 +81,8 @@ const authorizeGlobals = new Map<string, string | true>([
 ]);
 
 const forbiddenGlobals = [
+  'await',
+  'yield',
   'eval',
   'globalThis',
   'import',
@@ -110,8 +114,7 @@ const createSafeContext = (
     }
   } : noop;
 
-  const checkProperty = (propertyName: unknown) => {
-    const name = String(propertyName);
+  const checkProperty = (name: string) => {
     if (name.startsWith(safeReservedPrefix) || forbiddenProperties.has(name)) {
       throw new VerifierIllegalAccessError(`Forbidden property access ${JSON.stringify({ propertyName: name })}`);
     }
@@ -261,27 +264,26 @@ const transformTemplate = (template: string, code: string, context: string[], as
     templatePos = pos;
   };
 
-  const functionNodeNames = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunction', 'MethodDeclaration']);
+  // Computed names run in the enclosing scope; method bodies and class field initializers do not.
+  const allowsOperator = (operator: 'await' | 'yield') => {
+    let child = cursor.node;
+    for (let node = child.parent; node; node = node.parent) {
+      const isFieldInitializer = node.name === 'PropertyDeclaration' && child.prevSibling?.name === 'Equals';
+      if (node.name === 'StaticBlock' || node.name === 'ParamList' || isFieldInitializer) {
+        return false;
+      }
+      if (node.name === 'ArrowFunction' || (child.name === 'Block'
+        && ['FunctionDeclaration', 'FunctionExpression', 'MethodDeclaration', 'Property'].includes(node.name))) {
+        return !!node.getChild(operator === 'await' ? 'async' : 'Star');
+      }
+      child = node;
+    }
+    return operator === 'await' && async;
+  };
+
   const guardStatement = () => {
-    // The awaiting guard exists only to hand control to a cooperative yieldMethod. Without one it would
-    // just `await` a resolved value — a stray microtask that defers a template's own synchronous side
-    // effects (an async IIFE's body runs synchronously up to its first real await). So emit it only
-    // when yielding was requested; otherwise the synchronous guard is valid everywhere, async contexts
-    // included, and preserves native timing.
-    if (!shouldYield) {
-      return `${safeName('statement')}()`;
-    }
-    for (let node = cursor.node.parent; node; node = node.parent) {
-      // A class static block is always synchronous (await is a syntax error there), so stop and use
-      // the sync guard rather than inheriting an enclosing async function's guard.
-      if (node.name === 'StaticBlock') {
-        return `${safeName('statement')}()`;
-      }
-      if (functionNodeNames.has(node.name)) {
-        return node.getChild('async') ? `await ${safeName('statementAsync')}()` : `${safeName('statement')}()`;
-      }
-    }
-    return async ? `await ${safeName('statementAsync')}()` : `${safeName('statement')}()`;
+    // Without cooperative yielding, an extra await would defer the template's synchronous side effects.
+    return shouldYield && allowsOperator('await') ? `await ${safeName('statementAsync')}()` : `${safeName('statement')}()`;
   };
 
   const processParseError = () => {
@@ -290,6 +292,10 @@ const transformTemplate = (template: string, code: string, context: string[], as
 
   const processThis = () => {
     throw new VerifierIllegalAccessError('Access to \'this\' is forbidden');
+  };
+
+  const processSuper = () => {
+    throw new VerifierIllegalAccessError('Access to \'super\' is forbidden');
   };
 
   const processWith = () => {
@@ -403,11 +409,13 @@ const transformTemplate = (template: string, code: string, context: string[], as
     throw new VerifierIllegalAccessError('Access to \'import\' is forbidden');
   };
 
+  // Reject whitespace consumed as part of an identifier rather than guessing its
+  // boundaries. Quoted property names can still contain ordinary or Unicode spaces.
   const processPropertyDefinitionOrName = () => {
     const rawPropertyName = nodeText();
     const isQuoted = ['"', '\'', '`'].includes(rawPropertyName[0]);
     const propertyName = isQuoted ? rawPropertyName.substring(1, rawPropertyName.length - 1) : rawPropertyName;
-    if (isForbiddenName(propertyName)) {
+    if ((!isQuoted && /\s/u.test(propertyName)) || isForbiddenName(propertyName)) {
       throw new VerifierIllegalAccessError(`Forbidden property access ${JSON.stringify({ propertyName })}`);
     }
   };
@@ -422,7 +430,7 @@ const transformTemplate = (template: string, code: string, context: string[], as
   const processVariableDefinition = () => {
     const variableName = nodeText();
     const shadowsHostGlobal = !authorizeGlobals.has(variableName) && typeof (globalThis as Record<string, unknown>)[variableName] !== 'undefined';
-    if (isForbiddenName(variableName) || shadowsHostGlobal) {
+    if (isForbiddenName(variableName) || forbiddenGlobals.includes(variableName) || /\s/u.test(variableName) || shadowsHostGlobal) {
       throw new VerifierIllegalAccessError(`Forbidden variable definition ${JSON.stringify({ variableName })}`);
     }
     allowedVars.set(variableName, true);
@@ -448,7 +456,7 @@ const transformTemplate = (template: string, code: string, context: string[], as
   const processVariableName = () => {
     const variableName = nodeText();
     const allowedOrReplace = allowedVars.get(variableName);
-    if (!allowedOrReplace && typeof allowedOrReplace !== 'string') {
+    if (/\s/u.test(variableName) || (!allowedOrReplace && typeof allowedOrReplace !== 'string')) {
       throw new VerifierIllegalAccessError(`Forbidden variable access ${JSON.stringify({ variableName })}`);
     }
     const replacement = typeof allowedOrReplace === 'string' ? allowedOrReplace : variableName;
@@ -470,6 +478,10 @@ const transformTemplate = (template: string, code: string, context: string[], as
 
       case 'this':
         processThis();
+        break;
+
+      case 'super':
+        processSuper();
         break;
 
       case 'WithStatement':
@@ -502,6 +514,13 @@ const transformTemplate = (template: string, code: string, context: string[], as
 
       case '{':
         processCurlyBraceLeft();
+        break;
+
+      case 'AwaitExpression':
+      case 'YieldExpression':
+        if (!allowsOperator(cursor.type.name === 'AwaitExpression' ? 'await' : 'yield')) {
+          processParseError();
+        }
         break;
 
       case 'DynamicImport':
@@ -566,6 +585,7 @@ interface SafeRealm {
   makeGuards: (host: Record<string, unknown>) => Record<string, unknown>;
   makeOcti: (render: unknown) => Record<string, unknown>;
   wrapCallback: <T extends (...args: never[]) => unknown>(fn: T) => T;
+  escapes: Record<NonNullable<SafeOptions['escapeAs']>, (value: unknown) => string>;
   assemble: (parts: Record<string, unknown>[]) => Record<string, unknown>;
 }
 
@@ -593,7 +613,8 @@ const createSafeRealm = (sandbox: EjsSandbox): SafeRealm => {
   }`);
   const withTranslator = <T>(code: string) => (sandbox.runInContext(code) as (translate: unknown) => T)(translateError);
   return {
-    clone: withTranslator<SafeRealm['clone']>(`(translateError) => (value) => {
+    clone: withTranslator<SafeRealm['clone']>(`(translateError) => {
+    const apply = Reflect.apply;
     const brand = Object.prototype.toString;
     const wrapFunction = (fn, seen) => {
       const wrapper = function (...args) {
@@ -601,7 +622,7 @@ const createSafeRealm = (sandbox: EjsSandbox): SafeRealm => {
           const copies = new Map();
           const receiver = this === globalThis ? undefined : clone(this, copies);
           const copiedArgs = args.map((arg) => clone(arg, copies));
-          return clone(Reflect.apply(fn, receiver, copiedArgs), new Map());
+          return clone(apply(fn, receiver, copiedArgs), new Map());
         } catch (error) {
           throw translateError(error);
         }
@@ -685,15 +706,20 @@ const createSafeRealm = (sandbox: EjsSandbox): SafeRealm => {
       }
       return copyInto(value, {}, seen);
     };
-    return clone(value, new Map());
+    return (value) => clone(value, new Map());
   }`),
     makeGuards: withTranslator<SafeRealm['makeGuards']>(`(translateError) => (host) => {
+    const text = String;
+    const checkProperty = (name) => {
+      const key = text(name);
+      try { return host.checkProperty(key); } catch (error) { throw translateError(error); }
+    };
     // A host check throws a host-realm error; a template could catch it and reach the worker's shared
     // Error.prototype, so it is re-thrown as a sandbox-realm error.
     const guards = {};
     guards[host.statementName] = () => { try { host.checkStatement(); } catch (error) { throw translateError(error); } };
     guards[host.statementAsyncName] = async () => { try { await host.checkStatementAsync(); } catch (error) { throw translateError(error); } };
-    guards[host.propertyName] = (name) => { try { return host.checkProperty(name); } catch (error) { throw translateError(error); } };
+    guards[host.propertyName] = checkProperty;
     guards[host.objectName] = Object.freeze({
       keys: Object.keys,
       values: Object.values,
@@ -705,9 +731,7 @@ const createSafeRealm = (sandbox: EjsSandbox): SafeRealm => {
           if (source && typeof source === 'object') {
             const pairs = Object.entries(source);
             for (let j = 0; j < pairs.length; j += 1) {
-              let key;
-              try { key = host.checkProperty(pairs[j][0]); } catch (error) { throw translateError(error); }
-              target[key] = pairs[j][1];
+              target[checkProperty(pairs[j][0])] = pairs[j][1];
             }
           }
         }
@@ -726,10 +750,31 @@ const createSafeRealm = (sandbox: EjsSandbox): SafeRealm => {
     makeOcti: sandbox.runInContext('(render) => ({ markdownToHtml: render })') as SafeRealm['makeOcti'],
     // Wraps a host callback a template can reach (the markdown tool, the JSON escape, the include
     // barrier) in a sandbox-realm function that translates a host exception into a sandbox-realm error,
-    // so a template that catches one cannot reach a host prototype through it.
-    wrapCallback: withTranslator<SafeRealm['wrapCallback']>(`(translateError) => (fn) => (...args) => {
-    try { return fn(...args); } catch (error) { throw translateError(error); }
+    // so a template that catches one cannot reach a host prototype through it. The callback only
+    // receives primitives: any other argument is converted to text here, in the sandbox.
+    wrapCallback: withTranslator<SafeRealm['wrapCallback']>(`(translateError) => {
+    const text = String;
+    const toPrimitive = (value) => (value !== null && (typeof value === 'object' || typeof value === 'function') ? text(value) : value);
+    return (fn) => (value) => {
+      const argument = toPrimitive(value);
+      try { return fn(argument); } catch (error) { throw translateError(error); }
+    };
   }`),
+    // Serialize template values in the sandbox, so they never reach the host
+    escapes: sandbox.runInContext(`(() => {
+    const text = String;
+    const { stringify } = JSON;
+    const { isArray } = Array;
+    return {
+      json: (value) => {
+        if (isArray(value) && value.length === 0) { return ''; }
+        const result = stringify(value);
+        return result && result.startsWith('"') && result.endsWith('"') ? result.slice(1, -1) : result;
+      },
+      // No escaping at all, e.g. an email subject, where HTML entities would show up literally
+      plainText: (value) => (value === null || value === undefined ? '' : text(value)),
+    };
+  })()`) as SafeRealm['escapes'],
     assemble: sandbox.runInContext('(parts) => Object.assign({}, ...parts)') as SafeRealm['assemble'],
   };
 };
@@ -783,7 +828,8 @@ export const createSafeEjsSandbox = (): SafeEjsSandbox => {
         // Node.js has the last word on syntax
         throw new VerifierParsingError(`Invalid javascript: ${(error as Error).message}`);
       }
-      const escape = options.escape ? realm.wrapCallback(options.escape) : options.escape;
+      const customEscape = options.escape ? realm.wrapCallback(options.escape) : undefined;
+      const escape = options.escapeAs ? realm.escapes[options.escapeAs] : customEscape;
       return sandbox.run(render, createSafeContext(data ?? {}, options, sandboxGlobals, realm), { template: program.text, include, async, escape });
     },
   };

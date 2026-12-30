@@ -100,6 +100,7 @@ const DataComponent: React.FC<DataComponentProps> = ({ dataComponentData }) => {
                     <SimpleStixObjectOrStixRelationshipStixCoreRelationships
                       stixObjectOrStixRelationshipId={dataComponent.id}
                       stixObjectOrStixRelationshipLink={`/dashboard/techniques/data_components/${dataComponent.id}/knowledge`}
+                      hasAllRelationshipsTab={false}
                     />
                   </Grid>
                 );
@@ -108,6 +109,7 @@ const DataComponent: React.FC<DataComponentProps> = ({ dataComponentData }) => {
                   <Grid key={key} size={width}>
                     <StixCoreObjectOrStixRelationshipLastContainers
                       stixCoreObjectOrStixRelationshipId={dataComponent.id}
+                      hasAnalysesTab={false}
                     />
                   </Grid>
                 );
