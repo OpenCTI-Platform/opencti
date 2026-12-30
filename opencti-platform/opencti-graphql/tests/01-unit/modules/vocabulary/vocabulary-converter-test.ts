@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import '../../../../src/modules/index';
+import { registerModules } from '../../../../src/composition-root';
 import { convertStoreToStix_2_1 } from '../../../../src/database/stix-2-1-converter';
 import { ENTITY_TYPE_VOCABULARY, type StixVocabulary, type StoreEntityVocabulary } from '../../../../src/modules/vocabulary/vocabulary-types';
 import { STIX_EXT_OCTI } from '../../../../src/types/stix-2-1-extensions';
+
+registerModules();
 
 const vocabularyInstance = (props: Partial<StoreEntityVocabulary>) => ({
   _index: 'opencti_stix_meta_objects-000001',

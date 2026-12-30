@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import '../../../../src/modules/index';
+import { registerModules } from '../../../../src/composition-root';
 
 import { completeEntity } from '../../../../src/modules/form/form-entity-builder';
 import { generateStandardId } from '../../../../src/schema/identifier';
+
+registerModules();
 
 describe('completeEntity', () => {
   it('sets standard_id, internal_id and id', () => {

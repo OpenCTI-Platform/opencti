@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import '../../../src/modules/index';
+import { registerModules } from '../../../src/composition-root';
 import { convertStoreToStix_2_1 } from '../../../src/database/stix-2-1-converter';
 import { convertStoreToStix_2_0 } from '../../../src/database/stix-2-0-converter';
 import { RELATION_HAS_COVERED } from '../../../src/schema/stixCoreRelationship';
@@ -8,6 +9,8 @@ import type { StoreRelation } from '../../../src/types/store';
 import type { StixRelation } from '../../../src/types/stix-2-1-sro';
 import type { StixRelation as Stix2Relation } from '../../../src/types/stix-2-0-sro';
 import { RELATION_INSTANCE } from './stix-2-0-converter-fixtures/SROs/relation';
+
+registerModules();
 
 const HAS_COVERED_INSTANCE = {
   ...RELATION_INSTANCE,
