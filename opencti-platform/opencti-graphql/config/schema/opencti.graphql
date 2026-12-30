@@ -2356,6 +2356,7 @@ enum StixCoreObjectsOrdering {
   modified
   created_at
   updated_at
+  refreshed_at
   start_time
   stop_time
   published

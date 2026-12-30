@@ -15,6 +15,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import { Field, useFormikContext } from 'formik';
 import React from 'react';
+import ConfidenceField from '@components/common/form/ConfidenceField';
 import ComboboxField from '../../../../components/ComboboxField';
 import MarkdownField from '../../../../components/fields/markdownField/MarkdownField';
 import { useFormatter } from '../../../../components/i18n';
@@ -28,7 +29,7 @@ import { emptyFilterGroup } from '../../../../utils/filters/filtersUtils';
 
 /**
  * General settings step of the PIR creation form: name, description and rescan period,
- * plus the entity types to flag of a custom PIR.
+ * plus the entity types to flag and the minimum confidence of a custom PIR.
  */
 const PirCreationFormGeneralSettings = () => {
   const { t_i18n } = useFormatter();
@@ -90,18 +91,28 @@ const PirCreationFormGeneralSettings = () => {
         style={fieldSpacingContainerStyle}
       />
       {values.pir_type === 'THREAT_CUSTOM' && (
-        <Field
-          component={ComboboxField}
-          name="entity_types_to_flag"
-          multiple
-          required
-          label={t_i18n('Flagged types')}
-          onInternalChange={changeFlaggedTypes}
-          options={entityTypes}
-          getOptionLabel={(type: string) => t_i18n(`entity_${type}`)}
-          isOptionEqualToValue={(option: string, value: string) => option === value}
-          style={fieldSpacingContainerStyle}
-        />
+        <>
+          <Field
+            component={ComboboxField}
+            name="entity_types_to_flag"
+            multiple
+            required
+            label={t_i18n('Flagged types')}
+            onInternalChange={changeFlaggedTypes}
+            options={entityTypes}
+            getOptionLabel={(type: string) => t_i18n(`entity_${type}`)}
+            isOptionEqualToValue={(option: string, value: string) => option === value}
+            style={fieldSpacingContainerStyle}
+          />
+          <div style={{ overflow: 'hidden' }}>
+            <ConfidenceField
+              name="confidence"
+              label={t_i18n('Minimum confidence of the relationship')}
+              containerStyle={fieldSpacingContainerStyle}
+              helperText={t_i18n('Pir confidence...')}
+            />
+          </div>
+        </>
       )}
     </>
   );

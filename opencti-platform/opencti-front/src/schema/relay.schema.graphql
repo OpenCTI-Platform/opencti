@@ -15107,6 +15107,7 @@ enum StixCoreObjectsOrdering {
   published
   rating
   received_lines
+  refreshed_at
   report_types
   resource_level
   response_types

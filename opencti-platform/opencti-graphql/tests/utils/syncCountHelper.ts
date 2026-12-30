@@ -43,7 +43,8 @@ testCreatedCounter['course-of-action'] = 6;
 testCreatedCounter.credential = 1;
 testCreatedCounter['data-component'] = 2;
 testCreatedCounter['data-source'] = 2;
-testCreatedCounter['domain-name'] = 2; // created and deleted by stixCyberObservable-test (indicator returned on creation)
+// Includes 1 created and deleted by pir-test (threat map)
+testCreatedCounter['domain-name'] = 3; // created and deleted by stixCyberObservable-test (indicator returned on creation)
 testCreatedCounter.directory = 3; // created and deleted by stixRefRelationships-test
 testCreatedCounter['email-addr'] = 1;
 testCreatedCounter.event = 2;
@@ -121,8 +122,8 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // +3 by change-type-inferences-test (opencti#3571)
 // +6 by change-type-preview-test (opencti#3571)
 // +22 by label-merge-test (1 merged) and +8 by meta-ref-bulk-test, all deleted
-// Includes 1 created and deleted by pirManager-test (regardingOf on a report)
-testCreatedCounter.malware = 271; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// Includes 1 created and deleted by pirManager-test (regardingOf on a report) and 1 by pir-test (threat map)
+testCreatedCounter.malware = 272; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -342,7 +343,8 @@ testDeletedCounter['course-of-action'] = 4;
 testDeletedCounter['data-component'] = 2;
 testDeletedCounter['data-source'] = 2;
 testDeletedCounter.directory = 3; // created and deleted by stixRefRelationships-test
-testDeletedCounter['domain-name'] = 2; // created and deleted by stixCyberObservable-test (indicator returned on creation)
+// Includes 1 created and deleted by pir-test (threat map)
+testDeletedCounter['domain-name'] = 3; // created and deleted by stixCyberObservable-test (indicator returned on creation)
 testDeletedCounter['email-addr'] = 1;
 testDeletedCounter.event = 2;
 testDeletedCounter['external-reference'] = 3; // includes 1 created and deleted by publicDashboard-test (reference on an import file), 1 by externalReference-test (mandatory attachment)
@@ -415,8 +417,8 @@ testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // +6 by change-type-inferences-test (opencti#3571)
 // +5 by change-type-preview-test (opencti#3571)
 // +21 by label-merge-test (the merged one has no delete event) and +8 by meta-ref-bulk-test
-// Includes 1 created and deleted by pirManager-test (regardingOf on a report)
-testDeletedCounter.malware = 239; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// Includes 1 created and deleted by pirManager-test (regardingOf on a report) and 1 by pir-test (threat map)
+testDeletedCounter.malware = 240; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['malware-analysis'] = 2;
 testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;

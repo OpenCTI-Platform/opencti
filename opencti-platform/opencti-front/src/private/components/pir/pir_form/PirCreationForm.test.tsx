@@ -82,6 +82,7 @@ describe('Component: PirCreationForm', () => {
 
     await user.click(create() as HTMLElement);
 
-    expect(onSubmit).toHaveBeenCalled();
+    // The existing data of the last month is scanned unless the user picks another period.
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ pir_rescan_days: 30 }), expect.anything());
   });
 });

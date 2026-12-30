@@ -80,4 +80,18 @@ describe('Component: PirCreationFormReview', () => {
     expect(screen.getByText('Any of these rules must match')).toBeInTheDocument();
     expect(screen.queryByText('All of these rules must match')).not.toBeInTheDocument();
   });
+
+  it('shows the minimum confidence, which filters without being a criterion', () => {
+    testRender(
+      <Formik<PirCreationFormData>
+        initialValues={values}
+        onSubmit={() => {}}
+      >
+        <PirCreationFormReview />
+      </Formik>,
+    );
+
+    expect(screen.getByText('Minimum confidence of the relationship')).toBeInTheDocument();
+    expect(screen.getByText('60')).toBeInTheDocument();
+  });
 });

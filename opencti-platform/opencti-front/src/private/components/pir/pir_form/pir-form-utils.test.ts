@@ -181,6 +181,25 @@ describe('PIR form utils', () => {
       });
     });
 
+    it('should filter a custom PIR on the chosen confidence', () => {
+      const input = pirFormDataToMutationInput({
+        ...baseData,
+        pir_type: 'THREAT_CUSTOM',
+        entity_types_to_flag: ['Malware'],
+      });
+
+      expect(input.pir_filters).toEqual({
+        mode: 'and',
+        filterGroups: [],
+        filters: [{
+          key: ['confidence'],
+          values: ['80'],
+          operator: 'gte',
+          mode: 'or',
+        }],
+      });
+    });
+
     it('should keep the threat landscape types to flag whatever the flagged types of the form', () => {
       const input = pirFormDataToMutationInput({
         ...baseData,
