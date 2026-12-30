@@ -104,6 +104,93 @@ def test_single_location_labels_are_unchanged(opencti_stix2: OpenCTIStix2):
     assert embedded["object_label"] == ["label-one", "label-two"]
 
 
+@pytest.mark.parametrize(
+    "labels",
+    [["one"] * 5, ["one", "two", "three", "four", "five"]],
+    ids=["same-label", "different-labels"],
+)
+def test_forbidden_label_creation_is_skipped_per_applicant(local_api_client, labels):
+    stix2 = local_api_client.stix2
+    stix2.mapping_cache_permanent["vocabularies_definition_fields"] = []
+    local_api_client.set_applicant_id_header("reader")
+    reads = []
+    creations = []
+
+    def query(operation, variables):
+        if "query Labels(" in operation:
+            value = variables["filters"]["filters"][0]["values"][0]
+            reads.append(value)
+            return {"data": {"labels": {"edges": []}}}
+        if "mutation LabelAdd(" in operation:
+            value = variables["input"]["value"]
+            creations.append(value)
+            if local_api_client.request_headers["opencti-applicant-id"] == "reader":
+                raise ValueError({"name": "FORBIDDEN_ACCESS"})
+            return {"data": {"labelAdd": {"id": "label-" + value}}}
+        pytest.fail(f"Unexpected GraphQL operation: {operation}")
+
+    local_api_client.query = query
+    for value in labels:
+        embedded = stix2.extract_embedded_relationships(malware(labels=[value]))
+        assert embedded["object_label"] == []
+
+    assert reads == labels
+    assert creations == ["one"]
+
+    local_api_client.set_applicant_id_header("writer")
+    embedded = stix2.extract_embedded_relationships(malware(labels=["one"]))
+    assert embedded["object_label"] == ["label-one"]
+
+    local_api_client.set_applicant_id_header("reader")
+    embedded = stix2.extract_embedded_relationships(malware(labels=["six"]))
+    assert embedded["object_label"] == []
+    assert reads == labels + ["one", "six"]
+    assert creations == ["one", "one"]
+
+
+def test_label_created_elsewhere_is_attached_after_refusal(local_api_client):
+    stix2 = local_api_client.stix2
+    stix2.mapping_cache_permanent["vocabularies_definition_fields"] = []
+    local_api_client.query = MagicMock(
+        side_effect=[
+            {"data": {"labels": {"edges": []}}},
+            ValueError({"name": "FORBIDDEN_ACCESS"}),
+            {"data": {"labels": {"edges": [{"node": {"id": "label-one"}}]}}},
+        ]
+    )
+
+    embedded = stix2.extract_embedded_relationships(malware(labels=["one"]))
+    assert embedded["object_label"] == []
+    embedded = stix2.extract_embedded_relationships(malware(labels=["one"]))
+    assert embedded["object_label"] == ["label-one"]
+
+
+def test_label_creation_is_retried_after_refusal_expires(local_api_client):
+    label = local_api_client.label
+    label.read = MagicMock(return_value=None)
+    label.create = MagicMock(
+        side_effect=[ValueError({"name": "FORBIDDEN_ACCESS"}), {"id": "label-one"}]
+    )
+
+    assert label.read_or_create_unchecked(value="one") is None
+    assert label.read_or_create_unchecked(value="one") is None
+    refusals = label._creation_refusals
+    refusals.expire(refusals.timer() + refusals.ttl)
+    assert label.read_or_create_unchecked(value="one") == {"id": "label-one"}
+
+
+@pytest.mark.parametrize(
+    "error", [{"name": "VALIDATION_ERROR"}, "Bad Gateway", "FORBIDDEN_ACCESS"]
+)
+def test_other_label_creation_errors_are_retried(local_api_client, error):
+    label = local_api_client.label
+    label.read = MagicMock(return_value=None)
+    label.create = MagicMock(side_effect=[ValueError(error), {"id": "label-one"}])
+
+    assert label.read_or_create_unchecked(value="one") is None
+    assert label.read_or_create_unchecked(value="one") == {"id": "label-one"}
+
+
 def test_external_references_are_read_from_every_location_without_duplicates(
     opencti_stix2: OpenCTIStix2,
 ):

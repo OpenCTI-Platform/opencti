@@ -3,6 +3,7 @@
 import json
 import uuid
 
+from cachetools import TTLCache
 from stix2.canonicalization.Canonicalize import canonicalize
 
 
@@ -22,6 +23,8 @@ class Label:
         :type opencti: OpenCTIApiClient
         """
         self.opencti = opencti
+        # SETTINGS_SETLABELS applies to all label values for an applicant.
+        self._creation_refusals = TTLCache(maxsize=1000, ttl=300)
         self.properties = """
             id
             value
@@ -250,12 +253,20 @@ class Label:
                 "filterGroups": [],
             }
         )
-        if label is None:
-            try:
-                return self.create(**kwargs)
-            except ValueError:
-                return None
-        return label
+        if label is not None:
+            return label
+
+        applicant_id = self.opencti.request_headers.get("opencti-applicant-id")
+        if applicant_id in self._creation_refusals:
+            return None
+
+        try:
+            return self.create(**kwargs)
+        except ValueError as error:
+            detail = error.args[0] if error.args else None
+            if isinstance(detail, dict) and detail.get("name") == "FORBIDDEN_ACCESS":
+                self._creation_refusals[applicant_id] = True
+            return None
 
     def update_field(self, **kwargs):
         """Update a Label object field.
