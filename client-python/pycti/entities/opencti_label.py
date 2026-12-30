@@ -23,7 +23,7 @@ class Label:
         :type opencti: OpenCTIApiClient
         """
         self.opencti = opencti
-        # SETTINGS_SETLABELS applies to all label values for an applicant.
+        # Scope SETTINGS_SETLABELS refusals to the active applicant and draft context.
         self._creation_refusals = TTLCache(maxsize=1000, ttl=300)
         self.properties = """
             id
@@ -235,6 +235,17 @@ class Label:
             self.opencti.app_logger.error("[opencti_label] Missing parameters: value")
             return None
 
+    def _creation_refusal_key(self):
+        applicant_id = None
+        draft_id = None
+        for header_name, header_value in self.opencti.request_headers.items():
+            lowered = header_name.lower()
+            if lowered == "opencti-applicant-id":
+                applicant_id = header_value or None
+            elif lowered == "opencti-draft-id":
+                draft_id = header_value or None
+        return (applicant_id, draft_id)
+
     def read_or_create_unchecked(self, **kwargs):
         """Read or create a Label.
 
@@ -256,8 +267,8 @@ class Label:
         if label is not None:
             return label
 
-        applicant_id = self.opencti.request_headers.get("opencti-applicant-id")
-        if applicant_id in self._creation_refusals:
+        refusal_key = self._creation_refusal_key()
+        if refusal_key in self._creation_refusals:
             return None
 
         try:
@@ -265,7 +276,7 @@ class Label:
         except ValueError as error:
             detail = error.args[0] if error.args else None
             if isinstance(detail, dict) and detail.get("name") == "FORBIDDEN_ACCESS":
-                self._creation_refusals[applicant_id] = True
+                self._creation_refusals[refusal_key] = True
             return None
 
     def update_field(self, **kwargs):

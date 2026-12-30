@@ -191,6 +191,64 @@ def test_other_label_creation_errors_are_retried(local_api_client, error):
     assert label.read_or_create_unchecked(value="one") == {"id": "label-one"}
 
 
+def test_forbidden_label_creation_is_scoped_per_draft(local_api_client):
+    label = local_api_client.label
+    label.read = MagicMock(return_value=None)
+    local_api_client.set_applicant_id_header("reader")
+    creations = []
+
+    def create(**kwargs):
+        creations.append((kwargs["value"], local_api_client.get_draft_id()))
+        if not local_api_client.get_draft_id():
+            raise ValueError({"name": "FORBIDDEN_ACCESS"})
+        return {"id": "label-" + kwargs["value"]}
+
+    label.create = create
+
+    assert label.read_or_create_unchecked(value="one") is None
+    assert label.read_or_create_unchecked(value="two") is None
+
+    local_api_client.set_draft_id("draft-1")
+    assert label.read_or_create_unchecked(value="three") == {"id": "label-three"}
+
+    local_api_client.set_draft_id("")
+    assert label.read_or_create_unchecked(value="four") is None
+    assert creations == [("one", ""), ("three", "draft-1")]
+
+
+def test_forbidden_label_creation_handles_mixed_case_headers_and_cleared_impersonation(
+    local_api_client,
+):
+    label = local_api_client.label
+    label.read = MagicMock(return_value=None)
+    creations = []
+
+    def create(**kwargs):
+        creations.append(kwargs["value"])
+        applicant = None
+        for key, value in local_api_client.request_headers.items():
+            if key.lower() == "opencti-applicant-id":
+                applicant = value or None
+        if applicant == "reader":
+            raise ValueError({"name": "FORBIDDEN_ACCESS"})
+        return {"id": "label-" + kwargs["value"]}
+
+    label.create = create
+    local_api_client.request_headers["OpenCTI-Applicant-Id"] = "reader"
+
+    assert label.read_or_create_unchecked(value="one") is None
+    assert label.read_or_create_unchecked(value="two") is None
+
+    # Clearing impersonation must not reuse the refused applicant entry.
+    local_api_client.set_applicant_id_header("")
+    assert label.read_or_create_unchecked(value="three") == {"id": "label-three"}
+
+    local_api_client.request_headers.pop("opencti-applicant-id", None)
+    local_api_client.request_headers.pop("OpenCTI-Applicant-Id", None)
+    assert label.read_or_create_unchecked(value="four") == {"id": "label-four"}
+    assert creations == ["one", "three", "four"]
+
+
 def test_external_references_are_read_from_every_location_without_duplicates(
     opencti_stix2: OpenCTIStix2,
 ):
