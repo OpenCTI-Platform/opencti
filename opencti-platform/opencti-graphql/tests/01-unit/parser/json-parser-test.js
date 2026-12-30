@@ -221,6 +221,39 @@ describe('JSON mapper patternFromValue', () => {
   });
 });
 
+describe('JSON mapper formulas with a semicolon or comments', () => {
+  it.each([
+    'name;',
+    'name; // note',
+    'name; /* note */',
+    'name /* first; */; // second;',
+    '/* note */ name;\n',
+    '(() => { const a = name; return a; })(); // note',
+    'name + ";"; // note',
+  ])('should render %j', async (formula) => {
+    enableJsonMapperFormulas();
+    const complex_path = { variables: [{ variable: 'name', path: '$.name' }], formula };
+    const mapper = {
+      type: 'jsonMapper',
+      name: 'semicolon-test',
+      variables: [{ name: 'fromVariable', path: { variables: [{ variable: 'name', path: '$.items[0].name' }], formula } }],
+      representations: [{
+        id: 'rep1',
+        type: JsonMapperRepresentationType.Entity,
+        target: { entity_type: ENTITY_TYPE_MALWARE, path: '$.items[*]' },
+        attributes: [
+          { key: 'name', mode: 'complex', complex_path },
+          { key: 'description', mode: 'complex', complex_path: { formula: 'fromVariable; // note' } },
+          { key: 'is_family', mode: 'simple', default_values: ['true'] },
+        ],
+      }],
+    };
+    const objects = await prepareJsonMapper(mapper)(testContext, ADMIN_USER, JSON.stringify({ items: [{ name: 'Sliver' }] }));
+    const expected = formula.includes('";"') ? 'Sliver;' : 'Sliver';
+    expect(objects[0]).toMatchObject({ name: expected, description: expected });
+  });
+});
+
 describe('JSON mapper independent paths', () => {
   it('should evaluate an independent filter once per mapping execution', async () => {
     enableJsonMapperFormulas();

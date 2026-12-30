@@ -100,14 +100,14 @@ const extractComplexPathFromJson = async (
   attrDef?: AttributeDefinition,
 ) => {
   const { variables, formula } = attribute;
-  checkJsonMapperFormula(formula);
+  const expression = checkJsonMapperFormula(formula);
   const data: any = { ...metaData };
   for (let i = 0; i < (variables ?? []).length; i += 1) {
     const variable = (variables ?? [])[i];
     data[variable.variable] = await queryRecordOrBase(base, record, variable.path, variable.independent, attrDef?.multiple ?? false);
   }
   // Rendered in the worker pool like other templates, see withJsonMapperHelpers
-  const val = await safeRender(`<?- ${formula} ?>`, data, {
+  const val = await safeRender(`<?- ${expression} ?>`, data, {
     delimiter: '?',
     async: true,
     maxExecutedStatementCount: 10000,
