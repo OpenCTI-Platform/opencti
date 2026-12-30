@@ -1185,6 +1185,13 @@ FUNCTIONAL_REFUSAL = ValueError(
     {"name": "FUNCTIONAL_ERROR", "error_message": "Cannot copy referenced sync file"}
 )
 
+FORBIDDEN_REFUSAL = ValueError(
+    {
+        "name": "FORBIDDEN_ACCESS",
+        "error_message": "User trying to create the data has missing markings",
+    }
+)
+
 LOCK_FAILURE = ValueError(
     {
         "name": "LOCK_ERROR",
@@ -1231,6 +1238,19 @@ def test_import_object_attaches_later_staged_sync_files_after_a_refusal(
 ):
     storage_keys = import_report_with_failing_first_staged_file(
         opencti_stix2_no_server, monkeypatch, FUNCTIONAL_REFUSAL
+    )
+
+    assert storage_keys == [
+        STAGED_SYNC_FILE["x_opencti_storage_key"],
+        SECOND_STAGED_SYNC_FILE["x_opencti_storage_key"],
+    ]
+
+
+def test_import_object_attaches_later_staged_sync_files_after_a_forbidden_marking(
+    opencti_stix2_no_server: OpenCTIStix2, monkeypatch
+):
+    storage_keys = import_report_with_failing_first_staged_file(
+        opencti_stix2_no_server, monkeypatch, FORBIDDEN_REFUSAL
     )
 
     assert storage_keys == [
