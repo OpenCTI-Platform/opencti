@@ -3,7 +3,7 @@ import { defaultFieldResolver, getNamedType, GraphQLError, isInputObjectType } f
 import type { GraphQLArgument, GraphQLFieldConfig, GraphQLInputType, GraphQLSchema } from 'graphql';
 import type { AuthContext } from '../types/user';
 import type { FilterGroup } from '../generated/graphql';
-import { checkApiFilterGroup, convertRelationRefsFilterKeys } from '../utils/filtering/filtering-utils';
+import { checkApiFilterGroup } from '../utils/filtering/filtering-utils';
 import { BadUserInputError, UNSUPPORTED_ERROR } from '../config/errors';
 
 const FILTER_GROUP_TYPE = 'FilterGroup';
@@ -42,37 +42,22 @@ const visitPath = (value: unknown, path: ArgPath, visitor: (group: FilterGroup) 
   visitPath((value as Record<string, unknown>)[head], rest, visitor);
 };
 
-// The data of the query builder errors: the refused filter, sometimes wrapped
-interface RefusedFilterData {
-  key?: string | string[];
-  values?: unknown[];
-  filter?: RefusedFilterData;
+interface RefusedFilter {
+  values?: unknown;
 }
 
-const emptyFilterKeys = (group: FilterGroup | null | undefined): string[] => {
-  const emptyFilters = group?.filters?.filter((filter) => filter.values?.length === 0) ?? [];
-  const nestedKeys = group?.filterGroups?.flatMap(emptyFilterKeys) ?? [];
-  return emptyFilters.flatMap((filter) => filter.key).concat(nestedKeys);
+const collectEmptyLists = (group: FilterGroup, found: Set<unknown>) => {
+  group.filters?.filter((filter) => filter.values?.length === 0).forEach((filter) => found.add(filter.values));
+  group.filterGroups?.forEach((nested) => collectEmptyLists(nested, found));
 };
 
-// Only a failure on an empty list the caller sent is theirs: internal filters keep the internal error
-const toCallerError = (error: unknown, sentKeys: string[]) => {
+// A refused filter holding the very list the caller sent is theirs, not one built by the platform
+const toCallerError = (error: unknown, sentEmptyLists: Set<unknown>) => {
   if (!(error instanceof GraphQLError) || error.extensions.code !== UNSUPPORTED_ERROR) {
     return error;
   }
-  const data = error.extensions.data as RefusedFilterData | undefined;
-  const refusedFilter = data?.filter ?? data;
-  const isEmptyFilter = refusedFilter?.values?.length === 0;
-  const isSentByCaller = [refusedFilter?.key ?? []].flat().some((key) => sentKeys.includes(key));
-  return isEmptyFilter && isSentByCaller ? BadUserInputError(error.message, { ...data, http_status: 400 }) : error;
-};
-
-const resolveWithCallerError = async (resolveField: () => unknown, sentKeys: string[]) => {
-  try {
-    return await resolveField();
-  } catch (error) {
-    throw toCallerError(error, sentKeys);
-  }
+  const data = error.extensions.data as RefusedFilter | undefined;
+  return sentEmptyLists.has(data?.values) ? BadUserInputError(error.message, { ...data, http_status: 400 }) : error;
 };
 
 /**
@@ -91,13 +76,12 @@ export const makeFilterArgsValidationTransformer = (): (schema: GraphQLSchema) =
       // Without user (public fields), the filter keys are checked as well, for a caller with no capability
       const checkArgs = (args: any, context: AuthContext) => {
         const user = context?.user;
-        const sentKeys: string[] = [];
+        const sentEmptyLists = new Set<unknown>();
         paths.forEach((path) => visitPath(args, path, (group) => {
           checkApiFilterGroup(user, group);
-          // The query builder receives the converted keys
-          sentKeys.push(...emptyFilterKeys(group), ...emptyFilterKeys(convertRelationRefsFilterKeys(group)));
+          collectEmptyLists(group, sentEmptyLists);
         }));
-        return { sentKeys };
+        return sentEmptyLists;
       };
       const { resolve = defaultFieldResolver, subscribe } = fieldConfig;
       if (subscribe) {
@@ -108,10 +92,13 @@ export const makeFilterArgsValidationTransformer = (): (schema: GraphQLSchema) =
           return subscribe(source, args, context, info);
         };
       } else {
-        fieldConfig.resolve = (source: any, args: any, context: AuthContext, info: any) => {
-          const { sentKeys } = checkArgs(args, context);
-          const resolveField = () => resolve(source, args, context, info);
-          return sentKeys.length > 0 ? resolveWithCallerError(resolveField, sentKeys) : resolveField();
+        fieldConfig.resolve = async (source: any, args: any, context: AuthContext, info: any) => {
+          const sentEmptyLists = checkArgs(args, context);
+          try {
+            return await resolve(source, args, context, info);
+          } catch (error) {
+            throw toCallerError(error, sentEmptyLists);
+          }
         };
       }
       return fieldConfig;

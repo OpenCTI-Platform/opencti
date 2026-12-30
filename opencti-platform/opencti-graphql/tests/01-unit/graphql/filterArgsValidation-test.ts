@@ -96,8 +96,8 @@ describe('filter arguments validation transformer on a refused empty filter', ()
     expect(result.errors?.[0].extensions.code).toEqual(UNSUPPORTED_ERROR);
   });
 
-  it('keeps the internal error on another key than the empty list of the caller', async () => {
-    const result = await search('[]', () => ({ key: ['standard_id'], values: [] }));
+  it('keeps the internal error for a platform filter on the key the caller left empty', async () => {
+    const result = await search('[]', emptyInternalFilter);
     expect(result.errors?.[0].extensions.code).toEqual(UNSUPPORTED_ERROR);
   });
 
