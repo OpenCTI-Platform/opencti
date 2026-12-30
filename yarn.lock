@@ -13055,12 +13055,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eventsource@npm:5.1.8":
-  version: 5.1.8
-  resolution: "eventsource@npm:5.1.8"
+"eventsource@npm:5.1.9":
+  version: 5.1.9
+  resolution: "eventsource@npm:5.1.9"
   dependencies:
     eventsource-parser: "npm:^4.1.4"
-  checksum: 10c0/3bd960eb89d8928f00e68e7b28d1b68faa8c3142b97d42b9dee4494d064acf1eef83237b66f84ad5b6551bf53df8fd87141f4b051dff875b4aee81852ed88516
+  checksum: 10c0/47ae43d1ff8931e9041860f0a298a7219f4438f52977fde6a77a7d96ae44803f12f0f25f404f2260b35fad95fbc83680694fdda68ea145a101c9e5b2f442e47a
   languageName: node
   linkType: hard
 
@@ -18858,7 +18858,7 @@ __metadata:
     eslint-import-resolver-typescript: "npm:4.4.6"
     eslint-plugin-import: "npm:2.32.0"
     eslint-plugin-import-newlines: "npm:2.1.0"
-    eventsource: "npm:5.1.8"
+    eventsource: "npm:5.1.9"
     eventsource-parser: "npm:4.1.4"
     express: "npm:5.3.0"
     express-rate-limit: "npm:8.7.6"
