@@ -7,6 +7,7 @@ import type { ExecutionResult } from 'graphql';
 import { makeFilterArgsValidationTransformer } from '../../../src/graphql/filterArgsValidation';
 import { buildLocalMustFilter } from '../../../src/database/engine-query-builder';
 import { BAD_USER_INPUT_ERROR, UNSUPPORTED_ERROR } from '../../../src/config/errors';
+import { convertRelationRefsFilterKeys } from '../../../src/utils/filtering/filtering-utils';
 import type { Filter, FilterGroup } from '../../../src/generated/graphql';
 import type { AuthUser } from '../../../src/types/user';
 
@@ -65,7 +66,7 @@ interface SearchArgs {
 }
 
 // The resolver reaches the real query builder, as a list query does
-const search = async (requestedValues: string, buildFilter: (args: SearchArgs) => Filter | undefined) => {
+const search = async (requestedValues: string, buildFilter: (args: SearchArgs) => Filter | undefined, requestedKey = 'id') => {
   const schema = makeFilterArgsValidationTransformer()(makeExecutableSchema({
     typeDefs,
     resolvers: {
@@ -76,7 +77,7 @@ const search = async (requestedValues: string, buildFilter: (args: SearchArgs) =
       } },
     },
   }));
-  const source = `{ hello(filters: { mode: "and", filters: [{ key: ["id"], values: ${requestedValues} }] }) }`;
+  const source = `{ hello(filters: { mode: "and", filters: [{ key: ["${requestedKey}"], values: ${requestedValues} }] }) }`;
   return graphql({ schema, source, contextValue: { user } });
 };
 
@@ -93,6 +94,17 @@ describe('filter arguments validation transformer on a refused empty filter', ()
   it('keeps the internal error when the caller sent values', async () => {
     const result = await search('["id"]', emptyInternalFilter);
     expect(result.errors?.[0].extensions.code).toEqual(UNSUPPORTED_ERROR);
+  });
+
+  it('keeps the internal error on another key than the empty list of the caller', async () => {
+    const result = await search('[]', () => ({ key: ['standard_id'], values: [] }));
+    expect(result.errors?.[0].extensions.code).toEqual(UNSUPPORTED_ERROR);
+  });
+
+  it('matches the caller filter once its key is converted', async () => {
+    const convertedFilter = (args: SearchArgs) => convertRelationRefsFilterKeys(args.filters).filters[0];
+    const result = await search('[]', convertedFilter, 'createdBy');
+    expect(result.errors?.[0].extensions.code).toEqual(BAD_USER_INPUT_ERROR);
   });
 
   it('accepts an empty list the resolver does not search with', async () => {

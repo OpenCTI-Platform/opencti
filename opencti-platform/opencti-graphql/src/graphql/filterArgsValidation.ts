@@ -3,7 +3,7 @@ import { defaultFieldResolver, getNamedType, GraphQLError, isInputObjectType } f
 import type { GraphQLArgument, GraphQLFieldConfig, GraphQLInputType, GraphQLSchema } from 'graphql';
 import type { AuthContext } from '../types/user';
 import type { FilterGroup } from '../generated/graphql';
-import { checkApiFilterGroup } from '../utils/filtering/filtering-utils';
+import { checkApiFilterGroup, convertRelationRefsFilterKeys } from '../utils/filtering/filtering-utils';
 import { BadUserInputError, UNSUPPORTED_ERROR } from '../config/errors';
 
 const FILTER_GROUP_TYPE = 'FilterGroup';
@@ -44,31 +44,34 @@ const visitPath = (value: unknown, path: ArgPath, visitor: (group: FilterGroup) 
 
 // The data of the query builder errors: the refused filter, sometimes wrapped
 interface RefusedFilterData {
+  key?: string | string[];
   values?: unknown[];
   filter?: RefusedFilterData;
 }
 
-const hasEmptyValues = (group: FilterGroup | null | undefined): boolean => {
-  const hasEmptyFilter = group?.filters?.some((filter) => filter.values?.length === 0) ?? false;
-  return hasEmptyFilter || (group?.filterGroups?.some(hasEmptyValues) ?? false);
+const emptyFilterKeys = (group: FilterGroup | null | undefined): string[] => {
+  const emptyFilters = group?.filters?.filter((filter) => filter.values?.length === 0) ?? [];
+  const nestedKeys = group?.filterGroups?.flatMap(emptyFilterKeys) ?? [];
+  return emptyFilters.flatMap((filter) => filter.key).concat(nestedKeys);
 };
 
 // Only a failure on an empty list the caller sent is theirs: internal filters keep the internal error
-const toCallerError = (error: unknown) => {
+const toCallerError = (error: unknown, sentKeys: string[]) => {
   if (!(error instanceof GraphQLError) || error.extensions.code !== UNSUPPORTED_ERROR) {
     return error;
   }
   const data = error.extensions.data as RefusedFilterData | undefined;
   const refusedFilter = data?.filter ?? data;
-  const isEmptyFilterRefused = refusedFilter?.values?.length === 0;
-  return isEmptyFilterRefused ? BadUserInputError(error.message, { ...data, http_status: 400 }) : error;
+  const isEmptyFilter = refusedFilter?.values?.length === 0;
+  const isSentByCaller = [refusedFilter?.key ?? []].flat().some((key) => sentKeys.includes(key));
+  return isEmptyFilter && isSentByCaller ? BadUserInputError(error.message, { ...data, http_status: 400 }) : error;
 };
 
-const resolveWithCallerError = async (resolveField: () => unknown) => {
+const resolveWithCallerError = async (resolveField: () => unknown, sentKeys: string[]) => {
   try {
     return await resolveField();
   } catch (error) {
-    throw toCallerError(error);
+    throw toCallerError(error, sentKeys);
   }
 };
 
@@ -88,12 +91,13 @@ export const makeFilterArgsValidationTransformer = (): (schema: GraphQLSchema) =
       // Without user (public fields), the filter keys are checked as well, for a caller with no capability
       const checkArgs = (args: any, context: AuthContext) => {
         const user = context?.user;
-        let sentEmptyValues = false;
+        const sentKeys: string[] = [];
         paths.forEach((path) => visitPath(args, path, (group) => {
           checkApiFilterGroup(user, group);
-          sentEmptyValues = sentEmptyValues || hasEmptyValues(group);
+          // The query builder receives the converted keys
+          sentKeys.push(...emptyFilterKeys(group), ...emptyFilterKeys(convertRelationRefsFilterKeys(group)));
         }));
-        return { sentEmptyValues };
+        return { sentKeys };
       };
       const { resolve = defaultFieldResolver, subscribe } = fieldConfig;
       if (subscribe) {
@@ -105,9 +109,9 @@ export const makeFilterArgsValidationTransformer = (): (schema: GraphQLSchema) =
         };
       } else {
         fieldConfig.resolve = (source: any, args: any, context: AuthContext, info: any) => {
-          const { sentEmptyValues } = checkArgs(args, context);
+          const { sentKeys } = checkArgs(args, context);
           const resolveField = () => resolve(source, args, context, info);
-          return sentEmptyValues ? resolveWithCallerError(resolveField) : resolveField();
+          return sentKeys.length > 0 ? resolveWithCallerError(resolveField, sentKeys) : resolveField();
         };
       }
       return fieldConfig;
