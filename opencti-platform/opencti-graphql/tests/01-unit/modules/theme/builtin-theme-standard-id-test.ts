@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type StoredTheme = { _index: string; internal_id: string; name: string; standard_id: string; built_in: boolean };
 
-const { mockCreateInternalObject, mockPageEntitiesConnection, mockElReplace, mockLogAppWarn } = vi.hoisted(() => ({
+const { mockCreateInternalObject, mockPageEntitiesConnection, mockFullEntitiesList, mockElReplace, mockLogAppWarn } = vi.hoisted(() => ({
   mockCreateInternalObject: vi.fn(),
   mockPageEntitiesConnection: vi.fn(),
+  mockFullEntitiesList: vi.fn(),
   mockElReplace: vi.fn(),
   mockLogAppWarn: vi.fn(),
 }));
@@ -19,6 +20,7 @@ vi.mock('../../../../src/domain/internalObject', () => ({
 }));
 vi.mock('../../../../src/database/middleware-loader', () => ({
   pageEntitiesConnection: mockPageEntitiesConnection,
+  fullEntitiesList: mockFullEntitiesList,
   storeLoadById: vi.fn(),
 }));
 vi.mock('../../../../src/database/middleware', () => ({ updateAttribute: vi.fn() }));
@@ -40,7 +42,7 @@ import type { AuthContext, AuthUser } from '../../../../src/types/user';
 const context = { source: 'test' } as unknown as AuthContext;
 const user = { id: 'system-user' } as unknown as AuthUser;
 
-// In-memory theme store read by the mocked pageEntitiesConnection and written by the mocked elReplace.
+// In-memory theme store read by the mocked loaders and written by the mocked elReplace.
 let store: StoredTheme[] = [];
 const legacyTheme = (name: string, builtIn = true): StoredTheme => ({
   _index: 'opencti_internal_objects-000001',
@@ -62,6 +64,7 @@ describe('built-in themes fixed standard id', () => {
     vi.clearAllMocks();
     store = [];
     mockPageEntitiesConnection.mockImplementation(async () => ({ edges: store.map((node) => ({ node: { ...node } })) }));
+    mockFullEntitiesList.mockImplementation(async (_c, _u, [type]) => (type === ENTITY_TYPE_THEME ? store.map((node) => ({ ...node })) : []));
     mockCreateInternalObject.mockImplementation(async (_c, _u, input) => ({ id: `internal-${input.name}`, ...input }));
     mockElReplace.mockImplementation(async (_c, _index, id, { doc }) => {
       store = store.map((t) => (t.internal_id === id ? { ...t, ...doc } : t));

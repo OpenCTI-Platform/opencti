@@ -21,6 +21,7 @@ import { ForbiddenAccess, FunctionalError } from '../../config/errors';
 import { fullEntitiesList, internalFindByIdsMapped, storeLoadById } from '../../database/middleware-loader';
 import { generateFintelTemplateExecutiveSummary } from '../../utils/fintelTemplate/__executiveSummary.template';
 import { fintelTemplateIncidentResponse } from '../../utils/fintelTemplate/__incidentCase.template';
+import { builtInFintelTemplateStandardId } from './fintelTemplate-constants';
 import { isEnterpriseEdition } from '../../enterprise-edition/ee';
 import { extractContentFrom } from '../../utils/fileToContent';
 import { isCompatibleVersionWithMinimal } from '../../utils/version';
@@ -370,8 +371,9 @@ export const initFintelTemplates = async (context: AuthContext, user: AuthUser) 
     generateFintelTemplateExecutiveSummary('Case-Rft'),
   ];
   // add id to fintel template widgets
-  const finalInputs: FintelTemplateAddInput[] = builtInTemplatesInputs.map((input) => ({
+  const finalInputs: (FintelTemplateAddInput & { standard_id?: string })[] = builtInTemplatesInputs.map((input) => ({
     ...input,
+    standard_id: builtInFintelTemplateStandardId(input.name, input.settings_types[0]),
     template_content: input.template_content ?? '',
     fintel_template_widgets: (input.fintel_template_widgets ?? []).map((templateWidget) => ({
       ...templateWidget,
