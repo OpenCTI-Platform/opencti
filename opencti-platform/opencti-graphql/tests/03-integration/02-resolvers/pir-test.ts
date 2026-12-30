@@ -1197,9 +1197,10 @@ describe('PIR resolver standard behavior', () => {
      *
      * @param name The name of the PIR.
      * @param filters The filters of the rule.
+     * @param entityTypesToFlag The entity types to flag of the criterion.
      * @returns The id of the PIR and the id of its criterion.
      */
-    const addPirWithRule = async (name: string, filters: object) => {
+    const addPirWithRule = async (name: string, filters: object, entityTypesToFlag = ['Malware']) => {
       const result = await queryAsAdmin({
         query: gql`
           mutation PirAdd($input: PirAddInput!) {
@@ -1220,7 +1221,7 @@ describe('PIR resolver standard behavior', () => {
             pir_criteria: [{
               name: `${name} criterion`,
               weight: 1,
-              entity_types_to_flag: ['Malware'],
+              entity_types_to_flag: entityTypesToFlag,
               mode: FilterMode.And,
               rules: [{ kind: PirRuleKind.Entity, filters }],
             }],
@@ -1276,6 +1277,119 @@ describe('PIR resolver standard behavior', () => {
         await queryAsAdmin({ query: DELETE_REPORT_QUERY, variables: { id: reportId } });
         await queryAsAdmin({ query: DELETE_REPORT_QUERY, variables: { id: otherReportId } });
         await queryAsAdmin({ query: DELETE_MALWARE_QUERY, variables: { id: referencedId } });
+      }
+    });
+
+    it('lists the flagged entities, observables included, the last refreshed first', async () => {
+      const malwareId = await addMalware('PIR threat map malware');
+      const observableResult = await queryAsAdmin({
+        query: gql`
+          mutation StixCyberObservableAdd($type: String!, $DomainName: DomainNameAddInput) {
+            stixCyberObservableAdd(type: $type, DomainName: $DomainName) {
+              id
+            }
+          }
+        `,
+        variables: {
+          type: 'Domain-Name',
+          DomainName: { value: 'pir-threat-map.example.com' },
+        },
+      });
+      const observableId = observableResult.data?.stixCyberObservableAdd.id;
+      const {
+        pirId,
+        criterionId,
+      } = await addPirWithRule('PIR threat map pir', {
+        mode: FilterMode.And,
+        filterGroups: [],
+        filters: [{
+          key: ['entity_type'],
+          values: ['Malware', 'Domain-Name'],
+          operator: FilterOperator.Eq,
+          mode: FilterMode.Or,
+        }],
+      }, ['Malware', 'Domain-Name']);
+      try {
+        for (const sourceId of [malwareId, observableId]) {
+          await queryAsAdmin({
+            query: APPLY_DECISIONS_QUERY,
+            variables: {
+              id: pirId,
+              input: [{
+                sourceId,
+                explanations: [{
+                  criterion_id: criterionId,
+                  dependencies: [{ element_id: sourceId }],
+                }],
+                unflagCriterionIds: [],
+              }],
+            },
+          });
+        }
+
+        const result = await queryAsAdmin({
+          query: gql`
+            query PirThreatMap($pirId: ID!, $filters: FilterGroup) {
+              stixCoreObjects(orderBy: refreshed_at, orderMode: desc, pirId: $pirId, filters: $filters) {
+                edges {
+                  node {
+                    id
+                    ... on StixDomainObject {
+                      pirInformation(pirId: $pirId) {
+                        pir_score
+                      }
+                    }
+                    ... on StixCyberObservable {
+                      pirInformation(pirId: $pirId) {
+                        pir_score
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          `,
+          variables: {
+            pirId,
+            filters: {
+              mode: FilterMode.And,
+              filterGroups: [],
+              filters: [
+                {
+                  key: ['regardingOf'],
+                  values: [
+                    { key: 'id', values: [pirId] },
+                    { key: 'relationship_type', values: ['in-pir'] },
+                  ],
+                },
+                {
+                  key: ['refreshed_at'],
+                  values: ['now-7d', 'now'],
+                  operator: FilterOperator.Within,
+                },
+              ],
+            },
+          },
+        });
+
+        expect(result.errors).toBeUndefined();
+        expect(result.data?.stixCoreObjects.edges.map((edge: { node: object }) => edge.node)).toEqual([
+          { id: observableId, pirInformation: { pir_score: 100 } },
+          { id: malwareId, pirInformation: { pir_score: 100 } },
+        ]);
+      } finally {
+        await queryAsAdmin({ query: PIR_DELETE_QUERY, variables: { id: pirId } });
+        await queryAsAdmin({
+          query: gql`
+            mutation StixCyberObservableDelete($id: ID!) {
+              stixCyberObservableEdit(id: $id) {
+                delete
+              }
+            }
+          `,
+          variables: { id: observableId },
+        });
+        await queryAsAdmin({ query: DELETE_MALWARE_QUERY, variables: { id: malwareId } });
       }
     });
 

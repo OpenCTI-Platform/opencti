@@ -33858,6 +33858,7 @@ export enum StixCoreObjectsOrdering {
   OpinionsMetricsTotal = 'opinions_metrics_total',
   PirScore = 'pir_score',
   Published = 'published',
+  RefreshedAt = 'refreshed_at',
   StartTime = 'start_time',
   StopTime = 'stop_time',
   Subject = 'subject',

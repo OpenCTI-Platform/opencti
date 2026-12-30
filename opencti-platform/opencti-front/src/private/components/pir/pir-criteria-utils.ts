@@ -62,6 +62,62 @@ export const pirCriteriaToFilterGroups = (criteria: ReadonlyArray<PirCriterionRu
   return criteria.flatMap(({ rules }) => rules.flatMap(({ filters }) => parseRuleFilters(filters)));
 };
 
+// Filter keys whose values are entity ids, the same as PIR_ID_FILTER_KEYS of the backend (src/modules/pir/pir-utils.ts),
+// which selects the containers of a PIR: the front cannot import backend code, keep the two in step.
+const ID_FILTER_KEYS = [
+  'objectLabel',
+  'objectMarking',
+  'createdBy',
+  'objectAssignee',
+  'objectParticipant',
+  'objects',
+  'fromId',
+  'toId',
+  'connectedToId',
+  'connectedToId_sideEvents',
+  'ids',
+  'creator_id',
+];
+
+/**
+ * Lists the entity ids named by a filter group: the values of the filters holding ids, the ids of regardingOf, and the
+ * ones found in the groups of the dynamic filters and in the nested groups.
+ *
+ * @param group Filter group, as stored.
+ * @returns The ids, duplicates included.
+ */
+const filterGroupReferencedIds = (group: FilterGroup): string[] => {
+  const ids = (group.filters ?? []).flatMap(({ key, values }) => {
+    const keys = [key].flat();
+    if (keys.includes('dynamicFrom') || keys.includes('dynamicTo')) {
+      return (values as FilterGroup[]).flatMap(filterGroupReferencedIds);
+    }
+    if (keys.includes('regardingOf') || keys.includes('dynamicRegardingOf')) {
+      return (values as { key: string; values: unknown[] }[]).flatMap((value) => {
+        if (value.key === 'dynamic') {
+          return (value.values as FilterGroup[]).flatMap(filterGroupReferencedIds);
+        }
+
+        return value.key === 'id' ? value.values as string[] : [];
+      });
+    }
+
+    return keys.some((k) => ID_FILTER_KEYS.includes(k)) ? values as string[] : [];
+  });
+
+  return [...ids, ...(group.filterGroups ?? []).flatMap(filterGroupReferencedIds)];
+};
+
+/**
+ * Lists the entity ids the rules of a PIR name, whatever the kind of the rule and the filter.
+ *
+ * @param criteria Criteria of a PIR.
+ * @returns The distinct ids.
+ */
+export const pirCriteriaReferencedIds = (criteria: ReadonlyArray<PirCriterionRules>): string[] => {
+  return [...new Set(pirCriteriaToFilterGroups(criteria).flatMap(filterGroupReferencedIds))];
+};
+
 /**
  * The filters selecting the objects of a container to show for a PIR: the entities its criteria name, and the ones it
  * flags. The API refuses a filter without value, so the criteria that name no entity add none.

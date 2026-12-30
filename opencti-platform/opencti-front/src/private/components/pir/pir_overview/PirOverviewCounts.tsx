@@ -25,6 +25,7 @@ import { dayAgo } from '../../../../utils/Time';
 import type { Theme } from '../../../../components/Theme';
 import CardTitle from '../../../../components/common/card/CardTitle';
 import CardNumber from '../../../../components/common/card/CardNumber';
+import { buildPirCounts, PirCount } from './pir-overview-counts-utils';
 
 const PirOverviewCountsDummy = () => {
   const theme = useTheme<Theme>();
@@ -45,6 +46,10 @@ const PirOverviewCountsDummy = () => {
 const countsFragment = graphql`
   fragment PirOverviewCountsFragment on Pir {
     id
+    pir_type
+    pir_criteria {
+      entity_types_to_flag
+    }
   }
 `;
 
@@ -63,17 +68,11 @@ const countsQuery = graphql`
   }
 `;
 
-interface PirOverviewCountProps {
-  label: string;
-  value: number;
-  value24h: number;
-}
-
-const PirOverviewCount = ({ label, value, value24h }: PirOverviewCountProps) => {
+const PirOverviewCount = ({ label, value, value24h }: PirCount) => {
   const { t_i18n } = useFormatter();
 
   return (
-    <Grid key={label} size={{ xs: 3 }}>
+    <Grid size={{ xs: 3 }}>
       <CardNumber
         label={t_i18n(`entity_${label}`)}
         entityType={label}
@@ -86,63 +85,34 @@ const PirOverviewCount = ({ label, value, value24h }: PirOverviewCountProps) => 
 };
 
 interface PirOverviewCountsComponentProps {
+  pirType: string;
+  entityTypesToFlag: string[];
   countsQueryRef: PreloadedQuery<PirOverviewCountsQuery>;
   counts24hQueryRef: PreloadedQuery<PirOverviewCountsQuery>;
 }
 
 const PirOverviewCountsComponent = ({
+  pirType,
+  entityTypesToFlag,
   countsQueryRef,
   counts24hQueryRef,
 }: PirOverviewCountsComponentProps) => {
   const resultAll = usePreloadedQuery(countsQuery, countsQueryRef);
   const result24h = usePreloadedQuery(countsQuery, counts24hQueryRef);
 
-  const data = resultAll.pirRelationshipsDistribution?.flatMap((distribution) => {
-    if (!distribution || distribution.label === 'Pir') return [];
-    return distribution;
-  });
-  const data24h = result24h.pirRelationshipsDistribution?.flatMap((distribution) => {
-    if (!distribution || distribution.label === 'Pir') return [];
-    return distribution;
-  });
-
-  const malwares = data?.find((d) => d.label === 'Malware')?.value ?? 0;
-  const malwares24h = data24h?.find((d) => d.label === 'Malware')?.value ?? 0;
-  const campaigns = data?.find((d) => d.label === 'Campaign')?.value ?? 0;
-  const campaigns24h = data24h?.find((d) => d.label === 'Campaign')?.value ?? 0;
-  const instrusionSets = data?.find((d) => d.label === 'Intrusion-Set')?.value ?? 0;
-  const instrusionSets24h = data24h?.find((d) => d.label === 'Intrusion-Set')?.value ?? 0;
-  const threatActorIndividuals = data?.find((d) => d.label === 'Threat-Actor-Individual')?.value ?? 0;
-  const threatActorIndividuals24h = data24h?.find((d) => d.label === 'Threat-Actor-Individual')?.value ?? 0;
-  const threatActorGroups = data?.find((d) => d.label === 'Threat-Actor-Group')?.value ?? 0;
-  const threatActorGroups24h = data24h?.find((d) => d.label === 'Threat-Actor-Group')?.value ?? 0;
-  const threatActor = threatActorIndividuals + threatActorGroups;
-  const threatActor24h = threatActorIndividuals24h + threatActorGroups24h;
-
-  return (
-    <>
-      <PirOverviewCount
-        label="Malware"
-        value={malwares}
-        value24h={malwares24h}
-      />
-      <PirOverviewCount
-        label="Campaign"
-        value={campaigns}
-        value24h={campaigns24h}
-      />
-      <PirOverviewCount
-        label="Intrusion-Set"
-        value={instrusionSets}
-        value24h={instrusionSets24h}
-      />
-      <PirOverviewCount
-        label="Threat-Actor"
-        value={threatActor}
-        value24h={threatActor24h}
-      />
-    </>
+  const counts = buildPirCounts(
+    pirType,
+    entityTypesToFlag,
+    (resultAll.pirRelationshipsDistribution ?? []).filter((d) => !!d),
+    (result24h.pirRelationshipsDistribution ?? []).filter((d) => !!d),
   );
+
+  return counts.map((count) => (
+    <PirOverviewCount
+      key={count.label}
+      {...count}
+    />
+  ));
 };
 
 interface PirOverviewCountsProps {
@@ -151,7 +121,11 @@ interface PirOverviewCountsProps {
 
 const PirOverviewCounts = ({ data }: PirOverviewCountsProps) => {
   const { t_i18n } = useFormatter();
-  const { id: pirId } = useFragment(countsFragment, data);
+  const {
+    id: pirId,
+    pir_type,
+    pir_criteria,
+  } = useFragment(countsFragment, data);
 
   const countsQueryRef = useQueryLoading<PirOverviewCountsQuery>(
     countsQuery,
@@ -165,12 +139,14 @@ const PirOverviewCounts = ({ data }: PirOverviewCountsProps) => {
   return (
     <Grid size={{ xs: 12 }}>
       <CardTitle>
-        {t_i18n('Number of threats')}
+        {pir_type === 'THREAT_CUSTOM' ? t_i18n('Number of entities') : t_i18n('Number of threats')}
       </CardTitle>
       <Grid container spacing={3}>
         <Suspense fallback={<PirOverviewCountsDummy />}>
           {countsQueryRef && counts24hQueryRef && (
             <PirOverviewCountsComponent
+              pirType={pir_type}
+              entityTypesToFlag={pir_criteria.flatMap(({ entity_types_to_flag }) => entity_types_to_flag)}
               countsQueryRef={countsQueryRef}
               counts24hQueryRef={counts24hQueryRef}
             />

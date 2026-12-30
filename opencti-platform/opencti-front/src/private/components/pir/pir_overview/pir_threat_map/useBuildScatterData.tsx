@@ -21,12 +21,12 @@ import { itemColor } from '../../../../../utils/Colors';
 import { ApexPirThreatMapSeries, PirThreatMapMarker } from './pirThreatMapUtils';
 
 interface UseBuildScatterDataArgs {
-  stixDomainObjects: PirThreatMapFragment$data['stixDomainObjects'];
+  stixCoreObjects: PirThreatMapFragment$data['stixCoreObjects'];
   entityTypes: string[];
 }
 
 const useBuildScatterData = ({
-  stixDomainObjects,
+  stixCoreObjects,
   entityTypes,
 }: UseBuildScatterDataArgs) => {
   const MIN_DIFF_DATE = 1080; // 1080min = 18h.
@@ -34,7 +34,7 @@ const useBuildScatterData = ({
 
   const series: ApexPirThreatMapSeries = useMemo(() => {
     const groupedData: PirThreatMapMarker[][] = [];
-    getNodes(stixDomainObjects).forEach((d) => {
+    getNodes(stixCoreObjects).forEach((d) => {
       const item = {
         id: d.id,
         date: d.refreshed_at,
@@ -76,7 +76,7 @@ const useBuildScatterData = ({
         }],
       };
     });
-  }, [stixDomainObjects, entityTypes]);
+  }, [stixCoreObjects, entityTypes]);
 
   return series;
 };

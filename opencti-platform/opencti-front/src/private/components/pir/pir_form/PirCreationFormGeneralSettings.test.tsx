@@ -24,6 +24,7 @@ import pirCreationValidation from './pir-form-validation';
 import { emptyFilterGroup } from '../../../../utils/filters/filtersUtils';
 
 const FLAGGED_TYPES = 'Flagged types';
+const CONFIDENCE = 'Minimum confidence of the relationship';
 
 /**
  * Render the general settings of a PIR of a type, in a form.
@@ -135,5 +136,17 @@ describe('Component: PirCreationFormGeneralSettings', () => {
     renderGeneralSettings('THREAT_LANDSCAPE');
 
     expect(screen.queryByRole('combobox', { name: FLAGGED_TYPES })).not.toBeInTheDocument();
+  });
+
+  it('asks the minimum confidence of a custom PIR', () => {
+    renderGeneralSettings('THREAT_CUSTOM');
+
+    expect(screen.getAllByText(CONFIDENCE).length).toBeGreaterThan(0);
+  });
+
+  it('leaves the minimum confidence of a threat landscape PIR to its criteria step', () => {
+    renderGeneralSettings('THREAT_LANDSCAPE');
+
+    expect(screen.queryByText(CONFIDENCE)).not.toBeInTheDocument();
   });
 });

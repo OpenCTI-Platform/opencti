@@ -24,11 +24,11 @@ describe('PIR flagged observables in the GraphQL schema', () => {
     expect(missing).toEqual([]);
   });
 
-  it('lists the core objects of a PIR, sorted by score', () => {
+  it('lists the core objects of a PIR, sorted by score or by freshness', () => {
     const ordering = definitions.find((definition) => definition.kind === Kind.ENUM_TYPE_DEFINITION && definition.name.value === 'StixCoreObjectsOrdering');
     const values = ordering?.kind === Kind.ENUM_TYPE_DEFINITION ? ordering.values?.map((value) => value.name.value) : [];
 
     expect(queryArguments('stixCoreObjects')).toContain('pirId');
-    expect(values).toEqual(expect.arrayContaining(['pir_score', 'last_pir_score_date']));
+    expect(values).toEqual(expect.arrayContaining(['pir_score', 'last_pir_score_date', 'refreshed_at']));
   });
 });

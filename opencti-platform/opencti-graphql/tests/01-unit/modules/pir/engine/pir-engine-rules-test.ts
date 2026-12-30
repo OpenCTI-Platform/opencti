@@ -400,6 +400,35 @@ describe('Pir engine: rulesToRecheck()', () => {
     expect(recheck(buildEntityElement(REPORT), toCandidate(MALWARE), pir)).toEqual([{ criterionId: 'c1', ruleIndex: 1 }]);
   });
 
+  it('a container event re-checks an entity rule using regardingOf on its membership', () => {
+    const inReport = buildRule('entity', buildFilterGroup('regardingOf', [
+      { key: 'relationship_type', values: ['object'] },
+      { key: 'id', values: [REPORT.id] },
+    ]));
+    const inAnything = buildRule('entity', buildFilterGroup('regardingOf', [{ key: 'id', values: [REPORT.id] }]));
+    const usesReport = buildRule('entity', buildFilterGroup('regardingOf', [
+      { key: 'relationship_type', values: ['uses'] },
+      { key: 'id', values: [REPORT.id] },
+    ]));
+    const orPir = buildPir([buildCriterion('c1', 'or', ['Malware'], [MALWARE_TYPES, inReport, inAnything, usesReport])]);
+    const andPir = buildPir([buildCriterion('c1', 'and', ['Malware'], [MALWARE_TYPES, inReport])]);
+    const otherReport = buildEntityElement({
+      ...REPORT,
+      id: 'other-report-internal-id',
+      standardId: 'report--7cb3496d-8e4f-4cd2-96fd-af417b638b08',
+    });
+
+    expect(recheck(buildEntityElement(REPORT), toCandidate(MALWARE), orPir)).toEqual([
+      { criterionId: 'c1', ruleIndex: 1 },
+      { criterionId: 'c1', ruleIndex: 2 },
+    ]);
+    expect(recheck(buildEntityElement(REPORT), toCandidate(MALWARE), andPir)).toEqual([
+      { criterionId: 'c1', ruleIndex: 0 },
+      { criterionId: 'c1', ruleIndex: 1 },
+    ]);
+    expect(recheck(otherReport, toCandidate(MALWARE), orPir)).toEqual([]);
+  });
+
   it('a container event re-checks every rule of an AND criterion holding a container rule', () => {
     const pir = buildPir([buildCriterion('c1', 'and', ['Malware'], [MALWARE_TYPES, REPORT_TYPES])]);
 

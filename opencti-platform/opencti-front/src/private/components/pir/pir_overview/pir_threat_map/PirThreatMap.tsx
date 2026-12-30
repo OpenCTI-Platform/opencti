@@ -33,7 +33,7 @@ import Card from '../../../../../components/common/card/Card';
 
 const pirThreatMapFragment = graphql`
   fragment PirThreatMapFragment on Query {
-    stixDomainObjects(
+    stixCoreObjects(
       orderBy: refreshed_at
       orderMode: desc
       pirId: $pirId
@@ -47,8 +47,15 @@ const pirThreatMapFragment = graphql`
           representative {
             main
           }
-          pirInformation(pirId: $pirId) {
-            pir_score
+          ... on StixDomainObject {
+            pirInformation(pirId: $pirId) {
+              pir_score
+            }
+          }
+          ... on StixCyberObservable {
+            pirInformation(pirId: $pirId) {
+              pir_score
+            }
           }
         }
       }
@@ -67,15 +74,15 @@ const PirThreatMap = ({ data }: PirThreatMapProps) => {
   const [tooltipData, setTooltipData] = useState<PirThreatMapMarker[]>();
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
 
-  const { stixDomainObjects } = useFragment<PirThreatMapFragment$key>(pirThreatMapFragment, data);
+  const { stixCoreObjects } = useFragment<PirThreatMapFragment$key>(pirThreatMapFragment, data);
 
-  const entityTypes = uniqueArray(getNodes(stixDomainObjects).flatMap((d) => {
+  const entityTypes = uniqueArray(getNodes(stixCoreObjects).flatMap((d) => {
     return d?.entity_type ? d.entity_type : [];
   }));
   const [filteredEntityTypes, setFilteredEntityTypes] = useState(entityTypes);
 
   const series = useBuildScatterData({
-    stixDomainObjects,
+    stixCoreObjects,
     entityTypes: filteredEntityTypes,
   });
 

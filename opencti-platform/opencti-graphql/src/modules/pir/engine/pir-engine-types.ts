@@ -78,8 +78,8 @@ export interface RuleProfile {
   // Relationship rules: how the rule reaches its entities to flag from the end opposite the relationship side, and the
   // relationships of that end it reads (see readOtherEndReaches).
   otherEndReaches: OtherEndReach[];
-  // Relationship rules: the relationships of the entity to flag read by the dynamic group on the relationship side
-  // (see readEntityToFlagTriggers).
+  // The relationships of the entity to flag the rule reads: through regardingOf / dynamicRegardingOf in an entity rule,
+  // through the dynamic group on the relationship side in a relationship rule (see readEntityToFlagTriggers).
   entityToFlagTriggers: SecondStepTrigger[];
 }
 

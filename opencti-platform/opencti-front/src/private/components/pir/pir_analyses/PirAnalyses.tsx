@@ -20,7 +20,7 @@ import { Chip } from '@filigran/design-system';
 import { useTheme } from '@mui/material/styles';
 import { PirAnalysesContainersListQuery, PirAnalysesContainersListQuery$variables } from './__generated__/PirAnalysesContainersListQuery.graphql';
 import { PirAnalyses_ContainersFragment$data } from './__generated__/PirAnalyses_ContainersFragment.graphql';
-import { emptyFilterGroup, getFilterKeyValues, normalizeFilterGroupForBackend, useRemoveIdAndIncorrectKeysFromFilterGroupObject } from '../../../../utils/filters/filtersUtils';
+import { emptyFilterGroup, normalizeFilterGroupForBackend, useRemoveIdAndIncorrectKeysFromFilterGroupObject } from '../../../../utils/filters/filtersUtils';
 import { usePaginationLocalStorage } from '../../../../utils/hooks/useLocalStorage';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import useAuth from '../../../../utils/hooks/useAuth';
@@ -30,7 +30,7 @@ import { PirAnalysesFragment$key } from './__generated__/PirAnalysesFragment.gra
 import { useFormatter } from '../../../../components/i18n';
 import type { Theme } from '../../../../components/Theme';
 import { itemColor } from '../../../../utils/Colors';
-import { pirContainerObjectsFilters, pirCriteriaToFilterGroups } from '../pir-criteria-utils';
+import { pirContainerObjectsFilters, pirCriteriaReferencedIds } from '../pir-criteria-utils';
 
 const pirAnalysesContainerFragment = graphql`
   fragment PirAnalyses_ContainerFragment on Container
@@ -185,15 +185,12 @@ const PirAnalyses = ({ data }: PirAnalysesProps) => {
 
   const filters = useRemoveIdAndIncorrectKeysFromFilterGroupObject(viewStorage.filters, ['Container']);
 
-  const pirFilters = pirCriteriaToFilterGroups(pir_criteria);
-  const pirToIdFilterIds = pirFilters.flatMap((f) => getFilterKeyValues('toId', f));
-
   const queryPaginationOptions: PirAnalysesContainersListQuery$variables = {
     ...paginationOptions,
     id,
     count: 100,
     filters: normalizeFilterGroupForBackend(filters),
-    objectsFilters: pirContainerObjectsFilters(pirToIdFilterIds, id),
+    objectsFilters: pirContainerObjectsFilters(pirCriteriaReferencedIds(pir_criteria), id),
   };
 
   const queryRef = useQueryLoading<PirAnalysesContainersListQuery>(

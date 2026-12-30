@@ -50,7 +50,7 @@ const PirCreationForm = ({
     pir_type: undefined,
     name: '',
     description: '',
-    pir_rescan_days: 0,
+    pir_rescan_days: 30,
     confidence: 60,
     locations: [],
     sectors: [],
@@ -69,7 +69,7 @@ const PirCreationForm = ({
         const step1Valid = (!!values.name && !errors.name)
           && (!errors.description)
           && ((!!values.pir_rescan_days || values.pir_rescan_days === 0) && !errors.pir_rescan_days)
-          && (values.pir_type !== 'THREAT_CUSTOM' || (values.entity_types_to_flag.length > 0 && !errors.entity_types_to_flag));
+          && (values.pir_type !== 'THREAT_CUSTOM' || (values.entity_types_to_flag.length > 0 && !errors.entity_types_to_flag && !errors.confidence));
 
         // A custom PIR ends with a review of its criteria.
         const lastStep = values.pir_type === 'THREAT_CUSTOM' ? 3 : 2;

@@ -28,8 +28,8 @@ const fakeSDO = (overwrites?: { refreshed_at?: Date; pir_score?: number }) => {
 describe('Hook: useBuildScatterData', () => {
   it('should return empty array if no SDO', () => {
     const { hook } = testRenderHook(() => {
-      const stixDomainObjects = { edges: [] };
-      return useBuildScatterData({ stixDomainObjects, entityTypes: ENTITY_TYPES });
+      const stixCoreObjects = { edges: [] };
+      return useBuildScatterData({ stixCoreObjects, entityTypes: ENTITY_TYPES });
     });
     const data = hook.result.current;
     expect(data).toEqual([]);
@@ -37,8 +37,8 @@ describe('Hook: useBuildScatterData', () => {
 
   it('should return empty array if no entity types', () => {
     const { hook } = testRenderHook(() => {
-      const stixDomainObjects = { edges: [fakeSDO(), fakeSDO(), fakeSDO()] };
-      return useBuildScatterData({ stixDomainObjects, entityTypes: [] });
+      const stixCoreObjects = { edges: [fakeSDO(), fakeSDO(), fakeSDO()] };
+      return useBuildScatterData({ stixCoreObjects, entityTypes: [] });
     });
     const data = hook.result.current;
     expect(data).toEqual([]);
@@ -48,8 +48,8 @@ describe('Hook: useBuildScatterData', () => {
     const sdo1 = fakeSDO({ refreshed_at: new Date('2025-01-01T00:00:00.000Z') });
     const sdo2 = fakeSDO({ refreshed_at: new Date('2025-10-01T00:00:00.000Z') });
     const { hook } = testRenderHook(() => {
-      const stixDomainObjects = { edges: [sdo1, sdo2] };
-      return useBuildScatterData({ stixDomainObjects, entityTypes: ENTITY_TYPES });
+      const stixCoreObjects = { edges: [sdo1, sdo2] };
+      return useBuildScatterData({ stixCoreObjects, entityTypes: ENTITY_TYPES });
     });
     const data = hook.result.current;
     expect(data.length).toEqual(2);
@@ -62,8 +62,8 @@ describe('Hook: useBuildScatterData', () => {
     const sdo2 = fakeSDO({ refreshed_at: new Date('2025-01-01T00:01:00.000Z'), pir_score: 54 });
     const sdo3 = fakeSDO({ refreshed_at: new Date('2025-10-01T00:00:00.000Z') });
     const { hook } = testRenderHook(() => {
-      const stixDomainObjects = { edges: [sdo1, sdo2, sdo3] };
-      return useBuildScatterData({ stixDomainObjects, entityTypes: ENTITY_TYPES });
+      const stixCoreObjects = { edges: [sdo1, sdo2, sdo3] };
+      return useBuildScatterData({ stixCoreObjects, entityTypes: ENTITY_TYPES });
     });
     const data = hook.result.current;
     expect(data.length).toEqual(2);
@@ -79,8 +79,8 @@ describe('Hook: useBuildScatterData', () => {
     const sdo1 = fakeSDO({ refreshed_at: new Date('2025-01-01T00:00:00.000Z'), pir_score: 50 });
     const sdo2 = fakeSDO({ refreshed_at: new Date('2025-01-01T00:01:00.000Z'), pir_score: 54 });
     const { hook } = testRenderHook(() => {
-      const stixDomainObjects = { edges: [sdo1, sdo2] };
-      return useBuildScatterData({ stixDomainObjects, entityTypes: ENTITY_TYPES });
+      const stixCoreObjects = { edges: [sdo1, sdo2] };
+      return useBuildScatterData({ stixCoreObjects, entityTypes: ENTITY_TYPES });
     });
     const data = hook.result.current;
     expect(data.length).toEqual(1);
@@ -92,8 +92,8 @@ describe('Hook: useBuildScatterData', () => {
     const sdo1 = fakeSDO({ refreshed_at: new Date('2025-01-01T00:00:00.000Z'), pir_score: 50 });
     const sdo2 = fakeSDO({ refreshed_at: new Date('2025-01-01T00:01:00.000Z'), pir_score: 80 });
     const { hook } = testRenderHook(() => {
-      const stixDomainObjects = { edges: [sdo1, sdo2] };
-      return useBuildScatterData({ stixDomainObjects, entityTypes: ENTITY_TYPES });
+      const stixCoreObjects = { edges: [sdo1, sdo2] };
+      return useBuildScatterData({ stixCoreObjects, entityTypes: ENTITY_TYPES });
     });
     const data = hook.result.current;
     expect(data.length).toEqual(2);
