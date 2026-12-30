@@ -21,6 +21,7 @@
   "Saved filter name already exists": "Der Name des gespeicherten Filters existiert bereits",
   "saved filters": "gespeicherte Filter",
   "Several saved filters have this name": "Mehrere gespeicherte Filter haben diesen Namen",
+  "Some tasks could not be loaded.": "Einige Aufgaben konnten nicht geladen werden.",
   "workflows": "Workflows",
   "A workflow transition of this entity is still running.": "Ein Workflow-Übergang dieser Entität läuft noch.",
   "The types this entity can change into could not be loaded": "Die Typen, in die diese Entität geändert werden kann, konnten nicht geladen werden",

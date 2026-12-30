@@ -4,14 +4,13 @@ import MenuItem from '@mui/material/MenuItem';
 import IconButton from '@common/button/IconButton';
 import ToggleButton from '@mui/material/ToggleButton';
 import MoreVert from '@mui/icons-material/MoreVert';
-import { graphql } from 'react-relay';
+import { graphql, useQueryLoader } from 'react-relay';
 import Box from '@mui/material/Box';
 import { useNavigate } from 'react-router';
 import { PopoverProps } from '@mui/material/Popover';
 import { useFormatter } from '../../../../components/i18n';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
 import Security from '../../../../utils/Security';
-import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import { KNOWLEDGE_KNUPDATE_KNDELETE } from '../../../../utils/hooks/useGranted';
 import useDeletion from '../../../../utils/hooks/useDeletion';
 import TasksEditionContainer, { tasksEditionQuery } from './TasksEditionContainer';
@@ -43,10 +42,8 @@ const TaskPopover = ({
   const [anchorEl, setAnchorEl] = useState<PopoverProps['anchorEl']>(null);
   const [displayEdit, setDisplayEdit] = useState<boolean>(false);
   const [commit] = useApiMutation(taskPopoverDeletionMutation);
-  const queryRef = useQueryLoading<TasksEditionContainerQuery>(
-    tasksEditionQuery,
-    { id },
-  );
+  // Loaded on demand: a case renders one popover per task.
+  const [queryRef, loadQuery] = useQueryLoader<TasksEditionContainerQuery>(tasksEditionQuery);
   const handleOpen = (event: React.SyntheticEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -58,6 +55,7 @@ const TaskPopover = ({
   const handleOpenEdit = (event: React.SyntheticEvent) => {
     event.preventDefault();
     event.stopPropagation();
+    loadQuery({ id }, { fetchPolicy: 'store-and-network' });
     setDisplayEdit(true);
     handleClose();
   };

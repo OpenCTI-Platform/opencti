@@ -105,11 +105,18 @@ const CaseTasksLines: FunctionComponent<CaseTasksLinesProps> = ({
     linesFragment: caseTasksLinesFragment,
   });
   const { count: _, ...tasksFilters } = paginationOptions;
+  const [hasLoadingFailed, setHasLoadingFailed] = useState(false);
+  const loadNextPage = () => {
+    setHasLoadingFailed(false);
+    loadMore(TASKS_PAGE_SIZE, {
+      onComplete: (error: Error | null) => setHasLoadingFailed(!!error),
+    });
+  };
   // The card has no scrollbar of its own, so every page is loaded. Depending on
-  // data only means a failed page is not requested again in a loop.
+  // data only means a failed page waits for the user to retry.
   useEffect(() => {
     if (hasMore() && !isLoading) {
-      loadMore(TASKS_PAGE_SIZE);
+      loadNextPage();
     }
   }, [data]);
   return (
@@ -219,6 +226,14 @@ const CaseTasksLines: FunctionComponent<CaseTasksLinesProps> = ({
               />
             ))}
           </ListLines>
+        )}
+        {hasLoadingFailed && (
+          <div role="alert" style={{ textAlign: 'center', paddingTop: 10 }}>
+            <p>{t_i18n('Some tasks could not be loaded.')}</p>
+            <Button variant="secondary" onClick={loadNextPage}>
+              {t_i18n('Retry')}
+            </Button>
+          </div>
         )}
       </Card>
     </div>
