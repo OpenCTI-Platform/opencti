@@ -1,5 +1,5 @@
 import Grid from '@mui/material/Grid';
-import React, { useRef } from 'react';
+import React from 'react';
 import { useFragment } from 'react-relay';
 import { convertMarkings } from '../../../../utils/edition';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
@@ -30,7 +30,6 @@ interface CaseRftProps {
 
 const CaseRft: React.FC<CaseRftProps> = ({ caseRftData, enableReferences }) => {
   const { t_i18n } = useFormatter();
-  const ref = useRef(null);
   const caseRft = useFragment(caseFragment, caseRftData);
   const overviewLayoutCustomization = useOverviewLayoutCustomization(caseRft.entity_type);
   const LOCAL_STORAGE_KEY_CASE_TASKS = `cases-${caseRft.id}-caseTask`;
@@ -89,7 +88,7 @@ const CaseRft: React.FC<CaseRftProps> = ({ caseRftData, enableReferences }) => {
                 );
               case 'task':
                 return (
-                  <Grid key={key} size={{ xs: width }} ref={ref}>
+                  <Grid key={key} size={{ xs: width }}>
                     {queryRef && (
                       <React.Suspense
                         fallback={(
@@ -120,7 +119,6 @@ const CaseRft: React.FC<CaseRftProps> = ({ caseRftData, enableReferences }) => {
                           orderAsc={orderAsc}
                           handleSort={helpers.handleSort}
                           defaultMarkings={convertMarkings(caseRft)}
-                          containerRef={ref}
                           enableReferences={enableReferences}
                         />
                       </React.Suspense>

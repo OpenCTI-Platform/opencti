@@ -1,5 +1,5 @@
 import Grid from '@mui/material/Grid';
-import React, { useRef } from 'react';
+import React from 'react';
 import { useFragment } from 'react-relay';
 import { CaseUtils_case$key } from '@components/cases/__generated__/CaseUtils_case.graphql';
 import { useFormatter } from '../../../../components/i18n';
@@ -30,7 +30,6 @@ interface CaseIncidentProps {
 
 const CaseIncident: React.FC<CaseIncidentProps> = ({ caseIncidentData, enableReferences }) => {
   const { t_i18n } = useFormatter();
-  const ref = useRef(null);
   const caseIncident = useFragment(caseFragment, caseIncidentData);
 
   const LOCAL_STORAGE_KEY_CASE_TASKS = `cases-${caseIncident.id}-caseTask`;
@@ -92,7 +91,7 @@ const CaseIncident: React.FC<CaseIncidentProps> = ({ caseIncidentData, enableRef
                 );
               case 'task':
                 return (
-                  <Grid key={key} size={{ xs: width }} ref={ref}>
+                  <Grid key={key} size={{ xs: width }}>
                     {queryRef && (
                       <React.Suspense
                         fallback={(
@@ -124,7 +123,6 @@ const CaseIncident: React.FC<CaseIncidentProps> = ({ caseIncidentData, enableRef
                           orderAsc={orderAsc}
                           handleSort={helpers.handleSort}
                           defaultMarkings={convertMarkings(caseIncident)}
-                          containerRef={ref}
                           enableReferences={enableReferences}
                         />
                       </React.Suspense>
