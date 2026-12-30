@@ -20,7 +20,7 @@ import { addAuthenticationCredentials, FEED_MAX_RESPONSE_SIZE, removeAuthenticat
 import { createEntity, deleteElementById, patchAttribute, updateAttribute } from '../../database/middleware';
 import { connectorIdFromIngestId, registerConnectorForIngestion, unregisterConnectorForIngestion } from '../../domain/connector';
 import { publishUserAction } from '../../listener/UserActionListener';
-import { type BasicStoreEntityJsonMapper, ENTITY_TYPE_JSON_MAPPER, type JsonMapperParsed } from '../internal/jsonMapper/jsonMapper-types';
+import { type BasicStoreEntityJsonMapper, ENTITY_TYPE_JSON_MAPPER } from '../internal/jsonMapper/jsonMapper-types';
 import { type EditInput, IngestionAuthType, type IngestionJsonAddInput, type JsonMapperTestResult } from '../../generated/graphql';
 import { notify } from '../../database/redis';
 import { BUS_TOPICS, logApp } from '../../config/conf';
@@ -29,7 +29,7 @@ import { getHttpClient, type GetHttpClient, OpenCTIHeaders } from '../../utils/h
 import { isEmptyField, isNotEmptyField, wait } from '../../database/utils';
 import { findById as findJsonMapperById } from '../internal/jsonMapper/jsonMapper-domain';
 import { SYSTEM_USER } from '../../utils/access';
-import jsonMappingExecution from '../../parser/json-mapper';
+import prepareJsonMapper from '../../parser/json-mapper';
 import { queryJsonPath } from '../../utils/jsonPath.client';
 import type { StixObject } from '../../types/stix-2-1-common';
 import { getEntitiesMapFromCache } from '../../database/cache';
@@ -128,6 +128,8 @@ export const executeJsonQuery = async (context: AuthContext, ingestion: BasicSto
   // Prepare query params
   const queryVariables = filterVariablesForAttributes(ingestion.query_attributes ?? [], variables, 'query_param');
   const parsedUri = replaceVariables(ingestion.uri, queryVariables);
+  const jsonMapper = await findJsonMapperById(context, SYSTEM_USER, ingestion.json_mapper_id);
+  const mapPage = prepareJsonMapper(jsonMapper);
   // Prepare body
   const bodyVariables = filterVariablesForAttributes(ingestion.query_attributes ?? [], variables, 'body');
   const parsedBody = replaceVariables(ingestion.body, bodyVariables);
@@ -138,15 +140,9 @@ export const executeJsonQuery = async (context: AuthContext, ingestion: BasicSto
     url: parsedUri,
     data: parsedBody,
   });
-  const jsonMapper = await findJsonMapperById(context, SYSTEM_USER, ingestion.json_mapper_id);
-  const jsonMapperParsed: JsonMapperParsed = {
-    ...jsonMapper,
-    representations: JSON.parse(jsonMapper.representations),
-    variables: jsonMapper.variables ? JSON.parse(jsonMapper.variables) : [],
-  };
   const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
   const ingestionUser = ingestion.user_id ? platformUsers.get(ingestion.user_id) : null;
-  let objects = await jsonMappingExecution(context, ingestionUser || SYSTEM_USER, requestData, jsonMapperParsed);
+  let objects = await mapPage(context, ingestionUser || SYSTEM_USER, requestData);
   let nextExecutionState = await buildQueryObject(ingestion.query_attributes, { ...requestData, ...responseHeaders }, false);
   // region Try to paginate with next page style
   if (ingestion.pagination_with_sub_page && isNotEmptyField(ingestion.pagination_with_sub_page_attribute_path)) {
@@ -161,7 +157,7 @@ export const executeJsonQuery = async (context: AuthContext, ingestion: BasicSto
       });
       const paginationVariables = await buildQueryObject(ingestion.query_attributes, { ...paginationData, ...responseHeaders }, false);
       nextExecutionState = { ...nextExecutionState, ...paginationVariables };
-      const paginationObjects = await jsonMappingExecution(context, ingestionUser || SYSTEM_USER, paginationData, jsonMapperParsed);
+      const paginationObjects = await mapPage(context, ingestionUser || SYSTEM_USER, paginationData);
       if (paginationObjects.length > 0) {
         objects = objects.concat(paginationObjects);
       }

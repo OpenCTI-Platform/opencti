@@ -32,6 +32,13 @@ describe('handleWebhookNotification', () => {
     expect(axiosCallArgs.data).toEqual({});
   });
 
+  it('rejects invalid template programs before sending a webhook', async () => {
+    const configuration = JSON.stringify({ url: 'https://example.org/hook', verb: 'POST', template: '<% await 1 %>{}' });
+    await expect(handleWebhookNotification(configuration, {})).rejects.toThrow('Invalid javascript');
+    expect(axios.create).not.toHaveBeenCalled();
+    expect(mockedAxiosInstance).not.toHaveBeenCalled();
+  });
+
   it('should call webhook with correct POST payload, headers, and params', async () => {
     const webhookConfiguration = {
       url: 'https://api.filigran.io/v1/ingest',

@@ -308,6 +308,8 @@ export const processNotificationEvent = async (
         logApp.error('[OPENCTI-MODULE] Publisher manager notification processing error', {
           cause: reason,
           manager: 'PUBLISHER_MANAGER',
+          notifierId: userNotifierId,
+          notifierName: notifier.name,
           notifierType: notifier.notifier_connector_id,
           userId: user.user_id,
           notificationId,
@@ -367,7 +369,7 @@ const processDigestNotificationEvent = async (context: AuthContext, notification
 
 const liveNotificationBufferPerEntity: Record<string, { timestamp: number; events: SseEvent<KnowledgeNotificationEvent>[] }> = {};
 
-const processBufferedEvents = async (
+export const processBufferedEvents = async (
   context: AuthContext,
   triggerMap: Map<string, BasicStoreEntityTrigger>,
   events: KnowledgeNotificationEvent[],
@@ -429,6 +431,8 @@ const processBufferedEvents = async (
             logApp.error('[OPENCTI-MODULE] Publisher manager buffered notification processing error', {
               cause: reason,
               manager: 'PUBLISHER_MANAGER',
+              notifierId: notifier,
+              notifierName: notifierEntity.name,
               notifierType: notifierEntity.notifier_connector_id,
               userId: currentUser.user_id,
               triggerCount: triggersInDataToSend.length,

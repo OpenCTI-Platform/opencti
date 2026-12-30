@@ -35,12 +35,13 @@ export const editInternalObject = async <T extends StoreEntity>(
   id: string,
   entityType: string,
   input: EditInput[],
-  opts: { auditLogEnabled?: boolean } = {},
+  opts: { auditLogEnabled?: boolean; validateExisting?: (current: T) => void } = {},
 ): Promise<T> => {
-  const internalObject = await storeLoadById(context, user, id, entityType);
+  const internalObject = await storeLoadById<T>(context, user, id, entityType);
   if (!internalObject) {
     throw FunctionalError(`${entityType} ${id} cant be found`);
   }
+  opts.validateExisting?.(internalObject);
   const { element } = await updateAttribute<StoreEntity>(context, user, id, entityType, input);
   const { auditLogEnabled = true } = opts;
   if (auditLogEnabled) {
