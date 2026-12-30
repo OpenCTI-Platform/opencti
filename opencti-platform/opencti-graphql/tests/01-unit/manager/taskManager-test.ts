@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildContainersElementsBundle } from '../../../src/manager/taskManager';
+import { buildContainersElementsBundle, taskList } from '../../../src/manager/taskManager';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { STIX_EXT_OCTI } from '../../../src/types/stix-2-1-extensions';
+import { internalFindByIds } from '../../../src/database/middleware-loader';
 
 const containers = [{
   _id: '3b753144-0565-448b-b65a-abb333a01979',
@@ -43,6 +44,7 @@ describe('TaskMananger objectsFromElements tests', () => {
 
   vi.mock('../../../src/database/middleware-loader', () => {
     return {
+      internalFindByIds: vi.fn(),
       fullRelationsList: vi.fn().mockImplementation((_c, _u, _t, args) => {
         const { callback, fromOrToId } = args;
         const mockRelations = fromOrToId ? fromOrToId.map((id: string) => {
@@ -64,5 +66,30 @@ describe('TaskMananger objectsFromElements tests', () => {
     const objectsWithout = await buildContainersElementsBundle(testContext, ADMIN_USER, containers, [element], false, 'ADD');
     expect(objectsWithout[0].extensions[STIX_EXT_OCTI].opencti_operation).toEqual('patch');
     expect(objectsWithout[0].extensions[STIX_EXT_OCTI].opencti_field_patch).toEqual(expectedWithoutNeighborsFieldPatch);
+  });
+});
+
+describe('taskList', () => {
+  it('should wait for the callback to process the elements', async () => {
+    vi.mocked(internalFindByIds).mockResolvedValueOnce([{ internal_id: 'entity-1' }] as any);
+    let processed = false;
+    const callback = async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
+      processed = true;
+    };
+
+    await taskList(testContext, ADMIN_USER, { task_ids: ['entity-1'] }, callback);
+
+    expect(processed).toBe(true);
+  });
+
+  it('should complete the list task when the callback fails, as before it was awaited', async () => {
+    vi.mocked(internalFindByIds).mockResolvedValueOnce([{ internal_id: 'entity-1' }] as any);
+    const callback = vi.fn().mockRejectedValue(new Error('queue unavailable'));
+
+    await expect(taskList(testContext, ADMIN_USER, { id: 'task-id', task_ids: ['entity-1'] }, callback)).resolves.toBeUndefined();
+    expect(callback).toHaveBeenCalledTimes(1);
   });
 });
