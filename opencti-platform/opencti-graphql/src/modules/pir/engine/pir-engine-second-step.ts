@@ -228,13 +228,18 @@ export const readOtherEndReaches = (
 };
 
 /**
- * Read the relationships of the entity to flag that a relationship rule reads through its dynamic group on the
- * relationship side (dynamicFrom when the entity to flag is the source, dynamicTo when it is the target).
+ * Read the relationships of the entity to flag that a rule reads:
+ * - an entity rule, through its regardingOf and dynamicRegardingOf filters;
+ * - a relationship rule, through its dynamic group on the relationship side (dynamicFrom when the entity to flag is the
+ *   source, dynamicTo when it is the target).
  *
  * @param rule The rule.
- * @returns The triggers, empty for an entity or container rule.
+ * @returns The triggers, empty for a container rule.
  */
 export const readEntityToFlagTriggers = (rule: ParsedPirRule): SecondStepTrigger[] => {
+  if (rule.kind === 'entity') {
+    return readGroupsTriggers([rule.filters]);
+  }
   if (rule.kind !== 'relationship' || !rule.relationship_side) {
     return [];
   }

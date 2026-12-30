@@ -26,11 +26,13 @@ import { countElastic, type PirEngineMetrics } from './pir-engine-metrics';
 import { hasTextOperator } from './pir-engine-rules';
 import { isTypeMatching } from './pir-engine-type-matching';
 import { listObjectRefs } from './pir-engine-batch';
-import { PIR_MANAGER_USER } from '../../../utils/access';
+import { PIR_MANAGER_USER, SYSTEM_USER } from '../../../utils/access';
 import { isStixMatchFilterGroup } from '../../../utils/filtering/filtering-stix/stix-filtering';
 import { getFullFilterKeyTestersMap, testEntityType, testIds } from '../../../utils/filtering/filtering-stix/stix-testers';
 import { testFilterGroup } from '../../../utils/filtering/boolean-logic-engine';
-import { isFilterGroupNotEmpty } from '../../../utils/filtering/filtering-utils';
+import { extractFilterGroupValues, isFilterGroupNotEmpty } from '../../../utils/filtering/filtering-utils';
+import { RESOLUTION_FILTERS, STIX_RESOLUTION_MAP_PATHS } from '../../../utils/filtering/filtering-resolution';
+import { pushAll } from '../../../utils/arrayUtil';
 import {
   IDS_FILTER,
   INSTANCE_DYNAMIC_REGARDING_OF,
@@ -44,7 +46,9 @@ import {
 } from '../../../utils/filtering/filtering-constants';
 import { fullEntitiesList, fullRelationsList, internalFindByIds } from '../../../database/middleware-loader';
 import { elTimed } from '../../../database/engine';
+import { getEntitiesMapFromCache } from '../../../database/cache';
 import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP, ENTITY_TYPE_CONTAINER } from '../../../schema/general';
+import { ENTITY_TYPE_RESOLVED_FILTERS } from '../../../schema/stixDomainObject';
 import { STIX_SIGHTING_RELATIONSHIP } from '../../../schema/stixSightingRelationship';
 import { RELATION_CREATED_BY, RELATION_OBJECT } from '../../../schema/stixRefRelationship';
 import { UnknownError } from '../../../config/errors';
@@ -73,6 +77,27 @@ const NO_MATCH_VALUE = '<pir-engine-no-match>';
 // Keys reading the entity at one end of a relationship.
 const DYNAMIC_END_KEYS = [RELATION_DYNAMIC_FROM_FILTER, RELATION_DYNAMIC_TO_FILTER];
 const REGARDING_OF_KEYS = [INSTANCE_REGARDING_OF, INSTANCE_DYNAMIC_REGARDING_OF];
+
+// Filter keys whose values are ids the payload check resolves through the resolved-filters cache.
+const CACHE_RESOLVED_KEYS = RESOLUTION_FILTERS.filter((key) => key in STIX_RESOLUTION_MAP_PATHS);
+
+/**
+ * Tell if every value the payload check resolves through the resolved-filters cache (fromId, toId, objects, labels,
+ * markings, author... outside dynamic filters) is in that cache. A missing one, for instance while the cache is not
+ * refreshed yet after the creation of a PIR, would be compared as an internal id with STIX values: a false "no".
+ *
+ * @param filterGroups The filter groups to check.
+ * @param resolvedFilters The resolved-filters cache.
+ * @returns True if a payload can be tested on these filters.
+ */
+export const areFilterValuesResolved = (
+  filterGroups: FilterGroup[],
+  resolvedFilters: ReadonlyMap<string, StixObject>,
+): boolean => {
+  return filterGroups
+    .flatMap((group) => extractFilterGroupValues(group, CACHE_RESOLVED_KEYS))
+    .every((value) => resolvedFilters.has(value));
+};
 
 // Relationship rules read STIX core relationships and sightings: the rule's entity_type filter narrows them.
 export const RELATIONSHIP_QUERY_TYPES = [ABSTRACT_STIX_CORE_RELATIONSHIP, STIX_SIGHTING_RELATIONSHIP];
@@ -330,18 +355,20 @@ const lookupDynamicFilters = async (
 };
 
 /**
- * Add evidence to a rule result.
+ * Add evidence to a rule result. An element found twice is kept twice: toExplanation removes the duplicates, once for
+ * all the rules of the criterion.
  *
  * @param result The rule result.
  * @param candidateId The candidate the evidence is about.
  * @param evidence The evidence.
  */
 const addEvidence = (result: RuleResult, candidateId: string, evidence: Evidence) => {
-  const current = result.get(candidateId) ?? [];
-  if (!current.some(({ elementId }) => elementId === evidence.elementId)) {
+  const current = result.get(candidateId);
+  if (current) {
     current.push(evidence);
+  } else {
+    result.set(candidateId, [evidence]);
   }
-  result.set(candidateId, current);
 };
 
 /**
@@ -459,7 +486,8 @@ const evaluateFromCandidate = (rule: ParsedPirRule, entitiesToFlag: Candidate[],
 
 /**
  * Entity rule: answered from the candidate alone for an ids-only rule, from the own payload of the entity to flag when
- * the batch holds it (exact, its last event is its latest state), from Elasticsearch otherwise.
+ * the batch holds it (exact, its last event is its latest state) and the values of the rule are resolved (see
+ * areFilterValuesResolved), from Elasticsearch otherwise.
  *
  * @param context To call internal stuff.
  * @param criterion The criterion.
@@ -485,7 +513,11 @@ const evaluateEntityRule = async (
 
   const result: RuleResult = new Map();
   let remaining = entitiesToFlag;
-  if (profile.payloadAnswerable) {
+  const canReadPayload = profile.payloadAnswerable && areFilterValuesResolved(
+    [rule.filters],
+    await getEntitiesMapFromCache<StixObject>(context, SYSTEM_USER, ENTITY_TYPE_RESOLVED_FILTERS),
+  );
+  if (canReadPayload) {
     const ownElements = new Map(elements
       .filter((element) => (element.kind === 'entity' || element.kind === 'container') && !element.deleted)
       .map((element) => [element.id, element]));
@@ -661,7 +693,7 @@ const listMatchingRelationships = async (
       ),
       countElastic(metrics),
     );
-    relationships.push(...found.map(toRelationshipRecord));
+    pushAll(relationships, found.map(toRelationshipRecord));
   }
   if (dynamicFilters.length === 0 || relationships.length === 0) {
     return relationships;
@@ -697,7 +729,7 @@ const listMatchingRelationships = async (
       ),
       countElastic(metrics),
     );
-    matched.push(...found.map(toRelationshipRecord));
+    pushAll(matched, found.map(toRelationshipRecord));
   }
 
   return matched;

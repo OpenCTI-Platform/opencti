@@ -102,9 +102,9 @@ export const hasTextOperator = (filters: FilterGroup): boolean => {
 /**
  * Describe a rule for the engine: its keys, how it can be answered, and which events can affect it. dynamicEnds lists
  * every end a relationship rule reads through dynamicFrom ('from') or dynamicTo ('to'), both when the rule holds both
- * keys, on the relationship side or not. otherEndReaches and entityToFlagTriggers give the second step of a
- * relationship rule: the related entity the rule reads, and the relationships of that entity or of the entity to flag
- * it reads. A rule using a text operator is never payload answerable.
+ * keys, on the relationship side or not. otherEndReaches gives the related entity a relationship rule reads and the
+ * relationships of that entity it reads (second step), entityToFlagTriggers the relationships of the entity to flag an
+ * entity or relationship rule reads. A rule using a text operator is never payload answerable.
  *
  * @param rule The rule.
  * @param testerKeys The filter keys having an in-memory STIX tester (from getFullFilterKeyTestersMap).
@@ -225,8 +225,8 @@ const rulesOfAffectedKind = (criterion: ParsedPirCriterion, affectedKind: Parsed
 };
 
 /**
- * List the relationship rules of a criterion reading, through their dynamic group on the relationship side, a
- * relationship of the entity to flag that an element changes (second step, see readEntityToFlagTriggers).
+ * List the rules of a criterion reading a relationship of the entity to flag that an element changes (see
+ * readEntityToFlagTriggers).
  *
  * @param criterion The criterion.
  * @param profiles The profiles by rule key.
@@ -238,8 +238,10 @@ const rulesOfEntityToFlagTriggers = (
   profiles: Map<string, RuleProfile>,
   isFired: (trigger: SecondStepTrigger) => boolean,
 ): number[] => {
-  return ruleIndexesOfKind(criterion, 'relationship').filter((ruleIndex) => {
-    return getRuleProfile(profiles, criterion.id, ruleIndex).entityToFlagTriggers.some(isFired);
+  return criterion.rules.flatMap((_, ruleIndex) => {
+    return getRuleProfile(profiles, criterion.id, ruleIndex).entityToFlagTriggers.some(isFired)
+      ? [ruleIndex]
+      : [];
   });
 };
 
@@ -300,10 +302,10 @@ const rulesOfRelationshipEvent = (
 };
 
 /**
- * A container event for a candidate among its objects, with the second step: the container rules (see
- * rulesOfAffectedKind), and the relationship rules whose dynamic group on the relationship side reads the membership of
- * the container (a trigger on the entity to flag fired by the container). An AND criterion re-checks all its rules when
- * one of these is.
+ * A container event for a candidate among its objects: the container rules (see rulesOfAffectedKind), and the rules
+ * reading the membership of the entity to flag in the container (a trigger on the entity to flag fired by the
+ * container): an entity rule using regardingOf / dynamicRegardingOf, or a relationship rule through its dynamic group on
+ * the relationship side. An AND criterion re-checks all its rules when one of these is.
  *
  * @param criterion The criterion.
  * @param container The container element.

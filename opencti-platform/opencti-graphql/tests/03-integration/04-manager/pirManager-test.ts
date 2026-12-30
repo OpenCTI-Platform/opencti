@@ -705,6 +705,53 @@ describe('Pir manager: evaluatePirBatch()', () => {
     }
   });
 
+  it('entity rule using regardingOf on a report: adding the entity to the report flags it, removing it unflags it', async () => {
+    const mReported = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} M reported` }, ENTITY_TYPE_MALWARE);
+    const report = await createEntity(testContext, ADMIN_USER, {
+      name: `${PREFIX} report of the entity rule`,
+      published: '2026-12-03T00:00:00.000Z',
+    }, ENTITY_TYPE_CONTAINER_REPORT) as BasicStoreEntity;
+    try {
+      const pirReported = await addPir('regarding of a report', [buildCriterion([ENTITY_TYPE_MALWARE], FilterMode.And, [{
+        kind: PirRuleKind.Entity,
+        filters: buildFilters([['regardingOf', [{ key: 'id', values: [report.id] }, { key: 'relationship_type', values: [RELATION_OBJECT] }]]]),
+      }])]);
+      const [criterion] = pirReported.pir_criteria;
+
+      const addCursor = await currentCursor();
+      await stixDomainObjectAddRelation(testContext, ADMIN_USER, report.id, {
+        toId: mReported.id,
+        relationship_type: RELATION_OBJECT,
+      });
+      const { decisions: addDecisions } = await evaluate(pirReported, await readEventsSince(addCursor));
+
+      expect(addDecisions).toEqual([{
+        sourceId: mReported.id,
+        flag: [{
+          criterion: { id: criterion.id },
+          dependencies: [{
+            element_id: mReported.id,
+            author_id: null,
+          }],
+        }],
+        unflagCriterionIds: [],
+      }]);
+
+      const removeCursor = await currentCursor();
+      await stixDomainObjectDeleteRelation(testContext, ADMIN_USER, report.id, mReported.id, RELATION_OBJECT);
+      const { decisions: removeDecisions } = await evaluate(pirReported, await readEventsSince(removeCursor));
+
+      expect(removeDecisions).toEqual([{
+        sourceId: mReported.id,
+        flag: [],
+        unflagCriterionIds: [criterion.id],
+      }]);
+    } finally {
+      await deleteElementById(testContext, ADMIN_USER, report.id, ENTITY_TYPE_CONTAINER_REPORT);
+      await deleteElementById(testContext, ADMIN_USER, mReported.id, ENTITY_TYPE_MALWARE);
+    }
+  });
+
   it('deleting the only uses relationship unflags the criterion', async () => {
     const [criterion] = pirUses.pir_criteria;
     const { decisions: firstDecisions } = await evaluate(pirUses, firstBatch);

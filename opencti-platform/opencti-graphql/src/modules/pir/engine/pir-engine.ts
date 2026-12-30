@@ -19,7 +19,6 @@ import type { AuthContext } from '../../../types/user';
 import type { DataEvent, SseEvent } from '../../../types/event';
 import type { StixObject } from '../../../types/stix-2-1-common';
 import type { BasicStoreObject, BasicStoreRelation } from '../../../types/store';
-import { FilterMode } from '../../../generated/graphql';
 import type { BasicStoreRelationPir, ParsedPir, ParsedPirCriterion, ParsedPirRule, PirExplanation, PirRelationshipSide } from '../pir-types';
 import { extractRestrictingRelationshipTypes } from '../pir-relationship-types';
 import type { BatchElement, Candidate, RuleProfile } from './pir-engine-types';
@@ -28,10 +27,16 @@ import { collectCandidates, containerChangedObjectIds, containerMembershipChange
 import { getRuleProfile, rulesToRecheck } from './pir-engine-rules';
 import { isTypeMatching } from './pir-engine-type-matching';
 import { changedOtherEndSources, isContainerTrigger, type OtherEndReach } from './pir-engine-second-step';
-import { type Evidence, evaluateRule, isRelationshipPayloadAnswerable, PIR_ENGINE_IDS_CHUNK, RELATIONSHIP_QUERY_TYPES, type RuleResult } from './pir-engine-evaluate';
+import {
+  areFilterValuesResolved,
+  type Evidence,
+  evaluateRule,
+  isRelationshipPayloadAnswerable,
+  PIR_ENGINE_IDS_CHUNK,
+  RELATIONSHIP_QUERY_TYPES,
+  type RuleResult,
+} from './pir-engine-evaluate';
 import { PIR_MANAGER_USER, SYSTEM_USER } from '../../../utils/access';
-import { STIX_RESOLUTION_MAP_PATHS } from '../../../utils/filtering/filtering-resolution';
-import { extractFilterGroupValues } from '../../../utils/filtering/filtering-utils';
 import { fullRelationsList, internalFindByIds } from '../../../database/middleware-loader';
 import { elTimed } from '../../../database/engine';
 import { getEntitiesMapFromCache } from '../../../database/cache';
@@ -69,9 +74,6 @@ interface CandidateEntry {
 const RANK_CANDIDATE = 0;
 const RANK_PAYLOAD = 1;
 const RANK_ELASTIC = 2;
-
-// Filter keys whose values the payload check resolves through the resolved-filters cache.
-const CACHE_RESOLVED_KEYS = Object.keys(STIX_RESOLUTION_MAP_PATHS);
 
 /**
  * Read one end of a relationship or sighting element.
@@ -121,8 +123,8 @@ const resolveContainerObjects = async (
  * Step 1: collect the candidates of the batch and why each one is a candidate. Entities deleted in the batch are left
  * out: deleting an entity deletes its in-pir relationships. The changed objects of a container are candidates when some
  * criterion has a container rule (see containerChangedObjectIds), or else the objects whose membership changed when the
- * container fires a trigger on the entity to flag (second step: a relationship rule reading the membership of its
- * entity to flag in that container, see containerMembershipChangedObjectIds). The objects of the containers are
+ * container fires a trigger on the entity to flag (an entity or relationship rule reading the membership of its entity
+ * to flag in that container, see containerMembershipChangedObjectIds). The objects of the containers are
  * resolved once for the whole batch: those candidates, and the objects whose membership changed in the containers
  * firing a trigger of an other-end reach (second step, see changedOtherEndSources).
  *
@@ -489,17 +491,15 @@ const ruleOrderOf = async (
 /**
  * Tell if a rule's payload check can decide "not satisfied" for a criterion without an Elasticsearch query, apart
  * from the candidate's own state:
- * - it is a relationship or container rule (an entity payload answers exactly anyway);
- * - neither the rule nor, in an AND criterion, another rule reads relationships of the entity to flag through its
- *   dynamic group on the relationship side (triggers on the entity to flag, second step): a relationship or container
- *   of the batch can then change the answer of that rule for the older relationships of the entity to flag, which the
- *   payload does not hold;
- * - every value the payload check resolves through the resolved-filters cache (fromId, toId, objects, labels,
- *   markings, author... of the rule and of pir_filters, outside dynamic filters) is in that cache: a missing one would
- *   be compared as an internal id with STIX ids, and give a false "no";
+ * - it is a relationship or container rule (evaluateRule reads the payload of an entity rule itself);
+ * - neither the rule nor, in an AND criterion, another rule reads relationships of the entity to flag (triggers on the
+ *   entity to flag: regardingOf / dynamicRegardingOf of an entity rule, dynamic group on the relationship side of a
+ *   relationship rule): a relationship or container of the batch can then make that rule true while this rule holds
+ *   through an older relationship or container, which the payload does not hold;
+ * - every value of the rule and of pir_filters the payload check resolves is in the resolved-filters cache (see
+ *   areFilterValuesResolved);
  * - in an AND criterion, no other rule can be changed by this rule's objects: no other rule of the same kind (on the
- *   same relationship side for relationship rules), and no entity rule using regardingOf / dynamicRegardingOf.
- *   Otherwise the batch could make another rule true while this rule holds through an older relationship or container.
+ *   same relationship side for relationship rules).
  *
  * @param pir The PIR.
  * @param criterion The criterion.
@@ -526,15 +526,7 @@ const canPayloadDecideNo = (
   if (hasEntityToFlagTriggers) {
     return false;
   }
-  const resolvedValues = extractFilterGroupValues(
-    {
-      mode: FilterMode.And,
-      filters: [],
-      filterGroups: [rule.filters, pir.pir_filters],
-    },
-    CACHE_RESOLVED_KEYS,
-  );
-  if (!resolvedValues.every((value) => resolvedFilters.has(value))) {
+  if (!areFilterValuesResolved([rule.filters, pir.pir_filters], resolvedFilters)) {
     return false;
   }
   if (criterion.mode === 'or') {
@@ -544,9 +536,6 @@ const canPayloadDecideNo = (
   return criterion.rules.every((other, otherIndex) => {
     if (otherIndex === ruleIndex) {
       return true;
-    }
-    if (other.kind === 'entity') {
-      return getRuleProfile(profiles, criterion.id, otherIndex).regardingOfTypes.length === 0;
     }
 
     return other.kind !== rule.kind
