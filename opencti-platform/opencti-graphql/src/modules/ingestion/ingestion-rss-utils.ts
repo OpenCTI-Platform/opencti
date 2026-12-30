@@ -151,8 +151,10 @@ export const rssDataParser = async (
 
 // One STIX report per RSS item, carrying the feed's author, markings and report types
 export const buildRssReportsBundle = (ingestion: BasicStoreEntityIngestionRss, items: DataItem[]): StixBundle => {
+  const seenStandardIds = new Map<string, string>();
   const reports = items.map((item) => {
     const sourceDate = item.sourceDate.toISOString();
+    const pubDate = item.pubDate.clone();
     const report: any = {
       type: 'report',
       name: item.title,
@@ -161,10 +163,20 @@ export const buildRssReportsBundle = (ingestion: BasicStoreEntityIngestionRss, i
       created_by_ref: ingestion.created_by_ref,
       object_marking_refs: ingestion.object_marking_refs,
       report_types: ingestion.report_types,
-      published: item.pubDate.toISOString(),
+      published: pubDate.toISOString(),
     };
     // An item dated in the future is ingested again at each run, with a later pubDate: only the date of the feed gives a stable id
     report.id = generateStandardId(ENTITY_TYPE_CONTAINER_REPORT, { ...report, published: sourceDate });
+    // Two distinct future items with the same title get the same capped pubDate; keep their backend standard_id (name + published) distinct
+    let standardId = generateStandardId(ENTITY_TYPE_CONTAINER_REPORT, report);
+    if (item.sourceDate.isAfter(item.pubDate)) {
+      while (seenStandardIds.has(standardId) && seenStandardIds.get(standardId) !== report.id) {
+        pubDate.subtract(1, 'millisecond');
+        report.published = pubDate.toISOString();
+        standardId = generateStandardId(ENTITY_TYPE_CONTAINER_REPORT, report);
+      }
+    }
+    seenStandardIds.set(standardId, report.id);
     if (item.link) {
       report.external_references = [{
         source_name: item.title,
