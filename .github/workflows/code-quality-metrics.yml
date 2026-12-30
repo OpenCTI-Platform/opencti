@@ -1,0 +1,51 @@
+# Measures the Code Quality workgroup metrics on master once a month, so the
+# numbers presented at the Monthly Workgroup Status are taken the same way
+# every time. The table lands in the run's summary and the JSON is kept as an
+# artifact; the month-by-month history lives in the workgroup's Notion page.
+#
+# Run it by hand from the Actions tab (workflow_dispatch) when needed.
+#
+# Teams: when the TEAMS_CODE_QUALITY_WEBHOOK secret holds the URL of a Teams
+# "Post to a channel when a webhook request is received" workflow, the table is
+# also posted to that channel. Without the secret, that step is skipped.
+name: Code Quality metrics
+
+on:
+  schedule:
+    - cron: "17 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  metrics:
+    name: Measure Code Quality metrics
+    runs-on: ubuntu-26.04
+    env:
+      TEAMS_WEBHOOK: ${{ secrets.TEAMS_CODE_QUALITY_WEBHOOK }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Measure
+        run: |
+          node scripts/code-quality/metrics.mjs >> "$GITHUB_STEP_SUMMARY"
+          node scripts/code-quality/metrics.mjs --json > code-quality-metrics.json
+
+      - name: Keep the JSON
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: code-quality-metrics
+          path: code-quality-metrics.json
+
+      - name: Post to Teams
+        if: env.TEAMS_WEBHOOK != ''
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          node scripts/code-quality/metrics.mjs --teams-card > teams-card.json
+          curl --fail --silent --show-error -X POST -H 'Content-Type: application/json' --data @teams-card.json "$TEAMS_WEBHOOK"
