@@ -914,7 +914,7 @@ describe('Group members rights in the users cache', () => {
       `,
       variables: { input: { name, group_confidence_level: { max_confidence: 50, overrides: [] } } },
     });
-    const groupId: string = group.data.groupAdd.id;
+    const groupId: string = group.data!.groupAdd.id;
     groupIds.push(groupId);
     await addGroupRelation(groupId, { toId: roleId, relationship_type: 'has-role' });
     await addGroupRelation(groupId, { toId: markingId, relationship_type: 'accesses-to' });
@@ -928,9 +928,9 @@ describe('Group members rights in the users cache', () => {
       `,
       variables: { input: { name, password: name, user_email: `${name}@opencti.io` } },
     });
-    const userId: string = user.data.userAdd.id;
+    const userId: string = user.data!.userAdd.id;
     userIds.push(userId);
-    return { groupId, groupStandardId: group.data.groupAdd.standard_id as string, userId };
+    return { groupId, groupStandardId: group.data!.groupAdd.standard_id as string, userId };
   };
 
   const cachedUserRights = async (userId: string) => {
@@ -964,7 +964,7 @@ describe('Group members rights in the users cache', () => {
       `,
       variables: {},
     });
-    markingId = markings.data.markingDefinitions.edges.find(({ node }: any) => node.definition === 'TLP:RED').node.id;
+    markingId = markings.data!.markingDefinitions.edges.find(({ node }: any) => node.definition === 'TLP:RED').node.id;
     const role = await queryAsAdminWithSuccess({
       query: gql`
         mutation RoleAdd($input: RoleAddInput!) {
@@ -975,7 +975,7 @@ describe('Group members rights in the users cache', () => {
       `,
       variables: { input: { name: 'Role for cached rights' } },
     });
-    roleId = role.data.roleAdd.id;
+    roleId = role.data!.roleAdd.id;
     await queryAsAdminWithSuccess({
       query: gql`
         mutation RoleRelationAdd($id: ID!, $input: InternalRelationshipAddInput!) {
