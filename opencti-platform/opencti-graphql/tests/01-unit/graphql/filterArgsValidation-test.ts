@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 // Registers all entity/relation modules so the schema definitions are populated (in-memory only)
 import '../../../src/modules/index';
 import { makeExecutableSchema } from '@graphql-tools/schema';
-import { parse, subscribe } from 'graphql';
+import { graphql, parse, subscribe } from 'graphql';
 import type { ExecutionResult } from 'graphql';
 import { makeFilterArgsValidationTransformer } from '../../../src/graphql/filterArgsValidation';
+import { buildLocalMustFilter } from '../../../src/database/engine-query-builder';
+import { BAD_USER_INPUT_ERROR, UNSUPPORTED_ERROR } from '../../../src/config/errors';
+import type { Filter, FilterGroup } from '../../../src/generated/graphql';
 import type { AuthUser } from '../../../src/types/user';
 
 const user = { id: 'user-id', capabilities: [{ name: 'BYPASS' }] } as unknown as AuthUser;
@@ -54,5 +57,46 @@ describe('filter arguments validation transformer', () => {
     expect(Symbol.asyncIterator in (result as object)).toBe(true);
     await (result as AsyncGenerator).next();
     expect(calls).toEqual(['subscribe']);
+  });
+});
+
+interface SearchArgs {
+  filters: FilterGroup;
+}
+
+// The resolver reaches the real query builder, as a list query does
+const search = async (requestedValues: string, buildFilter: (args: SearchArgs) => Filter | undefined) => {
+  const schema = makeFilterArgsValidationTransformer()(makeExecutableSchema({
+    typeDefs,
+    resolvers: {
+      Query: { hello: async (_: unknown, args: SearchArgs) => {
+        const filter = buildFilter(args);
+        if (filter) buildLocalMustFilter(filter);
+        return 'ok';
+      } },
+    },
+  }));
+  const source = `{ hello(filters: { mode: "and", filters: [{ key: ["id"], values: ${requestedValues} }] }) }`;
+  return graphql({ schema, source, contextValue: { user } });
+};
+
+const emptyInternalFilter = (): Filter => ({ key: ['id'], values: [] });
+
+describe('filter arguments validation transformer on a refused empty filter', () => {
+  it('reports the empty list sent by the caller as a bad input', async () => {
+    const result = await search('[]', (args) => args.filters.filters[0]);
+    expect(result.errors?.[0].message).toEqual('Invalid filter configuration');
+    expect(result.errors?.[0].extensions.code).toEqual(BAD_USER_INPUT_ERROR);
+    expect(result.errors?.[0].extensions.data).toMatchObject({ http_status: 400 });
+  });
+
+  it('keeps the internal error when the caller sent values', async () => {
+    const result = await search('["id"]', emptyInternalFilter);
+    expect(result.errors?.[0].extensions.code).toEqual(UNSUPPORTED_ERROR);
+  });
+
+  it('accepts an empty list the resolver does not search with', async () => {
+    const result = await search('[]', () => undefined);
+    expect(result.errors).toBeUndefined();
   });
 });

@@ -1,9 +1,10 @@
 import { MapperKind, mapSchema } from '@graphql-tools/utils';
-import { defaultFieldResolver, getNamedType, isInputObjectType } from 'graphql';
+import { defaultFieldResolver, getNamedType, GraphQLError, isInputObjectType } from 'graphql';
 import type { GraphQLArgument, GraphQLFieldConfig, GraphQLInputType, GraphQLSchema } from 'graphql';
 import type { AuthContext } from '../types/user';
 import type { FilterGroup } from '../generated/graphql';
 import { checkApiFilterGroup } from '../utils/filtering/filtering-utils';
+import { BadUserInputError, UNSUPPORTED_ERROR } from '../config/errors';
 
 const FILTER_GROUP_TYPE = 'FilterGroup';
 
@@ -41,6 +42,36 @@ const visitPath = (value: unknown, path: ArgPath, visitor: (group: FilterGroup) 
   visitPath((value as Record<string, unknown>)[head], rest, visitor);
 };
 
+// The data of the query builder errors: the refused filter, sometimes wrapped
+interface RefusedFilterData {
+  values?: unknown[];
+  filter?: RefusedFilterData;
+}
+
+const hasEmptyValues = (group: FilterGroup | null | undefined): boolean => {
+  const hasEmptyFilter = group?.filters?.some((filter) => filter.values?.length === 0) ?? false;
+  return hasEmptyFilter || (group?.filterGroups?.some(hasEmptyValues) ?? false);
+};
+
+// Only a failure on an empty list the caller sent is theirs: internal filters keep the internal error
+const toCallerError = (error: unknown) => {
+  if (!(error instanceof GraphQLError) || error.extensions.code !== UNSUPPORTED_ERROR) {
+    return error;
+  }
+  const data = error.extensions.data as RefusedFilterData | undefined;
+  const refusedFilter = data?.filter ?? data;
+  const isEmptyFilterRefused = refusedFilter?.values?.length === 0;
+  return isEmptyFilterRefused ? BadUserInputError(error.message, { ...data, http_status: 400 }) : error;
+};
+
+const resolveWithCallerError = async (resolveField: () => unknown) => {
+  try {
+    return await resolveField();
+  } catch (error) {
+    throw toCallerError(error);
+  }
+};
+
 /**
  * Check the filter keys of every FilterGroup received as an argument, wherever it sits
  * in the arguments (direct argument, field of an input object, list of input objects).
@@ -57,7 +88,12 @@ export const makeFilterArgsValidationTransformer = (): (schema: GraphQLSchema) =
       // Without user (public fields), the filter keys are checked as well, for a caller with no capability
       const checkArgs = (args: any, context: AuthContext) => {
         const user = context?.user;
-        paths.forEach((path) => visitPath(args, path, (group) => checkApiFilterGroup(user, group)));
+        let sentEmptyValues = false;
+        paths.forEach((path) => visitPath(args, path, (group) => {
+          checkApiFilterGroup(user, group);
+          sentEmptyValues = sentEmptyValues || hasEmptyValues(group);
+        }));
+        return { sentEmptyValues };
       };
       const { resolve = defaultFieldResolver, subscribe } = fieldConfig;
       if (subscribe) {
@@ -69,8 +105,9 @@ export const makeFilterArgsValidationTransformer = (): (schema: GraphQLSchema) =
         };
       } else {
         fieldConfig.resolve = (source: any, args: any, context: AuthContext, info: any) => {
-          checkArgs(args, context);
-          return resolve(source, args, context, info);
+          const { sentEmptyValues } = checkArgs(args, context);
+          const resolveField = () => resolve(source, args, context, info);
+          return sentEmptyValues ? resolveWithCallerError(resolveField) : resolveField();
         };
       }
       return fieldConfig;
