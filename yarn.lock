@@ -18730,7 +18730,7 @@ __metadata:
     react-syntax-highlighter: "npm:16.1.2"
     react-transition-group: "npm:4.4.5"
     react-virtualized: "npm:10.0.2"
-    react-virtualized-auto-sizer: "npm:2.0.4"
+    react-virtualized-auto-sizer: "npm:2.0.5"
     react-wordcloud: "npm:1.2.7"
     reactflow: "npm:11.11.4"
     recharts: "npm:3.11.3"
@@ -20782,13 +20782,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-virtualized-auto-sizer@npm:2.0.4":
-  version: 2.0.4
-  resolution: "react-virtualized-auto-sizer@npm:2.0.4"
+"react-virtualized-auto-sizer@npm:2.0.5":
+  version: 2.0.5
+  resolution: "react-virtualized-auto-sizer@npm:2.0.5"
   peerDependencies:
     react: ^18.0.0 || ^19.0.0
     react-dom: ^18.0.0 || ^19.0.0
-  checksum: 10c0/ad6b2e416914268e3da9c1007c87bf899d218874758dc75983941536a5757ca21162bb9c30d898e5d1838fa82f81da35ccde4d17e6f94d83dc7c08716c7ce7fb
+  checksum: 10c0/c329c44f895cbbd60d867306f8885e4de831bc7f5c9c35b63718e24da1c44d4c2969b867aed454e5e98ff8bb07b1c844a09b72631dac83ab2152a77a9872e712
   languageName: node
   linkType: hard
 
