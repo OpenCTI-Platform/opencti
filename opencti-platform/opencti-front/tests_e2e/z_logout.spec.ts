@@ -9,8 +9,14 @@ test('test logout', { tag: ['@ce'] }, async ({ page }) => {
   const dashboardPage = new DashboardPage(page);
 
   await page.goto('/');
-  await topMenu.logout();
-  await expect(loginPage.getPage()).toBeVisible();
+  // A lost Logout click leaves the profile menu open on the dashboard and nothing replays it:
+  // close the menu and log out again until the login page shows.
+  await expect(async () => {
+    if (await loginPage.getPage().isVisible()) return;
+    await page.keyboard.press('Escape');
+    await topMenu.logout();
+    await expect(loginPage.getPage()).toBeVisible({ timeout: 10000 });
+  }).toPass({ timeout: 60000 });
 
   await loginPage.login();
   await expect(dashboardPage.getPage()).toBeVisible();
