@@ -96,7 +96,7 @@ const isMinimalStixObjectShape = (candidate: unknown): boolean => {
 
 type ParseBundleResult =
   | { bundle: StixBundle }
-  | { bundle: null; reason: string; offendingObjectId?: unknown };
+  | { bundle: null; reason: string; offendingObjectId?: string };
 
 /**
  * Validates that the candidate has the expected STIX bundle envelope
@@ -122,9 +122,10 @@ const validateStixBundle = (candidate: unknown): ParseBundleResult => {
   }
   const invalidObj = (candidate as { objects: unknown[] }).objects.find((obj) => !isMinimalStixObjectShape(obj));
   if (invalidObj !== undefined) {
-    const offendingObjectId = invalidObj && typeof invalidObj === 'object'
+    const rawId = invalidObj && typeof invalidObj === 'object'
       ? (invalidObj as { id?: unknown }).id
       : undefined;
+    const offendingObjectId = typeof rawId === 'string' ? rawId : undefined;
     return {
       bundle: null,
       reason: 'invalid STIX object shape (expected canonical <type>--<uuid> id)',
@@ -134,15 +135,40 @@ const validateStixBundle = (candidate: unknown): ParseBundleResult => {
   return { bundle: candidate as StixBundle };
 };
 
-// The content between the first and last triple-backtick fence of `text`
-// (an optional `json` language tag dropped), or null when there is no
-// enclosing fence. Using `lastIndexOf` avoids truncating when string values
-// inside the JSON payload contain embedded triple backticks. Two linear searches.
+// Find the first closing triple-backtick fence starting at `fromIndex`
+// that is outside JSON string literals (respecting escaped characters).
+const findClosingFenceOutsideJsonStrings = (text: string, fromIndex: number): number => {
+  let inString = false;
+  let escaped = false;
+  for (let i = fromIndex; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+    } else if (ch === '"') {
+      inString = true;
+    } else if (ch === '`' && text.startsWith('```', i)) {
+      return i;
+    }
+  }
+  return -1;
+};
+
+// The content of the first fenced code block of `text` (an optional `json`
+// language tag dropped), or null when there is no enclosing fence. Scanning
+// outside JSON string literals avoids truncating when string values inside
+// the JSON payload contain embedded triple backticks, without merging
+// subsequent independent fenced blocks.
 const fencedBlock = (text: string): string | null => {
   const open = text.indexOf('```');
   if (open === -1) return null;
-  const close = text.lastIndexOf('```');
-  if (close <= open + 2) return null;
+  const close = findClosingFenceOutsideJsonStrings(text, open + 3);
+  if (close === -1) return null;
   const inner = text.slice(open + 3, close);
   return (inner.slice(0, 4).toLowerCase() === 'json' ? inner.slice(4) : inner).trim();
 };

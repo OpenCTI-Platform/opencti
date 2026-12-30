@@ -607,5 +607,57 @@ describe('PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT', () => {
       expect(parseStixBundle(rawJson)?.objects).toEqual([reportWithBackticks]);
       expect(parseStixBundle(`\`\`\`json\n${rawJson}\n\`\`\``)?.objects).toEqual([reportWithBackticks]);
     });
+
+    it('should extract the first fenced STIX bundle when followed by a second fenced JSON object', async () => {
+      const reportWithBackticksAndQuotes = {
+        id: 'report--f3b033a0-2dbd-56c9-a0b1-3d92dba6d926',
+        type: 'report',
+        name: 'quoted "value"',
+        content: '<pre>```esql\nFROM logs WHERE msg = "ok"\n```</pre>',
+      };
+      const bundleJson = JSON.stringify({
+        type: 'bundle',
+        id: 'bundle--e6647f8b-7bb1-4036-8f4a-8468a83cdfc1',
+        objects: [reportWithBackticksAndQuotes],
+      });
+      const agentResponse = [
+        '```json',
+        bundleJson,
+        '```',
+        '',
+        '```json',
+        '{"added":1}',
+        '```',
+      ].join('\n');
+      vi.mocked(callXtmAgent).mockResolvedValue(agentResponse);
+
+      const result = await PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT.executor(
+        buildExecutorParams({ agent_slug: 'agent-x' }),
+      );
+
+      expect(result.output_port).toBe('out');
+      expect(result.bundle.objects).toEqual([reportWithBackticksAndQuotes]);
+    });
+
+    it('should omit offendingObjectId from warning logs when the rejected object id is not a string', async () => {
+      vi.mocked(callXtmAgent).mockResolvedValue(JSON.stringify({
+        type: 'bundle',
+        id: 'bundle--agent',
+        spec_version: '2.1',
+        objects: [{ id: { pattern: '[ipv4-addr:value = "1.2.3.4"]', content: 'secret' }, type: 'indicator' }],
+      }));
+
+      const result = await PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT.executor(
+        buildExecutorParams({ agent_slug: 'agent-x' }),
+      );
+
+      expect(result.output_port).toBe('unmodified');
+      expect(logApp.warn).toHaveBeenCalledWith(
+        '[PLAYBOOK AI AGENT] Could not parse agent response as a STIX bundle',
+        expect.not.objectContaining({
+          offendingObjectId: expect.anything(),
+        }),
+      );
+    });
   });
 });
