@@ -1,3 +1,4 @@
+import * as R from 'ramda';
 import { v4 as uuidv4, version as uuidVersion } from 'uuid';
 import { isEmptyField, isInferredIndex, isNotEmptyField } from './utils';
 import { extractEntityRepresentativeName } from './entity-representative';
@@ -292,7 +293,7 @@ export const buildStixDomain = (instance: StoreEntity | StoreRelation): S.StixDo
     confidence: instance.confidence,
     lang: instance.lang,
     labels: (instance[INPUT_LABELS] ?? []).map((m) => m.value),
-    object_marking_refs: (instance[INPUT_MARKINGS] ?? []).map((m) => m.standard_id),
+    object_marking_refs: R.uniq((instance[INPUT_MARKINGS] ?? []).map((m) => m.standard_id)),
     created_by_ref: instance[INPUT_CREATED_BY]?.standard_id,
     external_references: buildExternalReferences(instance),
     extensions: {
@@ -314,7 +315,7 @@ const buildStixMarkings = (instance: StoreEntity): S.StixMarkingsObject => {
     created: convertToStixDate(instance.created),
     modified: convertToStixDate(instance.updated_at),
     external_references: buildExternalReferences(instance),
-    object_marking_refs: (instance[INPUT_MARKINGS] ?? []).map((m) => m.standard_id),
+    object_marking_refs: R.uniq((instance[INPUT_MARKINGS] ?? []).map((m) => m.standard_id)),
   };
 };
 const buildStixCyberObservable = (instance: StoreCyberObservable): S.StixCyberObject => {
@@ -322,7 +323,7 @@ const buildStixCyberObservable = (instance: StoreCyberObservable): S.StixCyberOb
   return {
     ...stixObject,
     defanged: instance.defanged,
-    object_marking_refs: (instance[INPUT_MARKINGS] ?? []).map((m) => m.standard_id),
+    object_marking_refs: R.uniq((instance[INPUT_MARKINGS] ?? []).map((m) => m.standard_id)),
     extensions: {
       [STIX_EXT_OCTI]: stixObject.extensions[STIX_EXT_OCTI],
       [STIX_EXT_OCTI_SCO]: cleanObject({
