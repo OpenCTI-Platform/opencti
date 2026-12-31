@@ -154,19 +154,21 @@ const buildContainerRefsRule = (ruleDefinition: RuleDefinition, containerType: s
     if (removedRefs.length > 0) {
       const removedRefIdentities = await internalFindByIds(context, RULE_MANAGER_USER, removedRefs) as Array<StoreObject>;
       const removedIds = removedRefIdentities.map((i) => `${i.internal_id}_ref`);
-      const filters = {
-        mode: FilterMode.And,
-        filters: [{ key: [`${RULE_PREFIX}*.dependencies`], values: removedIds, operator: FilterOperator.Wildcard }],
-        filterGroups: [],
-      };
-      const listRemovedRefsCallback = async (deletedTargets: Array<BasicStoreRelation>) => {
-        if (deletedTargets.length > 0) {
-          // update the report
-          await createObjectRefsInferences(context, report, [], deletedTargets);
-        }
-      };
-      const args = { fromId: report.extensions[STIX_EXT_OCTI].id, filters, noFiltersChecking: true, indices: READ_DATA_INDICES, callback: listRemovedRefsCallback };
-      await fullRelationsList<BasicStoreRelation>(context, RULE_MANAGER_USER, RELATION_OBJECT, args);
+      if (removedIds.length > 0) {
+        const filters = {
+          mode: FilterMode.And,
+          filters: [{ key: [`${RULE_PREFIX}*.dependencies`], values: removedIds, operator: FilterOperator.Wildcard }],
+          filterGroups: [],
+        };
+        const listRemovedRefsCallback = async (deletedTargets: Array<BasicStoreRelation>) => {
+          if (deletedTargets.length > 0) {
+            // update the report
+            await createObjectRefsInferences(context, report, [], deletedTargets);
+          }
+        };
+        const args = { fromId: report.extensions[STIX_EXT_OCTI].id, filters, noFiltersChecking: true, indices: READ_DATA_INDICES, callback: listRemovedRefsCallback };
+        await fullRelationsList<BasicStoreRelation>(context, RULE_MANAGER_USER, RELATION_OBJECT, args);
+      }
     }
   };
   const handlePartOfRelationCreation = async (context: AuthContext, partOfRelation: StixRelation): Promise<void> => {
