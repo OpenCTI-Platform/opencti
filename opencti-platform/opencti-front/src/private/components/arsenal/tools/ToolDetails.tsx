@@ -11,7 +11,7 @@ import FieldOrEmpty from '../../../../components/FieldOrEmpty';
 import { useFormatter } from '../../../../components/i18n';
 import Card from '../../../../components/common/card/Card';
 import Label from '../../../../components/common/label/Label';
-import TextList from '../../../../components/common/text/TextList';
+import ItemOpenVocabList from '../../../../components/ItemOpenVocabList';
 
 const ToolDetailsFragment = graphql`
  fragment ToolDetails_tool on Tool {
@@ -67,9 +67,7 @@ const ToolDetails: FunctionComponent<ToolDetailsProps> = ({ tools }) => {
             <Label>
               {t_i18n('Tool types')}
             </Label>
-            <TextList
-              list={tool.tool_types}
-            />
+            <ItemOpenVocabList type="tool_types_ov" values={tool.tool_types} />
             <StixCoreObjectKillChainPhasesView killChainPhases={tool.killChainPhases ?? []} />
           </Grid>
           <CustomFieldValuesDisplay entityType={tool.entity_type} values={tool.customFieldValues ?? []} />

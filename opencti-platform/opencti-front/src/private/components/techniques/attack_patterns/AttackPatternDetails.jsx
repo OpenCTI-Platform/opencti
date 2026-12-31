@@ -2,7 +2,6 @@ import React, { Component } from 'react';
 import * as PropTypes from 'prop-types';
 import { compose } from 'ramda';
 import { createFragmentContainer, graphql } from 'react-relay';
-import List from '@mui/material/List';
 import Grid from '@mui/material/Grid';
 import CustomFieldValuesDisplay from '@components/common/custom_fields/CustomFieldValuesDisplay';
 import Card from '@common/card/Card';
@@ -16,7 +15,7 @@ import AttackPatternDataComponents from './AttackPatternDataComponents';
 import StixCoreObjectKillChainPhasesView from '../../common/stix_core_objects/StixCoreObjectKillChainPhasesView';
 import Label from '../../../../components/common/label/Label';
 import Tag from '@common/tag/Tag';
-import TextList from '@common/text/TextList';
+import ItemOpenVocabList from '../../../../components/ItemOpenVocabList';
 
 class AttackPatternDetailsComponent extends Component {
   render() {
@@ -56,9 +55,7 @@ class AttackPatternDetailsComponent extends Component {
                 >
                   {t('Platforms')}
                 </Label>
-                <List style={{ paddingTop: 0 }}>
-                  <TextList list={attackPattern.x_mitre_platforms} />
-                </List>
+                <ItemOpenVocabList type="platforms_ov" values={attackPattern.x_mitre_platforms} />
               </div>
               <AttackPatternSubAttackPatterns attackPattern={attackPattern} />
             </Grid>
@@ -81,7 +78,7 @@ class AttackPatternDetailsComponent extends Component {
               >
                 {t('Required permissions')}
               </Label>
-              <TextList list={attackPattern.x_mitre_permissions_required} />
+              <ItemOpenVocabList type="permissions_ov" values={attackPattern.x_mitre_permissions_required} />
               <AttackPatternCoursesOfAction attackPattern={attackPattern} />
               <AttackPatternDataComponents attackPattern={attackPattern} />
             </Grid>

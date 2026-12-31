@@ -2,8 +2,6 @@ import React, { FunctionComponent } from 'react';
 import { graphql, useFragment } from 'react-relay';
 import Grid from '@mui/material/Grid';
 import CustomFieldValuesDisplay from '@components/common/custom_fields/CustomFieldValuesDisplay';
-import Tag from '../../../../components/common/tag/Tag';
-import { Stack } from '@mui/material';
 import StixCoreObjectsDonut from '../../common/stix_core_objects/StixCoreObjectsDonut';
 import ExpandableMarkdown from '../../../../components/ExpandableMarkdown';
 import { useFormatter } from '../../../../components/i18n';
@@ -11,7 +9,7 @@ import StixCoreObjectKillChainPhasesView from '../../common/stix_core_objects/St
 import { InfrastructureDetails_infrastructure$data, InfrastructureDetails_infrastructure$key } from './__generated__/InfrastructureDetails_infrastructure.graphql';
 import Card from '../../../../components/common/card/Card';
 import Label from '../../../../components/common/label/Label';
-import FieldOrEmpty from '../../../../components/FieldOrEmpty';
+import ItemOpenVocabList from '../../../../components/ItemOpenVocabList';
 import { EMPTY_VALUE } from '../../../../utils/String';
 
 const InfrastructureDetailsFragment = graphql`
@@ -55,7 +53,6 @@ const InfrastructureDetails: FunctionComponent<InfrastructureDetailsProps> = ({
     infrastructure,
   );
   const killChainPhases = data.killChainPhases ?? [];
-  const infrastructureTypes = data.infrastructure_types ?? [];
   const observablesDataSelection = [
     {
       attribute: 'entity_type',
@@ -98,24 +95,7 @@ const InfrastructureDetails: FunctionComponent<InfrastructureDetailsProps> = ({
             <Label>
               {t_i18n('Infrastructure types')}
             </Label>
-            <FieldOrEmpty source={infrastructureTypes}>
-              <Stack
-                direction="row"
-                sx={{
-                  flexWrap: 'wrap',
-                  gap: 1,
-                }}
-              >
-                {infrastructureTypes.length > 0
-                  && infrastructureTypes.map((infrastructureType) => (
-                    <Tag
-                      key={infrastructureType}
-                      label={infrastructureType}
-                    />
-                  ),
-                  )}
-              </Stack>
-            </FieldOrEmpty>
+            <ItemOpenVocabList type="infrastructure_type_ov" values={data.infrastructure_types} />
           </Grid>
           <Grid size={6}>
             <Label>

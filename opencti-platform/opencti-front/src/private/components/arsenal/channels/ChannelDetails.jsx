@@ -2,13 +2,11 @@ import React from 'react';
 import { graphql, useFragment } from 'react-relay';
 import Grid from '@mui/material/Grid';
 import CustomFieldValuesDisplay from '@components/common/custom_fields/CustomFieldValuesDisplay';
-import { Stack } from '@mui/material';
 import Card from '@common/card/Card';
 import { useFormatter } from '../../../../components/i18n';
 import ExpandableMarkdown from '../../../../components/ExpandableMarkdown';
-import FieldOrEmpty from '../../../../components/FieldOrEmpty';
+import ItemOpenVocabList from '../../../../components/ItemOpenVocabList';
 import Label from '../../../../components/common/label/Label';
-import Tag from '@common/tag/Tag';
 
 const ChannelDetailsFragment = graphql`
   fragment ChannelDetails_channel on Channel {
@@ -40,22 +38,7 @@ export const ChannelDetails = ({
           <Label>
             {t_i18n('Channel types')}
           </Label>
-          <FieldOrEmpty source={channel.channel_types}>
-            <Stack
-              direction="row"
-              sx={{
-                gap: 1,
-                flexWrap: 'wrap',
-              }}
-            >
-              {channel.channel_types?.map((channelType) => (
-                <Tag
-                  key={channelType}
-                  label={channelType}
-                />
-              ))}
-            </Stack>
-          </FieldOrEmpty>
+          <ItemOpenVocabList type="channel_types_ov" values={channel.channel_types} />
         </Grid>
         <CustomFieldValuesDisplay entityType={channel.entity_type} values={channel.customFieldValues ?? []} />
       </Grid>

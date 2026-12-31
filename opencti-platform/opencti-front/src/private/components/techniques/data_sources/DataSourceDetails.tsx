@@ -9,7 +9,7 @@ import DataSourceDataComponents from './DataSourceDataComponents';
 import FieldOrEmpty from '../../../../components/FieldOrEmpty';
 import Card from '../../../../components/common/card/Card';
 import Label from '../../../../components/common/label/Label';
-import TextList from '@common/text/TextList';
+import ItemOpenVocabList from '../../../../components/ItemOpenVocabList';
 
 const DataSourceDetailsFragment = graphql`
   fragment DataSourceDetails_dataSource on DataSource {
@@ -61,13 +61,13 @@ const DataSourceDetailsComponent: FunctionComponent<DataSourceDetailsProps> = ({
             <Label>
               {t_i18n('Platforms')}
             </Label>
-            <TextList list={data.x_mitre_platforms} />
+            <ItemOpenVocabList type="platforms_ov" values={data.x_mitre_platforms} />
             <Label
               sx={{ marginTop: 2 }}
             >
               {t_i18n('Layers')}
             </Label>
-            <TextList list={data.collection_layers} />
+            <ItemOpenVocabList type="collection_layers_ov" values={data.collection_layers} />
           </Grid>
           <CustomFieldValuesDisplay entityType={data.entity_type} values={data.customFieldValues ?? []} />
           <Grid size={12}>

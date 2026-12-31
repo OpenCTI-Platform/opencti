@@ -7,6 +7,7 @@ import ExpandableMarkdown from '../../../../components/ExpandableMarkdown';
 import { useFormatter } from '../../../../components/i18n';
 import IntrusionSetLocations from './IntrusionSetLocations';
 import ItemOpenVocab from '../../../../components/ItemOpenVocab';
+import ItemOpenVocabList from '../../../../components/ItemOpenVocabList';
 import ItemScore from '../../../../components/ItemScore';
 import ImageCarousel, { ImagesData } from '../../../../components/ImageCarousel';
 import FieldOrEmpty from '../../../../components/FieldOrEmpty';
@@ -112,9 +113,7 @@ const IntrusionSetDetailsComponent = ({ intrusionSet }: IntrusionSetDetailsProps
             <Label>
               {t_i18n('Secondary motivations')}
             </Label>
-            <TextList
-              list={intrusionSet.secondary_motivations}
-            />
+            <ItemOpenVocabList type="attack_motivation_ov" values={intrusionSet.secondary_motivations} />
           </Grid>
           <CustomFieldValuesDisplay entityType={intrusionSet.entity_type} values={intrusionSet.customFieldValues ?? []} />
         </Grid>

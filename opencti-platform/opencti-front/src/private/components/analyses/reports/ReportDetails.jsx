@@ -8,11 +8,9 @@ import RelatedContainers from '../../common/containers/related_containers/Relate
 import StixRelationshipsHorizontalBars from '../../common/stix_relationships/StixRelationshipsHorizontalBars';
 import { useFormatter } from '../../../../components/i18n';
 import ExpandableMarkdown from '../../../../components/ExpandableMarkdown';
-import FieldOrEmpty from '../../../../components/FieldOrEmpty';
+import ItemOpenVocabList from '../../../../components/ItemOpenVocabList';
 import { emptyFilterGroup } from '../../../../utils/filters/filtersUtils';
 import Label from '../../../../components/common/label/Label';
-import Tag from '@common/tag/Tag';
-import { Stack } from '@mui/material';
 
 const ReportDetailsFragment = graphql`
   fragment ReportDetails_report on Report {
@@ -93,22 +91,7 @@ const ReportDetails = ({ report }) => {
           </Grid>
           <Grid ref={ref} size={6}>
             <Label>{t_i18n('Report types')}</Label>
-            <FieldOrEmpty source={reportData.report_types}>
-              <Stack
-                direction="row"
-                sx={{
-                  flexWrap: 'wrap',
-                  gap: 1,
-                }}
-              >
-                {reportData.report_types?.map((reportType) => (
-                  <Tag
-                    key={reportType}
-                    label={reportType}
-                  />
-                ))}
-              </Stack>
-            </FieldOrEmpty>
+            <ItemOpenVocabList type="report_types_ov" values={reportData.report_types} />
             <Label sx={{ mt: 2 }}>{t_i18n('Publication date')}</Label>
             {fldt(reportData.published)}
           </Grid>

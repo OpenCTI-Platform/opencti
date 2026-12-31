@@ -6,12 +6,11 @@ import Divider from '@mui/material/Divider';
 import ExpandableMarkdown from '../../../../components/ExpandableMarkdown';
 import { useFormatter } from '../../../../components/i18n';
 import ItemOpenVocab from '../../../../components/ItemOpenVocab';
+import ItemOpenVocabList from '../../../../components/ItemOpenVocabList';
 import { CaseIncidentDetails_case$key } from './__generated__/CaseIncidentDetails_case.graphql';
 import Card from '../../../../components/common/card/Card';
 import Label from '../../../../components/common/label/Label';
 import FieldOrEmpty from '../../../../components/FieldOrEmpty';
-import Tag from '../../../../components/common/tag/Tag';
-import { Stack } from '@mui/material';
 import CustomFieldValuesDisplay from '../../common/custom_fields/CustomFieldValuesDisplay';
 
 const CASE_INCIDENT_TYPE = 'Case-Incident';
@@ -68,7 +67,6 @@ const CaseIncidentDetails: FunctionComponent<CaseIncidentDetailsProps> = ({
 }) => {
   const { t_i18n } = useFormatter();
   const data = useFragment(CaseIncidentDetailsFragment, caseIncidentData);
-  const responseTypes = data.response_types ?? [];
 
   return (
     <div style={{ height: '100%' }}>
@@ -110,22 +108,7 @@ const CaseIncidentDetails: FunctionComponent<CaseIncidentDetailsProps> = ({
             <Label>
               {t_i18n('Incident response type')}
             </Label>
-            <FieldOrEmpty source={responseTypes}>
-              <Stack
-                direction="row"
-                sx={{
-                  flexWrap: 'wrap',
-                  gap: 1,
-                }}
-              >
-                {responseTypes.map((responseType) => (
-                  <Tag
-                    key={responseType}
-                    label={responseType}
-                  />
-                ))}
-              </Stack>
-            </FieldOrEmpty>
+            <ItemOpenVocabList type="incident_response_types_ov" values={data.response_types} />
           </Grid>
           <CustomFieldValuesDisplay entityType={CASE_INCIDENT_TYPE} values={data.customFieldValues ?? []} />
         </Grid>

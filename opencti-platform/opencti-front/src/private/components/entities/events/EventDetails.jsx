@@ -7,11 +7,9 @@ import CustomFieldValuesDisplay from '@components/common/custom_fields/CustomFie
 import Card from '@common/card/Card';
 import inject18n from '../../../../components/i18n';
 import ExpandableMarkdown from '../../../../components/ExpandableMarkdown';
-import ItemOpenVocab from '../../../../components/ItemOpenVocab';
+import ItemOpenVocabList from '../../../../components/ItemOpenVocabList';
 import ItemScore from '../../../../components/ItemScore';
-import FieldOrEmpty from '../../../../components/FieldOrEmpty';
 import Label from '../../../../components/common/label/Label';
-import { Stack } from '@mui/material';
 
 class EventDetailsComponent extends Component {
   render() {
@@ -30,19 +28,7 @@ class EventDetailsComponent extends Component {
               <Label>
                 {t('Event types')}
               </Label>
-              <FieldOrEmpty source={event.event_types}>
-                <Stack
-                  direction="row"
-                  sx={{
-                    gap: 1,
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  {event.event_types?.map((eventType) => (
-                    <ItemOpenVocab key="type" small={true} type="event_type_ov" value={eventType} />
-                  ))}
-                </Stack>
-              </FieldOrEmpty>
+              <ItemOpenVocabList type="event_type_ov" values={event.event_types} />
             </Grid>
             <Grid size={6}>
               <Label>
