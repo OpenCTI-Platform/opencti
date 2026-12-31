@@ -11,10 +11,8 @@ import {
 import { KnowledgeBarRefreshEvent } from '../bulk/useForceUpdate';
 import { handleErrorInForm } from '../../../../relay/environment';
 import { insertNode } from '../../../../utils/store';
-import { formatDate } from '../../../../utils/Time';
-import { UserContext } from '../../../../utils/hooks/useAuth';
-import { resolveRelationsTypes } from '../../../../utils/Relation';
-import StixCoreRelationshipCreationForm from './StixCoreRelationshipCreationForm';
+import buildRelationshipAddInput from './buildRelationshipAddInput';
+import EntityRelationshipCreationForm from './EntityRelationshipCreationForm';
 import { CreateRelationshipContext } from './CreateRelationshipContextProvider';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import { StixCoreRelationshipCreationFormStage_stixCoreObject$key } from './__generated__/StixCoreRelationshipCreationFormStage_stixCoreObject.graphql';
@@ -73,18 +71,7 @@ const StixCoreRelationshipCreationFormStage: FunctionComponent<StixCoreRelations
     for (const targetEntity of targetEntities) {
       const fromEntityId = reversed ? targetEntity.id : sourceEntity.id;
       const toEntityId = reversed ? sourceEntity.id : targetEntity.id;
-      const finalValues = {
-        ...values,
-        confidence: parseInt(values.confidence, 10),
-        fromId: fromEntityId,
-        toId: toEntityId,
-        start_time: formatDate(values.start_time),
-        stop_time: formatDate(values.stop_time),
-        killChainPhases: values.killChainPhases.map((kcp) => kcp.value),
-        createdBy: values.createdBy.value,
-        objectMarking: values.objectMarking.map((om) => om.value),
-        externalReferences: values.externalReferences.map((er) => er.value),
-      };
+      const finalValues = buildRelationshipAddInput(values, fromEntityId, toEntityId);
       try {
         commitRelationshipCreationMutation({
           variables: { input: finalValues },
@@ -135,38 +122,17 @@ const StixCoreRelationshipCreationFormStage: FunctionComponent<StixCoreRelations
   };
 
   return (
-    <UserContext.Consumer>
-      {({ schema }) => {
-        const relationshipTypes = resolveRelationsTypes(
-          fromEntities[0].entity_type,
-          toEntities[0].entity_type,
-          schema?.schemaRelationsTypesMapping ?? new Map(),
-        ).filter( // Unique filter
-          (value, index, self) => self.indexOf(value) === index,
-        ).filter(
-          (n) => !allowedRelationshipTypes
-            || allowedRelationshipTypes.length === 0
-            || allowedRelationshipTypes.includes('stix-core-relationship')
-            || allowedRelationshipTypes.includes(n),
-        );
-        return (
-          <StixCoreRelationshipCreationForm
-            fromEntities={fromEntities}
-            toEntities={toEntities}
-            relationshipTypes={relationshipTypes}
-            handleReverseRelation={handleReverseRelation}
-            handleResetSelection={handleResetSelection}
-            onSubmit={onSubmit}
-            handleClose={handleClose}
-            defaultStartTime={(new Date()).toISOString()}
-            defaultStopTime={(new Date()).toISOString()}
-            defaultConfidence={undefined}
-            defaultCreatedBy={undefined}
-            defaultMarkingDefinitions={undefined}
-          />
-        );
-      }}
-    </UserContext.Consumer>
+    <EntityRelationshipCreationForm
+      fromEntities={fromEntities}
+      toEntities={toEntities}
+      allowedRelationshipTypes={allowedRelationshipTypes}
+      handleReverseRelation={handleReverseRelation}
+      handleResetSelection={handleResetSelection}
+      onSubmit={onSubmit}
+      handleClose={handleClose}
+      defaultStartTime={(new Date()).toISOString()}
+      defaultStopTime={(new Date()).toISOString()}
+    />
   );
 };
 

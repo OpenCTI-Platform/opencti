@@ -19,6 +19,20 @@ export const resolveRelationsTypes = (
   return values;
 };
 
+// Types that can be selected between two entities, when the screen only accepts some of them
+export const resolveAllowedRelationsTypes = (
+  fromType: string,
+  toType: string,
+  schemaRelationsTypesMapping: Map<string, readonly string[]>,
+  allowedTypes?: readonly string[] | null,
+) => {
+  const types = uniq(resolveRelationsTypes(fromType, toType, schemaRelationsTypesMapping));
+  if (!allowedTypes || allowedTypes.length === 0 || allowedTypes.includes('stix-core-relationship')) {
+    return types;
+  }
+  return types.filter((type) => allowedTypes.includes(type));
+};
+
 export const hasKillChainPhase = (type: string) => includes(type, ['uses', 'exploits', 'drops', 'indicates']);
 
 // retro-compatibility with cyber-observable-relationship

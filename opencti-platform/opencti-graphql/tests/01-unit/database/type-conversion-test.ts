@@ -79,12 +79,6 @@ describe('RFC-OCTI-0013/TST-001 Relation conversion: Threats', () => {
     ['Threat-Actor-Individual', 'resides-in', 'Country', 'from', 'Threat-Actor-Group', 'located-at'],
     ['Threat-Actor-Individual', 'citizen-of', 'Country', 'from', 'Threat-Actor-Group', 'located-at'],
     ['Threat-Actor-Individual', 'national-of', 'Country', 'from', 'Threat-Actor-Group', 'located-at'],
-    // Intrusion Set attributed to a campaign
-    ['Intrusion-Set', 'attributed-to', 'Campaign', 'from', 'Threat-Actor-Group', 'participates-in'],
-    ['Intrusion-Set', 'attributed-to', 'Campaign', 'from', 'Threat-Actor-Individual', 'participates-in'],
-    // Group or Individual participates in a campaign
-    ['Threat-Actor-Group', 'participates-in', 'Campaign', 'from', 'Intrusion-Set', 'attributed-to'],
-    ['Threat-Actor-Individual', 'participates-in', 'Campaign', 'from', 'Intrusion-Set', 'attributed-to'],
     // Group or Individual part of a group
     ['Threat-Actor-Group', 'part-of', 'Threat-Actor-Group', 'from', 'Intrusion-Set', 'attributed-to'],
     ['Threat-Actor-Individual', 'part-of', 'Threat-Actor-Group', 'from', 'Intrusion-Set', 'attributed-to'],
@@ -129,6 +123,9 @@ describe('RFC-OCTI-0013/TST-001 Relation conversion: Threats', () => {
     ['Threat-Actor-Individual', 'reports-to', 'Threat-Actor-Individual', 'to', 'Intrusion-Set'],
     ['Threat-Actor-Individual', 'supports', 'Threat-Actor-Individual', 'to', 'Intrusion-Set'],
     ['Threat-Actor-Group', 'derived-from', 'Threat-Actor-Individual', 'to', 'Intrusion-Set'],
+    // To Intrusion Set: participates in a campaign (an Intrusion Set can't be attributed to a campaign)
+    ['Threat-Actor-Group', 'participates-in', 'Campaign', 'from', 'Intrusion-Set'],
+    ['Threat-Actor-Individual', 'participates-in', 'Campaign', 'from', 'Intrusion-Set'],
     // To Intrusion Set: individual employed by an organization (no equivalent)
     ['Threat-Actor-Individual', 'employed-by', 'Organization', 'from', 'Intrusion-Set'],
     // To Threat Actor Group: Intrusion Set attributed to another threat actor

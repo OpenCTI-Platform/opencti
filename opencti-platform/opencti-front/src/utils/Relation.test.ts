@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getRelationsFromOneEntityToAny, resolveRelationsTypes, resolveTypesForRelationship, resolveTypesForRelationshipRef } from './Relation';
+import { getRelationsFromOneEntityToAny, resolveAllowedRelationsTypes, resolveRelationsTypes, resolveTypesForRelationship, resolveTypesForRelationshipRef } from './Relation';
 import { type SchemaType } from './hooks/useAuth';
 
 // Subset of schemas to tests utilities
@@ -127,5 +127,23 @@ describe('Test schema utilities functions', () => {
       ['Security-Coverage-Result_Malware', ['related-to']],
     ]);
     expect(resolveTypesForRelationship(mapping, 'has-covered', 'to', 'Security-Coverage-Result')).toEqual(['Attack-Pattern', 'Vulnerability']);
+  });
+});
+
+describe('Relation: resolveAllowedRelationsTypes', () => {
+  const mapping = new Map([['Campaign_Intrusion-Set', ['attributed-to']]]);
+
+  it('should keep every type when no restriction is given', () => {
+    expect(resolveAllowedRelationsTypes('Campaign', 'Intrusion-Set', mapping)).toEqual(['attributed-to', 'related-to']);
+    expect(resolveAllowedRelationsTypes('Campaign', 'Intrusion-Set', mapping, [])).toEqual(['attributed-to', 'related-to']);
+    expect(resolveAllowedRelationsTypes('Campaign', 'Intrusion-Set', mapping, ['stix-core-relationship'])).toEqual(['attributed-to', 'related-to']);
+  });
+
+  it('should only keep the allowed types', () => {
+    expect(resolveAllowedRelationsTypes('Campaign', 'Intrusion-Set', mapping, ['attributed-to'])).toEqual(['attributed-to']);
+  });
+
+  it('should return nothing for a direction without any allowed type', () => {
+    expect(resolveAllowedRelationsTypes('Intrusion-Set', 'Campaign', mapping, ['attributed-to'])).toEqual([]);
   });
 });
