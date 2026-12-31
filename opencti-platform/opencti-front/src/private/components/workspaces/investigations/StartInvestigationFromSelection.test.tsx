@@ -61,13 +61,13 @@ const platformAnswer = (data: unknown, failure?: Error) => ({
   },
 });
 
-const userContext = (draftContext: unknown = null) => createMockUserContext({ me: { id: 'user-1', capabilities: [{ name: 'BYPASS' }], draftContext } });
+const userContext = (draftContext: unknown = null) => createMockUserContext({ me: { id: 'user-1', capabilities: [{ name: 'BYPASS' }], draftContext }, schema: { scrs: [{ id: 'uses', label: 'uses' }] } });
 
 const button = (props: Partial<ComponentProps<typeof StartInvestigationFromSelection>> = {}, draftContext: unknown = null) => {
   const { user, unmount } = testRender(
     <StartInvestigationFromSelection
       selectedElements={{
-        'tool-1': { id: 'tool-1', name: 'Cobalt Strike' } as never,
+        'tool-1': { id: 'tool-1', entity_type: 'Tool', name: 'Cobalt Strike' } as never,
         'rel-1': { id: 'rel-1', from: { id: 'malware-1' }, to: { id: 'tool-1' } },
       }}
       selectAll={false}
@@ -142,6 +142,57 @@ describe('StartInvestigationFromSelection', () => {
     expect(ids).toEqual(['malware-1', 'rel-1', 'tool-9']);
   });
 
+  describe('with rows selected with Shift, which come without the ends of the relationships', () => {
+    const malware = { id: 'malware-1', entity_type: 'Malware' };
+    const tool = { id: 'tool-1', entity_type: 'Tool' };
+    const selectedElements = {
+      'rel-1': { id: 'rel-1', entity_type: 'uses', from: malware, to: tool, representative: { main: 'Emotet uses Cobalt Strike' } } as never,
+      'rel-2': { id: 'rel-2', entity_type: 'uses' },
+      'sighting-1': { id: 'sighting-1' },
+      'rel-3': { id: 'rel-3', entity_type: 'uses' },
+    };
+
+    it('fetches those only, and keeps the order and the name of the selection', async () => {
+      mocks.fetchQuery.mockReturnValue(platformAnswer({
+        elements: {
+          edges: [
+            { node: { id: 'sighting-1', entity_type: 'stix-sighting-relationship', from: { id: 'indicator-1', entity_type: 'Indicator' }, to: { id: 'organization-1', entity_type: 'Organization' } } },
+            { node: { id: 'rel-2', entity_type: 'uses', from: { id: 'intrusion-set-1', entity_type: 'Intrusion-Set' }, to: tool } },
+          ],
+        },
+      }));
+      fireEvent.click(button({ selectedElements, numberOfSelectedElements: 4, search: 'emo', knowledgeEntityId: 'intrusion-set-1' }).startButton);
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Include first neighbors' }));
+
+      expect(mocks.fetchQuery).toHaveBeenCalledTimes(1);
+      expect(mocks.fetchQuery.mock.lastCall?.[1]).toEqual({
+        count: 3,
+        filters: { mode: 'and', filters: [{ key: ['internal_id'], values: ['rel-2', 'sighting-1', 'rel-3'], operator: 'eq', mode: 'or' }], filterGroups: [] },
+        entitiesOnly: false,
+      });
+      // The neighbors of the Knowledge tab's entity stay out, now that it is a known end
+      expect(mocks.countedIds).toEqual(['rel-1', 'malware-1', 'tool-1', 'rel-2', 'sighting-1', 'indicator-1', 'organization-1', 'rel-3']);
+      expect(mocks.knownLinks.map(({ id }) => id)).toEqual(['rel-1', 'rel-2', 'sighting-1']);
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Malware (3)' }));
+      await addInDialog();
+      const [name, ids] = mocks.startInvestigation.mock.lastCall ?? [];
+      expect(name).toMatch(/^Emotet uses Cobalt Strike \+3 \(.+\)$/);
+      expect(ids).toEqual(['rel-1', 'malware-1', 'tool-1', 'rel-2', 'intrusion-set-1', 'sighting-1', 'indicator-1', 'organization-1', 'rel-3']);
+    });
+
+    it('starts nothing when they cannot be fetched, says why and can be clicked again', async () => {
+      const failure = new Error('Search failed');
+      mocks.fetchQuery.mockReturnValue(platformAnswer(null, failure));
+      const { startButton } = button({ selectedElements, numberOfSelectedElements: 4 });
+      fireEvent.click(startButton);
+
+      expect(startButton).toBeDisabled();
+      await waitFor(() => expect(mocks.handleError).toHaveBeenCalledWith(failure));
+      expect(screen.queryByTestId('start-investigation-dialog')).toBeNull();
+      await waitFor(() => expect(startButton).toBeEnabled());
+    });
+  });
+
   it('fetches with the query of the list on a Knowledge tab, which makes up for the entities the platform drops', async () => {
     mocks.fetchQuery
       .mockReturnValueOnce(platformAnswer({
@@ -176,7 +227,7 @@ describe('StartInvestigationFromSelection', () => {
       stixCoreRelationships: { edges: ids.map((id) => ({ node: { id } })), pageInfo: { endCursor, hasNextPage: !!endCursor } },
     });
     const knowledgeTabButton = () => button({
-      selectedElements: { 'tool-1': { id: 'tool-1', name: 'Cobalt Strike' } as never, 'malware-2': { id: 'malware-2' } },
+      selectedElements: { 'tool-1': { id: 'tool-1', entity_type: 'Tool', name: 'Cobalt Strike' } as never, 'malware-2': { id: 'malware-2', entity_type: 'Malware' } },
       knowledgeEntityId: 'intrusion-set-1',
       filters: knowledgeTabFilters,
     });
@@ -185,7 +236,7 @@ describe('StartInvestigationFromSelection', () => {
       mocks.fetchQuery.mockReturnValueOnce(links(['link-1']));
       fireEvent.click(button({
         selectedElements: {
-          'tool-1': { id: 'tool-1', name: 'Cobalt Strike' } as never,
+          'tool-1': { id: 'tool-1', entity_type: 'Tool', name: 'Cobalt Strike' } as never,
           'rel-1': { id: 'rel-1', from: { id: 'intrusion-set-1' }, to: { id: 'malware-1' } },
         },
         knowledgeEntityId: 'intrusion-set-1',

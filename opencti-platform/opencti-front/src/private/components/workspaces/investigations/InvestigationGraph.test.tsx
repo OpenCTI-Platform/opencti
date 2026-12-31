@@ -6,6 +6,7 @@ import type { OperationDescriptor } from 'relay-runtime';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockUserContext, ProvidersWrapper } from '../../../../utils/tests/test-render';
 import InvestigationGraph, { investigationGraphQuery } from './InvestigationGraph';
+import { InvestigationNeighborsRequestProvider } from './InvestigationNeighborsRequest';
 import { InvestigationGraphQuery } from './__generated__/InvestigationGraphQuery.graphql';
 
 const savedPositions = vi.hoisted(() => vi.fn());
@@ -72,9 +73,11 @@ const renderGraph = (currentUserAccessRight: string, capabilities = ['INVESTIGAT
   const userContext = createMockUserContext({ me: { id: 'user-1', capabilities: capabilities.map((name) => ({ name })) } });
   const graph = () => (
     <ProvidersWrapper relayEnv={relayEnv} userContext={userContext}>
-      <Suspense fallback="loading">
-        <InvestigationGraphOf />
-      </Suspense>
+      <InvestigationNeighborsRequestProvider>
+        <Suspense fallback="loading">
+          <InvestigationGraphOf />
+        </Suspense>
+      </InvestigationNeighborsRequestProvider>
     </ProvidersWrapper>
   );
   const { rerender } = render(graph());

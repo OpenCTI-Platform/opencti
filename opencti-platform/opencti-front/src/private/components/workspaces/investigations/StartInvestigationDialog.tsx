@@ -8,7 +8,7 @@ import { isImeComposing } from '../../../../utils/domEvent';
 import { investigationNameLength } from './investigationFromSelection';
 import StartInvestigationNeighbors, { NeighborTypes } from './StartInvestigationNeighbors';
 import type { KnownLink } from './InvestigationExpandDialogContent';
-import type { InvestigationExpandNeighbors } from './InvestigationExpandOnOpen';
+import type { InvestigationExpandNeighbors } from './InvestigationNeighborsRequest';
 
 interface StartInvestigationDialogProps {
   defaultName: string;

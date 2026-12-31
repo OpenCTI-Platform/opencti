@@ -8,7 +8,7 @@ import type { RelayError } from '../../../../relay/relayTypes';
 import { useFormatter } from '../../../../components/i18n';
 import { investigationNameLength } from './investigationFromSelection';
 import type { useStartInvestigationMutation } from './__generated__/useStartInvestigationMutation.graphql';
-import type { InvestigationExpandNeighbors, InvestigationLocationState } from './InvestigationExpandOnOpen';
+import type { InvestigationExpandNeighbors, InvestigationLocationState } from './InvestigationNeighborsRequest';
 
 const startInvestigationMutation = graphql`
   mutation useStartInvestigationMutation($input: WorkspaceAddInput!) {

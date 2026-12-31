@@ -8,11 +8,13 @@ import { fetchQuery, handleError } from '../../../../relay/environment';
 import { getMainRepresentative } from '../../../../utils/defaultRepresentatives';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import { addFilter, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
+import useAuth from '../../../../utils/hooks/useAuth';
 import useDraftContext from '../../../../utils/hooks/useDraftContext';
 import useStartInvestigation from './useStartInvestigation';
 import StartInvestigationDialog from './StartInvestigationDialog';
 import {
   hasPostFilteredKey,
+  hasUnknownEnds,
   investigationDefaultName,
   investigationEntityIds,
   investigationLinks,
@@ -183,6 +185,7 @@ const StartInvestigationFromSelection = ({
 }: StartInvestigationFromSelectionProps) => {
   const { t_i18n, smhd } = useFormatter();
   const draftContext = useDraftContext();
+  const { schema } = useAuth();
   const { startInvestigation, creating } = useStartInvestigation();
   const [fetching, setFetching] = useState(false);
   const [pending, setPending] = useState<{ name: string; entityIds: string[]; neighborSourceIds: string[]; knownLinks: KnownLink[]; selectedCount: number } | null>(null);
@@ -270,38 +273,59 @@ const StartInvestigationFromSelection = ({
     fetchLinks();
   };
 
-  const handleClick = () => {
-    if (!selectAll) {
-      const elements = Object.values(selectedElements);
-      startWithLinks(elements, elements[0]);
-      return;
-    }
-    // The list's filters and search, without the deselected elements (as the tasks of the toolbar exclude them)
-    const excludedIds = Object.keys(deSelectedElements ?? {});
-    const selectionFilters = excludedIds.length > 0 ? addFilter(filters, 'internal_id', excludedIds, 'not_eq', 'and') : filters;
-    // Same query as the list for these filters: the other one returns a single page, short of the entities the platform drops
-    const entitiesOnly = hasPostFilteredKey(filters);
+  const fetchElements = (
+    variables: { count: number; search?: string; filters?: FilterGroup; entitiesOnly: boolean },
+    onFetched: (elements: InvestigationSelectionElement[], firstElement: unknown) => void,
+  ) => {
     setFetching(true);
     fetchQuery<StartInvestigationFromSelectionQuery>(startInvestigationFromSelectionQuery, {
-      count: numberOfSelectedElements,
-      search,
-      filters: normalizeFilterGroupForBackend(selectionFilters),
-      entitiesOnly,
+      ...variables,
+      filters: normalizeFilterGroupForBackend(variables.filters),
     }).subscribe({
       start: (subscription) => {
         request.current = subscription;
       },
       next: (data) => {
-        const edges = (entitiesOnly ? data?.entities?.edges : data?.elements?.edges) ?? [];
+        const edges = (variables.entitiesOnly ? data?.entities?.edges : data?.elements?.edges) ?? [];
         // Elements other than entities, observables, relationships and sightings come back without an id
         const elements = edges
           .map((edge) => edge?.node)
           .filter((node): node is InvestigationSelectionElement => !!node?.id);
-        const firstElement = entitiesOnly ? data?.firstEntity?.edges?.[0]?.node : data?.firstElement?.edges?.[0]?.node;
-        startWithLinks(elements, firstElement);
+        const firstElement = variables.entitiesOnly ? data?.firstEntity?.edges?.[0]?.node : data?.firstElement?.edges?.[0]?.node;
+        onFetched(elements, firstElement);
       },
       error: fail,
     });
+  };
+
+  const handleClick = () => {
+    if (!selectAll) {
+      const elements = Object.values(selectedElements);
+      const relationshipTypes = schema.scrs.map(({ label }) => label);
+      const incompleteIds = elements.filter((element) => hasUnknownEnds(element, relationshipTypes)).map(({ id }) => id);
+      if (incompleteIds.length === 0) {
+        startWithLinks(elements, elements[0]);
+        return;
+      }
+      fetchElements({
+        count: incompleteIds.length,
+        filters: addFilter(undefined, 'internal_id', incompleteIds),
+        entitiesOnly: false,
+      }, (fetched) => {
+        const complete = new Map(fetched.map((element) => [element.id, element]));
+        startWithLinks(elements.map((element) => complete.get(element.id) ?? element), elements[0]);
+      });
+      return;
+    }
+    // The list's filters and search, without the deselected elements (as the tasks of the toolbar exclude them)
+    const excludedIds = Object.keys(deSelectedElements ?? {});
+    fetchElements({
+      count: numberOfSelectedElements,
+      search,
+      filters: excludedIds.length > 0 ? addFilter(filters, 'internal_id', excludedIds, 'not_eq', 'and') : filters,
+      // Same query as the list for these filters: the other one returns a single page, short of the entities the platform drops
+      entitiesOnly: hasPostFilteredKey(filters),
+    }, startWithLinks);
   };
 
   return (

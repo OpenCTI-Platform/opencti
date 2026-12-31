@@ -58,6 +58,12 @@ export interface InvestigationSelectionElement {
   to?: { id?: string; entity_type?: string | null } | null;
 }
 
+// A Shift selection keeps the rows without the fields of their columns: the ends of a relationship, the type of a sighting.
+export const hasUnknownEnds = ({ entity_type, from, to }: InvestigationSelectionElement, relationshipTypes: string[]): boolean => {
+  return from === undefined && to === undefined
+    && (!entity_type || entity_type === 'stix-sighting-relationship' || relationshipTypes.includes(entity_type));
+};
+
 /**
  * Ids to investigate: each selected element, the source and target of selected relationships and sightings
  * (the graph draws no link without its ends), and the entity whose Knowledge tab the selection comes from.
