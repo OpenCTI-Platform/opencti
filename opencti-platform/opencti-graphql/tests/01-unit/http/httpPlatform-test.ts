@@ -108,7 +108,7 @@ describe('httpPlatform: storage routes file path', () => {
 
     await handler(makeStorageReq({ file: ['import', 'Malware', 'id', fileName] }), makeStorageRes());
 
-    expect(loadFile).toHaveBeenCalledWith(ALLOWED_CONTEXT, ALLOWED_CONTEXT.user, `import/Malware/id/${fileName}`);
+    expect(loadFile).toHaveBeenCalledWith(ALLOWED_CONTEXT, ALLOWED_CONTEXT.user, 'malware-"client" port-écran.json', { rawFile: `import/Malware/id/${fileName}` });
   });
 
   it('handleStorageViewEmbedded loads the file with the filename param as received from Express', async () => {
@@ -116,7 +116,7 @@ describe('httpPlatform: storage routes file path', () => {
 
     await handleStorageViewEmbedded(makeStorageReq({ 0: 'x', 1: 'entity-id', 2: 'y', 3: 'a%22b.png' }), makeStorageRes());
 
-    expect(loadFile).toHaveBeenCalledWith(ALLOWED_CONTEXT, ALLOWED_CONTEXT.user, 'embedded/Report/entity-id/a%22b.png');
+    expect(loadFile).toHaveBeenCalledWith(ALLOWED_CONTEXT, ALLOWED_CONTEXT.user, 'embedded/Report/entity-id/a"b.png', { rawFile: 'embedded/Report/entity-id/a%22b.png' });
   });
 });
 
