@@ -5,6 +5,16 @@ import { RELATION_PARTICIPATE_TO } from '../../schema/internalRelationship';
 
 export const ENTITY_TYPE_IDENTITY_ORGANIZATION = 'Organization';
 
+// What the members of an organization are allowed to do and see by default. Editing these requires the access rights,
+// so a merge of organizations keeps those of the target and never takes them from a source.
+export const ORGANIZATION_ACCESS_ATTRIBUTES = [
+  'authorized_authorities',
+  'grantable_groups',
+  'default_dashboard',
+  'default_dashboard_preset',
+  'default_hidden_types',
+];
+
 // region Database types
 export interface BasicStoreEntityOrganization extends BasicIdentityEntity {
   x_opencti_organization_type: string;

@@ -32,6 +32,7 @@ import { objectOrganization, RELATION_GRANTED_TO } from '../schema/stixRefRelati
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../modules/organization/organization-types';
 import { elFindByIds } from '../database/engine';
 import { addExportGeneratedCount } from '../manager/telemetryManager';
+import { verifyCanMergeOrganizations } from '../database/data-consistency';
 
 export const stixDelete = async (context, user, id, opts = {}) => {
   const element = await internalLoadById(context, user, id);
@@ -63,6 +64,7 @@ export const stixObjectMerge = async (context, user, targetId, sourceIds) => {
   if (labelMerged) {
     return labelMerged;
   }
+  await verifyCanMergeOrganizations(context, user, targetId, sourceIds);
   return mergeEntities(context, user, targetId, sourceIds);
 };
 
