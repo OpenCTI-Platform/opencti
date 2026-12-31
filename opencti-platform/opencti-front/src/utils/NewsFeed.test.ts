@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ArticleOutlined, InsertChartOutlined, InsightsOutlined, IntegrationInstructionsOutlined, LibraryBooksOutlined, NotificationsOutlined } from '@mui/icons-material';
+import {
+  ArticleOutlined,
+  InsertChartOutlined,
+  InsightsOutlined,
+  IntegrationInstructionsOutlined,
+  LibraryBooksOutlined,
+  NotificationsOutlined,
+  SensorsOutlined,
+} from '@mui/icons-material';
 import {
   buildNewsFeedBlogSeeAllUrl,
   addDismissedToastIds,
@@ -7,8 +15,10 @@ import {
   getNewsFeedLabel,
   getNewsFeedLinkLabel,
   getNewsFeedMetadataValue,
+  groupNewsFeedReleases,
   isKnownNewsFeedType,
   parseNewsFeedAuthorNames,
+  parseNewsFeedProductVersions,
   parseNewsFeedReadMinutes,
   DISMISSED_TOASTS_STORAGE_KEY_PREFIX,
   getDismissedToastIds,
@@ -23,6 +33,7 @@ describe('isKnownNewsFeedType', () => {
     ['RESOURCE_INTEGRATION', true],
     ['BLOG_POST', true],
     ['GITHUB_RELEASE', true],
+    ['PRODUCT_RELEASE', true],
     ['RESOURCE_SOMETHING_NEW', false],
     ['', false],
     ['resource_playbook', false], // case sensitive
@@ -42,6 +53,7 @@ describe('getNewsFeedIcon', () => {
     ['RESOURCE_INTEGRATION', IntegrationInstructionsOutlined],
     ['BLOG_POST', ArticleOutlined],
     ['GITHUB_RELEASE', IntegrationInstructionsOutlined],
+    ['PRODUCT_RELEASE', SensorsOutlined],
     ['RESOURCE_SOMETHING_NEW', NotificationsOutlined], // unknown type
     ['', NotificationsOutlined], // empty type
     ['toString', NotificationsOutlined], // inherited Object property
@@ -58,6 +70,7 @@ describe('getNewsFeedLabel', () => {
     ['RESOURCE_INTEGRATION', 'New Integration'],
     ['BLOG_POST', 'Blogpost'],
     ['GITHUB_RELEASE', 'New GitHub release'],
+    ['PRODUCT_RELEASE', 'New product release'],
     ['RESOURCE_SOMETHING_NEW', undefined], // unknown type
     ['', undefined], // empty type
   ])('returns the correct label for %s', (type, expectedLabel) => {
@@ -123,6 +136,76 @@ describe('parseNewsFeedReadMinutes', () => {
   });
 });
 
+describe('parseNewsFeedProductVersions', () => {
+  it('returns the versions', () => {
+    expect(parseNewsFeedProductVersions('["7.261014.0","7.261001.0"]')).toEqual(['7.261014.0', '7.261001.0']);
+  });
+
+  it('keeps only the non empty strings', () => {
+    expect(parseNewsFeedProductVersions('["7.261014.0","",3,null]')).toEqual(['7.261014.0']);
+  });
+
+  it.each(['not json', '{"version":"7.261014.0"}', '"7.261014.0"', ''])('returns no version for "%s"', (raw) => {
+    expect(parseNewsFeedProductVersions(raw)).toEqual([]);
+  });
+
+  it('returns no version when there is no value', () => {
+    expect(parseNewsFeedProductVersions(undefined)).toEqual([]);
+    expect(parseNewsFeedProductVersions(null)).toEqual([]);
+  });
+});
+
+describe('groupNewsFeedReleases', () => {
+  const githubRelease = (id: string, version?: string) => ({
+    id,
+    news_feed_type: 'GITHUB_RELEASE',
+    metadata: version ? [{ key: 'product_version', value: version }] : [],
+  });
+  const productRelease = (id: string, versions?: string[]) => ({
+    id,
+    news_feed_type: 'PRODUCT_RELEASE',
+    metadata: versions ? [{ key: 'product_versions', value: JSON.stringify(versions) }] : [],
+  });
+
+  it('puts each GitHub release under the product release that lists its version, in the order of the items', () => {
+    const items = [
+      githubRelease('gh-4', '7.261030.0'),
+      productRelease('pr-2', ['7.261014.0']),
+      productRelease('pr-1', ['7.261001.0', '7.260915.0']),
+      githubRelease('gh-3', '7.261014.0'),
+      githubRelease('gh-2', '7.261001.0'),
+      githubRelease('gh-1', '7.260915.0'),
+    ];
+    expect(groupNewsFeedReleases(items)).toEqual({
+      ungrouped: [items[0]],
+      groups: [
+        { productRelease: items[1], githubReleases: [items[3]] },
+        { productRelease: items[2], githubReleases: [items[4], items[5]] },
+      ],
+    });
+  });
+
+  it('puts a GitHub release listed by two product releases under the first one only', () => {
+    const items = [productRelease('pr-2', ['7.261014.0']), productRelease('pr-1', ['7.261014.0']), githubRelease('gh-1', '7.261014.0')];
+    expect(groupNewsFeedReleases(items).groups).toEqual([
+      { productRelease: items[0], githubReleases: [items[2]] },
+      { productRelease: items[1], githubReleases: [] },
+    ]);
+  });
+
+  it('keeps a product release whose versions match no GitHub release, and the GitHub releases without a version ungrouped', () => {
+    const items = [productRelease('pr-1'), githubRelease('gh-1')];
+    expect(groupNewsFeedReleases(items)).toEqual({
+      ungrouped: [items[1]],
+      groups: [{ productRelease: items[0], githubReleases: [] }],
+    });
+  });
+
+  it('ignores the other news feed types', () => {
+    expect(groupNewsFeedReleases([{ id: 'post', news_feed_type: 'BLOG_POST', metadata: [] }])).toEqual({ ungrouped: [], groups: [] });
+  });
+});
+
 describe('buildNewsFeedBlogSeeAllUrl', () => {
   it('targets the Filigran blog with the UTM of the news feed', () => {
     const url = new URL(buildNewsFeedBlogSeeAllUrl('platform-1', 'https://hub.filigran.io'));
@@ -159,6 +242,7 @@ describe('buildNewsFeedBlogSeeAllUrl', () => {
 describe('getNewsFeedLinkLabel', () => {
   it.each([
     ['GITHUB_RELEASE', 'Open the GitHub release'],
+    ['PRODUCT_RELEASE', 'Open in XTM Hub'],
     ['RESOURCE_PLAYBOOK', 'Open in XTM Hub'],
     ['RESOURCE_SOMETHING_NEW', 'Open in XTM Hub'], // unknown type
     ['toString', 'Open in XTM Hub'], // inherited Object property

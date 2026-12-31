@@ -1,106 +1,55 @@
-import { NewsFeedGitHubReleasesLine_node$data } from './__generated__/NewsFeedGitHubReleasesLine_node.graphql';
-import { NewsFeedGitHubReleasesLines_data$data } from './__generated__/NewsFeedGitHubReleasesLines_data.graphql';
-import {
-  NewsFeedGitHubReleasesLinesPaginationQuery,
-  NewsFeedGitHubReleasesLinesPaginationQuery$variables,
-} from './__generated__/NewsFeedGitHubReleasesLinesPaginationQuery.graphql';
-import { Text, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
-import { OpenInNewOutlined } from '@mui/icons-material';
+import { Icon, Paper, SearchField, Text, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { IntegrationInstructionsOutlined, SensorsOutlined } from '@mui/icons-material';
 import Button from '@common/button/Button';
 import IconButton from '@common/button/IconButton';
-import React, { FunctionComponent, Suspense, useCallback, useEffect, useMemo } from 'react';
-import { graphql, PreloadedQuery, useMutation, useSubscription } from 'react-relay';
-import DataTable from '../../../components/dataGrid/DataTable';
-import { DataTableProps, DataTableVariant } from '../../../components/dataGrid/dataTableTypes';
-import { defaultRender } from '../../../components/dataGrid/dataTableUtils';
+import React, { FunctionComponent, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { graphql, PreloadedQuery, useMutation, usePreloadedQuery, useSubscription } from 'react-relay';
+import DataTableSearchEmptyState from '../../../components/dataGrid/components/DataTableSearchEmptyState';
 import { useFormatter } from '../../../components/i18n';
 import Loader, { LoaderVariant } from '../../../components/Loader';
-import { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
-import { emptyFilterGroup, isFilterGroupNotEmpty, useRemoveIdAndIncorrectKeysFromFilterGroupObject } from '../../../utils/filters/filtersUtils';
 import useAuth from '../../../utils/hooks/useAuth';
-import { NumberOfElements, UseLocalStorageHelpers, usePaginationLocalStorage } from '../../../utils/hooks/useLocalStorage';
-import { UsePreloadedPaginationFragment } from '../../../utils/hooks/usePreloadedPaginationFragment';
 import { useQueryLoadingWithLoadQuery } from '../../../utils/hooks/useQueryLoading';
 import { useXTMHubResourceLink } from '../../../utils/hooks/useXTMHubResourceLink';
-import { getNewsFeedIcon, getNewsFeedMetadataValue, GITHUB_RELEASES_URL, NEWS_FEED_GITHUB_RELEASE_TYPE } from '../../../utils/NewsFeed';
+import { getNewsFeedMetadataValue, GITHUB_RELEASES_URL, groupNewsFeedReleases, NEWS_FEED_GITHUB_RELEASE_TYPE, NEWS_FEED_RELEASE_TYPES } from '../../../utils/NewsFeed';
+import type { NewsFeedGitHubReleasesQuery, NewsFeedGitHubReleasesQuery$data, NewsFeedGitHubReleasesQuery$variables } from './__generated__/NewsFeedGitHubReleasesQuery.graphql';
 
-const LOCAL_STORAGE_KEY = 'newsFeedGitHubReleases';
+export const MAX_RELEASES = 100;
 
-const newsFeedGitHubReleasesInitialValues = {
-  searchTerm: '',
-  sortBy: 'creation_date',
-  orderAsc: false,
-  filters: {
-    ...emptyFilterGroup,
-  },
-  numberOfElements: {
-    number: 0,
-    symbol: '',
-  },
-};
-
-const newsFeedGitHubReleasesLineFragment = graphql`
-  fragment NewsFeedGitHubReleasesLine_node on NewsFeedItem {
-    id
-    entity_type
-    news_feed_type
-    metadata {
-      key
-      value
-    }
-    creation_date
-  }
-`;
-
-const newsFeedGitHubReleasesLinesQuery = graphql`
-  query NewsFeedGitHubReleasesLinesPaginationQuery(
-    $search: String
+const newsFeedGitHubReleasesQuery = graphql`
+  query NewsFeedGitHubReleasesQuery(
     $count: Int!
-    $cursor: ID
+    $search: String
     $orderBy: NewsFeedItemsOrdering
     $orderMode: OrderingMode
     $filters: FilterGroup
+    $githubReleaseFilters: FilterGroup
   ) {
-    ...NewsFeedGitHubReleasesLines_data
-    @arguments(
-      search: $search
-      count: $count
-      cursor: $cursor
-      orderBy: $orderBy
-      orderMode: $orderMode
-      filters: $filters
-    )
-  }
-`;
-
-const newsFeedGitHubReleasesLinesFragment = graphql`
-  fragment NewsFeedGitHubReleasesLines_data on Query
-  @argumentDefinitions(
-    search: { type: "String" }
-    count: { type: "Int", defaultValue: 25 }
-    cursor: { type: "ID" }
-    orderBy: { type: "NewsFeedItemsOrdering", defaultValue: creation_date }
-    orderMode: { type: "OrderingMode", defaultValue: desc }
-    filters: { type: "FilterGroup" }
-  )
-  @refetchable(queryName: "NewsFeedGitHubReleasesLinesRefetchQuery") {
     myNewsFeeds(
-      search: $search
       first: $count
-      after: $cursor
+      search: $search
       orderBy: $orderBy
       orderMode: $orderMode
       filters: $filters
-    ) @connection(key: "PaginationGitHubReleases_myNewsFeeds") {
+    ) {
       edges {
         node {
           id
-          ...NewsFeedGitHubReleasesLine_node
+          title
+          news_feed_type
+          metadata {
+            key
+            value
+          }
+          creation_date
         }
       }
+    }
+    githubReleases: myNewsFeeds(
+      first: 1
+      search: $search
+      filters: $githubReleaseFilters
+    ) {
       pageInfo {
-        endCursor
-        hasNextPage
         globalCount
       }
     }
@@ -127,88 +76,128 @@ const newsFeedGitHubReleasesMarkAllAsReadMutation = graphql`
   }
 `;
 
-const useGitHubReleaseLink = (data: NewsFeedGitHubReleasesLine_node$data) => {
-  return useXTMHubResourceLink(getNewsFeedMetadataValue(data.metadata, 'url_path'));
-};
+type NewsFeedRelease = NonNullable<NonNullable<NonNullable<NewsFeedGitHubReleasesQuery$data['myNewsFeeds']>['edges'][number]>['node']>;
 
-const NewsFeedGitHubReleaseVersion: FunctionComponent<{ data: NewsFeedGitHubReleasesLine_node$data }> = ({ data }) => {
-  const href = useGitHubReleaseLink(data);
-  const version = getNewsFeedMetadataValue(data.metadata, 'product_version');
-
-  if (!version) return defaultRender(version);
-
-  const style = { fontWeight: 700, textDecoration: 'underline', color: 'inherit' };
-  if (!href) return <span style={style}>{version}</span>;
-
+const NewsFeedReleaseLink: FunctionComponent<{ href?: string; label: string }> = ({ href, label }) => {
+  if (!href) return null;
   return (
-    <a
+    <IconButton
+      component="a"
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      style={style}
+      size="default"
+      aria-label={label}
+      tooltip={label}
+    >
+      <Icon name="external-link" />
+    </IconButton>
+  );
+};
+
+const NewsFeedGitHubReleaseVersion: FunctionComponent<{ release: NewsFeedRelease; href?: string }> = ({ release, href }) => {
+  const version = getNewsFeedMetadataValue(release.metadata, 'product_version');
+  if (!version) return null;
+  if (!href) {
+    return <Text as="span" variant="title-xs" className="underline whitespace-nowrap">{version}</Text>;
+  }
+  return (
+    <Text
+      as="a"
+      variant="title-xs"
+      className="underline whitespace-nowrap text-default-primary"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
     >
       {version}
-    </a>
+    </Text>
   );
 };
 
-const NewsFeedGitHubReleaseLineActions: FunctionComponent<{ data: NewsFeedGitHubReleasesLine_node$data }> = ({ data }) => {
-  const { t_i18n } = useFormatter();
-  const href = useGitHubReleaseLink(data);
-
-  if (!href) return null;
-
+const NewsFeedGitHubReleaseRow: FunctionComponent<{ release: NewsFeedRelease; isLast: boolean }> = ({ release, isLast }) => {
+  const { t_i18n, ftdt } = useFormatter();
+  const href = useXTMHubResourceLink(getNewsFeedMetadataValue(release.metadata, 'url_path'));
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span style={{ display: 'inline-flex' }}>
-          <IconButton
-            component="a"
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            size="small"
-            aria-label={t_i18n('Open the GitHub release')}
-          >
-            <OpenInNewOutlined fontSize="small" color="primary" />
-          </IconButton>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{t_i18n('Open the GitHub release')}</TooltipContent>
-    </Tooltip>
+    <div
+      data-testid="news-feed-github-release"
+      className={`flex items-center justify-between gap-4 rounded-sm pr-2${isLast ? '' : ' border-b border-elevation-subtle-soft'}`}
+    >
+      <div className="flex items-center gap-4 min-w-0">
+        <IntegrationInstructionsOutlined className="text-filigran-brand-primary" />
+        <Text variant="content-base" className="whitespace-nowrap">{t_i18n('GITHUB_RELEASE')}</Text>
+        <NewsFeedGitHubReleaseVersion release={release} href={href} />
+        <Text as="time" variant="content-base" className="whitespace-nowrap" dateTime={release.creation_date}>
+          {ftdt(release.creation_date, 'long')}
+        </Text>
+      </div>
+      <NewsFeedReleaseLink href={href} label={t_i18n('Open the GitHub release')} />
+    </div>
   );
 };
 
-export const NewsFeedReleasesCount: FunctionComponent<{ numberOfElements?: NumberOfElements }> = ({ numberOfElements }) => {
-  const { t_i18n } = useFormatter();
-  const symbol = numberOfElements?.symbol ?? '';
-  const count = numberOfElements?.number ?? 0;
-  const label = count === 1 && !symbol
-    ? t_i18n('1 release')
-    : t_i18n('{count} releases', { values: { count: `${count}${symbol}` } });
+const NewsFeedGitHubReleaseRows: FunctionComponent<{ releases: NewsFeedRelease[] }> = ({ releases }) => (
+  <div className="flex flex-col">
+    {releases.map((release, index) => (
+      <NewsFeedGitHubReleaseRow key={release.id} release={release} isLast={index === releases.length - 1} />
+    ))}
+  </div>
+);
+
+const NewsFeedProductReleaseRow: FunctionComponent<{ release: NewsFeedRelease }> = ({ release }) => {
+  const { t_i18n, ftdt } = useFormatter();
+  const href = useXTMHubResourceLink(getNewsFeedMetadataValue(release.metadata, 'url_path'));
   return (
-    <Text variant="content-base" className="flex items-center whitespace-nowrap">
+    <Paper data-testid="news-feed-product-release" elevation={1} padding={0}>
+      <div className="flex items-center gap-4 pr-2">
+        <div className="flex items-center justify-center shrink-0 size-12">
+          <SensorsOutlined className="text-filigran-brand-primary" />
+        </div>
+        <div className="flex items-center gap-6 py-2 min-w-0 flex-1">
+          <Text variant="content-base" className="text-default-secondary whitespace-nowrap">{t_i18n('PRODUCT_RELEASE')}</Text>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Text as="span" variant="title-xs" className="truncate">{release.title}</Text>
+            </TooltipTrigger>
+            <TooltipContent>{release.title}</TooltipContent>
+          </Tooltip>
+          <Text as="time" variant="content-base" className="whitespace-nowrap" dateTime={release.creation_date}>
+            {ftdt(release.creation_date, 'long')}
+          </Text>
+        </div>
+        <NewsFeedReleaseLink href={href} label={t_i18n('Open in XTM Hub')} />
+      </div>
+    </Paper>
+  );
+};
+
+export const NewsFeedReleasesCount: FunctionComponent<{ count: number }> = ({ count }) => {
+  const { t_i18n } = useFormatter();
+  const label = count === 1
+    ? t_i18n('1 news release')
+    : t_i18n('{count} news releases', { values: { count } });
+  return (
+    <Text variant="content-base" className="whitespace-nowrap">
       {label}
     </Text>
   );
 };
 
 interface NewsFeedGitHubReleasesComponentProps {
-  queryRef: PreloadedQuery<NewsFeedGitHubReleasesLinesPaginationQuery>;
-  helpers: UseLocalStorageHelpers;
-  contextFilters: FilterGroup;
-  numberOfElements?: NumberOfElements;
+  queryRef: PreloadedQuery<NewsFeedGitHubReleasesQuery>;
+  search: string;
   onNewItem: () => void;
+  onCount: (count: number) => void;
 }
 
 const NewsFeedGitHubReleasesComponent: FunctionComponent<NewsFeedGitHubReleasesComponentProps> = ({
   queryRef,
-  helpers,
-  contextFilters,
-  numberOfElements,
+  search,
   onNewItem,
+  onCount,
 }) => {
   const { t_i18n } = useFormatter();
+  const data = usePreloadedQuery<NewsFeedGitHubReleasesQuery>(newsFeedGitHubReleasesQuery, queryRef);
 
   const [commitMarkAllAsRead] = useMutation(newsFeedGitHubReleasesMarkAllAsReadMutation);
   useEffect(() => {
@@ -232,134 +221,96 @@ const NewsFeedGitHubReleasesComponent: FunctionComponent<NewsFeedGitHubReleasesC
   }), [onNewItem]);
   useSubscription(deletedSubConfig);
 
-  const dataColumns: DataTableProps['dataColumns'] = {
-    news_feed_type: {
-      id: 'news_feed_type',
-      label: 'Type',
-      percentWidth: 12,
-      isSortable: false,
-      render: ({ news_feed_type }: NewsFeedGitHubReleasesLine_node$data) => defaultRender(t_i18n(news_feed_type)),
-    },
-    version: {
-      id: 'version',
-      label: 'Version',
-      percentWidth: 12,
-      isSortable: false,
-      render: (data: NewsFeedGitHubReleasesLine_node$data) => <NewsFeedGitHubReleaseVersion data={data} />,
-    },
-    creation_date: {
-      id: 'creation_date',
-      label: 'Release date',
-      percentWidth: 76,
-      isSortable: false,
-      render: ({ creation_date }: NewsFeedGitHubReleasesLine_node$data, item) => defaultRender(item.ftdt(creation_date, 'long')),
-    },
-  };
+  const releases = (data.myNewsFeeds?.edges ?? []).flatMap((edge) => (edge?.node ? [edge.node] : []));
+  const { ungrouped, groups } = groupNewsFeedReleases(releases);
 
-  const preloadedPaginationProps = {
-    linesQuery: newsFeedGitHubReleasesLinesQuery,
-    linesFragment: newsFeedGitHubReleasesLinesFragment,
-    queryRef,
-    nodePath: ['myNewsFeeds', 'pageInfo', 'globalCount'],
-    setNumberOfElements: helpers.handleSetNumberOfElements,
-  } as UsePreloadedPaginationFragment<NewsFeedGitHubReleasesLinesPaginationQuery>;
+  const githubReleaseCount = data.githubReleases?.pageInfo.globalCount ?? 0;
+  useEffect(() => {
+    onCount(githubReleaseCount);
+  }, [onCount, githubReleaseCount]);
 
   return (
-    <DataTable
-      storageKey={LOCAL_STORAGE_KEY}
-      initialValues={newsFeedGitHubReleasesInitialValues}
-      preloadedPaginationProps={preloadedPaginationProps}
-      resolvePath={(d: NewsFeedGitHubReleasesLines_data$data) => d.myNewsFeeds?.edges?.map((n) => n?.node)}
-      dataColumns={dataColumns}
-      icon={(row: NewsFeedGitHubReleasesLine_node$data) => {
-        const Icon = getNewsFeedIcon(row.news_feed_type);
-        return <Icon fontSize="small" color="primary" />;
-      }}
-      actions={(row: NewsFeedGitHubReleasesLine_node$data) => <NewsFeedGitHubReleaseLineActions data={row} />}
-      lineFragment={newsFeedGitHubReleasesLineFragment}
-      contextFilters={contextFilters}
-      availableEntityTypes={['NewsFeedItem']}
-      emptyStateMessage={t_i18n('No GitHub release has been received yet')}
-      variant={DataTableVariant.inline}
-      enableInfiniteScroll
-      additionalHeaderButtons={[<NewsFeedReleasesCount key="count" numberOfElements={numberOfElements} />]}
-      hideHeaders
-      hideSavedFilters
-      disableLineSelection
-      disableNavigation
-    />
+    <>
+      {releases.length === 0 && (search ? (
+        <DataTableSearchEmptyState rawSearchTerm={search} />
+      ) : (
+        <Text variant="content-base" className="text-default-secondary">{t_i18n('No release has been received yet')}</Text>
+      ))}
+      {ungrouped.length > 0 && <NewsFeedGitHubReleaseRows releases={ungrouped} />}
+      {groups.map(({ productRelease, githubReleases }) => (
+        <div key={productRelease.id} className="flex flex-col gap-4">
+          <NewsFeedProductReleaseRow release={productRelease} />
+          {githubReleases.length > 0 && (
+            <div className="pl-8">
+              <NewsFeedGitHubReleaseRows releases={githubReleases} />
+            </div>
+          )}
+        </div>
+      ))}
+    </>
   );
 };
 
 const NewsFeedGitHubReleases: FunctionComponent = () => {
   const { me } = useAuth();
   const { t_i18n } = useFormatter();
+  const [search, setSearch] = useState('');
+  const [count, setCount] = useState(0);
 
-  const {
-    viewStorage,
-    helpers,
-    paginationOptions,
-  } = usePaginationLocalStorage<NewsFeedGitHubReleasesLinesPaginationQuery$variables>(
-    LOCAL_STORAGE_KEY,
-    newsFeedGitHubReleasesInitialValues,
-  );
+  const queryVariables = useMemo(() => {
+    const typeFilters = (types: string[]) => ({
+      mode: 'and',
+      filters: [
+        { key: 'entity_type', values: ['NewsFeedItem'], operator: 'eq', mode: 'or' },
+        { key: 'user_id', values: [me.id], operator: 'eq', mode: 'or' },
+        { key: 'news_feed_type', values: types, operator: 'eq', mode: 'or' },
+      ],
+      filterGroups: [],
+    });
+    return {
+      count: MAX_RELEASES,
+      search: search || null,
+      orderBy: 'creation_date',
+      orderMode: 'desc',
+      filters: typeFilters(NEWS_FEED_RELEASE_TYPES),
+      githubReleaseFilters: typeFilters([NEWS_FEED_GITHUB_RELEASE_TYPE]),
+    } as unknown as NewsFeedGitHubReleasesQuery$variables;
+  }, [me.id, search]);
 
-  const userFilters = useRemoveIdAndIncorrectKeysFromFilterGroupObject(viewStorage.filters, ['NewsFeedItem']);
-  const contextFilters = {
-    mode: 'and',
-    filters: [
-      {
-        key: 'entity_type',
-        values: ['NewsFeedItem'],
-        operator: 'eq',
-        mode: 'or',
-      },
-      {
-        key: 'user_id',
-        values: [me.id],
-        operator: 'eq',
-        mode: 'or',
-      },
-      {
-        key: 'news_feed_type',
-        values: [NEWS_FEED_GITHUB_RELEASE_TYPE],
-        operator: 'eq',
-        mode: 'or',
-      },
-    ],
-    filterGroups: userFilters && isFilterGroupNotEmpty(userFilters) ? [userFilters] : [],
-  };
-
-  const queryPaginationOptions = {
-    ...paginationOptions,
-    filters: contextFilters,
-  } as unknown as NewsFeedGitHubReleasesLinesPaginationQuery$variables;
-
-  const [queryRef, loadQuery] = useQueryLoadingWithLoadQuery<NewsFeedGitHubReleasesLinesPaginationQuery>(
-    newsFeedGitHubReleasesLinesQuery,
-    queryPaginationOptions,
+  const [queryRef, loadQuery] = useQueryLoadingWithLoadQuery<NewsFeedGitHubReleasesQuery>(
+    newsFeedGitHubReleasesQuery,
+    queryVariables,
   );
 
   const handleNewItem = useCallback(() => {
-    loadQuery(queryPaginationOptions, { fetchPolicy: 'network-only' });
-  }, [loadQuery, queryPaginationOptions]);
+    loadQuery(queryVariables, { fetchPolicy: 'network-only' });
+  }, [loadQuery, queryVariables]);
 
   return (
-    <div>
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-4">
+        <SearchField
+          size="md"
+          placeholder={t_i18n('Search...')}
+          aria-label={t_i18n('Search')}
+          clearLabel={t_i18n('Clear search')}
+          onSubmit={(value) => setSearch(value.trim())}
+          onChange={(event) => {
+            if (!event.target.value.trim()) setSearch('');
+          }}
+          onClear={() => setSearch('')}
+          autoComplete="off"
+        />
+        <NewsFeedReleasesCount count={count} />
+      </div>
       {queryRef ? (
         <Suspense fallback={<Loader variant={LoaderVariant.inElement} />}>
-          <NewsFeedGitHubReleasesComponent
-            queryRef={queryRef}
-            helpers={helpers}
-            contextFilters={contextFilters}
-            numberOfElements={viewStorage.numberOfElements}
-            onNewItem={handleNewItem}
-          />
+          <NewsFeedGitHubReleasesComponent queryRef={queryRef} search={search} onNewItem={handleNewItem} onCount={setCount} />
         </Suspense>
       ) : (
         <Loader variant={LoaderVariant.inElement} />
       )}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+      <div className="flex justify-end">
         <Button
           variant="secondary"
           component="a"

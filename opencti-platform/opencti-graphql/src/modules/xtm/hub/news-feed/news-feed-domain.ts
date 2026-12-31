@@ -19,12 +19,13 @@ const categoryFilters = (category?: NewsFeedCategory | null) => {
     return [{ key: ['news_feed_type'], values: [NewsFeedItemType.BLOG_POST] }];
   }
   if (category === NewsFeedCategory.GithubRelease) {
-    return [{ key: ['news_feed_type'], values: [NewsFeedItemType.GITHUB_RELEASE] }];
+    return [{ key: ['news_feed_type'], values: [NewsFeedItemType.GITHUB_RELEASE, NewsFeedItemType.PRODUCT_RELEASE] }];
   }
   if (category === NewsFeedCategory.Resource) {
     return [
       { key: ['news_feed_type'], values: [NewsFeedItemType.BLOG_POST], operator: FilterOperator.NotEq },
       { key: ['news_feed_type'], values: [NewsFeedItemType.GITHUB_RELEASE], operator: FilterOperator.NotEq },
+      { key: ['news_feed_type'], values: [NewsFeedItemType.PRODUCT_RELEASE], operator: FilterOperator.NotEq },
     ];
   }
   return [];

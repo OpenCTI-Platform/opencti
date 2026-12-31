@@ -1657,7 +1657,7 @@ const navigateTopBar = async (page: Page) => {
 
   await topBarPage.clickOnIconLink('News Feed');
   await expect(page).toHaveURL(/\/dashboard\/news-feed(\?|$)/);
-  await leftBarPage.expectBreadcrumb('XTM Hub News Feed');
+  await leftBarPage.expectBreadcrumb('News feed');
 
   await topBarPage.openProfileMenu();
   await topBarPage.clickOnProfileMenuItem('Profile');
@@ -1675,7 +1675,7 @@ const navigateTopBar = async (page: Page) => {
 
   await page.goto('/dashboard/profile/notifications/news-feed');
   await expect(page).toHaveURL(/\/dashboard\/news-feed(\?|$)/);
-  await leftBarPage.expectBreadcrumb('XTM Hub News Feed');
+  await leftBarPage.expectBreadcrumb('News feed');
 };
 
 const navigateTrash = async (page: Page) => {

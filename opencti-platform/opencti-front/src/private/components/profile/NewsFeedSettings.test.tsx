@@ -4,7 +4,7 @@ import { screen } from '@testing-library/react';
 import testRender from '../../../utils/tests/test-render';
 import NewsFeedSettings from './NewsFeedSettings';
 
-const KNOWN_TYPES = ['RESOURCE_CUSTOM_DASHBOARD', 'RESOURCE_PLAYBOOK'];
+const ALL_TYPES = ['RESOURCE_CUSTOM_DASHBOARD', 'RESOURCE_PLAYBOOK', 'BLOG_POST', 'GITHUB_RELEASE', 'PRODUCT_RELEASE'];
 
 const renderSettings = (props: Partial<React.ComponentProps<typeof NewsFeedSettings>> = {}) => {
   const onSubmitField = props.onSubmitField ?? vi.fn();
@@ -18,98 +18,112 @@ const renderSettings = (props: Partial<React.ComponentProps<typeof NewsFeedSetti
   return { ...rendered, onSubmitField };
 };
 
-/** The global switch is always the first one, per type switches follow in order. */
-const getSwitches = () => screen.getAllByRole('switch');
+const getSwitch = (name: string) => screen.getByRole('switch', { name });
 
 describe('NewsFeedSettings', () => {
-  it('renders the global toggle', () => {
-    renderSettings({ availableNewsFeedTypes: KNOWN_TYPES });
-    expect(screen.getByText('Enable News Feed notifications')).toBeInTheDocument();
+  it('renders the three groups with their switches, in the order of the design', () => {
+    renderSettings({ availableNewsFeedTypes: ALL_TYPES, unsubscribedNewsFeedTypes: [] });
+    const names = [
+      'Enable XTM Hub News Feed notifications',
+      'Custom Dashboard',
+      'Playbook',
+      'Enable Last releases notifications',
+      'Product release',
+      'GitHub release',
+      'Enable Blogposts notifications',
+    ];
+    expect(screen.getAllByRole('switch')).toEqual(names.map(getSwitch));
   });
 
-  it('checks the global toggle when the user is not globally unsubscribed', () => {
-    renderSettings({ availableNewsFeedTypes: KNOWN_TYPES, unsubscribedNewsFeedTypes: [] });
-    expect(getSwitches()[0]).toBeChecked();
+  it('renders only the groups of the available types', () => {
+    renderSettings({ availableNewsFeedTypes: ['GITHUB_RELEASE'], unsubscribedNewsFeedTypes: [] });
+    expect(screen.queryByText('Enable XTM Hub News Feed notifications')).not.toBeInTheDocument();
+    expect(screen.queryByText('Enable Blogposts notifications')).not.toBeInTheDocument();
+    expect(getSwitch('Enable Last releases notifications')).toBeChecked();
+    expect(getSwitch('GitHub release')).toBeChecked();
+    expect(screen.queryByText('Product release')).not.toBeInTheDocument();
   });
 
-  it('unchecks the global toggle when the user is globally unsubscribed', () => {
-    renderSettings({ availableNewsFeedTypes: KNOWN_TYPES, unsubscribedNewsFeedTypes: ['*'] });
-    expect(getSwitches()[0]).not.toBeChecked();
-  });
-
-  it('hides the per type rows when the user is globally unsubscribed', () => {
-    renderSettings({ availableNewsFeedTypes: KNOWN_TYPES, unsubscribedNewsFeedTypes: ['*'] });
-    expect(getSwitches()).toHaveLength(1);
-  });
-
-  it('renders one row per available news feed type', () => {
-    renderSettings({ availableNewsFeedTypes: KNOWN_TYPES });
-    expect(getSwitches()).toHaveLength(KNOWN_TYPES.length + 1);
-    expect(screen.getByText('Custom Dashboard')).toBeInTheDocument();
-    expect(screen.getByText('Playbook')).toBeInTheDocument();
-  });
-
-  it('renders only the global toggle when no news feed type is available', () => {
-    renderSettings({ availableNewsFeedTypes: [] });
-    expect(getSwitches()).toHaveLength(1);
-  });
-
-  it('renders only the global toggle when props are omitted', () => {
+  it('renders no switch when props are omitted', () => {
     testRender(<NewsFeedSettings onSubmitField={vi.fn()} />);
-    expect(getSwitches()).toHaveLength(1);
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 
-  it('checks a type toggle when the user is subscribed to it', () => {
-    renderSettings({ availableNewsFeedTypes: KNOWN_TYPES, unsubscribedNewsFeedTypes: [] });
-    expect(getSwitches()[1]).toBeChecked();
-    expect(getSwitches()[2]).toBeChecked();
+  it('shows every group off, without their children, when the user is unsubscribed from everything', () => {
+    renderSettings({ availableNewsFeedTypes: ALL_TYPES, unsubscribedNewsFeedTypes: ['*'] });
+    expect(screen.getAllByRole('switch')).toHaveLength(3);
+    screen.getAllByRole('switch').forEach((element) => expect(element).not.toBeChecked());
   });
 
-  it('unchecks only the type toggles the user unsubscribed from', () => {
-    renderSettings({ availableNewsFeedTypes: KNOWN_TYPES, unsubscribedNewsFeedTypes: ['RESOURCE_PLAYBOOK'] });
-    expect(getSwitches()[1]).toBeChecked();
-    expect(getSwitches()[2]).not.toBeChecked();
+  it('keeps a group on while one of its types is subscribed', () => {
+    renderSettings({ availableNewsFeedTypes: ALL_TYPES, unsubscribedNewsFeedTypes: ['PRODUCT_RELEASE'] });
+    expect(getSwitch('Enable Last releases notifications')).toBeChecked();
+    expect(getSwitch('Product release')).not.toBeChecked();
+    expect(getSwitch('GitHub release')).toBeChecked();
   });
 
-  it('displays a fallback label for an unsupported news feed type', () => {
-    renderSettings({ availableNewsFeedTypes: ['RESOURCE_SOMETHING_NEW'] });
-    expect(screen.getByText('Unsupported type')).toBeInTheDocument();
+  it('shows a group off, without its children, when all its types are unsubscribed', () => {
+    renderSettings({ availableNewsFeedTypes: ALL_TYPES, unsubscribedNewsFeedTypes: ['PRODUCT_RELEASE', 'GITHUB_RELEASE'] });
+    expect(getSwitch('Enable Last releases notifications')).not.toBeChecked();
+    expect(screen.queryByText('Product release')).not.toBeInTheDocument();
+    expect(screen.queryByText('GitHub release')).not.toBeInTheDocument();
+  });
+
+  it('puts an unsupported type in the XTM Hub News Feed group, with a fallback label', () => {
+    renderSettings({ availableNewsFeedTypes: ['RESOURCE_SOMETHING_NEW'], unsubscribedNewsFeedTypes: [] });
+    expect(getSwitch('Enable XTM Hub News Feed notifications')).toBeChecked();
+    expect(getSwitch('Unsupported type')).toBeChecked();
     expect(screen.queryByText('RESOURCE_SOMETHING_NEW')).not.toBeInTheDocument();
   });
 
-  it('unsubscribes from everything when the global toggle is turned off', async () => {
-    const { user, onSubmitField } = renderSettings({ availableNewsFeedTypes: KNOWN_TYPES, unsubscribedNewsFeedTypes: [] });
-    await user.click(getSwitches()[0]);
+  it('unsubscribes from every type of a group when its switch is turned off', async () => {
+    const { user, onSubmitField } = renderSettings({ availableNewsFeedTypes: ALL_TYPES, unsubscribedNewsFeedTypes: ['BLOG_POST'] });
+    await user.click(getSwitch('Enable Last releases notifications'));
+    expect(onSubmitField).toHaveBeenCalledWith('unsubscribed_news_feed_types', ['BLOG_POST', 'PRODUCT_RELEASE', 'GITHUB_RELEASE']);
+  });
+
+  it('resubscribes to every type of a group when its switch is turned on', async () => {
+    const { user, onSubmitField } = renderSettings({
+      availableNewsFeedTypes: ALL_TYPES,
+      unsubscribedNewsFeedTypes: ['RESOURCE_CUSTOM_DASHBOARD', 'RESOURCE_PLAYBOOK', 'BLOG_POST'],
+    });
+    await user.click(getSwitch('Enable XTM Hub News Feed notifications'));
+    expect(onSubmitField).toHaveBeenCalledWith('unsubscribed_news_feed_types', ['BLOG_POST']);
+  });
+
+  it('unsubscribes from the blogposts with their group switch', async () => {
+    const { user, onSubmitField } = renderSettings({ availableNewsFeedTypes: ALL_TYPES, unsubscribedNewsFeedTypes: [] });
+    await user.click(getSwitch('Enable Blogposts notifications'));
+    expect(onSubmitField).toHaveBeenCalledWith('unsubscribed_news_feed_types', ['BLOG_POST']);
+  });
+
+  it('unsubscribes from everything when the last subscribed group is turned off', async () => {
+    const { user, onSubmitField } = renderSettings({
+      availableNewsFeedTypes: ALL_TYPES,
+      unsubscribedNewsFeedTypes: ['RESOURCE_CUSTOM_DASHBOARD', 'RESOURCE_PLAYBOOK', 'GITHUB_RELEASE', 'PRODUCT_RELEASE'],
+    });
+    await user.click(getSwitch('Enable Blogposts notifications'));
     expect(onSubmitField).toHaveBeenCalledWith('unsubscribed_news_feed_types', ['*']);
   });
 
-  it('resubscribes to everything when the global toggle is turned on', async () => {
-    const { user, onSubmitField } = renderSettings({ availableNewsFeedTypes: KNOWN_TYPES, unsubscribedNewsFeedTypes: ['*'] });
-    await user.click(getSwitches()[0]);
-    expect(onSubmitField).toHaveBeenCalledWith('unsubscribed_news_feed_types', []);
+  it('subscribes to a group only, when the user was unsubscribed from everything', async () => {
+    const { user, onSubmitField } = renderSettings({ availableNewsFeedTypes: ALL_TYPES, unsubscribedNewsFeedTypes: ['*'] });
+    await user.click(getSwitch('Enable Last releases notifications'));
+    expect(onSubmitField).toHaveBeenCalledWith('unsubscribed_news_feed_types', ['RESOURCE_CUSTOM_DASHBOARD', 'RESOURCE_PLAYBOOK', 'BLOG_POST']);
   });
 
-  it('adds the type to the unsubscribed list when its toggle is turned off', async () => {
-    const { user, onSubmitField } = renderSettings({ availableNewsFeedTypes: KNOWN_TYPES, unsubscribedNewsFeedTypes: [] });
-    await user.click(getSwitches()[2]);
-    expect(onSubmitField).toHaveBeenCalledWith('unsubscribed_news_feed_types', ['RESOURCE_PLAYBOOK']);
+  it('adds only the toggled type to the unsubscribed list when its switch is turned off', async () => {
+    const { user, onSubmitField } = renderSettings({ availableNewsFeedTypes: ALL_TYPES, unsubscribedNewsFeedTypes: ['RESOURCE_PLAYBOOK'] });
+    await user.click(getSwitch('Product release'));
+    expect(onSubmitField).toHaveBeenCalledWith('unsubscribed_news_feed_types', ['RESOURCE_PLAYBOOK', 'PRODUCT_RELEASE']);
   });
 
-  it('keeps the other unsubscribed types when a new type is turned off', async () => {
+  it('removes only the toggled type from the unsubscribed list when its switch is turned on', async () => {
     const { user, onSubmitField } = renderSettings({
-      availableNewsFeedTypes: KNOWN_TYPES,
-      unsubscribedNewsFeedTypes: ['RESOURCE_CUSTOM_VIEW'],
+      availableNewsFeedTypes: ALL_TYPES,
+      unsubscribedNewsFeedTypes: ['GITHUB_RELEASE', 'RESOURCE_PLAYBOOK'],
     });
-    await user.click(getSwitches()[2]);
-    expect(onSubmitField).toHaveBeenCalledWith('unsubscribed_news_feed_types', ['RESOURCE_CUSTOM_VIEW', 'RESOURCE_PLAYBOOK']);
-  });
-
-  it('removes only the toggled type from the unsubscribed list when turned on', async () => {
-    const { user, onSubmitField } = renderSettings({
-      availableNewsFeedTypes: KNOWN_TYPES,
-      unsubscribedNewsFeedTypes: ['RESOURCE_CUSTOM_DASHBOARD', 'RESOURCE_PLAYBOOK'],
-    });
-    await user.click(getSwitches()[1]);
+    await user.click(getSwitch('GitHub release'));
     expect(onSubmitField).toHaveBeenCalledWith('unsubscribed_news_feed_types', ['RESOURCE_PLAYBOOK']);
   });
 });

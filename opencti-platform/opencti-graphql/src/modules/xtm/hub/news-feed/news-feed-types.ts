@@ -12,6 +12,7 @@ export enum NewsFeedItemType {
   RESOURCE_INTEGRATION = 'RESOURCE_INTEGRATION',
   BLOG_POST = 'BLOG_POST',
   GITHUB_RELEASE = 'GITHUB_RELEASE',
+  PRODUCT_RELEASE = 'PRODUCT_RELEASE',
 }
 
 export interface NewsFeedItemMetadata {

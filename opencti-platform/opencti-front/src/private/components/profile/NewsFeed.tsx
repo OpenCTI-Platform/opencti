@@ -19,7 +19,7 @@ import { UsePreloadedPaginationFragment } from '../../../utils/hooks/usePreloade
 import { useQueryLoadingWithLoadQuery } from '../../../utils/hooks/useQueryLoading';
 import NewsFeedTags from './NewsFeedTags';
 import { useXTMHubResourceLink } from '../../../utils/hooks/useXTMHubResourceLink';
-import { getNewsFeedIcon, isKnownNewsFeedType, NEWS_FEED_BLOG_POST_TYPE, NEWS_FEED_GITHUB_RELEASE_TYPE } from '../../../utils/NewsFeed';
+import { getNewsFeedIcon, isKnownNewsFeedType, NEWS_FEED_BLOG_POST_TYPE, NEWS_FEED_GITHUB_RELEASE_TYPE, NEWS_FEED_PRODUCT_RELEASE_TYPE } from '../../../utils/NewsFeed';
 
 const LOCAL_STORAGE_KEY = 'newsFeed';
 
@@ -320,6 +320,12 @@ const NewsFeed: FunctionComponent<NewsFeedProps> = ({ markBlogPostsAsRead = fals
       {
         key: 'news_feed_type',
         values: [NEWS_FEED_GITHUB_RELEASE_TYPE],
+        operator: 'not_eq',
+        mode: 'and',
+      },
+      {
+        key: 'news_feed_type',
+        values: [NEWS_FEED_PRODUCT_RELEASE_TYPE],
         operator: 'not_eq',
         mode: 'and',
       },
