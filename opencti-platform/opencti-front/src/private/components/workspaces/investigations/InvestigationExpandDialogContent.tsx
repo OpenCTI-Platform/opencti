@@ -1,6 +1,6 @@
 import Box from '@mui/material/Box';
 import { FormikHelpers } from 'formik/dist/types';
-import { ReactNode, Suspense, useEffect, useMemo, useState } from 'react';
+import { ReactNode, Suspense, useEffect, useMemo } from 'react';
 import { graphql, PreloadedQuery, usePreloadedQuery, useQueryLoader } from 'react-relay';
 import { GraphLink, GraphNode } from '../../../../components/graph/graph.types';
 import { useFormatter } from '../../../../components/i18n';
@@ -77,8 +77,18 @@ export type InvestigationExpandDialogContentProps = {
   onReset: () => void;
 };
 
+type KnownLinkEnd = string | { id: string; entity_type: string };
+
+// A relationship already in the investigation, left out of the counts.
+export interface KnownLink {
+  id: string;
+  entity_type: string;
+  source: KnownLinkEnd;
+  target: KnownLinkEnd;
+}
+
 export type InvestigationExpandTypeOptionsProps = {
-  links: GraphLink[];
+  links: KnownLink[];
   selectedIds: string[];
   children: (targets: FieldOption[], relationships: FieldOption[]) => ReactNode;
 };
@@ -114,22 +124,10 @@ const InvestigationExpandTypeOptionsComponent = ({
     distributionToQueryRef,
   );
 
-  // List of items that are given to the Checkboxes component in the form.
-  const [targets, setTargets] = useState<FieldOption[]>([]);
-  const [relationships, setRelationships] = useState<FieldOption[]>([]);
-
-  // Nodes and edges we have in our graph.
-  // // Used to compute the difference between total count returned by
-  // the query and what is already displayed.
-  const [existingTargets, setExistingTargets] = useState<
-    Map<string, Map<string, number>>
-  >(new Map());
-  const [existingRels, setExistingRels] = useState<
-    Map<string, Map<string, string[]>>
-  >(new Map());
-
   // How many entity types and rel types we already have in the graph.
-  useEffect(() => {
+  // Used to compute the difference between total count returned by
+  // the query and what is already displayed.
+  const { existingTargets, existingRels } = useMemo(() => {
     const countTargets = new Map<string, Map<string, number>>();
     const countRels = new Map<string, Map<string, string[]>>();
 
@@ -201,11 +199,11 @@ const InvestigationExpandTypeOptionsComponent = ({
       }
     });
 
-    setExistingTargets(countTargets);
-    setExistingRels(countRels);
-  }, [links, setExistingRels, setExistingTargets]);
+    return { existingTargets: countTargets, existingRels: countRels };
+  }, [links]);
 
-  useEffect(() => {
+  // List of items that are given to the Checkboxes component in the form.
+  const relationships = useMemo<FieldOption[]>(() => {
     // A map where each key of the Map is a relationship type and
     // the associated value is a Set of ids of the elements in
     // relation with all selected nodes.
@@ -258,15 +256,13 @@ const InvestigationExpandTypeOptionsComponent = ({
       // Remove from the list relations with nothing to add and relations ref involving the user
       .filter(({ label, value }) => value > 0 && !relationRefsWithUser?.has(label.replace('-', '')))
       .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
-    setRelationships(
-      nonNullDistribution.map(({ label, value }) => ({
-        label: `${t_i18n(`relationship_${label}`)} (${value})`,
-        value: label,
-      })),
-    );
-  }, [distributionRel, selectedIds, existingRels, setRelationships]);
+    return nonNullDistribution.map(({ label, value }) => ({
+      label: `${t_i18n(`relationship_${label}`)} (${value})`,
+      value: label,
+    }));
+  }, [distributionRel, selectedIds, existingRels]);
 
-  useEffect(() => {
+  const targets = useMemo<FieldOption[]>(() => {
     // A map where each key of the Map is a target type and
     // the associated value is the number of the elements in
     // relation with all selected nodes.
@@ -326,26 +322,18 @@ const InvestigationExpandTypeOptionsComponent = ({
 
     // Uses to determine which key of translation to use below.
     const relationshipsNames = schema.scrs.map(({ label }) => label);
-    setTargets(
-      graphDistribution.map(({ label, value }) => {
-        const isRelationship = relationshipsNames.includes(label.toLowerCase());
-        let translation = t_i18n(`entity_${label}`);
-        if (isRelationship) {
-          translation = `${t_i18n(`relationship_${label.toLowerCase()}`)} (${t_i18n('Relationship')})`;
-        }
-        return {
-          label: `${translation} (${value})`,
-          value: label,
-        };
-      }),
-    );
-  }, [
-    distributionFrom,
-    distributionTo,
-    selectedIds,
-    existingTargets,
-    setTargets,
-  ]);
+    return graphDistribution.map(({ label, value }) => {
+      const isRelationship = relationshipsNames.includes(label.toLowerCase());
+      let translation = t_i18n(`entity_${label}`);
+      if (isRelationship) {
+        translation = `${t_i18n(`relationship_${label.toLowerCase()}`)} (${t_i18n('Relationship')})`;
+      }
+      return {
+        label: `${translation} (${value})`,
+        value: label,
+      };
+    });
+  }, [distributionFrom, distributionTo, selectedIds, existingTargets]);
 
   return children(targets, relationships);
 };

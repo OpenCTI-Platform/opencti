@@ -3,6 +3,7 @@ import {
   hasPostFilteredKey,
   investigationDefaultName,
   investigationEntityIds,
+  investigationLinks,
   investigationNameLength,
   isInvestigableSelection,
   knowledgeRelationshipTypes,
@@ -29,6 +30,23 @@ describe('investigationEntityIds', () => {
 
   it('skips the ends the user may not see', () => {
     expect(investigationEntityIds([{ id: 'rel-1', from: null, to: {} }])).toEqual(['rel-1']);
+  });
+});
+
+describe('investigationLinks', () => {
+  const uses = { id: 'rel-1', entity_type: 'uses', from: { id: 'malware-1', entity_type: 'Malware' }, to: { id: 'tool-1', entity_type: 'Tool' } };
+
+  it('gives the relationships among the elements, each once', () => {
+    expect(investigationLinks([{ id: 'malware-1', entity_type: 'Malware' }, uses, uses])).toEqual([{
+      id: 'rel-1',
+      entity_type: 'uses',
+      source: { id: 'malware-1', entity_type: 'Malware' },
+      target: { id: 'tool-1', entity_type: 'Tool' },
+    }]);
+  });
+
+  it('skips the relationships with an end the user may not see', () => {
+    expect(investigationLinks([{ ...uses, from: null }, { ...uses, to: {} }])).toEqual([]);
   });
 });
 

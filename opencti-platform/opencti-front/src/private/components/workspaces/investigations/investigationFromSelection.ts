@@ -1,4 +1,5 @@
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
+import type { KnownLink } from './InvestigationExpandDialogContent';
 
 // Abstract types lists filter on: the schema gives only the concrete ones
 const INVESTIGABLE_ABSTRACT_TYPES = [
@@ -52,8 +53,9 @@ export const knowledgeRelationshipTypes = (filters: FilterGroup | null | undefin
 
 export interface InvestigationSelectionElement {
   id: string;
-  from?: { id?: string } | null;
-  to?: { id?: string } | null;
+  entity_type?: string | null;
+  from?: { id?: string; entity_type?: string | null } | null;
+  to?: { id?: string; entity_type?: string | null } | null;
 }
 
 /**
@@ -66,6 +68,22 @@ export const investigationEntityIds = (
 ): string[] => {
   const ids = elements.flatMap(({ id, from, to }) => [id, from?.id, to?.id]);
   return Array.from(new Set([...ids, knowledgeEntityId].filter((id): id is string => !!id)));
+};
+
+// The relationships and sightings among these elements, each once: the investigation starts with them.
+export const investigationLinks = (elements: InvestigationSelectionElement[]): KnownLink[] => {
+  const links = new Map<string, KnownLink>();
+  elements.forEach(({ id, entity_type, from, to }) => {
+    if (entity_type && from?.id && from.entity_type && to?.id && to.entity_type) {
+      links.set(id, {
+        id,
+        entity_type,
+        source: { id: from.id, entity_type: from.entity_type },
+        target: { id: to.id, entity_type: to.entity_type },
+      });
+    }
+  });
+  return [...links.values()];
 };
 
 export const isInvestigableSelection = (selectedTypes: string[], investigableTypes: string[]): boolean => {

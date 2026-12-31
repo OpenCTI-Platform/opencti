@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   onExpand: vi.fn(),
   graph: { rawObjects: [] as unknown[], readOnly: false },
   notifyWarning: vi.fn(),
+  setLinearProgress: vi.fn(),
 }));
 
 vi.mock('react-router', () => ({ useLocation: () => mocks.location, useNavigate: () => mocks.navigate }));
@@ -21,11 +22,12 @@ vi.mock('../../../../components/graph/utils/useGraphExpansion', () => ({
     return { expand: mocks.expand };
   },
 }));
+vi.mock('../../../../components/graph/utils/useGraphInteractions', () => ({ default: () => ({ setLinearProgress: mocks.setLinearProgress }) }));
 vi.mock('../../../../relay/environment', () => ({ MESSAGING$: { notifyWarning: mocks.notifyWarning } }));
 vi.mock('../../../../components/i18n', () => ({ useFormatter: () => ({ t_i18n: (key: string) => key }) }));
 
 const objects = [{ id: 'malware-1' }, { id: 'rel-1' }, { id: 'tool-1' }] as ObjectToParse[];
-const neighbors = { entityTypes: ['Indicator'], relationshipTypes: [] };
+const neighbors = { sourceIds: ['malware-1', 'rel-1'], entityTypes: ['Indicator'], relationshipTypes: [] };
 const onExpand = vi.fn();
 
 // Resolves the running expansion when asked
@@ -51,17 +53,20 @@ describe('InvestigationExpandOnOpen', () => {
     mocks.navigate.mockReset();
     mocks.expand.mockReset().mockResolvedValue(true);
     mocks.notifyWarning.mockReset();
+    mocks.setLinearProgress.mockReset();
   });
 
-  it('adds the chosen neighbors of every object once the graph holds them all, and only once', async () => {
+  it('adds the chosen neighbors of the selection once the graph holds every object, and only once', async () => {
     const { rerender } = render(<InvestigationExpandOnOpen onExpand={onExpand} />);
+    // The toolbar cannot start an expansion of its own meanwhile
+    expect(mocks.setLinearProgress).toHaveBeenCalledWith(true);
     // Loaded, but the graph takes the objects one render later
     rerender(<InvestigationExpandOnOpen objects={objects} onExpand={onExpand} />);
     expect(mocks.expand).not.toHaveBeenCalled();
 
     mocks.graph = { rawObjects: objects, readOnly: false };
     rerender(<InvestigationExpandOnOpen objects={objects} onExpand={onExpand} />);
-    expect(mocks.expand).toHaveBeenCalledWith(['malware-1', 'rel-1', 'tool-1'], ['Indicator'], []);
+    expect(mocks.expand).toHaveBeenCalledWith(['malware-1', 'rel-1'], ['Indicator'], []);
     expect(mocks.onExpand).toHaveBeenCalledWith(onExpand);
     // Forgotten at once: a reload or a return to the page adds nothing again
     expect(mocks.navigate).toHaveBeenCalledWith(
@@ -91,7 +96,7 @@ describe('InvestigationExpandOnOpen', () => {
     mocks.graph = { rawObjects: objects, readOnly: false };
     rerender(<InvestigationExpandOnOpen objects={objects} onExpand={onExpand} />);
     await act(async () => {});
-    expect(mocks.expand).toHaveBeenCalledWith(['malware-1', 'rel-1', 'tool-1'], ['Indicator'], []);
+    expect(mocks.expand).toHaveBeenCalledWith(['malware-1', 'rel-1'], ['Indicator'], []);
     expect(mocks.navigate).toHaveBeenCalledTimes(1);
     mocks.location.pathname = graphPath;
     rerender(<InvestigationExpandOnOpen objects={objects} onExpand={onExpand} />);
@@ -115,16 +120,24 @@ describe('InvestigationExpandOnOpen', () => {
   it('adds nothing to an investigation opened without neighbors to add', () => {
     mocks.location.state = null;
     mocks.graph = { rawObjects: objects, readOnly: false };
-    render(<InvestigationExpandOnOpen objects={objects} onExpand={onExpand} />);
+    const { unmount } = render(<InvestigationExpandOnOpen objects={objects} onExpand={onExpand} />);
     expect(mocks.expand).not.toHaveBeenCalled();
     expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(mocks.setLinearProgress).not.toHaveBeenCalled();
+    expect(leavingIsQuestioned()).toBe(false);
+    unmount();
+    expect(mocks.notifyWarning).not.toHaveBeenCalled();
   });
 
   it('adds nothing to an investigation the user cannot change, and forgets the neighbors', () => {
     mocks.graph = { rawObjects: objects, readOnly: true };
-    render(<InvestigationExpandOnOpen objects={objects} onExpand={onExpand} />);
+    const { unmount } = render(<InvestigationExpandOnOpen objects={objects} onExpand={onExpand} />);
     expect(mocks.expand).not.toHaveBeenCalled();
     expect(mocks.navigate).toHaveBeenCalledWith(expect.anything(), { replace: true, state: null });
+    expect(mocks.setLinearProgress).toHaveBeenLastCalledWith(false);
+    expect(leavingIsQuestioned()).toBe(false);
+    unmount();
+    expect(mocks.notifyWarning).not.toHaveBeenCalled();
   });
 
   it('asks before the page is left or reloaded, only while the neighbors are being added', async () => {
@@ -137,13 +150,21 @@ describe('InvestigationExpandOnOpen', () => {
     expect(leavingIsQuestioned()).toBe(false);
   });
 
-  it('says not all neighbors were added when the investigation is left before the end', () => {
+  it('says the neighbors were not added when the investigation is left before the end', () => {
     pendingExpansion();
     mocks.graph = { rawObjects: objects, readOnly: false };
     const { unmount } = render(<InvestigationExpandOnOpen objects={objects} onExpand={onExpand} />);
     unmount();
-    expect(mocks.notifyWarning).toHaveBeenCalledWith('Not all neighbors were added: the investigation was left before the end');
+    expect(mocks.notifyWarning).toHaveBeenCalledWith('The neighbors were not added: the investigation was left before the end');
     expect(leavingIsQuestioned()).toBe(false);
+  });
+
+  it('asks before leaving, and says so once left, while the objects are still loading', () => {
+    const { unmount } = render(<InvestigationExpandOnOpen onExpand={onExpand} />);
+    expect(mocks.expand).not.toHaveBeenCalled();
+    expect(leavingIsQuestioned()).toBe(true);
+    unmount();
+    expect(mocks.notifyWarning).toHaveBeenCalledWith('The neighbors were not added: the investigation was left before the end');
   });
 
   it('says nothing when the investigation is left after the end', async () => {

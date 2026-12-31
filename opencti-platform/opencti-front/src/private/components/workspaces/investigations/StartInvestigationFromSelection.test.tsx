@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender, { createMockUserContext } from '../../../../utils/tests/test-render';
 import StartInvestigationFromSelection from './StartInvestigationFromSelection';
-import type { InvestigationExpandTypeOptionsProps } from './InvestigationExpandDialogContent';
+import type { InvestigationExpandTypeOptionsProps, KnownLink } from './InvestigationExpandDialogContent';
 
 const mocks = vi.hoisted(() => ({
   startInvestigation: vi.fn(),
@@ -11,12 +11,14 @@ const mocks = vi.hoisted(() => ({
   fetchQuery: vi.fn(),
   handleError: vi.fn(),
   countedIds: [] as string[],
+  knownLinks: [] as KnownLink[],
 }));
 
 // The neighbor counts come from the platform: one type of target here.
 vi.mock('./InvestigationExpandDialogContent', () => ({
-  InvestigationExpandTypeOptions: ({ selectedIds, children }: InvestigationExpandTypeOptionsProps) => {
+  InvestigationExpandTypeOptions: ({ selectedIds, links, children }: InvestigationExpandTypeOptionsProps) => {
     mocks.countedIds = selectedIds;
+    mocks.knownLinks = links;
     return children([{ label: 'Malware (3)', value: 'Malware' }], []);
   },
 }));
@@ -179,6 +181,49 @@ describe('StartInvestigationFromSelection', () => {
       filters: knowledgeTabFilters,
     });
 
+    it('leaves the neighbors of the tab entity out, though the investigation holds it', async () => {
+      mocks.fetchQuery.mockReturnValueOnce(links(['link-1']));
+      fireEvent.click(button({
+        selectedElements: {
+          'tool-1': { id: 'tool-1', name: 'Cobalt Strike' } as never,
+          'rel-1': { id: 'rel-1', from: { id: 'intrusion-set-1' }, to: { id: 'malware-1' } },
+        },
+        knowledgeEntityId: 'intrusion-set-1',
+        filters: knowledgeTabFilters,
+      }).startButton);
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Include first neighbors' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Malware (3)' }));
+      await addInDialog();
+
+      const [, ids, , , neighbors] = mocks.startInvestigation.mock.lastCall ?? [];
+      expect(ids).toEqual(['tool-1', 'rel-1', 'intrusion-set-1', 'malware-1', 'link-1']);
+      expect(mocks.countedIds).toEqual(['tool-1', 'rel-1', 'malware-1']);
+      expect(neighbors.sourceIds).toEqual(['tool-1', 'rel-1', 'malware-1']);
+    });
+
+    it('leaves the relationships the investigation starts with out of the counts', async () => {
+      const intrusionSet = { id: 'intrusion-set-1', entity_type: 'Intrusion-Set' };
+      const tool = { id: 'tool-1', entity_type: 'Tool' };
+      const malware = { id: 'malware-1', entity_type: 'Malware' };
+      mocks.fetchQuery.mockReturnValueOnce(platformAnswer({
+        stixCoreRelationships: {
+          edges: [{ node: { id: 'link-1', entity_type: 'uses', from: intrusionSet, to: tool } }],
+          pageInfo: { endCursor: null, hasNextPage: false },
+        },
+      }));
+      fireEvent.click(button({
+        selectedElements: { 'tool-1': tool, 'rel-1': { id: 'rel-1', entity_type: 'uses', from: malware, to: tool } },
+        knowledgeEntityId: 'intrusion-set-1',
+        filters: knowledgeTabFilters,
+      }).startButton);
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Include first neighbors' }));
+
+      expect(mocks.knownLinks).toEqual([
+        { id: 'rel-1', entity_type: 'uses', source: malware, target: tool },
+        { id: 'link-1', entity_type: 'uses', source: intrusionSet, target: tool },
+      ]);
+    });
+
     it('adds the relationships between the tab entity and the selection, of the types the tab lists, page after page', async () => {
       mocks.fetchQuery.mockReturnValueOnce(links(['rel-1'], 'cursor-1')).mockReturnValueOnce(links(['rel-2']));
 
@@ -297,7 +342,7 @@ describe('StartInvestigationFromSelection', () => {
     expect(mocks.startInvestigation).toHaveBeenCalledWith('Cobalt Strike review', ['tool-1', 'rel-1', 'malware-1'], 'Seen in **two** campaigns', expect.any(Function), undefined);
   });
 
-  it('counts the neighbors around what the investigation will hold, and passes the chosen types', async () => {
+  it('counts the neighbors around the selection and the ends of its relationships, and passes the chosen types', async () => {
     fireEvent.click(button().startButton);
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Include first neighbors' }));
     const malware = screen.getByRole('checkbox', { name: 'Malware (3)' });
@@ -316,8 +361,17 @@ describe('StartInvestigationFromSelection', () => {
       ['tool-1', 'rel-1', 'malware-1'],
       '',
       expect.any(Function),
-      { entityTypes: ['Malware'], relationshipTypes: [] },
+      { sourceIds: ['tool-1', 'rel-1', 'malware-1'], entityTypes: ['Malware'], relationshipTypes: [] },
     );
+  });
+
+  it.each([[99, false], [100, true]])('with %i selected relationships, warns about the data volume: %s', async (count, warned) => {
+    const relationships = Array.from({ length: count }, (_, i) => [`rel-${i}`, { id: `rel-${i}`, from: { id: `malware-${i}` }, to: { id: `tool-${i}` } }]);
+    fireEvent.click(button({ selectedElements: Object.fromEntries(relationships), numberOfSelectedElements: count }).startButton);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Include first neighbors' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Malware (3)' }));
+
+    expect(screen.queryAllByText(/it may slow down the investigation/)).toHaveLength(warned ? 1 : 0);
   });
 
   it('creates nothing when the dialog is cancelled, and proposes the default name again when started again', async () => {

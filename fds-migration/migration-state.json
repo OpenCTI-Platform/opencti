@@ -1183,6 +1183,39 @@
       "files": [
         "opencti-platform/opencti-front/src/components/graph/components/GraphExpandProgress.tsx"
       ]
+    },
+    {
+      "component": "Checkbox",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "start an investigation from a selection: \"Include first neighbors\", with its visible label, which shows the lists of types of target and of relationship.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/workspaces/investigations/StartInvestigationDialog.tsx"
+      ]
+    },
+    {
+      "component": "Alert",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "start an investigation from a selection: the data volume warning (warning severity) from 100 selected entities with every type of target, under the lists of types; it does not block Add. In place of the lists, the error when their counts cannot be loaded. Default elevation, on the dialog's layer-0 surface.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/workspaces/investigations/StartInvestigationNeighbors.tsx"
+      ]
+    },
+    {
+      "component": "Text",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "start an investigation from a selection: why Add is disabled (content-compact), under the lists of types: none chosen, or no neighbor to add.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/workspaces/investigations/StartInvestigationNeighbors.tsx"
+      ]
     }
   ]
 }

@@ -152,6 +152,17 @@ test.describe('Start an investigation from a selection', { tag: ['@ce', '@groupf
     }
   });
 
+  test('leaves the entity of the Knowledge tab, already in the investigation, out of the neighbors to choose', async ({ page }) => {
+    await page.goto(`/dashboard/arsenal/malwares/${fixture.malware.id}/knowledge/all`);
+    await page.getByLabel('entities', { exact: true }).click();
+    await row(page, fixture.attackPattern.name).getByRole('checkbox').click();
+    await startButton(page).click();
+    await dialog(page).getByRole('checkbox', { name: 'Include first neighbors' }).click();
+
+    await expect(dialog(page).getByRole('checkbox', { name: /^Intrusion set \(1\)$/i })).toBeVisible();
+    await expect(dialog(page).getByRole('checkbox', { name: /^Malware \(/i })).toHaveCount(0);
+  });
+
   test('adds every element of the list on select all, except the deselected ones', async ({ page, playwright }) => {
     await searchEntities(page, fixture.suffix);
     await expect(row(page, fixture.intrusionSet.name)).toBeVisible();

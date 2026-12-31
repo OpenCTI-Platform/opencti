@@ -7,6 +7,7 @@ import useMarkdownFieldLabels from '../../../../components/fields/useMarkdownFie
 import { isImeComposing } from '../../../../utils/domEvent';
 import { investigationNameLength } from './investigationFromSelection';
 import StartInvestigationNeighbors, { NeighborTypes } from './StartInvestigationNeighbors';
+import type { KnownLink } from './InvestigationExpandDialogContent';
 import type { InvestigationExpandNeighbors } from './InvestigationExpandOnOpen';
 
 interface StartInvestigationDialogProps {
@@ -14,6 +15,7 @@ interface StartInvestigationDialogProps {
   creating: boolean;
   error?: string;
   neighborSourceIds: string[];
+  knownLinks: KnownLink[];
   selectedCount: number;
   onAdd: (name: string, description: string, neighbors?: InvestigationExpandNeighbors) => void;
   onClose: () => void;
@@ -21,7 +23,7 @@ interface StartInvestigationDialogProps {
 
 const noNeighborTypes: NeighborTypes = { entityTypes: [], relationshipTypes: [] };
 
-const StartInvestigationDialog = ({ defaultName, creating, error, neighborSourceIds, selectedCount, onAdd, onClose }: StartInvestigationDialogProps) => {
+const StartInvestigationDialog = ({ defaultName, creating, error, neighborSourceIds, knownLinks, selectedCount, onAdd, onClose }: StartInvestigationDialogProps) => {
   const { t_i18n } = useFormatter();
   const markdownLabels = useMarkdownFieldLabels();
   const [name, setName] = useState(defaultName);
@@ -34,6 +36,7 @@ const StartInvestigationDialog = ({ defaultName, creating, error, neighborSource
   const add = () => {
     if (nameError || creating || noTypeChosen) return;
     const neighbors = includeNeighbors ? {
+      sourceIds: neighborSourceIds,
       entityTypes: neighborTypes.entityTypes.map((o) => o.value),
       relationshipTypes: neighborTypes.relationshipTypes.map((o) => o.value),
     } : undefined;
@@ -86,13 +89,13 @@ const StartInvestigationDialog = ({ defaultName, creating, error, neighborSource
               disabled={creating}
               onCheckedChange={(checked) => {
                 setIncludeNeighbors(checked === true);
-                // The lists are loaded again when ticked again: their options are new objects.
                 setNeighborTypes(noNeighborTypes);
               }}
             />
             {includeNeighbors && (
               <StartInvestigationNeighbors
                 sourceIds={neighborSourceIds}
+                knownLinks={knownLinks}
                 selectedCount={selectedCount}
                 value={neighborTypes}
                 onChange={setNeighborTypes}

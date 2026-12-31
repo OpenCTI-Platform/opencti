@@ -3,10 +3,13 @@ import { useLocation, useNavigate } from 'react-router';
 import { useFormatter } from '../../../../components/i18n';
 import { useGraphContext } from '../../../../components/graph/GraphContext';
 import useGraphExpansion from '../../../../components/graph/utils/useGraphExpansion';
+import useGraphInteractions from '../../../../components/graph/utils/useGraphInteractions';
 import { ObjectToParse } from '../../../../components/graph/utils/useGraphParser';
 import { MESSAGING$ } from '../../../../relay/environment';
 
 export interface InvestigationExpandNeighbors {
+  // The elements the neighbors are searched around.
+  sourceIds: string[];
   entityTypes: string[];
   relationshipTypes: string[];
 }
@@ -27,16 +30,21 @@ const InvestigationExpandOnOpen = ({ objects, onExpand }: InvestigationExpandOnO
   const location = useLocation();
   const navigate = useNavigate();
   const { rawObjects, readOnly } = useGraphContext();
+  const { setLinearProgress } = useGraphInteractions();
   const { expand } = useGraphExpansion(onExpand);
-  const [running, setRunning] = useState(false);
-  const runningRef = useRef(false);
+  const requested = (location.state as InvestigationLocationState | null)?.expandNeighbors;
   // The graph stays mounted across Graph/Matrix switches, but each view has its own history entry.
-  const pending = useRef((location.state as InvestigationLocationState | null)?.expandNeighbors);
-  // The graph takes the loaded objects one render later: their ids are known only then.
+  const pending = useRef(requested);
+  // From the opening, not from the expansion: leaving while the objects load loses the neighbors too.
+  const [unfinished, setUnfinished] = useState(!!requested);
+  const unfinishedRef = useRef(unfinished);
+  // The graph takes the loaded objects one render later: an expansion leaves out the ones it knows.
   const ready = !!objects && rawObjects === objects;
 
   useEffect(() => {
     if (!pending.current) return;
+    // Keeps the toolbar's Expand disabled until this expansion is over.
+    setLinearProgress(true);
     // Consume the original entry before a view switch can leave it in the Back stack.
     navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: null });
   }, []);
@@ -45,26 +53,29 @@ const InvestigationExpandOnOpen = ({ objects, onExpand }: InvestigationExpandOnO
     const neighbors = pending.current;
     if (!neighbors || !ready) return;
     pending.current = undefined;
-    if (readOnly) return;
-    runningRef.current = true;
-    setRunning(true);
-    expand(rawObjects.map((o) => o.id), neighbors.entityTypes, neighbors.relationshipTypes).finally(() => {
-      runningRef.current = false;
-      setRunning(false);
-    });
-  }, [ready, readOnly, rawObjects, expand]);
+    const finish = () => {
+      unfinishedRef.current = false;
+      setUnfinished(false);
+    };
+    if (readOnly) {
+      setLinearProgress(false);
+      finish();
+      return;
+    }
+    expand(neighbors.sourceIds, neighbors.entityTypes, neighbors.relationshipTypes).finally(finish);
+  }, [ready, readOnly, expand]);
 
   // Leaving the page asks first; leaving the investigation inside the platform stops the expansion and says so.
   useEffect(() => {
-    if (!running) return undefined;
+    if (!unfinished) return undefined;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [running]);
+  }, [unfinished]);
 
   useEffect(() => () => {
-    if (runningRef.current) {
-      MESSAGING$.notifyWarning(t_i18n('Not all neighbors were added: the investigation was left before the end'));
+    if (unfinishedRef.current) {
+      MESSAGING$.notifyWarning(t_i18n('The neighbors were not added: the investigation was left before the end'));
     }
   }, []);
 
