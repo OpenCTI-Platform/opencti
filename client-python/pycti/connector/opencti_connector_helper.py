@@ -1978,10 +1978,14 @@ def _sanitize_connector_errors(errors, logger=None) -> List[Dict]:
         ]
     except Exception:  # pylint: disable=broad-except
         return []
-    # The platform merges errors by code, the last report wins: a repeated code takes a single slot
-    last_error_by_code = {error["code"]: error for error in sanitized}
+    # A repeated code takes a single slot: the most critical report wins, the last one on a tie
+    error_by_code = {}
+    for error in sanitized:
+        kept = error_by_code.get(error["code"])
+        if kept is None or error["criticity"] >= kept["criticity"]:
+            error_by_code[error["code"]] = error
     deduplicated = sorted(
-        last_error_by_code.values(), key=lambda error: error["criticity"], reverse=True
+        error_by_code.values(), key=lambda error: error["criticity"], reverse=True
     )
     return deduplicated[:CONNECTOR_ERRORS_MAX_COUNT]
 
@@ -2281,8 +2285,8 @@ class ConnectorInfo:
         connector that listens to a queue or a stream (clear_errors_after_ping)
         has its errors cleared once a ping has sent them. An invalid
         error is ignored with a warning, never raised. When sent, code and
-        message are truncated, a repeated code keeps its last report, and only
-        the most critical errors are kept.
+        message are truncated, a repeated code keeps its most critical report
+        (or the last one on a tie), and only the most critical errors are kept.
 
         :param code: Error code
         :type code: str
