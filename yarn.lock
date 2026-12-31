@@ -10058,10 +10058,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"async-lock@npm:1.5.0":
-  version: 1.5.0
-  resolution: "async-lock@npm:1.5.0"
-  checksum: 10c0/e45d2dbddbbe3776dc49f1642565d1febbcf61d774478a2c72bf30d5790d856128b736b1426469004ee354417038c0344c980a8fbe4ca8c51909c2c1018e725a
+"async-lock@npm:1.6.0":
+  version: 1.6.0
+  resolution: "async-lock@npm:1.6.0"
+  checksum: 10c0/a4b53a7a5b9e27083aad56a1c6ee92d597ceeb084dadd7b2946893813b065559677d5bd089772409ce6a7890dd6e02a29608defc57661e704a0f532aae158380
   languageName: node
   linkType: hard
 
@@ -18834,7 +18834,7 @@ __metadata:
     antlr4: "npm:4.13.2"
     archiver: "npm:8.0.0"
     archiver-zip-encrypted: "npm:2.0.0"
-    async-lock: "npm:1.5.0"
+    async-lock: "npm:1.6.0"
     aws-sdk-v3-proxy: "npm:2.2.0"
     bcryptjs: "npm:3.0.3"
     bluebird: "npm:3.7.2"
