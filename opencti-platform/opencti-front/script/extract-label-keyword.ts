@@ -1,5 +1,6 @@
 import { readdir, stat, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { compareTranslationKeys } from './translation-order.ts';
 
 const srcDirectory = '../opencti-graphql/src';
 const englishTranslationFiles = 'lang/back/en.json';
@@ -50,7 +51,7 @@ const mergeWithExistingData = async () => {
     }
     console.log('--- End ---');
     // Write the merged values back to the file
-    const sortedKeys = Object.keys(updatedValues).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    const sortedKeys = Object.keys(updatedValues).sort(compareTranslationKeys);
     const sortedValues: Record<string, string> = {};
     sortedKeys.forEach((key) => {
       sortedValues[key] = updatedValues[key];
