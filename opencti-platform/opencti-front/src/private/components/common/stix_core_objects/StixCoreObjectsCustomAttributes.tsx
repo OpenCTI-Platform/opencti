@@ -186,6 +186,7 @@ export const stixCoreObjectsCustomAttributesQuery = graphql`
         description
         indicator_types
         pattern
+        pattern_type
         valid_from
         modified
         updated_at
@@ -436,6 +437,7 @@ export const stixCoreObjectsCustomAttributesQuery = graphql`
         contact_information
         modified
         updated_at
+        x_opencti_reliability
       }
       ... on Individual {
         name
