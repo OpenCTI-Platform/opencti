@@ -91,6 +91,7 @@ import './dataSanity/dataSanity';
 import './xtm/hub/news-feed/news-feed';
 import './user/user';
 import './session/session-presence';
+import './citizenshipDocument/citizenshipDocument';
 
 // incomplete modules
 import './report/report';
@@ -194,6 +195,7 @@ import './workflow/api/workflow-graphql';
 import './customField/custom-field-graphql';
 import './configPreset/configPreset-graphql';
 import './session/session-presence-graphql';
+import './citizenshipDocument/citizenshipDocument-graphql';
 // endregion
 
 // region modules static init

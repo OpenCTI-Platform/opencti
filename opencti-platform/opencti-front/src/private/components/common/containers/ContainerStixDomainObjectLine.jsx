@@ -8,7 +8,7 @@ import { MoreVert } from '@mui/icons-material';
 import Skeleton from '@mui/material/Skeleton';
 import Tooltip from '@mui/material/Tooltip';
 import { AutoFix } from 'mdi-material-ui';
-import { Chip } from '@filigran/design-system';
+import { Chip, Checkbox } from '@filigran/design-system';
 import IconButton from '@common/button/IconButton';
 import { ListItemButton } from '@mui/material';
 import { useFormatter } from '../../../../components/i18n';
@@ -22,7 +22,6 @@ import Security from '../../../../utils/Security';
 import ItemEntityType from '../../../../components/ItemEntityType';
 import { DraftChip } from '../draft/DraftChip';
 import { EMPTY_VALUE } from '../../../../utils/String';
-import { Checkbox } from '@filigran/design-system';
 import BodyItem from '../../../../components/list_lines/BodyItem';
 import { useComputeLink } from '../../../../utils/hooks/useAppData';
 
@@ -296,6 +295,9 @@ export const ContainerStixDomainObjectLine = createFragmentContainer(
           resultOf {
             id
           }
+        }
+        ... on CitizenshipDocument {
+          name
         }
         ... on Task {
           name

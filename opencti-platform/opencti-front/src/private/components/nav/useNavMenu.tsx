@@ -91,6 +91,9 @@ const useNavMenu = (): NavGroup[] => {
     };
   };
 
+  // TODO: update '../entities/Entities.entries' to use ciz docs
+  // - type: 'Citizenship-Document', link: '/dashboard/entities/citizenship_documents', label: t_i18n('Citizenship Documents'), icon: <PersonOutlined fontSize="small" />
+
   // Its link is built from the current draft, and it only exists in draft: not expressible as a page entry.
   const draftOverview = draftContext && {
     id: 'draft-overview',

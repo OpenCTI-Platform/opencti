@@ -129,6 +129,7 @@ export interface StixIdentity extends StixDomainObject {
   x_opencti_environment: string;
   x_opencti_owner: string;
   x_opencti_platform: string;
+  x_opencti_citizenship_document_type: string;
 }
 
 export interface StixIncident extends StixDomainObject {

@@ -99,6 +99,7 @@ const config: CodegenConfig = {
           Member: '../modules/user/user-types#BasicStoreMember',
           ConfigPresetImportResult: '../modules/configPreset/import/configPreset-import-session#ConfigPresetImportItemResult',
           ConfigPresetImportSession: '../modules/configPreset/import/configPreset-import-session#ConfigPresetImportGraphqlSession',
+          CitizenshipDocument: '../modules/citizenshipDocument/citizenshipDocument-types#BasicStoreEntityCitizenshipDocument',
         },
       },
     },
