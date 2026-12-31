@@ -18921,7 +18921,7 @@ __metadata:
     sanitize-html: "npm:2.19.0"
     semver: "npm:7.8.6"
     set-interval-async: "npm:3.0.6"
-    slug: "npm:12.0.1"
+    slug: "npm:12.0.2"
     source-map: "npm:0.8.0"
     tough-cookie: "npm:6.1.1"
     turndown: "npm:7.2.5"
@@ -21954,12 +21954,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"slug@npm:12.0.1":
-  version: 12.0.1
-  resolution: "slug@npm:12.0.1"
+"slug@npm:12.0.2":
+  version: 12.0.2
+  resolution: "slug@npm:12.0.2"
   bin:
     slug: cli.js
-  checksum: 10c0/30a084b372d02f874800b128c09c8ae9b83fcf5cb9795830013c1c96745f63b5d80750d5a8eb253b1346702ea25dae0e46662a1aadb1eec4f4edd23fb05b0000
+  checksum: 10c0/7cc1eb6c885312435a09913a08b45c29e22dc72543c8a3ff4d471e257efbc46b55bb0a61db78269fc2a75764c72ab1d41e033ce05e5d011fc11138dffb944b14
   languageName: node
   linkType: hard
 
