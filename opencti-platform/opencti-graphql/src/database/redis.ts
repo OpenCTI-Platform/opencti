@@ -1136,7 +1136,7 @@ export const redisClearTelemetryGauge = async (gaugeName: string) => {
 // endregion - telemetry gauges
 
 // region - platform usage metrics cluster cache
-// Usage metrics are expensive to compute (full bucket scan, engine stats), so the
+// Usage metrics are expensive to compute (engine stats, indexed files size, broker queues), so the
 // value is shared cluster wide instead of being recomputed on every node.
 const PLATFORM_USAGE_METRICS_KEY = 'platform_usage_metrics';
 
