@@ -19,7 +19,7 @@ import { AUTOMATION_MANAGER_USER, AUTOMATION_MANAGER_USER_UUID, executionContext
 import { pushBundleToWorker } from '../../database/rabbitmq';
 import { pushToConnector } from '../connector/connector-rabbitmq';
 import { ABSTRACT_STIX_CORE_RELATIONSHIP, ABSTRACT_STIX_CYBER_OBSERVABLE, ENTITY_TYPE_CONTAINER } from '../../schema/general';
-import type { BasicStoreRelation, StoreRelation } from '../../types/store';
+import type { BasicStoreEntity, BasicStoreRelation, StoreRelation } from '../../types/store';
 import { utcDate } from '../../utils/format';
 import type { StixCampaign, StixContainer, StixIncident, StixInfrastructure, StixMalware, StixReport, StixThreatActor } from '../../types/stix-2-1-sdo';
 import { generateInternalType } from '../../schema/schemaUtils';
@@ -28,6 +28,7 @@ import type { CyberObjectExtension, StixBundle, StixCyberObject, StixObject, Sti
 import { STIX_EXT_OCTI, STIX_EXT_OCTI_SCO } from '../../types/stix-2-1-extensions';
 import { connectorsForPlaybook } from '../connector/connector-domain';
 import { fullEntitiesList, fullRelationsList } from '../../database/middleware-loader';
+import { collectWithLargeLoadWarning, createLargeLoadWarning } from './playbook-step-logs';
 import { logApp } from '../../config/conf';
 import { isEmptyField, isNotEmptyField, READ_RELATIONSHIPS_INDICES, READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED } from '../../database/utils';
 import { stixLoadByIds } from '../../database/middleware';
@@ -469,17 +470,20 @@ const PLAYBOOK_RULE_COMPONENT: PlaybookComponent<RuleConfiguration> = {
   ports: [{ id: 'out', type: 'out' }, { id: 'unmodified', type: 'out' }],
   configuration_schema: PLAYBOOK_RULE_COMPONENT_SCHEMA,
   schema: async () => PLAYBOOK_RULE_COMPONENT_SCHEMA,
-  executor: async ({ dataInstanceId, playbookNode, bundle }) => {
+  executor: async ({ dataInstanceId, playbookId, executionId, playbookNode, bundle }) => {
     const context = executionContext('playbook_components');
     const baseData = extractBundleBaseElement(dataInstanceId, bundle);
     const { id, type } = baseData.extensions[STIX_EXT_OCTI];
     const { rule, inferences } = playbookNode.configuration;
+    const warnOnLargeLoad = createLargeLoadWarning({ playbookId, executionId, stepId: playbookNode.id, stepName: playbookNode.name });
     if (rule === RESOLVE_INDICATORS) {
       // RESOLVE_INDICATORS is for now only triggered on observable creation / update
       if (isStixCyberObservable(type)) {
         // Observable <-- (based on) -- Indicator
         const relationOpts = { toId: id, fromTypes: [ENTITY_TYPE_INDICATOR], indices: inferences ? READ_RELATIONSHIPS_INDICES : READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED };
-        const basedOnRelations = await fullRelationsList<BasicStoreRelation>(context, AUTOMATION_MANAGER_USER, RELATION_BASED_ON, relationOpts);
+        const basedOnRelations: BasicStoreRelation[] = [];
+        const callback = collectWithLargeLoadWarning(basedOnRelations, warnOnLargeLoad);
+        await fullRelationsList<BasicStoreRelation>(context, AUTOMATION_MANAGER_USER, RELATION_BASED_ON, { ...relationOpts, callback });
         const targetIds = R.uniq(basedOnRelations.map((relation) => relation.fromId));
         if (targetIds.length > 0) {
           const indicators = await stixLoadByIds(context, AUTOMATION_MANAGER_USER, targetIds) as StixObject[];
@@ -494,7 +498,9 @@ const PLAYBOOK_RULE_COMPONENT: PlaybookComponent<RuleConfiguration> = {
         // Indicator (based on) --> Observable
         // eslint-disable-next-line max-len
         const relationOpts = { fromId: id, toTypes: [ABSTRACT_STIX_CYBER_OBSERVABLE], indices: inferences ? READ_RELATIONSHIPS_INDICES : READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED };
-        const basedOnRelations = await fullRelationsList<BasicStoreRelation>(context, AUTOMATION_MANAGER_USER, RELATION_BASED_ON, relationOpts);
+        const basedOnRelations: BasicStoreRelation[] = [];
+        const callback = collectWithLargeLoadWarning(basedOnRelations, warnOnLargeLoad);
+        await fullRelationsList<BasicStoreRelation>(context, AUTOMATION_MANAGER_USER, RELATION_BASED_ON, { ...relationOpts, callback });
         const targetIds = R.uniq(basedOnRelations.map((relation) => relation.toId));
         if (targetIds.length > 0) {
           const observables = await stixLoadByIds(context, AUTOMATION_MANAGER_USER, targetIds) as StixObject[];
@@ -512,6 +518,7 @@ const PLAYBOOK_RULE_COMPONENT: PlaybookComponent<RuleConfiguration> = {
         const targetIds = (report.object_refs ?? [])
           .filter((o) => ENTITIES_DATE_SEEN_PREFIX.some((prefix) => o.startsWith(prefix)));
         if (targetIds.length > 0) {
+          await warnOnLargeLoad(targetIds.length);
           const elements = await stixLoadByIds(context, AUTOMATION_MANAGER_USER, targetIds) as StixWithSeenDates[];
           const elementsToPatch = elements
             .map((e: StixWithSeenDates) => {
@@ -548,6 +555,7 @@ const PLAYBOOK_RULE_COMPONENT: PlaybookComponent<RuleConfiguration> = {
         if (inferences && container.extensions[STIX_EXT_OCTI].object_refs_inferred && container.extensions[STIX_EXT_OCTI].object_refs_inferred.length > 0) {
           pushAll(objectRefsToResolve, container.extensions[STIX_EXT_OCTI].object_refs_inferred);
         }
+        await warnOnLargeLoad(objectRefsToResolve.length);
         const elements = await stixLoadByIds(context, AUTOMATION_MANAGER_USER, objectRefsToResolve) as StixObject[];
         if (elements.length > 0) {
           pushAll(bundle.objects, elements);
@@ -561,8 +569,11 @@ const PLAYBOOK_RULE_COMPONENT: PlaybookComponent<RuleConfiguration> = {
         filters: [{ key: ['objects'], values: [id] }],
         filterGroups: [],
       };
-      const containers = await fullEntitiesList(context, AUTOMATION_MANAGER_USER, [ENTITY_TYPE_CONTAINER], { filters, baseData: true });
+      const containers: BasicStoreEntity[] = [];
+      const callback = collectWithLargeLoadWarning(containers, warnOnLargeLoad);
+      await fullEntitiesList(context, AUTOMATION_MANAGER_USER, [ENTITY_TYPE_CONTAINER], { filters, baseData: true, callback });
       const containersToResolve = containers.map((container) => container.id);
+      await warnOnLargeLoad(containersToResolve.length);
       const elements = await stixLoadByIds(context, AUTOMATION_MANAGER_USER, containersToResolve) as StixObject[];
       if (elements.length > 0) {
         pushAll(bundle.objects, elements);
@@ -570,12 +581,18 @@ const PLAYBOOK_RULE_COMPONENT: PlaybookComponent<RuleConfiguration> = {
       }
     }
     if (rule === RESOLVE_NEIGHBORS) {
-      const relations = await fullRelationsList(
+      const relations: StoreRelation[] = [];
+      await fullRelationsList(
         context,
         AUTOMATION_MANAGER_USER,
         ABSTRACT_STIX_CORE_RELATIONSHIP,
-        { fromOrToId: id, baseData: true, indices: inferences ? READ_RELATIONSHIPS_INDICES : READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED },
-      ) as StoreRelation[];
+        {
+          fromOrToId: id,
+          baseData: true,
+          indices: inferences ? READ_RELATIONSHIPS_INDICES : READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED,
+          callback: collectWithLargeLoadWarning(relations, warnOnLargeLoad),
+        },
+      );
       let idsToResolve = R.uniq(
         [
           ...relations.map((r) => r.id),
@@ -592,6 +609,7 @@ const PLAYBOOK_RULE_COMPONENT: PlaybookComponent<RuleConfiguration> = {
       if (baseDataSighting.sighting_of_ref && baseDataSighting.where_sighted_refs) {
         idsToResolve = R.uniq([...idsToResolve, baseDataSighting.sighting_of_ref, ...baseDataSighting.where_sighted_refs]);
       }
+      await warnOnLargeLoad(idsToResolve.length);
       const elements = await stixLoadByIds(context, AUTOMATION_MANAGER_USER, idsToResolve) as StixObject[];
       if (elements.length > 0) {
         pushAll(bundle.objects, elements);

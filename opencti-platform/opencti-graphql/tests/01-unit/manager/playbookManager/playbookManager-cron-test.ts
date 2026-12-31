@@ -3,6 +3,7 @@ import { getEntitiesListFromCache } from '../../../../src/database/cache';
 import { isEnterpriseEdition } from '../../../../src/enterprise-edition/ee';
 import { stixLoadByFilters } from '../../../../src/database/middleware';
 import { playbookExecutor } from '../../../../src/manager/playbookManager/playbookExecutor';
+import { logApp } from '../../../../src/config/conf';
 import { handlePlaybookCrons } from '../../../../src/manager/playbookManager/playbookManager';
 import type { BasicStoreEntityPlaybook } from '../../../../src/modules/playbook/playbook-types';
 import type { AuthContext } from '../../../../src/types/user';
@@ -71,5 +72,14 @@ describe('Playbook manager cron handler', () => {
 
     expect(playbookExecutor).toHaveBeenCalledTimes(1);
     expect(vi.mocked(playbookExecutor).mock.calls[0][0]).toMatchObject({ playbookId: 'valid-playbook' });
+  });
+
+  it('identifies the playbook in the cron run log', async () => {
+    const info = vi.spyOn(logApp, 'info');
+    vi.mocked(getEntitiesListFromCache).mockResolvedValue([buildPlaybook('valid-playbook', cronDefinition)] as never);
+
+    await handlePlaybookCrons({} as AuthContext);
+
+    expect(info).toHaveBeenCalledWith(expect.stringContaining('for cron minute'), { manager: 'PLAYBOOK_MANAGER', playbookId: 'valid-playbook' });
   });
 });
