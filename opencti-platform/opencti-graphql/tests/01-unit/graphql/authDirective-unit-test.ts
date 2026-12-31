@@ -151,6 +151,35 @@ describe('authDirective - draft workspace access with knowledge only in draft', 
   });
 });
 
+// #21048: read-only user with KNOWLEDGE (no KNOWLEDGE_KNUPDATE, no draft capabilities)
+describe('authDirective - draft workspace workflowInstance for read-only users', () => {
+  const runAs = async (user: unknown, source: string) => {
+    const { default: createSchema } = await import('../../../src/graphql/schema');
+    return graphql({
+      schema: createSchema(),
+      source,
+      contextValue: { user, otp_mandatory: false, user_otp_validated: true },
+    });
+  };
+  const forbidden = (result: Awaited<ReturnType<typeof runAs>>) => (result.errors ?? []).filter((e) => e.message === 'You are not allowed to do this.');
+
+  it('grants DraftWorkspace.workflowInstance to a user with KNOWLEDGE only', async () => {
+    vi.mocked(findById).mockResolvedValue({ id: 'draft-id' } as never);
+    vi.mocked(getWorkflowInstance).mockClear();
+    const readOnlyUser = buildUser({ capabilities: [{ name: 'KNOWLEDGE' }] });
+    const result = await runAs(readOnlyUser, '{ draftWorkspace(id: "draft-id") { workflowInstance { id } } }');
+    expect(forbidden(result)).toEqual([]);
+    expect(getWorkflowInstance).toHaveBeenCalled();
+  });
+
+  it('denies DraftWorkspace.workflowInstance to a user without KNOWLEDGE', async () => {
+    vi.mocked(findById).mockResolvedValue({ id: 'draft-id' } as never);
+    const noKnowledgeUser = buildUser({ capabilities: [{ name: 'SETTINGS_SETLABELS' }] });
+    const result = await runAs(noKnowledgeUser, '{ draftWorkspace(id: "draft-id") { workflowInstance { id } } }');
+    expect(forbidden(result)).toHaveLength(1);
+  });
+});
+
 describe('authDirective - verified form submission', () => {
   const formOnlyUser = buildUser({ capabilities: [{ name: 'KNOWLEDGE_KNFORMINTAKE' }] });
   const run = (field: string, formSubmission?: boolean) => graphql({
