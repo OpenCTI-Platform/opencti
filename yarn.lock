@@ -18738,7 +18738,7 @@ __metadata:
     relay-runtime: "npm:21.0.1"
     relay-test-utils: "npm:21.0.1"
     remark-breaks: "npm:4.0.0"
-    remark-flexible-markers: "npm:1.4.0"
+    remark-flexible-markers: "npm:1.5.0"
     remark-gfm: "npm:4.0.1"
     remark-parse: "npm:11.0.0"
     rxjs: "npm:7.8.2"
@@ -21081,9 +21081,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"remark-flexible-markers@npm:1.4.0":
-  version: 1.4.0
-  resolution: "remark-flexible-markers@npm:1.4.0"
+"remark-flexible-markers@npm:1.5.0":
+  version: 1.5.0
+  resolution: "remark-flexible-markers@npm:1.5.0"
   dependencies:
     "@types/mdast": "npm:^4.0.4"
     unist-builder: "npm:^4.0.0"
@@ -21094,7 +21094,7 @@ __metadata:
     unist-util-visit: "npm:^5.2.0"
   peerDependencies:
     unified: ^11
-  checksum: 10c0/c2e3994c15b47cc7d679d6dda1d7fff151977e23e6ee1351baad96b0672d18745fb8ccd2029057601f521e9cc845ed59090158982c4f6bf07da24ad64102a783
+  checksum: 10c0/6d3689d95f2ab8c0424d77efad2c67bd47cf0f0afe69de0a9a4d3d4fb85f5f60106b0411ea91685be6a38f6116b63172b35b468c172f936b2f525e0f8b7a74d6
   languageName: node
   linkType: hard
 
