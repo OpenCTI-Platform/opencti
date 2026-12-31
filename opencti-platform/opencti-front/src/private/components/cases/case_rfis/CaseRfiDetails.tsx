@@ -7,12 +7,11 @@ import Divider from '@mui/material/Divider';
 import ExpandableMarkdown from '../../../../components/ExpandableMarkdown';
 import { useFormatter } from '../../../../components/i18n';
 import ItemOpenVocab from '../../../../components/ItemOpenVocab';
+import ItemOpenVocabList from '../../../../components/ItemOpenVocabList';
 import { CaseRfiDetails_case$key } from './__generated__/CaseRfiDetails_case.graphql';
 import Card from '../../../../components/common/card/Card';
 import Label from '../../../../components/common/label/Label';
 import FieldOrEmpty from '../../../../components/FieldOrEmpty';
-import Tag from '../../../../components/common/tag/Tag';
-import { Stack } from '@mui/material';
 
 const CaseRfiDetailsFragment = graphql`
   fragment CaseRfiDetails_case on CaseRfi {
@@ -66,7 +65,6 @@ const CaseRfiDetails: FunctionComponent<CaseRfiDetailsProps> = ({
 }) => {
   const { t_i18n } = useFormatter();
   const data = useFragment(CaseRfiDetailsFragment, caseRfiData);
-  const informationTypes = data.information_types ?? [];
 
   return (
     <div style={{ height: '100%' }} data-testid="case-rfi-details-page">
@@ -84,22 +82,7 @@ const CaseRfiDetails: FunctionComponent<CaseRfiDetailsProps> = ({
             <Label>
               {t_i18n('Request for information types')}
             </Label>
-            <FieldOrEmpty source={informationTypes}>
-              <Stack
-                direction="row"
-                sx={{
-                  flexWrap: 'wrap',
-                  gap: 1,
-                }}
-              >
-                {informationTypes.map((informationType) => (
-                  <Tag
-                    key={informationType}
-                    label={informationType}
-                  />
-                ))}
-              </Stack>
-            </FieldOrEmpty>
+            <ItemOpenVocabList type="request_for_information_types_ov" values={data.information_types} />
           </Grid>
           <Grid size={6}>
             <Label>

@@ -6,11 +6,9 @@ import CustomFieldValuesDisplay from '@components/common/custom_fields/CustomFie
 import Card from '@common/card/Card';
 import inject18n from '../../../../components/i18n';
 import ItemLikelihood from '../../../../components/ItemLikelihood';
+import ItemOpenVocabList from '../../../../components/ItemOpenVocabList';
 import MarkdownDisplay from '../../../../components/markdownDisplay/MarkdownDisplay';
-import FieldOrEmpty from '../../../../components/FieldOrEmpty';
 import Label from '../../../../components/common/label/Label';
-import Tag from '@common/tag/Tag';
-import { Stack } from '@mui/material';
 import { resolveNoteEmbeddedImageUrl } from './note-utils';
 
 class NoteDetailsComponent extends Component {
@@ -47,22 +45,7 @@ class NoteDetailsComponent extends Component {
               <Label>
                 {t('Note types')}
               </Label>
-              <FieldOrEmpty source={note.note_types}>
-                <Stack
-                  direction="row"
-                  sx={{
-                    flexWrap: 'wrap',
-                    gap: 1,
-                  }}
-                >
-                  {note.note_types?.map((noteType) => (
-                    <Tag
-                      key={noteType}
-                      label={noteType}
-                    />
-                  ))}
-                </Stack>
-              </FieldOrEmpty>
+              <ItemOpenVocabList type="note_types_ov" values={note.note_types} />
               <Label
                 sx={{ marginTop: 2 }}
               >

@@ -5,15 +5,14 @@ import CustomFieldValuesDisplay from '@components/common/custom_fields/CustomFie
 import ExpandableMarkdown from '../../../../components/ExpandableMarkdown';
 import { useFormatter } from '../../../../components/i18n';
 import ItemOpenVocab from '../../../../components/ItemOpenVocab';
+import ItemOpenVocabList from '../../../../components/ItemOpenVocabList';
 import FieldOrEmpty from '../../../../components/FieldOrEmpty';
 import ImageCarousel, { ImagesData } from '../../../../components/ImageCarousel';
 import ItemScore from '../../../../components/ItemScore';
 import ThreatActorGroupLocation from './ThreatActorGroupLocation';
 import Card from '@common/card/Card';
 import Label from '../../../../components/common/label/Label';
-import Tag from '../../../../components/common/tag/Tag';
 import TextList from '../../../../components/common/text/TextList';
-import { Stack } from '@mui/material';
 import { ThreatActorGroupDetails_ThreatActorGroup$key } from './__generated__/ThreatActorGroupDetails_ThreatActorGroup.graphql';
 
 const threatActorGroupDetailsFragment = graphql`
@@ -82,22 +81,7 @@ const ThreatActorGroupDetails = ({ threatActorGroup: threatActorGroupKey }: Thre
           <Label>
             {t_i18n('Threat actor types')}
           </Label>
-          <FieldOrEmpty source={threatActorGroup.threat_actor_types}>
-            <Stack
-              direction="row"
-              sx={{
-                flexWrap: 'wrap',
-                gap: 1,
-              }}
-            >
-              {threatActorGroup.threat_actor_types?.map((threatActorGroupType) => (
-                <Tag
-                  key={threatActorGroupType}
-                  label={threatActorGroupType}
-                />
-              ))}
-            </Stack>
-          </FieldOrEmpty>
+          <ItemOpenVocabList type="threat_actor_group_type_ov" values={threatActorGroup.threat_actor_types} />
         </Grid>
         <Grid size={4}>
           <ThreatActorGroupLocation threatActorGroup={threatActorGroup} />
@@ -159,9 +143,7 @@ const ThreatActorGroupDetails = ({ threatActorGroup: threatActorGroupKey }: Thre
           <Label>
             {t_i18n('Roles')}
           </Label>
-          <TextList
-            list={threatActorGroup.roles}
-          />
+          <ItemOpenVocabList type="threat_actor_group_role_ov" values={threatActorGroup.roles} />
         </Grid>
         <Grid size={4}>
           <Label>
@@ -181,9 +163,7 @@ const ThreatActorGroupDetails = ({ threatActorGroup: threatActorGroupKey }: Thre
           <Label>
             {t_i18n('Secondary motivations')}
           </Label>
-          <TextList
-            list={threatActorGroup.secondary_motivations}
-          />
+          <ItemOpenVocabList type="attack_motivation_ov" values={threatActorGroup.secondary_motivations} />
         </Grid>
         <CustomFieldValuesDisplay entityType={threatActorGroup.entity_type} values={threatActorGroup.customFieldValues ?? []} />
       </Grid>

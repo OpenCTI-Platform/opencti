@@ -5,6 +5,7 @@ import CustomFieldValuesDisplay from '@components/common/custom_fields/CustomFie
 import ExpandableMarkdown from '../../../../components/ExpandableMarkdown';
 import { useFormatter } from '../../../../components/i18n';
 import ItemOpenVocab from '../../../../components/ItemOpenVocab';
+import ItemOpenVocabList from '../../../../components/ItemOpenVocabList';
 import {
   ThreatActorIndividualDetails_ThreatActorIndividual$data,
   ThreatActorIndividualDetails_ThreatActorIndividual$key,
@@ -15,9 +16,7 @@ import ThreatActorIndividualLocation from './ThreatActorIndividualLocation';
 import ThreatActorIndividualDetailsChips from './ThreatActorIndividualDetailsChips';
 import Card from '../../../../components/common/card/Card';
 import Label from '../../../../components/common/label/Label';
-import Tag from '@common/tag/Tag';
 import TextList from '../../../../components/common/text/TextList';
-import { Stack } from '@mui/material';
 
 const ThreatActorIndividualDetailsFragment = graphql`
   fragment ThreatActorIndividualDetails_ThreatActorIndividual on ThreatActorIndividual
@@ -118,22 +117,7 @@ const ThreatActorIndividualDetails: FunctionComponent<
               <Label>
                 {t_i18n('Threat actor types')}
               </Label>
-              <FieldOrEmpty source={data.threat_actor_types}>
-                <Stack
-                  direction="row"
-                  sx={{
-                    flexWrap: 'wrap',
-                    gap: 1,
-                  }}
-                >
-                  {data.threat_actor_types?.map((threatActorIndividualType) => threatActorIndividualType && (
-                    <Tag
-                      key={threatActorIndividualType}
-                      label={threatActorIndividualType}
-                    />
-                  ))}
-                </Stack>
-              </FieldOrEmpty>
+              <ItemOpenVocabList type="threat_actor_individual_type_ov" values={data.threat_actor_types} />
             </Grid>
           </Grid>
         </Grid>
@@ -198,9 +182,7 @@ const ThreatActorIndividualDetails: FunctionComponent<
           <Label>
             {t_i18n('Roles')}
           </Label>
-          <TextList
-            list={data.roles}
-          />
+          <ItemOpenVocabList type="threat_actor_individual_role_ov" values={data.roles} />
         </Grid>
         <Grid size={4}>
           <Label>
@@ -214,17 +196,13 @@ const ThreatActorIndividualDetails: FunctionComponent<
           <Label>
             {t_i18n('Secondary motivations')}
           </Label>
-          <TextList
-            list={data.secondary_motivations}
-          />
+          <ItemOpenVocabList type="attack_motivation_ov" values={data.secondary_motivations} />
         </Grid>
         <Grid size={4}>
           <Label>
             {t_i18n('Personal motivations')}
           </Label>
-          <TextList
-            list={data.personal_motivations}
-          />
+          <ItemOpenVocabList type="attack_motivation_ov" values={data.personal_motivations} />
         </Grid>
         <CustomFieldValuesDisplay entityType={data.entity_type} values={data.customFieldValues ?? []} />
       </Grid>
