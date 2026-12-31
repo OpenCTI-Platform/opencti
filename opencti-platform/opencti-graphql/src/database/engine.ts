@@ -466,6 +466,23 @@ export const searchEngineInit = async (): Promise<boolean> => {
 export const isRuntimeSortEnable = (): boolean => isRuntimeSortingEnable;
 
 /**
+ * Run one engine call and give its duration to a callback, failed calls included, so that callers can keep their
+ * own metrics.
+ *
+ * @param query The call to run.
+ * @param onDone Called once the call ends, with its duration in milliseconds.
+ * @returns The result of the call.
+ */
+export const elTimed = async <T>(query: () => Promise<T>, onDone: (durationMs: number) => void): Promise<T> => {
+  const start = Date.now();
+  try {
+    return await query();
+  } finally {
+    onDone(Date.now() - start);
+  }
+};
+
+/**
  * Executes an engine operation with proper abort signal handling for both ElkClient and OpenSearch.
  * - ElkClient: passes the signal as an option natively.
  * - OpenSearch: manually hooks up the abort signal to call .abort() on the promise.
@@ -500,7 +517,9 @@ export const elExecuteWithAbortSignal = async (
   }
 };
 
-const BULK_MAX_RETRIES = 5;
+// Exported so that a caller tells a bulk that ran out of its retries (its DatabaseError data has attempts at
+// BULK_MAX_RETRIES + 1) from one that failed for good.
+export const BULK_MAX_RETRIES = 5;
 const BULK_INITIAL_DELAY_MS = 500;
 
 const collectErrorFieldValues = (error: any, fieldName: string): string[] => {

@@ -15,52 +15,73 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import { Field, useFormikContext } from 'formik';
 import React from 'react';
-import { graphql, PreloadedQuery, usePreloadedQuery } from 'react-relay';
-import { PirCreationFormData } from '@components/pir/pir_form/pir-form-utils';
-import Alert from '@mui/material/Alert';
-import { AlertTitle } from '@mui/material';
+import ComboboxField from '../../../../components/ComboboxField';
 import MarkdownField from '../../../../components/fields/markdownField/MarkdownField';
 import { useFormatter } from '../../../../components/i18n';
 import { fieldSpacingContainerStyle } from '../../../../utils/field';
 import TextField from '../../../../components/TextField';
 import SelectFieldFds, { SelectItem } from '../../../../components/fields/SelectFieldFds';
-import { PirCreationFormGeneralSettingsRedisStreamQuery } from './__generated__/PirCreationFormGeneralSettingsRedisStreamQuery.graphql';
-import { daysAgo, minutesBetweenDates } from '../../../../utils/Time';
+import { Stack } from '@mui/material';
+import useAuth from '../../../../utils/hooks/useAuth';
+import { PirCreationFormData } from './pir-form-utils';
+import { emptyFilterGroup } from '../../../../utils/filters/filtersUtils';
 
-export const redisStreamQuery = graphql`
-  query PirCreationFormGeneralSettingsRedisStreamQuery {
-    redisStreamInfo {
-      firstEventDate
-    }
-  }
-`;
+/**
+ * General settings step of the PIR creation form: name, description and rescan period,
+ * plus the entity types to flag of a custom PIR.
+ */
+const PirCreationFormGeneralSettings = () => {
+  const { t_i18n } = useFormatter();
+  const { values, setValues } = useFormikContext<PirCreationFormData>();
+  const { schema } = useAuth();
+  const entityTypes = [...schema.sdos, ...schema.scos].map((type) => type.id);
 
-interface PirCreationFormGeneralSettingsProps {
-  redisQueryRef: PreloadedQuery<PirCreationFormGeneralSettingsRedisStreamQuery>;
-}
-
-const PirCreationFormGeneralSettings = ({ redisQueryRef }: PirCreationFormGeneralSettingsProps) => {
-  const { t_i18n, fld } = useFormatter();
-  const dataRedis = usePreloadedQuery(redisStreamQuery, redisQueryRef);
-  const firstEventDate = dataRedis.redisStreamInfo?.firstEventDate ?? new Date();
-
-  const { values } = useFormikContext<PirCreationFormData>();
-  const { pir_rescan_days } = values;
-
-  const dateOfRescanStart = daysAgo(pir_rescan_days);
-  const diffBetweenStreamStartAndRescan = minutesBetweenDates(firstEventDate, dateOfRescanStart);
-  const showRescanAlert = pir_rescan_days > 0 && diffBetweenStreamStartAndRescan < 0; // true if first stream event date is more recent than rescan start date
+  /**
+   * Sets the flagged types and empties the filters of the entity and relationship rules:
+   * the ones offered, and accepted by the API, depend on those types.
+   * Both are set at once, so the form is not validated against the previous types.
+   */
+  const changeFlaggedTypes = (_: string, types: string[]) => {
+    setValues({
+      ...values,
+      entity_types_to_flag: types,
+      criteria: values.criteria.map((criterion) => ({
+        ...criterion,
+        rules: criterion.rules.map((rule) => (
+          rule.kind === 'container' ? rule : { ...rule, filters: emptyFilterGroup }
+        )),
+      })),
+    });
+  };
 
   return (
     <>
-      <Field
-        name="name"
-        required
-        component={TextField}
-        variant="outlined"
-        label={t_i18n('Name')}
-        className="mt-5"
-      />
+      <Stack className="mt-5" direction="row" spacing={2}>
+        <Field
+          name="name"
+          required
+          component={TextField}
+          variant="outlined"
+          label={t_i18n('Name')}
+        />
+        <div style={{marginTop: 2}}>
+          <Field
+            component={SelectFieldFds}
+            required
+            variant="outlined"
+            name="pir_rescan_days"
+            label={t_i18n('Historic look back')}
+            fullWidth={true}
+            numeric
+            className="w-80"
+          >
+            <SelectItem value="0">{t_i18n('No rescan')}</SelectItem>
+            <SelectItem value="1">{t_i18n('1 day')}</SelectItem>
+            <SelectItem value="30">{t_i18n('1 month')}</SelectItem>
+            <SelectItem value="182">{t_i18n('6 months')}</SelectItem>
+          </Field>
+        </div>
+      </Stack>
       <Field
         component={MarkdownField}
         name="description"
@@ -68,33 +89,20 @@ const PirCreationFormGeneralSettings = ({ redisQueryRef }: PirCreationFormGenera
         rows="4"
         style={fieldSpacingContainerStyle}
       />
-      <Field
-        component={SelectFieldFds}
-        required
-        variant="outlined"
-        name="pir_rescan_days"
-        label={t_i18n('Rescan period (days)')}
-        fullWidth={true}
-        containerstyle={{ marginTop: 20, width: '100%' }}
-        helpertext={t_i18n('How far back to rescan at creation. If the PIR engine has less history than this period, only the history period will be taken')}
-        numeric
-      >
-        <SelectItem value="0">{t_i18n('No rescan')}</SelectItem>
-        <SelectItem value="1">{t_i18n('1 day')}</SelectItem>
-        <SelectItem value="30">{t_i18n('1 month')}</SelectItem>
-        <SelectItem value="182">{t_i18n('6 months')}</SelectItem>
-      </Field>
-      {showRescanAlert
-        && (
-          <Alert severity="warning" variant="outlined" style={{ marginTop: 20 }}>
-            <AlertTitle>{t_i18n('Rescan begins before stream first event date')}</AlertTitle>
-            {t_i18n(
-              'Events before stream first event date ({firstEventDate}) won\'t be taken into account.',
-              { values: { firstEventDate: fld(firstEventDate) } },
-            )}
-          </Alert>
-        )
-      }
+      {values.pir_type === 'THREAT_CUSTOM' && (
+        <Field
+          component={ComboboxField}
+          name="entity_types_to_flag"
+          multiple
+          required
+          label={t_i18n('Flagged types')}
+          onInternalChange={changeFlaggedTypes}
+          options={entityTypes}
+          getOptionLabel={(type: string) => t_i18n(`entity_${type}`)}
+          isOptionEqualToValue={(option: string, value: string) => option === value}
+          style={fieldSpacingContainerStyle}
+        />
+      )}
     </>
   );
 };

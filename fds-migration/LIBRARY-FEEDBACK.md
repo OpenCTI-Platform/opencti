@@ -2786,6 +2786,14 @@ MUI wrapper `@common/dialog/Dialog`, as the widget editor (`WidgetUpsert.tsx`),
 and its `Dialog` adoption is removed from `migration-state.json`. The deletion
 dialog of a variable, which embeds no filter, stays on the library `Dialog`.
 
+**Same limit on `Drawer`.** The PIR creation form (`PirCreation.tsx`) embeds the
+same filter editor in its criteria step. It keeps the library `Drawer` and passes
+it `modal={false}`, which the component forwards to Radix, then restores what
+modality gave: a scrim (MUI `Backdrop`), no dismissal from an outside
+interaction, and an Escape that only closes the popup it was pressed in. The
+focus is no longer trapped in the drawer. It also lowers `--fds-z-overlay` on
+the panel under MUI's modal layer, where the value popups open.
+
 **Ask.** Either a non-modal option on `Dialog`, or the product's filter editor
 moving to library floating surfaces (the value popover first).
 

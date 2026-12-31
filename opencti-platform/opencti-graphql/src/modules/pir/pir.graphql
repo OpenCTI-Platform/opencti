@@ -1,6 +1,27 @@
-type PirCriterion {
+enum PirRuleKind {
+    entity
+    relationship
+    container
+}
+
+enum PirRelationshipSide {
+    from
+    to
+}
+
+type PirRule {
+    kind: PirRuleKind!
+    relationship_side: PirRelationshipSide
     filters: String!
+}
+
+type PirCriterion {
+    id: ID!
+    name: String!
     weight: Int!
+    entity_types_to_flag: [String!]!
+    mode: FilterMode!
+    rules: [PirRule!]!
 }
 
 type PirScore {
@@ -19,14 +40,45 @@ type PirDependency {
     element_id: ID!
     author_id: ID
 }
+type PirExplanationCriterion {
+    id: ID!
+}
 type PirExplanation {
     dependencies: [PirDependency!]!
-    criterion: PirCriterion!
+    criterion: PirExplanationCriterion!
 }
 type PirInformation {
     pir_score: Int!
     last_pir_score_date: DateTime!
     pir_explanation: [PirExplanation!]!
+}
+
+enum PirRescanStatus {
+    PENDING
+    RUNNING
+    COMPLETED
+    FAILED
+}
+
+# The scan of what the platform holds, run at the creation of a PIR and after an upgrade.
+type PirRescan {
+    status: PirRescanStatus!
+    # The new matches are flagged only when their evidence was updated since this date.
+    period_start: DateTime!
+    requested_at: DateTime!
+    started_at: DateTime
+    ended_at: DateTime
+    # Index of the current step, from 0, out of step_count.
+    step: Int!
+    step_count: Int!
+    checked: Int!
+    flagged: Int!
+    unflagged: Int!
+    refreshed: Int!
+    unchanged: Int!
+    out_of_period: Int!
+    # Message of the last failure.
+    error: String
 }
 
 type Pir implements InternalObject & BasicObject {
@@ -48,6 +100,7 @@ type Pir implements InternalObject & BasicObject {
     pir_criteria: [PirCriterion!]!
     pir_filters: String!
     lastEventId: String!
+    pirRescan: PirRescan
     authorizedMembers: [MemberAccess!]!
     currentUserAccessRight: String
     pirContainers(
@@ -195,9 +248,18 @@ type Query {
 }
 
 # Mutations inputs
-input PirCriterionInput {
-    weight: Int!
+input PirRuleInput {
+    kind: PirRuleKind!
+    relationship_side: PirRelationshipSide
     filters: FilterGroup!
+}
+
+input PirCriterionInput {
+    name: String!
+    weight: Int!
+    entity_types_to_flag: [String!]!
+    mode: FilterMode!
+    rules: [PirRuleInput!]!
 }
 
 # Used in StixRefRelationshipAddInput
@@ -206,8 +268,30 @@ input PirDependencyInput {
     author_id: ID
 }
 input PirExplanationInput {
+    criterion_id: ID!
     dependencies: [PirDependencyInput!]!
-    criterion: PirCriterionInput!
+}
+
+# The decision of one source: the explanations replace the ones of their criteria, the unflagged criteria are dropped
+input PirDecisionInput {
+    sourceId: ID!
+    explanations: [PirExplanationInput!]!
+    unflagCriterionIds: [ID!]!
+    # True for a decision of the rescan: it is guarded against the live writes done since the scan read the data
+    fromRescan: Boolean
+    # Rescan only: for each refreshed or unflagged criterion, the explanation the scan read. The refresh or the unflag
+    # is skipped when the stored explanation has changed since
+    seenExplanations: [PirExplanationInput!]
+    # Rescan only: the flagged criteria the scan read as not explained. The flag is skipped when the criterion has been
+    # explained since
+    seenUnexplainedCriterionIds: [ID!]
+}
+
+type PirApplyDecisionsResult {
+    # Entries written: in-pir relationship created, updated or deleted, or source repaired or cleaned
+    applied: Int!
+    # Entries whose source no longer exists
+    skipped: Int!
 }
 
 input PirAddInput {
@@ -218,18 +302,6 @@ input PirAddInput {
     pir_criteria: [PirCriterionInput!]!
     pir_filters: FilterGroup!
     authorized_members: [MemberAccessInput!]
-}
-
-input PirFlagElementInput {
-    relationshipId: ID!
-    sourceId: ID!
-    matchingCriteria: [PirCriterionInput!]!
-    relationshipAuthorId: ID
-}
-
-input PirUnflagElementInput {
-    relationshipId: ID!
-    sourceId: ID!
 }
 
 input PirRelationshipsTimeSeriesParameters {
@@ -251,6 +323,5 @@ type Mutation {
     pirFieldPatch(id: ID!, input: [EditInput!]!): Pir @auth(for: [PIRAPI_PIRUPDATE])
     pirEditAuthorizedMembers(id: ID!, input:[MemberAccessInput!]!): Pir @auth(for: [PIRAPI_PIRUPDATE])
     pirDelete(id: ID!): ID @auth(for: [PIRAPI_PIRUPDATE])
-    pirFlagElement(id: ID!, input: PirFlagElementInput!): ID @auth(for: [BYPASS])
-    pirUnflagElement(id: ID!, input: PirUnflagElementInput!): ID @auth(for: [BYPASS])
+    pirApplyDecisions(id: ID!, input: [PirDecisionInput!]!): PirApplyDecisionsResult @auth(for: [BYPASS])
 }

@@ -689,6 +689,10 @@ export const INVESTIGATION_FROM_SELECTION_FEATURE_FLAG = 'INVESTIGATION_FROM_SEL
 // (use isFeatureEnabled(DATATABLE_COLUMNS_FEATURE_FLAG) to check activation)
 export const DATATABLE_COLUMNS_FEATURE_FLAG = 'DATATABLE_COLUMNS';
 
+// PIRs of type THREAT_CUSTOM: their creation, and their display in the front end
+// (use isFeatureEnabled(CUSTOM_PIR_FEATURE_FLAG) to check activation)
+export const CUSTOM_PIR_FEATURE_FLAG = 'CUSTOM_PIR';
+
 export const REDIS_PREFIX = nconf.get('redis:namespace') ? `${nconf.get('redis:namespace')}:` : '';
 export const TOPIC_PREFIX = `${REDIS_PREFIX}_OPENCTI_DATA_`;
 export const TOPIC_CONTEXT_PREFIX = `${REDIS_PREFIX}_OPENCTI_CONTEXT_`;

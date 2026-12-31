@@ -29,6 +29,7 @@ export interface FilterIconButtonSharedProps {
   helpers?: handleFilterHelpers;
   availableRelationFilterTypes?: Record<string, string[]>;
   entityTypes?: string[];
+  disableNestedFilterGroup?: boolean;
   filtersRestrictions?: FiltersRestrictions;
   searchContext?: FilterSearchContext;
   availableEntityTypes?: string[];
@@ -83,6 +84,7 @@ const FilterIconButtonContainer: FunctionComponent<
   setHasRendered,
   availableRelationFilterTypes,
   entityTypes,
+  disableNestedFilterGroup,
   filtersRestrictions,
   searchContext,
   availableEntityTypes,
@@ -181,6 +183,7 @@ const FilterIconButtonContainer: FunctionComponent<
         availableEntityTypes={availableEntityTypes}
         availableRelationshipTypes={availableRelationshipTypes}
         availableRelationFilterTypes={availableRelationFilterTypes}
+        disableNestedFilterGroup={disableNestedFilterGroup}
         searchContext={searchContext}
         host={host}
       />

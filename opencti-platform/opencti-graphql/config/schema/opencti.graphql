@@ -2377,6 +2377,8 @@ enum StixCoreObjectsOrdering {
   opinions_metrics_total
   _score
   authorized_members_activation_date
+  pir_score
+  last_pir_score_date
 }
 type StixCoreObjectConnection {
   pageInfo: PageInfo!
@@ -8000,6 +8002,7 @@ interface StixCyberObservable {
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 type AutonomousSystem implements BasicObject & StixObject & StixCoreObject & StixCyberObservable {
   id: ID! # internal_id
@@ -8127,6 +8130,7 @@ type AutonomousSystem implements BasicObject & StixObject & StixCoreObject & Sti
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input AutonomousSystemAddInput {
   number: Int!
@@ -8268,6 +8272,7 @@ type Directory implements BasicObject & StixObject & StixCoreObject & StixCyberO
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input DirectoryAddInput {
   path: String!
@@ -8407,6 +8412,7 @@ type DomainName implements BasicObject & StixObject & StixCoreObject & StixCyber
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input DomainNameAddInput {
   value: String!
@@ -8543,6 +8549,7 @@ type EmailAddr implements BasicObject & StixObject & StixCoreObject & StixCyberO
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input EmailAddrAddInput {
   value: String
@@ -8685,6 +8692,7 @@ type EmailMessage implements BasicObject & StixObject & StixCoreObject & StixCyb
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input EmailMessageAddInput {
   is_multipart: Boolean
@@ -8828,6 +8836,7 @@ type EmailMimePartType implements BasicObject & StixObject & StixCoreObject & St
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input EmailMimePartTypeAddInput {
   body: String
@@ -9114,6 +9123,7 @@ type Artifact implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input ArtifactAddInput {
   hashes: [HashInput]
@@ -9267,6 +9277,7 @@ type StixFile implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input StixFileAddInput {
   hashes: [HashInput]
@@ -9451,6 +9462,7 @@ type X509Certificate implements BasicObject & StixObject & StixCoreObject & Stix
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input X509CertificateAddInput {
   hashes: [HashInput]
@@ -9615,6 +9627,7 @@ type IPv4Addr implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input IPv4AddrAddInput {
   value: String
@@ -9753,6 +9766,7 @@ type IPv6Addr implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input IPv6AddrAddInput {
   value: String
@@ -9888,6 +9902,7 @@ type MacAddr implements BasicObject & StixObject & StixCoreObject & StixCyberObs
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input MacAddrAddInput {
   value: String
@@ -10023,6 +10038,7 @@ type Mutex implements BasicObject & StixObject & StixCoreObject & StixCyberObser
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input MutexAddInput {
   name: String
@@ -10170,6 +10186,7 @@ type NetworkTraffic implements BasicObject & StixObject & StixCoreObject & StixC
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input NetworkTrafficAddInput {
   start: DateTime
@@ -10339,6 +10356,7 @@ type Process implements BasicObject & StixObject & StixCoreObject & StixCyberObs
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input ProcessAddInput {
   is_hidden: Boolean
@@ -10505,6 +10523,7 @@ type Software implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 type SoftwareConnection {
   pageInfo: PageInfo!
@@ -10655,6 +10674,7 @@ type Url implements BasicObject & StixObject & StixCoreObject & StixCyberObserva
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input UrlAddInput {
   value: String
@@ -10804,6 +10824,7 @@ type UserAccount implements BasicObject & StixObject & StixCoreObject & StixCybe
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input UserAccountAddInput {
   user_id: String
@@ -10954,6 +10975,7 @@ type WindowsRegistryKey implements BasicObject & StixObject & StixCoreObject & S
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input WindowsRegistryKeyAddInput {
   attribute_key: String
@@ -11093,6 +11115,7 @@ type WindowsRegistryValueType implements BasicObject & StixObject & StixCoreObje
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input WindowsRegistryValueTypeAddInput {
   name: String
@@ -11230,6 +11253,7 @@ type CryptographicKey implements BasicObject & StixObject & StixCoreObject & Sti
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input CryptographicKeyAddInput {
   value: String
@@ -11365,6 +11389,7 @@ type CryptocurrencyWallet implements BasicObject & StixObject & StixCoreObject &
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input CryptocurrencyWalletAddInput {
   value: String
@@ -11500,6 +11525,7 @@ type Hostname implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input HostnameAddInput {
   value: String
@@ -11635,6 +11661,7 @@ type Text implements BasicObject & StixObject & StixCoreObject & StixCyberObserv
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input TextAddInput {
   value: String
@@ -11770,6 +11797,7 @@ type UserAgent implements BasicObject & StixObject & StixCoreObject & StixCyberO
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input UserAgentAddInput {
   value: String
@@ -11908,6 +11936,7 @@ type BankAccount implements BasicObject & StixObject & StixCoreObject & StixCybe
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input BankAccountAddInput {
   iban: String
@@ -12048,6 +12077,7 @@ type TrackingNumber implements BasicObject & StixObject & StixCoreObject & StixC
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input TrackingNumberAddInput {
   value: String
@@ -12186,6 +12216,7 @@ type Credential implements BasicObject & StixObject & StixCoreObject & StixCyber
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input CredentialAddInput {
   value: String
@@ -12321,6 +12352,7 @@ type PhoneNumber implements BasicObject & StixObject & StixCoreObject & StixCybe
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input PhoneNumberAddInput {
   value: String
@@ -12459,6 +12491,7 @@ type PaymentCard implements BasicObject & StixObject & StixCoreObject & StixCybe
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input PaymentCardAddInput {
   card_number: String!
@@ -12602,6 +12635,7 @@ type MediaContent implements BasicObject & StixObject & StixCoreObject & StixCyb
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input MediaContentAddInput {
   title: String
@@ -12742,6 +12776,7 @@ type Persona implements BasicObject & StixObject & StixCoreObject & StixCyberObs
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input PersonaAddInput {
   persona_name: String! @constraint(minLength: 2, format: "not-blank")
@@ -12886,6 +12921,7 @@ type SSHKey implements BasicObject & StixObject & StixCoreObject & StixCyberObse
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input SSHKeyAddInput {
   key_type: String
@@ -13028,6 +13064,7 @@ type AIPrompt implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input AIPromptAddInput {
   value: String
@@ -13165,6 +13202,7 @@ type IMEI implements BasicObject & StixObject & StixCoreObject & StixCyberObserv
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input IMEIAddInput {
   value: String
@@ -13297,6 +13335,7 @@ type ICCID implements BasicObject & StixObject & StixCoreObject & StixCyberObser
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input ICCIDAddInput {
   value: String
@@ -13429,6 +13468,7 @@ type IMSI implements BasicObject & StixObject & StixCoreObject & StixCyberObserv
   editContext: [EditUserContext!]
   connectors(onlyAlive: Boolean): [Connector]
   jobs(first: Int): [Work]
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
 }
 input IMSIAddInput {
   value: String
@@ -14541,6 +14581,7 @@ type Query {
     types: [String]
     orderBy: StixCoreObjectsOrdering
     orderMode: OrderingMode
+    pirId: ID
     filters: FilterGroup
     search: String
   ): StixCoreObjectConnection @auth(for: [KNOWLEDGE])

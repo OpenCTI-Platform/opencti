@@ -21,6 +21,7 @@ import { Pirs_PirsFragment$data } from './__generated__/Pirs_PirsFragment.graphq
 import { Pirs_PirFragment$data } from './__generated__/Pirs_PirFragment.graphql';
 import PirCreation from './pir_form/PirCreation';
 import PirCriteriaDisplay from './PirCriteriaDisplay';
+import PirCriteriaNames from './PirCriteriaNames';
 import { useFormatter } from '../../../components/i18n';
 import useConnectedDocumentModifier from '../../../utils/hooks/useConnectedDocumentModifier';
 import { emptyFilterGroup, useBuildEntityTypeBasedFilterContext } from '../../../utils/filters/filtersUtils';
@@ -34,7 +35,7 @@ import FilterIconButton from '../../../components/FilterIconButton';
 import type { Theme } from '../../../components/Theme';
 import Security from '../../../utils/Security';
 import { PIRAPI_PIRUPDATE } from '../../../utils/hooks/useGranted';
-import { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
+import { pirCriteriaToFilterGroups } from './pir-criteria-utils';
 
 const pirFragment = graphql`
   fragment Pirs_PirFragment on Pir {
@@ -51,8 +52,10 @@ const pirFragment = graphql`
     }
     pir_filters
     pir_criteria {
-      weight
-      filters
+      name
+      rules {
+        filters
+      }
     }
   }
 `;
@@ -188,8 +191,11 @@ const Pirs = () => {
       id: 'criteria',
       label: 'Criteria',
       percentWidth: 33,
-      render: ({ pir_criteria }: Pirs_PirFragment$data) => {
-        const criteria: FilterGroup[] = pir_criteria.map((c) => JSON.parse(c.filters));
+      render: ({ pir_type, pir_criteria }: Pirs_PirFragment$data) => {
+        if (pir_type === 'THREAT_CUSTOM') {
+          return <PirCriteriaNames names={pir_criteria.map(({ name }) => name)} />;
+        }
+        const criteria = pirCriteriaToFilterGroups(pir_criteria);
         return <PirCriteriaDisplay criteria={criteria} size="small" />;
       },
     },

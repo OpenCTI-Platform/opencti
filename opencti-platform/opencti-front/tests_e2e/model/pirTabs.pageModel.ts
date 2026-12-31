@@ -7,8 +7,8 @@ export default class PirTabsPage {
     return this.page.getByRole('tab', { name: 'Overview' }).click();
   }
 
-  goToThreatsTab() {
-    return this.page.getByRole('tab', { name: 'Threats' }).click();
+  goToEntitiesTab() {
+    return this.page.getByRole('tab', { name: 'Entities' }).click();
   }
 
   goToAnalysesTab() {
