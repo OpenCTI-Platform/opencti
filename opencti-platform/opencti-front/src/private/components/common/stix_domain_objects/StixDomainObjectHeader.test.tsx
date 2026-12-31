@@ -6,6 +6,7 @@ import StixDomainObjectHeader from './StixDomainObjectHeader';
 
 const mocks = vi.hoisted(() => ({
   commitMutation: vi.fn(),
+  fileExportProps: vi.fn(),
   enforceReferences: false,
   granted: true,
   overflow: false,
@@ -67,7 +68,10 @@ vi.mock('../stix_core_objects/StixCoreObjectSharingList', () => ({ default: () =
 vi.mock('../stix_core_objects/StixCoreObjectQuickSubscription', () => ({ default: () => null }));
 vi.mock('../stix_core_objects/StixCoreObjectFileExport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../stix_core_objects/StixCoreObjectFileExport')>()),
-  default: () => null,
+  default: (props: Record<string, unknown>) => {
+    mocks.fileExportProps(props);
+    return null;
+  },
 }));
 vi.mock('../stix_core_objects/StixCoreObjectFileExportButton', () => ({ default: () => null }));
 vi.mock('../stix_core_objects/StixCoreObjectEnrichment', () => ({ default: () => null }));
@@ -221,5 +225,43 @@ describe('RFC-OCTI-0013/TST-005 StixDomainObjectHeader change type', () => {
     renderWithChangeType(true);
 
     expect(screen.queryByRole('menuitem', { name: 'Change type' })).not.toBeInTheDocument();
+  });
+});
+
+describe('StixDomainObjectHeader file export', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.granted = true;
+  });
+
+  it('passes the entity title as scoName to StixCoreObjectFileExport', () => {
+    renderHeader();
+
+    expect(mocks.fileExportProps).toHaveBeenCalledWith(expect.objectContaining({
+      scoId: 'intrusion-set-1',
+      scoName: 'APT 1',
+      scoEntityType: 'Intrusion-Set',
+    }));
+  });
+
+  it('passes representative.main as scoName when name is absent', () => {
+    testRender(
+      <StixDomainObjectHeader
+        stixDomainObject={{
+          id: 'vuln-1',
+          entity_type: 'Vulnerability',
+          representative: { main: 'CVE-2026-0001' },
+          currentUserAccessRight: 'admin',
+        }}
+        entityType="Vulnerability"
+        DeleteComponent={() => null}
+      />,
+    );
+
+    expect(mocks.fileExportProps).toHaveBeenCalledWith(expect.objectContaining({
+      scoId: 'vuln-1',
+      scoName: 'CVE-2026-0001',
+      scoEntityType: 'Vulnerability',
+    }));
   });
 });
