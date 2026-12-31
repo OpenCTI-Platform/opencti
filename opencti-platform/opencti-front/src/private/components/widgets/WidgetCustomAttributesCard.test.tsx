@@ -71,3 +71,18 @@ describe('WidgetCustomAttributesCard open vocabularies', () => {
     expect(screen.getByText('-')).toBeInTheDocument();
   });
 });
+
+describe('WidgetCustomAttributesCard dates', () => {
+  const date = '2026-12-31T10:47:10.046Z';
+
+  it.each(['Indicator', 'Report', 'Malware', 'IPv4-Addr'])('formats the platform creation date of a %s', (entityType) => {
+    renderCard(entityType, 'created_at', date);
+    expect(screen.getByText(/2026/)).toBeInTheDocument();
+    expect(screen.queryByText(date)).not.toBeInTheDocument();
+  });
+
+  it('formats a platform creation date column saved before it had an attributeType', () => {
+    renderCard('Report', 'created_at', date, { attribute: 'created_at', label: 'Platform creation date' });
+    expect(screen.queryByText(date)).not.toBeInTheDocument();
+  });
+});
