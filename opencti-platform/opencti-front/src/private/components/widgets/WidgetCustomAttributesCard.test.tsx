@@ -86,3 +86,24 @@ describe('WidgetCustomAttributesCard dates', () => {
     expect(screen.queryByText(date)).not.toBeInTheDocument();
   });
 });
+
+describe('WidgetCustomAttributesCard original dates', () => {
+  // Relay reads observable_value as undefined on an entity that is not an observable
+  const data = {
+    id: 'entity-id',
+    entity_type: 'Report',
+    observable_value: undefined,
+    created: '2020-06-15T12:00:00.000Z',
+    modified: '2021-06-15T12:00:00.000Z',
+    created_at: '2026-06-15T12:00:00.000Z',
+    updated_at: '2027-06-15T12:00:00.000Z',
+  } as unknown as StixCoreObject;
+
+  it.each([
+    ['created', /2020/],
+    ['modified', /2021/],
+  ])('shows the %s date of the entity, not the platform one', (attribute, year) => {
+    testRender(<WidgetCustomAttributesCard column={columnOf('Report', attribute)} data={data} />);
+    expect(screen.getByText(year)).toBeInTheDocument();
+  });
+});

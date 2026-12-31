@@ -238,7 +238,8 @@ const renderAttributeValue = (
     );
   }
   const entityType = data.entity_type ?? '';
-  const isSCO = 'observable_value' in data;
+  // Relay sets the fields of unmatched fragments to undefined: the key alone does not tell an observable apart
+  const isSCO = isString((data as { observable_value?: unknown }).observable_value);
   const specificRenderer
     = entityTypeRenderers[entityType]?.[attribute]
       ?? (isSCO ? entityTypeRenderers['Stix-Cyber-Observable']?.[attribute] : undefined);
