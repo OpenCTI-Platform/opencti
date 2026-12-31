@@ -296,8 +296,9 @@ export async function handleWebhookNotification(configurationString: string | un
   const httpClientOptions: GetHttpClient = { responseType: 'json', headers: headersObject, timeout: WEBHOOK_TIMEOUT, feature: 'Webhook' };
   const httpClient = getHttpClient(httpClientOptions);
 
+  // The URL as validated: the client appends the params to the raw string, where a trailing space would end up in the path.
   // Notifiers saved before the verb enum was fixed can hold ' DELETE'
-  await httpClient.call({ url, method: verb.trim(), params: paramsObject, data: webhookPayload });
+  await httpClient.call({ url: new URL(url).href, method: verb.trim(), params: paramsObject, data: webhookPayload });
 }
 
 export const internalProcessNotification = async (
