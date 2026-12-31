@@ -23,6 +23,14 @@ describe('ItemOpenVocab chip', () => {
     expect(relayEnv.mock.getAllOperations()).toHaveLength(0);
   });
 
+  it('renders the plain chip without sending a vocabulary query when it has no type', () => {
+    const { relayEnv } = testRender(
+      <ItemOpenVocab displayMode="chip" value="IPv4-Addr" />,
+    );
+    expect(screen.getByText('IPv4-Addr')).toBeInTheDocument();
+    expect(relayEnv.mock.getAllOperations()).toHaveLength(0);
+  });
+
   it('queries the vocabulary of a known category', () => {
     const { relayEnv } = testRender(
       <ItemOpenVocab displayMode="chip" type="threat_actor_individual_sophistication_ov" value="expert" />,

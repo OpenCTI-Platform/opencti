@@ -203,7 +203,7 @@ const customAttributesTypeColumns: Record<string, WidgetColumn[]> = {
   'Threat-Actor-Individual': [
     { attribute: 'first_seen', label: 'First seen', attributeType: 'date' },
     { attribute: 'last_seen', label: 'Last seen', attributeType: 'date' },
-    { attribute: 'sophistication', label: 'Sophistication' },
+    { attribute: 'sophistication', label: 'Sophistication', attributeType: 'open_vocab' },
     { attribute: 'resource_level', label: 'Resource level', attributeType: 'open_vocab' },
     { attribute: 'primary_motivation', label: 'Primary motivation', attributeType: 'open_vocab' },
     { attribute: 'secondary_motivations', label: 'Secondary motivations', attributeType: 'text_list' },
@@ -224,7 +224,7 @@ const customAttributesTypeColumns: Record<string, WidgetColumn[]> = {
   'Threat-Actor-Group': [
     { attribute: 'first_seen', label: 'First seen', attributeType: 'date' },
     { attribute: 'last_seen', label: 'Last seen', attributeType: 'date' },
-    { attribute: 'sophistication', label: 'Sophistication' },
+    { attribute: 'sophistication', label: 'Sophistication', attributeType: 'open_vocab' },
     { attribute: 'resource_level', label: 'Resource level', attributeType: 'open_vocab' },
     { attribute: 'primary_motivation', label: 'Primary motivation', attributeType: 'open_vocab' },
     { attribute: 'secondary_motivations', label: 'Secondary motivations', attributeType: 'text_list' },
