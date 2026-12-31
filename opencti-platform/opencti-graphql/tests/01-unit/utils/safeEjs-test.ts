@@ -3,7 +3,6 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import ejs from 'ejs';
 import { safeRender as safeRenderClient } from '../../../src/utils/safeEjs.client';
-import { customEscapeFunction } from '../../../src/utils/safeEjs.worker';
 import { shutdownSafeEjsPool } from '../../../src/utils/safeEjs.pool';
 import NotificationTool from '../../../src/utils/NotificationTool';
 import conf from '../../../src/config/conf';
@@ -756,13 +755,13 @@ describe('check safeRender on real files', () => {
     async ({ name }) => {
       const templateFile = `${testFilePath.substring(0, testFilePath.lastIndexOf('.'))}.${name}`;
       const template = await fs.readFile(templateFile, 'utf8');
-      const escape = name.includes('.json') ? customEscapeFunction : undefined;
+      const escapeAs = name.includes('.json') ? 'json' : undefined;
       // Some templates embed a live `new Date()`/timestamp. Freeze the clock so both renders
       // below see the exact same instant, avoiding a flaky 1-second drift across the second boundary.
       vi.useFakeTimers();
       vi.setSystemTime(new Date());
       try {
-        const safeRendered = await safeRender(template, data, { useNotificationTool: true, escape });
+        const safeRendered = await safeRender(template, data, { useNotificationTool: true, escapeAs });
         const tool = new NotificationTool();
         const octi = { markdownToHtml: (markdownText?: string) => tool.markdownToHtml(markdownText) };
         const unsafeRendered = ejs.render(template, { ...data, octi });

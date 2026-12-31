@@ -8,15 +8,12 @@ import { KeyboardArrowRightOutlined } from '@mui/icons-material';
 import Skeleton from '@mui/material/Skeleton';
 import { Link } from 'react-router';
 import { ListItemButton } from '@mui/material';
-import { styled } from '@mui/material/styles';
 import inject18n from '../../../../components/i18n';
 import { groupsSearchQuery } from '../Groups';
 import { QueryRenderer } from '../../../../relay/environment';
 import useSensitiveModifications from '../../../../utils/hooks/useSensitiveModifications';
 import DangerZoneChip from '../../common/danger_zone/DangerZoneChip';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 const RoleLineComponent = ({ ftd, dataColumns, node }) => {
   const { isSensitive } = useSensitiveModifications('roles', node.standard_id);
@@ -39,7 +36,7 @@ const RoleLineComponent = ({ ftd, dataColumns, node }) => {
                 gap: '8px',
               }}
             >
-              <span>{node.name}</span>
+              {node.name}
               { isSensitive && <DangerZoneChip /> }
             </BodyItem>
             <QueryRenderer

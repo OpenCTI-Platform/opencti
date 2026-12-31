@@ -1,5 +1,4 @@
 import { graphql, useFragment } from 'react-relay';
-import { styled } from '@mui/material/styles';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import ListItem from '@mui/material/ListItem';
@@ -21,9 +20,7 @@ import { HandleAddFilter } from '../../../../utils/hooks/useLocalStorage';
 import ItemEntityType from '../../../../components/ItemEntityType';
 import { EMPTY_VALUE } from '../../../../utils/String';
 import { Checkbox } from '@filigran/design-system';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 const stixNestedRefRelationshipCreationFromEntityLineFragment = graphql`
   fragment StixNestedRefRelationshipCreationFromEntityLine_node on StixCoreObject {

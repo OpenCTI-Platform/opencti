@@ -143,6 +143,13 @@ throw __error;
 }
 })`;
 
+// Templates cannot load modules. V8 refuses an escaped keyword but accepts it in names and strings, so compiling a copy is enough to tell them apart.
+const assertNoModuleImports = (frame: string) => {
+  if (frame.includes('import')) {
+    new vm.Script(frame.replaceAll('import', 'impor\\u0074'));
+  }
+};
+
 // Reports the syntax errors of a program before it is wrapped
 const createProgramParser = () => {
   const context = vm.createContext(Object.create(null));
@@ -175,6 +182,40 @@ const toHostError = (error: unknown, restoreError?: RestoreError): Error => {
   return hostError;
 };
 
+// Runs a compiled program and settles with primitives only. The conversions happen in the sandbox:
+// the host never reads, converts or awaits a value made by a template.
+const PROGRAM_RUNNER = `(() => {
+  const text = String;
+  const read = (error, key) => {
+    try {
+      const value = error[key];
+      return value === undefined || value === null ? undefined : text(value);
+    } catch { return undefined; }
+  };
+  const report = (error, fail) => {
+    let message = read(error, 'message');
+    if (message === undefined) {
+      try { message = text(error); } catch { message = ''; }
+    }
+    fail(read(error, 'name'), message, read(error, 'stack'));
+  };
+  return {
+    sync: (render, data, escape, include, template, done, fail) => {
+      let result;
+      try { result = text(render(data, escape, include, template)); } catch (error) { report(error, fail); return; }
+      done(result);
+    },
+    async: async (render, data, escape, include, template, done, fail) => {
+      let result;
+      try { result = text(await render(data, escape, include, template)); } catch (error) { report(error, fail); return; }
+      done(result);
+    },
+  };
+})()`;
+
+type Settle = (render: CompiledProgram, data: Data, escape: unknown, include: unknown, template: string,
+  done: (result: string) => void, fail: (name?: string, message?: string, stack?: string) => void) => unknown;
+
 export const createEjsSandbox = (sandboxOptions?: { restoreError?: RestoreError }): EjsSandbox => {
   // Templates run in a context with a null-prototype global object
   const context = vm.createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false } });
@@ -183,6 +224,7 @@ export const createEjsSandbox = (sandboxOptions?: { restoreError?: RestoreError 
   const restoreError = sandboxOptions?.restoreError;
   // Built outside the program, whose `var` declarations are hoisted over its whole frame
   const createScope = vm.runInContext('(data) => Object.assign(Object.create(null), data)', context) as (data: Data) => Data;
+  const runner = vm.runInContext(PROGRAM_RUNNER, context) as { sync: Settle; async: Settle };
   const parseProgram = createProgramParser();
   return {
     // The globals handed to a template must be the sandbox's own, never the host's.
@@ -200,29 +242,32 @@ export const createEjsSandbox = (sandboxOptions?: { restoreError?: RestoreError 
     compile: (program, isAsync) => {
       try {
         parseProgram(program, isAsync);
-        return vm.runInContext(programFrame(program, isAsync), context) as CompiledProgram;
+        const frame = programFrame(program, isAsync);
+        assertNoModuleImports(frame);
+        return vm.runInContext(frame, context) as CompiledProgram;
       } catch (error) {
         throw toHostError(error, restoreError);
       }
     },
     run: (render, data, { template, include, async: isAsync = false, escape }) => {
-      // Coerce the output to a primitive string inside the sandbox: a template can return a thenable,
-      // and handing it to a host await/.then/.catch would pass it a host-realm callback (its `.call`
-      // then exposes the shared Function prototype). String() only invokes the value's own toString,
-      // never a callback. A real async render goes through the sandbox's own promise.
-      const asString = (result: unknown): string => (typeof result === 'string' ? result : String(result));
-      try {
-        const rendered = render(createScope(data), escape ?? ejsInSandbox.escapeXML, include, template);
-        if (isAsync) {
-          // The .catch covers both a rejected render and a sandbox error thrown while stringifying.
-          return Promise.resolve(rendered).then((result) => asString(result)).catch((error: unknown) => {
-            throw toHostError(error, restoreError);
-          });
-        }
-        return asString(rendered);
-      } catch (error) {
-        throw toHostError(error, restoreError);
+      const scope = createScope(data);
+      const escapeFn = escape ?? ejsInSandbox.escapeXML;
+      if (isAsync) {
+        return new Promise<string>((resolve, reject) => {
+          runner.async(render, scope, escapeFn, include, template, resolve, (name, message, stack) => reject(toHostError({ name, message, stack }, restoreError)));
+        });
       }
+      let output = '';
+      let failure: Error | undefined;
+      runner.sync(render, scope, escapeFn, include, template, (result) => {
+        output = result;
+      }, (name, message, stack) => {
+        failure = toHostError({ name, message, stack }, restoreError);
+      });
+      if (failure) {
+        throw failure;
+      }
+      return output;
     },
   };
 };

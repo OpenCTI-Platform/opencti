@@ -70,7 +70,7 @@ const ItemOpenVocab: FunctionComponent<ItemOpenVocabProps> = ({
   value,
   small = true,
   hideEmpty = true,
-  displayMode = 'span',
+  displayMode = 'chip',
   humanLabel = false,
   icon,
 }) => {

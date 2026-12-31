@@ -60,6 +60,7 @@ import {
   postAgentMessageStream,
   getLegacyChatbotProxy,
   postChatbotMessageApprove,
+  postChatbotMessageCancel,
   getChatbotPendingApprovals,
   getChatbotConversationEvents,
   getChatbotPrompts,
@@ -689,6 +690,7 @@ const createApp = async (app, schema) => {
   app.delete(`${basePath}/chatbot/sessions/:conversationId`, deleteChatbotSession);
   app.post(`${basePath}/chatbot/messages`, postChatbotMessage);
   app.post(`${basePath}/chatbot/messages/steer`, postChatbotMessageSteer);
+  app.post(`${basePath}/chatbot/messages/cancel`, postChatbotMessageCancel);
   // Human-in-the-loop tool approval: the decision channel back into a turn
   // paused mid-answer, and the recovery read a reloaded page uses to get the
   // prompt (and the `tool_call_id`s a decision must name) back.

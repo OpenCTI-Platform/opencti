@@ -6,7 +6,6 @@ import ListItemText from '@mui/material/ListItemText';
 import { MoreVert } from '@mui/icons-material';
 import { AccessPoint } from 'mdi-material-ui';
 import Skeleton from '@mui/material/Skeleton';
-import { styled } from '@mui/material/styles';
 import { IngestionTaxiiLine_node$key } from '@components/data/ingestionTaxii/__generated__/IngestionTaxiiLine_node.graphql';
 import { IngestionTaxiiLinesPaginationQuery$variables } from '@components/data/ingestionTaxii/__generated__/IngestionTaxiiLinesPaginationQuery.graphql';
 import IngestionTaxiiPopover from './IngestionTaxiiPopover';
@@ -18,9 +17,7 @@ import ItemCopy from '../../../../components/ItemCopy';
 import { DataColumns } from '../../../../components/list_lines';
 import { HandleAddFilter } from '../../../../utils/hooks/useLocalStorage';
 import { EMPTY_VALUE } from '../../../../utils/String';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 interface IngestionTaxiiLineProps {
   node: IngestionTaxiiLine_node$key;

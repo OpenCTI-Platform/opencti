@@ -1,11 +1,9 @@
-import { styled } from '@mui/material/styles';
 import { graphql, useFragment } from 'react-relay';
-import React, { FunctionComponent, ReactNode, useState } from 'react';
+import React, { FunctionComponent, useState } from 'react';
 import ListItem from '@mui/material/ListItem';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Skeleton from '@mui/material/Skeleton';
-import Tooltip from '@mui/material/Tooltip';
 import { MoreVert } from '@mui/icons-material';
 import IngestionCsvPopover from '@components/data/ingestionCsv/IngestionCsvPopover';
 import { IngestionCsvLinesPaginationQuery$variables } from '@components/data/ingestionCsv/__generated__/IngestionCsvLinesPaginationQuery.graphql';
@@ -18,9 +16,7 @@ import { INGESTION_SETINGESTIONS } from '../../../../utils/hooks/useGranted';
 import Security from '../../../../utils/Security';
 import { HandleAddFilter } from '../../../../utils/hooks/useLocalStorage';
 import { EMPTY_VALUE } from '../../../../utils/String';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 interface IngestionCsvLineProps {
   node: IngestionCsvLine_node$key;
@@ -39,25 +35,6 @@ const ingestionCsvLineFragment = graphql`
     last_execution_date
   }
 `;
-
-interface CellProps {
-  width: number | string | undefined;
-  children: ReactNode;
-  withTooltip?: boolean;
-}
-const Cell = ({ width, children, withTooltip = true }: CellProps) => {
-  return withTooltip ? (
-    <Tooltip title={children}>
-      <BodyItem style={{ width }}>
-        {children}
-      </BodyItem>
-    </Tooltip>
-  ) : (
-    <BodyItem style={{ width }}>
-      {children}
-    </BodyItem>
-  );
-};
 
 export const IngestionCsvLineComponent: FunctionComponent<IngestionCsvLineProps> = ({
   dataColumns,
@@ -88,24 +65,24 @@ export const IngestionCsvLineComponent: FunctionComponent<IngestionCsvLineProps>
       <ListItemText
         primary={(
           <div>
-            <Cell width={dataColumns.name.width}>
+            <BodyItem style={{ width: dataColumns.name.width }}>
               {data.name}
-            </Cell>
-            <Cell width={dataColumns.uri.width}>
+            </BodyItem>
+            <BodyItem style={{ width: dataColumns.uri.width }}>
               {data.uri}
-            </Cell>
-            <Cell width={dataColumns.ingestion_running.width} withTooltip={false}>
+            </BodyItem>
+            <BodyItem style={{ width: dataColumns.ingestion_running.width }}>
               <ItemBoolean
                 label={data.ingestion_running ? t_i18n('Active') : t_i18n('Inactive')}
                 status={!!data.ingestion_running}
               />
-            </Cell>
-            <Cell width={dataColumns.last_execution_date.width}>
+            </BodyItem>
+            <BodyItem style={{ width: dataColumns.last_execution_date.width }}>
               {ftdt(data.last_execution_date, 'long') || EMPTY_VALUE}
-            </Cell>
-            <Cell width={dataColumns.current_state_hash.width}>
+            </BodyItem>
+            <BodyItem style={{ width: dataColumns.current_state_hash.width }}>
               {stateHash}
-            </Cell>
+            </BodyItem>
           </div>
         )}
       />

@@ -1168,8 +1168,8 @@ export type ParticipantWithOrgIds = Participant & Creator & {
 };
 
 export enum FilterMembersMode {
-  RESTRICT = 'restrict', // remove restricted users
-  EXCLUDE = 'exclude', // replace restricted users by a user named 'RESTRICTED'
+  RESTRICT = 'restrict', // replace restricted users by a user named 'Restricted'
+  EXCLUDE = 'exclude', // remove restricted users
 }
 
 /**

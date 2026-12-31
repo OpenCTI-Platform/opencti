@@ -90,7 +90,7 @@ type Indicator implements BasicObject & StixObject & StixCoreObject & StixDomain
   objectMarking: [MarkingDefinition!]
   objectOrganization: [Organization!]
   objectLabel: [Label!]
-  externalReferences(first: Int, after: ID): ExternalReferenceConnection
+  externalReferences(first: Int, after: ID, search: String): ExternalReferenceConnection
   containersNumber: Number
   containers(first: Int, entityTypes: [String!]): ContainerConnection
   reports(first: Int): ReportConnection

@@ -4,16 +4,13 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import { graphql, useFragment } from 'react-relay';
 import Skeleton from '@mui/material/Skeleton';
-import { styled } from '@mui/material/styles';
 import { DataColumns } from '../../../../components/list_lines';
 import { CaseTemplateTasksLine_node$key } from './__generated__/CaseTemplateTasksLine_node.graphql';
 import ItemIcon from '../../../../components/ItemIcon';
 import { CaseTemplateTasksLinesPaginationQuery$data } from './__generated__/CaseTemplateTasksLinesPaginationQuery.graphql';
 import CaseTemplateTasksPopover from './CaseTemplateTasksPopover';
 import { Checkbox } from '@filigran/design-system';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 export const CaseTemplateTasksLineFragment = graphql`
   fragment CaseTemplateTasksLine_node on TaskTemplate {

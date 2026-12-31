@@ -423,6 +423,8 @@ const buildCreatorUser = (user: CreatorSourceUser | undefined) => {
     description: user.description,
     standard_id: user.id,
     [RELATION_PARTICIPATE_TO]: user[RELATION_PARTICIPATE_TO],
+    // Service accounts stay visible whatever their organization, see filterMembersUsersWithUsersOrgs
+    user_service_account: user.user_service_account,
   };
 };
 export const batchCreator = async (context: AuthContext, user: AuthUser, userIds: string[]) => {

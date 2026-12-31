@@ -1,6 +1,6 @@
 import { afterAll, describe, it, expect } from 'vitest';
 import gql from 'graphql-tag';
-import { ADMIN_USER, testContext, USER_PARTICIPATE } from '../../utils/testQuery';
+import { ADMIN_USER, testContext, USER_EDITOR, USER_PARTICIPATE } from '../../utils/testQuery';
 import { queryAsAdmin, queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUserIsExpectedForbidden, queryAsUserWithSuccess } from '../../utils/testQueryHelper';
 import { elLoadById } from '../../../src/database/engine';
 import { MEMBER_ACCESS_ALL } from '../../../src/utils/access';
@@ -54,6 +54,7 @@ const CREATE_SAVED_FILTER_MUTATION = gql`
       name
       authorizedMembers {
         id
+        member_id
         name
         entity_type
         access_right
@@ -150,6 +151,79 @@ describe('Saved Filter Resolver', () => {
         query: DELETE_SAVED_FILTER_MUTATION,
         variables: { id: result.data.savedFilterAdd.id },
       });
+    });
+  });
+
+  describe('sharing without the "share filters" capability', () => {
+    const shareWithAll = { id: MEMBER_ACCESS_ALL, access_right: 'view' };
+    let ownFilterId: string = '';
+    let patchedFilterId: string = '';
+
+    afterAll(async () => {
+      if (ownFilterId) await queryAsAdmin({ query: DELETE_SAVED_FILTER_MUTATION, variables: { id: ownFilterId } });
+      if (patchedFilterId) await queryAsAdmin({ query: DELETE_SAVED_FILTER_MUTATION, variables: { id: patchedFilterId } });
+    });
+
+    it('should ignore authorized members given on creation', async () => {
+      const result = await queryAsUserWithSuccess(USER_PARTICIPATE, {
+        query: CREATE_SAVED_FILTER_MUTATION,
+        variables: {
+          input: { name: 'shared on creation', filters: JSON.stringify(newFilter), scope: 'Incident', authorized_members: [{ ...shareWithAll, access_right: 'admin' }] },
+        },
+      });
+      ownFilterId = result.data.savedFilterAdd.id;
+      const { authorizedMembers } = result.data.savedFilterAdd;
+      expect(authorizedMembers.length).toEqual(1);
+      expect(authorizedMembers[0].name).toEqual(USER_PARTICIPATE.email);
+    });
+
+    it('should not allow the creator to share the filter by patching restricted_members', async () => {
+      const created = await queryAsUserWithSuccess(USER_PARTICIPATE, {
+        query: CREATE_SAVED_FILTER_MUTATION,
+        variables: { input: { name: 'patched members', filters: JSON.stringify(newFilter), scope: 'Incident' } },
+      });
+      patchedFilterId = created.data.savedFilterAdd.id;
+      const selfId = created.data.savedFilterAdd.authorizedMembers[0].member_id;
+
+      await queryAsUserIsExpectedForbidden(USER_PARTICIPATE, {
+        query: EDIT_SAVED_FILTER_MUTATION,
+        variables: {
+          id: patchedFilterId,
+          input: [{ key: 'restricted_members', value: [{ id: selfId, access_right: 'admin' }, shareWithAll] }],
+        },
+      });
+
+      const creatorList = await queryAsUserWithSuccess(USER_PARTICIPATE, { query: GET_SAVED_FILTERS_QUERY, variables: {} });
+      const filter = creatorList.data.savedFilters.edges.find((e: any) => e.node.id === patchedFilterId);
+      expect(filter.node.authorizedMembers.length).toEqual(1);
+      expect(filter.node.authorizedMembers[0].name).toEqual(USER_PARTICIPATE.email);
+      expect(filter.node.authorizedMembers[0].access_right).toEqual('admin');
+
+      const otherList = await queryAsUserWithSuccess(USER_EDITOR, { query: GET_SAVED_FILTERS_QUERY, variables: {} });
+      expect(otherList.data.savedFilters.edges.some((e: any) => e.node.id === patchedFilterId)).toBeFalsy();
+    });
+
+    it.each(['authorized_members', 'creator_id'])('should not allow the creator to patch %s', async (key) => {
+      await queryAsUserIsExpectedForbidden(USER_PARTICIPATE, {
+        query: EDIT_SAVED_FILTER_MUTATION,
+        variables: { id: ownFilterId, input: [{ key, value: [shareWithAll] }] },
+      });
+    });
+
+    it('should not allow patching restricted_members even with all rights', async () => {
+      await queryAsAdminWithError(
+        { query: EDIT_SAVED_FILTER_MUTATION, variables: { id: ownFilterId, input: [{ key: 'restricted_members', value: [shareWithAll] }] } },
+        'These saved filter attributes cannot be updated',
+        'FORBIDDEN_ACCESS',
+      );
+    });
+
+    it('should still allow the creator to rename the filter', async () => {
+      const result = await queryAsUserWithSuccess(USER_PARTICIPATE, {
+        query: EDIT_SAVED_FILTER_MUTATION,
+        variables: { id: ownFilterId, input: [{ key: 'name', value: ['renamed by creator'] }] },
+      });
+      expect(result.data.savedFilterFieldPatch.name).toEqual('renamed by creator');
     });
   });
 

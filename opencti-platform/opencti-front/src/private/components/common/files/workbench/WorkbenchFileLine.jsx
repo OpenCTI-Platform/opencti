@@ -12,28 +12,18 @@ import { Link } from 'react-router';
 import Slide from '@mui/material/Slide';
 import { Chip } from '@filigran/design-system';
 import { ListItemButton } from '@mui/material';
-import { styled, useTheme } from '@mui/material/styles';
+import { useTheme } from '@mui/material/styles';
 import ListItem from '@mui/material/ListItem';
 import { WorkbenchFileLineDeleteMutation, workbenchLineFragment } from '../../../data/import/ImportWorkbenchesContent';
 import FileWork from '../FileWork';
 import { useFormatter } from '../../../../../components/i18n';
 import { APP_BASE_PATH, commitMutation, MESSAGING$ } from '../../../../../relay/environment';
-import { toB64 } from '../../../../../utils/String';
+import { emptyFilled, toB64 } from '../../../../../utils/String';
 import useAuth from '../../../../../utils/hooks/useAuth';
 import ItemMarkings from '../../../../../components/ItemMarkings';
 import DeleteDialog from '../../../../../components/DeleteDialog';
 import useDeletion from '../../../../../utils/hooks/useDeletion';
-import FieldOrEmpty from '../../../../../components/FieldOrEmpty';
-import { bodyItemStyle } from '../../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
-
-// `text-overflow` never reaches bare text in a flex container; it only ellipsises a real child.
-const BodyItemText = styled('span')({
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-});
+import BodyItem from '../../../../../components/list_lines/BodyItem';
 
 const inlineStyles = {
   name: {
@@ -170,13 +160,11 @@ const WorkbenchFileLineComponent = ({ file, dense, directDownload, nested }) => 
             primary={(
               <>
                 <BodyItem style={inlineStyles.name}>
-                  <BodyItemText>{file.name.replace('.json', '')}</BodyItemText>
+                  {file.name.replace('.json', '')}
                 </BodyItem>
-                <FieldOrEmpty source={file.metaData.creator?.name}>
-                  <BodyItem style={inlineStyles.creator_name}>
-                    <BodyItemText>{file.metaData.creator?.name}</BodyItemText>
-                  </BodyItem>
-                </FieldOrEmpty>
+                <BodyItem style={inlineStyles.creator_name}>
+                  {emptyFilled(file.metaData.creator?.name)}
+                </BodyItem>
                 <BodyItem style={inlineStyles.labels}>
                   {file.metaData.labels_text ? file.metaData.labels_text.split(';').map((label, index) => (
                     <Chip
@@ -190,7 +178,7 @@ const WorkbenchFileLineComponent = ({ file, dense, directDownload, nested }) => 
                   <ItemMarkings variant="inList" markingDefinitions={fileMarkings} limit={1} />
                 </BodyItem>
                 <BodyItem style={inlineStyles.lastModified}>
-                  <BodyItemText>{ftdt(file.lastModified)}</BodyItemText>
+                  {ftdt(file.lastModified)}
                 </BodyItem>
               </>
             )}

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as cacheModule from '../../../src/database/cache';
 import { mappingProcess } from '../../../src/parser/csv-mapper';
-import jsonMappingExecution from '../../../src/parser/json-mapper';
+import prepareJsonMapper from '../../../src/parser/json-mapper';
 import { CsvMapperRepresentationType, type CsvMapperParsed } from '../../../src/modules/internal/csvMapper/csvMapper-types';
 import { type JsonMapperParsed, JsonMapperRepresentationType } from '../../../src/modules/internal/jsonMapper/jsonMapper-types';
 import { ENTITY_TYPE_CUSTOM_FIELD_DEFINITION } from '../../../src/modules/customField/custom-field-types';
@@ -65,7 +65,7 @@ describe('Mappers with custom fields', () => {
         ],
       }],
     };
-    const objects = await jsonMappingExecution(testContext, ADMIN_USER, '[{ "name": "Case from json", "score": 7 }]', mapper as JsonMapperParsed);
+    const objects = await prepareJsonMapper(mapper as JsonMapperParsed)(testContext, ADMIN_USER, '[{ "name": "Case from json", "score": 7 }]');
     const caseIncident = objects.find((o: any) => o.name === 'Case from json') as any;
     expect(caseIncident.extensions[STIX_EXT_OCTI].x_opencti_cf_score).toEqual(7);
   });

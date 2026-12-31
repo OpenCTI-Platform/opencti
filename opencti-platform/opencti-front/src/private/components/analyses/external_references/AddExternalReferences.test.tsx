@@ -12,6 +12,19 @@ import testRender, { createMockUserContext } from '../../../../utils/tests/test-
 import StixCoreObjectExternalReferences from './StixCoreObjectExternalReferences';
 import { ExternalReferenceCreationMutation$data } from './__generated__/ExternalReferenceCreationMutation.graphql';
 
+// The search input needs the chatbot context of the application: a plain field stands for it
+vi.mock('../../../../components/SearchInput', () => ({
+  default: ({ onSubmit, keyword }: { onSubmit: (value: string) => void; keyword?: string }) => (
+    <input
+      aria-label="Search"
+      defaultValue={keyword}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') onSubmit(event.currentTarget.value);
+      }}
+    />
+  ),
+}));
+
 const ENTITY_ID = 'malware--test';
 // The panel loads the first 7 of the 20 references of the entity
 const PANEL_TOTAL = 20;

@@ -7,13 +7,10 @@ import { KeyboardArrowRightOutlined, MoreVertOutlined } from '@mui/icons-materia
 import { Link } from 'react-router';
 import { graphql, useFragment } from 'react-relay';
 import { ListItemButton } from '@mui/material';
-import { styled } from '@mui/material/styles';
 import { DataColumns } from '../../../../components/list_lines';
 import { useFormatter } from '../../../../components/i18n';
 import { SettingsOrganizationLine_node$key } from './__generated__/SettingsOrganizationLine_node.graphql';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 interface SettingsOrganizationLineProps {
   node: SettingsOrganizationLine_node$key;

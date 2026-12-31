@@ -99,6 +99,7 @@ const Indicator: React.FC<IndicatorProps> = ({
           <SimpleStixObjectOrStixRelationshipStixCoreRelationships
             stixObjectOrStixRelationshipId={indicator.id}
             stixObjectOrStixRelationshipLink={`/dashboard/observations/indicators/${indicator.id}/knowledge`}
+            hasAllRelationshipsTab={false}
           />
         </Grid>
         <Grid size={6}>

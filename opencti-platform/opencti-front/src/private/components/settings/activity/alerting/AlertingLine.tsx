@@ -20,11 +20,9 @@ import { EMPTY_VALUE } from '../../../../../utils/String';
 import { HandleAddFilter } from '../../../../../utils/hooks/useLocalStorage';
 import Tag from '@common/tag/Tag';
 import NotifierChips from '@components/profile/triggers/NotifierChips';
-import { styled, useTheme } from '@mui/material/styles';
+import { useTheme } from '@mui/material/styles';
 import { Stack } from '@mui/material';
-import { bodyItemStyle } from '../../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../../components/list_lines/BodyItem';
 
 interface AlertingLineProps {
   node: AlertingLine_node$key;
