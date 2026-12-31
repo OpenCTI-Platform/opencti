@@ -116,6 +116,11 @@ export const PIR_SCORE_SUBFILTER = 'score';
 export const LAST_PIR_SCORE_DATE_SUBFILTER = 'date';
 export const PIR_IDS_SUBFILTER = 'pir_ids';
 
+// for coverage information (has-covered relationships, security coverage results)
+export const COVERAGE_INFORMATION_FILTER = 'coverage_information';
+export const COVERAGE_NAME_SUBFILTER = 'coverage_name';
+export const COVERAGE_SCORE_SUBFILTER = 'coverage_score';
+
 // for Custom Fields (nested filter on custom_field_values)
 export const CUSTOM_FIELD_NAME_SUBFILTER = 'field_name';
 export const CUSTOM_FIELD_INT_VALUE_SUBFILTER = 'int_value';

@@ -166,6 +166,30 @@ describe('CompositeNestedFilterEditor (generic nested filter keys)', () => {
     expect(operators[0]).toHaveTextContent('Empty');
   });
 
+  // has changed / has not changed are offered in the select of the first sub-filter, but apply to the whole list
+  it('explains that has changed applies to the whole list, not to the first sub-filter', () => {
+    renderEditor(buildFilter('has_changed'), true);
+    expect(screen.getByText('Matches when any entry of the Coverage score list changes')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Coverage name')).toBeNull();
+    expect(screen.queryByLabelText('Score')).toBeNull();
+  });
+
+  it('explains that has not changed applies to the whole list', () => {
+    renderEditor(buildFilter('not_has_changed'), true);
+    expect(screen.getByText('Matches when no entry of the Coverage score list changes')).toBeInTheDocument();
+  });
+
+  it('explains it as well in a filter-group row, where the operator is in its own column', () => {
+    renderEditor(buildFilter('has_changed'));
+    expect(screen.queryByLabelText('Operator')).toBeNull();
+    expect(screen.getByText('Matches when any entry of the Coverage score list changes')).toBeInTheDocument();
+  });
+
+  it.each(['eq', 'nil'])('adds no explanation with the %s operator', (operator) => {
+    renderEditor(buildFilter(operator), true);
+    expect(screen.queryByText(/entry of the Coverage score list/)).toBeNull();
+  });
+
   it('does not commit the other sub-filter as the value of a score that does not exist yet', async () => {
     const { user } = renderEditor(buildFilter('eq'), true);
     const score = screen.getByLabelText('Score');
