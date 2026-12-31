@@ -10058,10 +10058,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"async-lock@npm:1.5.0":
-  version: 1.5.0
-  resolution: "async-lock@npm:1.5.0"
-  checksum: 10c0/e45d2dbddbbe3776dc49f1642565d1febbcf61d774478a2c72bf30d5790d856128b736b1426469004ee354417038c0344c980a8fbe4ca8c51909c2c1018e725a
+"async-lock@npm:1.6.0":
+  version: 1.6.0
+  resolution: "async-lock@npm:1.6.0"
+  checksum: 10c0/a4b53a7a5b9e27083aad56a1c6ee92d597ceeb084dadd7b2946893813b065559677d5bd089772409ce6a7890dd6e02a29608defc57661e704a0f532aae158380
   languageName: node
   linkType: hard
 
@@ -13055,12 +13055,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eventsource@npm:5.1.8":
-  version: 5.1.8
-  resolution: "eventsource@npm:5.1.8"
+"eventsource@npm:5.1.9":
+  version: 5.1.9
+  resolution: "eventsource@npm:5.1.9"
   dependencies:
     eventsource-parser: "npm:^4.1.4"
-  checksum: 10c0/3bd960eb89d8928f00e68e7b28d1b68faa8c3142b97d42b9dee4494d064acf1eef83237b66f84ad5b6551bf53df8fd87141f4b051dff875b4aee81852ed88516
+  checksum: 10c0/47ae43d1ff8931e9041860f0a298a7219f4438f52977fde6a77a7d96ae44803f12f0f25f404f2260b35fad95fbc83680694fdda68ea145a101c9e5b2f442e47a
   languageName: node
   linkType: hard
 
@@ -14681,13 +14681,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"html-react-parser@npm:6.1.14":
-  version: 6.1.14
-  resolution: "html-react-parser@npm:6.1.14"
+"html-react-parser@npm:6.1.15":
+  version: 6.1.15
+  resolution: "html-react-parser@npm:6.1.15"
   dependencies:
     domhandler: "npm:6.0.1"
     html-dom-parser: "npm:8.1.0"
-    react-property: "npm:2.1.1"
+    react-property: "npm:2.1.2"
     style-to-js: "npm:2.0.2"
   peerDependencies:
     "@types/react": 0.14 || 15 || 16 || 17 || 18 || 19
@@ -14695,7 +14695,7 @@ __metadata:
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/a5849facbfe2cd6ccc904f476d334c3b53b77a73795754fe5bed05dff20bbe95ff35bf5f6ba9bf595df118644c6bbb198f5399f650a86184bb50ecf50e7da1cf
+  checksum: 10c0/9fd9a195f41b3e5c604e145e0d6eacb55349e52b0ac91a95988b4bd9db96674c8671d24abae317e9325ce1763768bab6b1f2d737461f2659fc665beaad8eb0a4
   languageName: node
   linkType: hard
 
@@ -14713,10 +14713,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"html-to-pdfmake@npm:2.6.2":
-  version: 2.6.2
-  resolution: "html-to-pdfmake@npm:2.6.2"
-  checksum: 10c0/33f8222b196572ad7ba0a374bc78c0678839cdf49dcdf4329c339601dd7a3196016a18777059aedf6b0ed4af047519b151c9a1d529438940ce8f06fda41e10a0
+"html-to-pdfmake@npm:2.6.3":
+  version: 2.6.3
+  resolution: "html-to-pdfmake@npm:2.6.3"
+  checksum: 10c0/1f07b6c84445d5e49843511ecab17896fdc38969d9d68b42cc5892897f3c6907b16127c9213aa7436ea7fd262f304b09d7d155eb79505606b77d710312fd02cf
   languageName: node
   linkType: hard
 
@@ -18003,10 +18003,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"node-forge@npm:1.4.5":
-  version: 1.4.5
-  resolution: "node-forge@npm:1.4.5"
-  checksum: 10c0/aaa5fd994f1f576b300a51cae025a05a2e6af0ba7d9222c2e81e9ca17fb51cd055dde5f9cdd06275512f737370cf41efcac3d4848aafca491793aa7f80ac66f3
+"node-forge@npm:1.5.0":
+  version: 1.5.0
+  resolution: "node-forge@npm:1.5.0"
+  checksum: 10c0/bdde87875077b7c970de1c460446a2b0658818ee6e8da98de1dc249c6ee897eb5c9784918e2e506e629765976bfd526f541a90fdd571adcd9998d6a91473285d
   languageName: node
   linkType: hard
 
@@ -18682,9 +18682,9 @@ __metadata:
     graphiql: "npm:6.1.2"
     graphql: "npm:17.1.0"
     graphql-ws: "npm:6.5.0"
-    html-react-parser: "npm:6.1.14"
+    html-react-parser: "npm:6.1.15"
     html-to-image: "npm:1.11.13"
-    html-to-pdfmake: "npm:2.6.2"
+    html-to-pdfmake: "npm:2.6.3"
     i18n-auto-translation: "npm:2.2.3"
     invert-color: "npm:3.0.0"
     ipaddr.js: "npm:2.5.0"
@@ -18730,7 +18730,7 @@ __metadata:
     react-syntax-highlighter: "npm:16.1.2"
     react-transition-group: "npm:4.4.5"
     react-virtualized: "npm:10.0.2"
-    react-virtualized-auto-sizer: "npm:2.0.4"
+    react-virtualized-auto-sizer: "npm:2.0.5"
     react-wordcloud: "npm:1.2.7"
     reactflow: "npm:11.11.4"
     recharts: "npm:3.11.3"
@@ -18834,7 +18834,7 @@ __metadata:
     antlr4: "npm:4.13.2"
     archiver: "npm:8.0.0"
     archiver-zip-encrypted: "npm:2.0.0"
-    async-lock: "npm:1.5.0"
+    async-lock: "npm:1.6.0"
     aws-sdk-v3-proxy: "npm:2.2.0"
     bcryptjs: "npm:3.0.3"
     bluebird: "npm:3.7.2"
@@ -18858,7 +18858,7 @@ __metadata:
     eslint-import-resolver-typescript: "npm:4.4.6"
     eslint-plugin-import: "npm:2.32.0"
     eslint-plugin-import-newlines: "npm:2.1.0"
-    eventsource: "npm:5.1.8"
+    eventsource: "npm:5.1.9"
     eventsource-parser: "npm:4.1.4"
     express: "npm:5.3.0"
     express-rate-limit: "npm:8.7.6"
@@ -18899,7 +18899,7 @@ __metadata:
     nconf: "npm:0.13.0"
     node-calls-python: "npm:1.13.0"
     node-fetch: "npm:3.3.2"
-    node-forge: "npm:1.4.5"
+    node-forge: "npm:1.5.0"
     node-gyp-build: "npm:4.8.4"
     nodemailer: "npm:10.6.11"
     openai: "npm:7.82.1"
@@ -18916,7 +18916,7 @@ __metadata:
     proxy-addr: "npm:2.0.8"
     python-shell: "npm:5.0.0"
     ramda: "npm:0.33.0"
-    rate-limiter-flexible: "npm:11.9.0"
+    rate-limiter-flexible: "npm:11.10.0"
     re2: "npm:1.28.0"
     sanitize-html: "npm:2.19.0"
     semver: "npm:7.8.6"
@@ -20243,10 +20243,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"rate-limiter-flexible@npm:11.9.0":
-  version: 11.9.0
-  resolution: "rate-limiter-flexible@npm:11.9.0"
-  checksum: 10c0/936248286a8b556aa49d99fe2f373521b006732f4e4473562879073924e9133d6b6c0e81a8f37c489a9bc4fcd894bc311b8c984e832ef441dd37df67b6587a1f
+"rate-limiter-flexible@npm:11.10.0":
+  version: 11.10.0
+  resolution: "rate-limiter-flexible@npm:11.10.0"
+  checksum: 10c0/ccdbba818cf2b3e64b627108e9a70d9cbc54a69398ec8634851f050132d84cc2ffa4681150b80922d55616214f7bed1fead0c1971f2b04ff995980d277281fe0
   languageName: node
   linkType: hard
 
@@ -20580,10 +20580,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-property@npm:2.1.1":
-  version: 2.1.1
-  resolution: "react-property@npm:2.1.1"
-  checksum: 10c0/98c0bda17b742007b679b05245701be70a7ab45fb38ed9517fcddbd8816e96a7e50175dae18e6a4ceefe1bfafb1bc47603a70008467339e47564043a936c6207
+"react-property@npm:2.1.2":
+  version: 2.1.2
+  resolution: "react-property@npm:2.1.2"
+  checksum: 10c0/5a532fde1b95561c9d0f76ce5a953de0e883879a23b1d22730c593ba4eb5f0e9346c38b48979752324814fe7df0e113cc7adb84290120f3918dab5e656b9878b
   languageName: node
   linkType: hard
 
@@ -20782,13 +20782,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-virtualized-auto-sizer@npm:2.0.4":
-  version: 2.0.4
-  resolution: "react-virtualized-auto-sizer@npm:2.0.4"
+"react-virtualized-auto-sizer@npm:2.0.5":
+  version: 2.0.5
+  resolution: "react-virtualized-auto-sizer@npm:2.0.5"
   peerDependencies:
     react: ^18.0.0 || ^19.0.0
     react-dom: ^18.0.0 || ^19.0.0
-  checksum: 10c0/ad6b2e416914268e3da9c1007c87bf899d218874758dc75983941536a5757ca21162bb9c30d898e5d1838fa82f81da35ccde4d17e6f94d83dc7c08716c7ce7fb
+  checksum: 10c0/c329c44f895cbbd60d867306f8885e4de831bc7f5c9c35b63718e24da1c44d4c2969b867aed454e5e98ff8bb07b1c844a09b72631dac83ab2152a77a9872e712
   languageName: node
   linkType: hard
 
@@ -21714,10 +21714,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"seroval@npm:1.9.10":
-  version: 1.9.10
-  resolution: "seroval@npm:1.9.10"
-  checksum: 10c0/b6c3dca14fd61a139ab925a453ec15a2ed67c27e4724c1cebf8e27d81a89cadae84f49cfb1830e533b4f9e2b2ac5cf9fbf1ab5d9865a0141a23ec41d0ae1d7ff
+"seroval@npm:1.9.11":
+  version: 1.9.11
+  resolution: "seroval@npm:1.9.11"
+  checksum: 10c0/6343c9e9d0ef1c5ac58216a3a400f17b2646a9cc058246feb19b16b223f1b319d495f1abdcb05e9929c8e5c8b479ebd7d8729a5d24d12aa611a3ce4fd9dc8ba2
   languageName: node
   linkType: hard
 
