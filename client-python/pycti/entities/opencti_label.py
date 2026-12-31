@@ -3,6 +3,7 @@
 import json
 import uuid
 
+from cachetools import TTLCache
 from stix2.canonicalization.Canonicalize import canonicalize
 
 
@@ -22,6 +23,8 @@ class Label:
         :type opencti: OpenCTIApiClient
         """
         self.opencti = opencti
+        # Scope SETTINGS_SETLABELS refusals to the active applicant and draft context.
+        self._creation_refusals = TTLCache(maxsize=1000, ttl=300)
         self.properties = """
             id
             value
@@ -232,6 +235,17 @@ class Label:
             self.opencti.app_logger.error("[opencti_label] Missing parameters: value")
             return None
 
+    def _creation_refusal_key(self):
+        applicant_id = None
+        draft_id = None
+        for header_name, header_value in self.opencti.request_headers.items():
+            lowered = header_name.lower()
+            if lowered == "opencti-applicant-id":
+                applicant_id = header_value or None
+            elif lowered == "opencti-draft-id":
+                draft_id = header_value or None
+        return (applicant_id, draft_id)
+
     def read_or_create_unchecked(self, **kwargs):
         """Read or create a Label.
 
@@ -250,12 +264,20 @@ class Label:
                 "filterGroups": [],
             }
         )
-        if label is None:
-            try:
-                return self.create(**kwargs)
-            except ValueError:
-                return None
-        return label
+        if label is not None:
+            return label
+
+        refusal_key = self._creation_refusal_key()
+        if refusal_key in self._creation_refusals:
+            return None
+
+        try:
+            return self.create(**kwargs)
+        except ValueError as error:
+            detail = error.args[0] if error.args else None
+            if isinstance(detail, dict) and detail.get("name") == "FORBIDDEN_ACCESS":
+                self._creation_refusals[refusal_key] = True
+            return None
 
     def update_field(self, **kwargs):
         """Update a Label object field.
