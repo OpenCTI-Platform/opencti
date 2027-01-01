@@ -549,6 +549,7 @@ const StixDomainObjectHeader = (props) => {
             <Security needs={[KNOWLEDGE_KNGETEXPORT_KNASKEXPORT]}>
               <StixCoreObjectFileExport
                 scoId={stixDomainObject.id}
+                scoName={title}
                 scoEntityType={entityType}
                 OpenFormComponent={StixCoreObjectFileExportButton}
                 onExportCompleted={handleExportCompleted}
