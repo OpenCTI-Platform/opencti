@@ -14803,14 +14803,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"https-proxy-agent@npm:9.1.1":
-  version: 9.1.1
-  resolution: "https-proxy-agent@npm:9.1.1"
+"https-proxy-agent@npm:9.1.2":
+  version: 9.1.2
+  resolution: "https-proxy-agent@npm:9.1.2"
   dependencies:
     agent-base: "npm:9.0.1"
     debug: "npm:^4.3.4"
     proxy-agent-negotiate: "npm:1.1.1"
-  checksum: 10c0/042dd26fbc51d3eb84c09201e92e4480d6f97a9e70aa0a29947fccb17a0f3569b486a07f5e434f99fe929e1b57d09f289f58ac67482919a387809419c61d4627
+  checksum: 10c0/0f2e8467ea2c5fbd8e63f3cf5ae7cbaf3f6dd1daff611365e0b16e90a23309de6c45426aea34f4964d109ec719dd597ba1bf33d4683c7b2a0e8c382c85b623db
   languageName: node
   linkType: hard
 
@@ -18880,7 +18880,7 @@ __metadata:
     graphql-ws: "npm:6.5.0"
     helmet: "npm:9.0.0"
     http-proxy-agent: "npm:9.1.1"
-    https-proxy-agent: "npm:9.1.1"
+    https-proxy-agent: "npm:9.1.2"
     ioredis: "npm:6.2.0"
     ipaddr.js: "npm:2.5.0"
     jiti: "npm:2.7.0"
