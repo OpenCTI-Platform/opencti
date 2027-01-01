@@ -1683,9 +1683,9 @@ const WorkbenchFileContentComponent = ({
   };
   const sortHeader = (field, label, isSortable) => {
     const sortComponent = orderAsc ? (
-      <ArrowDropDown sx={sortIconSx} />
-    ) : (
       <ArrowDropUp sx={sortIconSx} />
+    ) : (
+      <ArrowDropDown sx={sortIconSx} />
     );
     if (isSortable) {
       return (
@@ -1713,9 +1713,9 @@ const WorkbenchFileContentComponent = ({
   };
   const sortHeaderContainer = (field, label, isSortable) => {
     const sortComponent = containerOrderAsc ? (
-      <ArrowDropDown sx={sortIconSx} />
-    ) : (
       <ArrowDropUp sx={sortIconSx} />
+    ) : (
+      <ArrowDropDown sx={sortIconSx} />
     );
     if (isSortable) {
       return (
