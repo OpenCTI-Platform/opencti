@@ -1,8 +1,15 @@
 import { expect, it } from 'vitest';
 import '../../../src/modules/index';
-import { buildLocalMustFilter, elGenerateFullTextSearchShould, isSearchingRelationships, specialElasticCharsEscape } from '../../../src/database/engine-query-builder';
+import {
+  buildFieldForQuery,
+  buildLocalMustFilter,
+  elGenerateFullTextSearchShould,
+  isSearchingRelationships,
+  specialElasticCharsEscape,
+} from '../../../src/database/engine-query-builder';
 import { isNotEmptyField } from '../../../src/database/utils';
-import { adaptFilterToIdsFilterKey } from '../../../src/utils/filtering/filtering-completeSpecialFilterKeys';
+import { adaptFilterToIdsFilterKey, completeSpecialFilterKeys } from '../../../src/utils/filtering/filtering-completeSpecialFilterKeys';
+import { BULK_SEARCH_KEYWORDS_FILTER, BULK_SEARCH_KEYWORDS_FILTER_KEYS } from '../../../src/utils/filtering/filtering-constants';
 import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CYBER_OBSERVABLE_RELATIONSHIP, ABSTRACT_STIX_META_RELATIONSHIP } from '../../../src/schema/general';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organization/organization-types';
 import { RELATION_RELATED_TO } from '../../../src/schema/stixCoreRelationship';
@@ -113,6 +120,22 @@ it('should buildLocalMustFilter build query from ids filter with terms', () => {
       minimum_should_match: 1 },
   };
   expect(query).toEqual(expectedQuery);
+});
+
+it('should build a bounded set of terms queries for bulk search keywords', async () => {
+  const values = Array.from({ length: 750 }, (_, index) => `bulk-search-value-${index}`);
+  const completedFilters = await completeSpecialFilterKeys(null, null, {
+    mode: 'and',
+    filters: [{ key: BULK_SEARCH_KEYWORDS_FILTER, values }],
+    filterGroups: [],
+  });
+  const query = buildLocalMustFilter(completedFilters.filters[0]);
+
+  expect(query.bool.should).toHaveLength(BULK_SEARCH_KEYWORDS_FILTER_KEYS.length);
+  expect(query.bool.should.map((clause) => Object.keys(clause.terms)[0]))
+    .toEqual(BULK_SEARCH_KEYWORDS_FILTER_KEYS.map(buildFieldForQuery));
+  expect(query.bool.should.map((clause) => Object.values(clause.terms)[0]))
+    .toEqual(BULK_SEARCH_KEYWORDS_FILTER_KEYS.map(() => values));
 });
 
 it('should include source_name in search fields for external reference lookup', () => {

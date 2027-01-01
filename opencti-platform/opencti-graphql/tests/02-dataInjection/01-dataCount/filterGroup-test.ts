@@ -2748,6 +2748,24 @@ describe('Complex filters combinations for elastic queries', () => {
       } });
     expect(queryResult.data?.globalSearch.edges.length).toEqual(2); // one country with 'France' name + 1 observable with 'azerty' value
   });
+
+  it('should handle large bulk search keyword lists', async () => {
+    const values = Array.from({ length: 750 }, (_, index) => `bulk-search-regression-${index}-not-an-entity`);
+    const queryResult = await queryAsAdmin({ query: LIST_QUERY,
+      variables: {
+        first: 25,
+        filters: {
+          mode: 'and',
+          filters: [{
+            key: BULK_SEARCH_KEYWORDS_FILTER,
+            values,
+          }],
+          filterGroups: [],
+        },
+      } });
+
+    expect(queryResult.data?.globalSearch.edges).toHaveLength(0);
+  });
 });
 
 describe('Complex filters regarding of for elastic queries', () => {
