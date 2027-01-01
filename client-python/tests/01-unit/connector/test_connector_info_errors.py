@@ -420,3 +420,21 @@ def test_sent_errors_count_a_repeated_code_once_against_the_limit():
         "REPEATED",
         "DISTINCT",
     ]
+
+
+def test_sent_errors_keep_the_most_critical_report_of_a_repeated_code():
+    info = ConnectorInfo()
+    info.add_error("api.timeout", "fatal timeout", 50)
+    info.add_error("api.timeout", "retried timeout", 30)
+    assert info.all_details["errors"] == [
+        {"code": "api.timeout", "message": "fatal timeout", "criticity": 50},
+    ]
+
+
+def test_sent_errors_keep_the_last_report_of_a_repeated_code_on_tie():
+    info = ConnectorInfo()
+    info.add_error("api.timeout", "first", 40)
+    info.add_error("api.timeout", "second", 40)
+    assert info.all_details["errors"] == [
+        {"code": "api.timeout", "message": "second", "criticity": 40},
+    ]
