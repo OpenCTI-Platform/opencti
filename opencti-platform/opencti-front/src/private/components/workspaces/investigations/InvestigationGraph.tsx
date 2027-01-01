@@ -20,6 +20,7 @@ import { OctiGraphPositions } from '../../../../components/graph/graph.types';
 import { GraphProvider, useGraphContext } from '../../../../components/graph/GraphContext';
 import GraphToolbar, { GraphToolbarProps } from '../../../../components/graph/GraphToolbar';
 import { deserializeObjectB64, serializeObjectB64 } from '../../../../utils/object';
+import { getTotalToLoad } from '../../../../components/graph/utils/graphUtils';
 import useGraphInteractions from '../../../../components/graph/utils/useGraphInteractions';
 import usePreloadedPaginationFragment from '../../../../utils/hooks/usePreloadedPaginationFragment';
 import useDebounceCallback from '../../../../utils/hooks/useDebounceCallback';
@@ -725,7 +726,7 @@ const InvestigationGraphLoader = ({
     >
       <InvestigationGraphComponent
         currentData={dataLoaded}
-        totalData={workspace?.objects?.pageInfo.globalCount ?? 1}
+        totalData={getTotalToLoad(workspace?.objects, hasMore())}
         {...otherProps}
       />
     </GraphProvider>
