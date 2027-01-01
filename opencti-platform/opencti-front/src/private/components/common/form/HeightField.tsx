@@ -131,8 +131,24 @@ export const HeightFieldEdit: FunctionComponent<HeightFieldEditProps> = ({
                     size="md"
                     id="deleteHeight"
                     aria-label="Delete"
-                    style={{ position: 'absolute', right: -10, bottom: 0 }}
-                    icon={<DeleteOutlined sx={{ fontSize: 20 }} />}
+                    onClick={() => {
+                      arrayHelpers.remove(index);
+                      commitMutation({
+                        ...defaultCommitMutation,
+                        mutation: individualHeightMutation,
+                        variables: {
+                          id,
+                          input: {
+                            key: 'height',
+                            object_path: `/height/${height.index}`,
+                            value: [],
+                            operation: 'remove',
+                          },
+                        },
+                      });
+                    }}
+                    style={{ position: 'absolute', right: -10, bottom: 4 }}
+                    icon={<DeleteOutlined sx={{ fontSize: 24 }} />}
                   />
                 </div>
               );
