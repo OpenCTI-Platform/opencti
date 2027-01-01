@@ -2,7 +2,7 @@ import { renderToString } from 'react-dom/server';
 import { compiler } from 'markdown-to-jsx';
 import htmlToPdfmake from 'html-to-pdfmake';
 import pdfMake from 'pdfmake/build/pdfmake';
-import { Content, ImageDefinition, TDocumentDefinitions } from 'pdfmake/interfaces';
+import { Content, TDocumentDefinitions } from 'pdfmake/interfaces';
 import { FintelDesign } from '@components/common/form/FintelDesignField';
 import { APP_BASE_PATH } from '../../relay/environment';
 import { capitalizeWords } from '../String';
@@ -132,10 +132,14 @@ const resolvePdfImageUrl = (rawUrl: string, baseUrl: string) => {
   return `${baseUrl}/${rawUrl.replace(/^\/+/, '')}`;
 };
 
+// The images of a document, as pdfmake types them. The helpers below return the same type as their input,
+// because the values can be any of its members (binary content included), not only strings or image definitions.
+type PdfMakeImages = NonNullable<TDocumentDefinitions['images']>;
+
 const normalizePdfMakeImageReferences = (
   images: TDocumentDefinitions['images'],
   baseUrl: string,
-): Record<string, string | ImageDefinition> => {
+): PdfMakeImages => {
   if (!images) return {};
 
   return Object.fromEntries(
@@ -160,7 +164,7 @@ const encodeEmbeddedFileName = (fileName: string): string => {
 export const resolvePdfMakeEmbeddedImages = async (
   images: TDocumentDefinitions['images'],
   resolvedEntityBaseUrl: string,
-): Promise<Record<string, string | ImageDefinition>> => {
+): Promise<PdfMakeImages> => {
   if (!images) return {};
 
   const entries = await Promise.all(

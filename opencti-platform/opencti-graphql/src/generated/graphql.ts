@@ -41,6 +41,7 @@ import type { BasicStoreEntityDraftWorkspace } from '../modules/draftWorkspace/d
 import type { BasicStoreEntityExclusionList } from '../modules/exclusionList/exclusionList-types';
 import type { BasicStoreEntityFintelTemplate } from '../modules/fintelTemplate/fintelTemplate-types';
 import type { BasicStoreEntitySavedFilter } from '../modules/savedFilter/savedFilter-types';
+import type { BasicStoreEntityDataTableView, DataTableAttributeValueSource } from '../modules/dataTableView/dataTableView-types';
 import type { BasicStoreEntityFintelDesign } from '../modules/fintelDesign/fintelDesign-types';
 import type { BasicStoreEntityPir } from '../modules/pir/pir-types';
 import type { BasicStoreEntitySecurityPlatform } from '../modules/securityPlatform/securityPlatform-types';
@@ -158,7 +159,9 @@ export type AiPromptExportFilesArgs = {
 
 
 export type AiPromptExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -404,7 +407,9 @@ export type AdministrativeAreaExportFilesArgs = {
 
 
 export type AdministrativeAreaExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -775,7 +780,9 @@ export type ArtifactExportFilesArgs = {
 
 
 export type ArtifactExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -1051,7 +1058,9 @@ export type AttackPatternExportFilesArgs = {
 
 
 export type AttackPatternExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -1627,7 +1636,9 @@ export type AutonomousSystemExportFilesArgs = {
 
 
 export type AutonomousSystemExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -1810,6 +1821,7 @@ export enum BackgroundTaskActionType {
   Delete = 'DELETE',
   Enrichment = 'ENRICHMENT',
   EnrollPlaybook = 'ENROLL_PLAYBOOK',
+  LabelMerge = 'LABEL_MERGE',
   Merge = 'MERGE',
   Promote = 'PROMOTE',
   Remove = 'REMOVE',
@@ -1990,7 +2002,9 @@ export type BankAccountExportFilesArgs = {
 
 
 export type BankAccountExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -2266,7 +2280,9 @@ export type CampaignExportFilesArgs = {
 
 
 export type CampaignExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -2678,7 +2694,9 @@ export type CaseExportFilesArgs = {
 
 
 export type CaseExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -2952,7 +2970,9 @@ export type CaseIncidentExportFilesArgs = {
 
 
 export type CaseIncidentExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -3284,7 +3304,9 @@ export type CaseRfiExportFilesArgs = {
 
 
 export type CaseRfiExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -3613,7 +3635,9 @@ export type CaseRftExportFilesArgs = {
 
 
 export type CaseRftExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -4051,7 +4075,9 @@ export type ChannelExportFilesArgs = {
 
 
 export type ChannelExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -4358,7 +4384,9 @@ export type CityExportFilesArgs = {
 
 
 export type CityExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -4864,6 +4892,7 @@ export enum ConfigPresetImportSessionStatus {
 export type ConfigPresetImportType = {
   __typename?: 'ConfigPresetImportType';
   conflictsCount: Scalars['Int']['output'];
+  defaultMode: ConfigImportMode;
   description: Scalars['String']['output'];
   group: ConfigPresetExportableGroup;
   incompatibleCount: Scalars['Int']['output'];
@@ -5207,7 +5236,9 @@ export type ContainerContainersArgs = {
 
 
 export type ContainerExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -5536,7 +5567,9 @@ export type CountryExportFilesArgs = {
 
 
 export type CountryExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -5844,7 +5877,9 @@ export type CourseOfActionExportFilesArgs = {
 
 
 export type CourseOfActionExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -6172,7 +6207,9 @@ export type CredentialExportFilesArgs = {
 
 
 export type CredentialExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -6388,7 +6425,9 @@ export type CryptocurrencyWalletExportFilesArgs = {
 
 
 export type CryptocurrencyWalletExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -6601,7 +6640,9 @@ export type CryptographicKeyExportFilesArgs = {
 
 
 export type CryptographicKeyExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -7234,7 +7275,9 @@ export type DataComponentExportFilesArgs = {
 
 
 export type DataComponentExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -7557,7 +7600,9 @@ export type DataSourceExportFilesArgs = {
 
 
 export type DataSourceExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -7750,6 +7795,58 @@ export enum DataSourcesOrdering {
   UpdatedAt = 'updated_at',
   XOpenctiWorkflowId = 'x_opencti_workflow_id'
 }
+
+export type DataTableAttributeDefinition = {
+  __typename?: 'DataTableAttributeDefinition';
+  label?: Maybe<Scalars['String']['output']>;
+  name: Scalars['String']['output'];
+  sortable: Scalars['Boolean']['output'];
+};
+
+export type DataTableAttributeRef = {
+  __typename?: 'DataTableAttributeRef';
+  color?: Maybe<Scalars['String']['output']>;
+  entity_type: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+  ref_id: Scalars['ID']['output'];
+};
+
+export type DataTableAttributeValue = {
+  __typename?: 'DataTableAttributeValue';
+  name: Scalars['String']['output'];
+  refs?: Maybe<Array<DataTableAttributeRef>>;
+  value?: Maybe<Scalars['JSON']['output']>;
+};
+
+export type DataTableRowAttributes = {
+  __typename?: 'DataTableRowAttributes';
+  entity_id: Scalars['ID']['output'];
+  values: Array<DataTableAttributeValue>;
+};
+
+export type DataTableView = BasicObject & InternalObject & {
+  __typename?: 'DataTableView';
+  columns: Scalars['String']['output'];
+  creator_id?: Maybe<Scalars['String']['output']>;
+  entity_type: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  metrics?: Maybe<Array<Maybe<Metric>>>;
+  name: Scalars['String']['output'];
+  order_by?: Maybe<Scalars['String']['output']>;
+  order_mode?: Maybe<Scalars['String']['output']>;
+  parent_types: Array<Scalars['String']['output']>;
+  representative: Representative;
+  scope: Scalars['String']['output'];
+  standard_id: Scalars['String']['output'];
+};
+
+export type DataTableViewAddInput = {
+  columns: Scalars['String']['input'];
+  name: Scalars['String']['input'];
+  order_by?: InputMaybe<Scalars['String']['input']>;
+  order_mode?: InputMaybe<Scalars['String']['input']>;
+  scope: Scalars['String']['input'];
+};
 
 export enum DateFormat {
   Auto = 'auto',
@@ -8063,7 +8160,9 @@ export type DirectoryExportFilesArgs = {
 
 
 export type DirectoryExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -8358,7 +8457,9 @@ export type DomainNameExportFilesArgs = {
 
 
 export type DomainNameExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -8800,7 +8901,9 @@ export type EmailAddrExportFilesArgs = {
 
 
 export type EmailAddrExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -9020,7 +9123,9 @@ export type EmailMessageExportFilesArgs = {
 
 
 export type EmailMessageExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -9241,7 +9346,9 @@ export type EmailMimePartTypeExportFilesArgs = {
 
 
 export type EmailMimePartTypeExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -9423,6 +9530,7 @@ export enum EmailTemplateOrdering {
 
 export type EntitySetting = BasicObject & InternalObject & {
   __typename?: 'EntitySetting';
+  attributesConfigurationExport: Scalars['String']['output'];
   attributesDefinitions: Array<TypeAttribute>;
   attributes_configuration?: Maybe<Scalars['String']['output']>;
   availableSettings: Array<Scalars['String']['output']>;
@@ -9458,6 +9566,13 @@ export type EntitySettingFintelTemplatesArgs = {
   orderBy?: InputMaybe<FintelTemplateOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type EntitySettingAttributesConfigurationImport = {
+  __typename?: 'EntitySettingAttributesConfigurationImport';
+  entitySetting: EntitySetting;
+  reason?: Maybe<Scalars['String']['output']>;
+  status: Scalars['String']['output'];
 };
 
 export type EntitySettingConnection = {
@@ -9570,7 +9685,9 @@ export type EventExportFilesArgs = {
 
 
 export type EventExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -10221,7 +10338,9 @@ export type FeedbackExportFilesArgs = {
 
 
 export type FeedbackExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -10994,7 +11113,9 @@ export type GroupingExportFilesArgs = {
 
 
 export type GroupingExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -11335,7 +11456,9 @@ export type HashedObservableExportFilesArgs = {
 
 
 export type HashedObservableExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -11579,7 +11702,9 @@ export type HostnameExportFilesArgs = {
 
 
 export type HostnameExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -11793,7 +11918,9 @@ export type IccidExportFilesArgs = {
 
 
 export type IccidExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -12004,7 +12131,9 @@ export type ImeiExportFilesArgs = {
 
 
 export type ImeiExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -12215,7 +12344,9 @@ export type ImsiExportFilesArgs = {
 
 
 export type ImsiExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -12426,7 +12557,9 @@ export type IPv4AddrExportFilesArgs = {
 
 
 export type IPv4AddrExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -12642,7 +12775,9 @@ export type IPv6AddrExportFilesArgs = {
 
 
 export type IPv6AddrExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -12879,7 +13014,9 @@ export type IdentityExportFilesArgs = {
 
 
 export type IdentityExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -13211,7 +13348,9 @@ export type IncidentExportFilesArgs = {
 
 
 export type IncidentExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -13595,7 +13734,9 @@ export type IndicatorExportFilesArgs = {
 
 
 export type IndicatorExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -13935,7 +14076,9 @@ export type IndividualExportFilesArgs = {
 
 
 export type IndividualExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -14270,7 +14413,9 @@ export type InfrastructureExportFilesArgs = {
 
 
 export type InfrastructureExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -15168,7 +15313,9 @@ export type IntrusionSetExportFilesArgs = {
 
 
 export type IntrusionSetExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -15701,6 +15848,19 @@ export type LabelEditMutationsFieldPatchArgs = {
   input: Array<InputMaybe<EditInput>>;
 };
 
+export type LabelMergePreview = {
+  __typename?: 'LabelMergePreview';
+  relabelledCount: Scalars['Int']['output'];
+  sources: Array<LabelUsage>;
+  target: LabelUsage;
+};
+
+export type LabelUsage = {
+  __typename?: 'LabelUsage';
+  entitiesCount: Scalars['Int']['output'];
+  label: Label;
+};
+
 export enum LabelsOrdering {
   Score = '_score',
   Color = 'color',
@@ -15799,7 +15959,9 @@ export type LanguageExportFilesArgs = {
 
 
 export type LanguageExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -16058,6 +16220,7 @@ export type ListTask = BackgroundTask & {
   task_expected_number?: Maybe<Scalars['Int']['output']>;
   task_ids?: Maybe<Array<Scalars['ID']['output']>>;
   task_processed_number?: Maybe<Scalars['Int']['output']>;
+  task_resumed_by?: Maybe<Scalars['String']['output']>;
   type?: Maybe<BackgroundTaskType>;
   work?: Maybe<Work>;
 };
@@ -16187,7 +16350,9 @@ export type LocationExportFilesArgs = {
 
 
 export type LocationExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -16537,7 +16702,9 @@ export type MacAddrExportFilesArgs = {
 
 
 export type MacAddrExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -16774,7 +16941,9 @@ export type MalwareExportFilesArgs = {
 
 
 export type MalwareExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -17071,7 +17240,9 @@ export type MalwareAnalysisExportFilesArgs = {
 
 
 export type MalwareAnalysisExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -17560,6 +17731,8 @@ export type MeUser = BasicObject & InternalObject & {
   can_manage_sensitive_config?: Maybe<Scalars['Boolean']['output']>;
   capabilities: Array<Capability>;
   capabilitiesInDraft: Array<Capability>;
+  /** The view that holds the columns of the user in each entity list, as a JSON object keyed by list. */
+  datatable_view_preferences?: Maybe<Scalars['String']['output']>;
   date_format?: Maybe<DateFormat>;
   default_dashboard?: Maybe<Workspace>;
   default_dashboard_preset?: Maybe<Scalars['String']['output']>;
@@ -17702,7 +17875,9 @@ export type MediaContentExportFilesArgs = {
 
 
 export type MediaContentExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -18097,6 +18272,9 @@ export type Mutation = {
   dataSourceFieldPatch?: Maybe<DataSource>;
   dataSourceRelationAdd?: Maybe<StixRefRelationship>;
   dataSourceRelationDelete?: Maybe<DataSource>;
+  dataTableViewAdd?: Maybe<DataTableView>;
+  dataTableViewDelete?: Maybe<Scalars['ID']['output']>;
+  dataTableViewFieldPatch?: Maybe<DataTableView>;
   decayExclusionRuleAdd?: Maybe<DecayExclusionRule>;
   decayExclusionRuleDelete?: Maybe<Scalars['ID']['output']>;
   decayExclusionRuleFieldPatch?: Maybe<DecayExclusionRule>;
@@ -18123,6 +18301,7 @@ export type Mutation = {
   emailTemplateDelete?: Maybe<Scalars['ID']['output']>;
   emailTemplateFieldPatch?: Maybe<EmailTemplate>;
   emailTemplateTestSend?: Maybe<Scalars['Boolean']['output']>;
+  entitySettingAttributesConfigurationImport: EntitySettingAttributesConfigurationImport;
   entitySettingsFieldPatch?: Maybe<Array<Maybe<EntitySetting>>>;
   eventAdd?: Maybe<Event>;
   eventContextClean?: Maybe<Event>;
@@ -18224,6 +18403,7 @@ export type Mutation = {
   killChainPhaseEdit?: Maybe<KillChainPhaseEditMutations>;
   labelAdd?: Maybe<Label>;
   labelEdit?: Maybe<LabelEditMutations>;
+  labelsMerge?: Maybe<ListTask>;
   languageAdd?: Maybe<Language>;
   languageContextClean?: Maybe<Language>;
   languageContextPatch?: Maybe<Language>;
@@ -19188,6 +19368,22 @@ export type MutationDataSourceRelationDeleteArgs = {
 };
 
 
+export type MutationDataTableViewAddArgs = {
+  input: DataTableViewAddInput;
+};
+
+
+export type MutationDataTableViewDeleteArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationDataTableViewFieldPatchArgs = {
+  id: Scalars['ID']['input'];
+  input?: InputMaybe<Array<EditInput>>;
+};
+
+
 export type MutationDecayExclusionRuleAddArgs = {
   input: DecayExclusionRuleAddInput;
 };
@@ -19323,6 +19519,12 @@ export type MutationEmailTemplateFieldPatchArgs = {
 
 export type MutationEmailTemplateTestSendArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationEntitySettingAttributesConfigurationImportArgs = {
+  file: Scalars['Upload']['input'];
+  targetType: Scalars['String']['input'];
 };
 
 
@@ -19871,6 +20073,11 @@ export type MutationLabelAddArgs = {
 
 export type MutationLabelEditArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationLabelsMergeArgs = {
+  ids: Array<Scalars['ID']['input']>;
 };
 
 
@@ -21595,7 +21802,9 @@ export type MutexExportFilesArgs = {
 
 
 export type MutexExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -21832,7 +22041,9 @@ export type NarrativeExportFilesArgs = {
 
 
 export type NarrativeExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -22113,7 +22324,9 @@ export type NetworkTrafficExportFilesArgs = {
 
 
 export type NetworkTrafficExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -22414,7 +22627,9 @@ export type NoteExportFilesArgs = {
 
 
 export type NoteExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -22931,7 +23146,9 @@ export type ObservedDataExportFilesArgs = {
 
 
 export type ObservedDataExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -23330,7 +23547,9 @@ export type OpinionExportFilesArgs = {
 
 
 export type OpinionExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -23723,7 +23942,9 @@ export type OrganizationExportFilesArgs = {
 
 
 export type OrganizationExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -24091,7 +24312,9 @@ export type PaymentCardExportFilesArgs = {
 
 
 export type PaymentCardExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -24308,7 +24531,9 @@ export type PersonaExportFilesArgs = {
 
 
 export type PersonaExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -24522,7 +24747,9 @@ export type PhoneNumberExportFilesArgs = {
 
 
 export type PhoneNumberExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -25137,7 +25364,9 @@ export type PositionExportFilesArgs = {
 
 
 export type PositionExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -25467,7 +25696,9 @@ export type ProcessExportFilesArgs = {
 
 
 export type ProcessExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -25857,6 +26088,9 @@ export type Query = {
   dataSanityOperations: Array<DataSanityOperation>;
   dataSource?: Maybe<DataSource>;
   dataSources?: Maybe<DataSourceConnection>;
+  dataTableAttributeValues: Array<DataTableRowAttributes>;
+  dataTableAttributes: Array<DataTableAttributeDefinition>;
+  dataTableView?: Maybe<DataTableView>;
   decayExclusionRule?: Maybe<DecayExclusionRule>;
   decayExclusionRules?: Maybe<DecayExclusionRuleConnection>;
   decayRule?: Maybe<DecayRule>;
@@ -25967,6 +26201,7 @@ export type Query = {
   killChainPhase?: Maybe<KillChainPhase>;
   killChainPhases?: Maybe<KillChainPhaseConnection>;
   label?: Maybe<Label>;
+  labelMergePreview?: Maybe<LabelMergePreview>;
   labels?: Maybe<LabelConnection>;
   language?: Maybe<Language>;
   languages?: Maybe<LanguageConnection>;
@@ -26127,9 +26362,13 @@ export type Query = {
   stixCyberObservablesNumber?: Maybe<Number>;
   stixCyberObservablesTimeSeries?: Maybe<Array<Maybe<TimeSeries>>>;
   stixDomainObject?: Maybe<StixDomainObject>;
+  stixDomainObjectChangeTypePreview?: Maybe<TypeChangePreview>;
+  stixDomainObjectChangeTypePreviewRelations?: Maybe<StixCoreRelationshipConnection>;
+  stixDomainObjectChangeTypeTargets: Array<Scalars['String']['output']>;
   stixDomainObjects?: Maybe<StixDomainObjectConnection>;
   stixDomainObjectsDistribution?: Maybe<Array<Maybe<Distribution>>>;
   stixDomainObjectsExportFiles?: Maybe<FileConnection>;
+  stixDomainObjectsMergePreview?: Maybe<TypeChangePreview>;
   stixDomainObjectsNumber?: Maybe<Number>;
   stixDomainObjectsTimeSeries?: Maybe<Array<Maybe<TimeSeries>>>;
   stixMetaObject?: Maybe<StixMetaObject>;
@@ -26841,6 +27080,22 @@ export type QueryDataSourcesArgs = {
   orderBy?: InputMaybe<DataSourcesOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryDataTableAttributeValuesArgs = {
+  attributes: Array<Scalars['String']['input']>;
+  ids: Array<Scalars['ID']['input']>;
+};
+
+
+export type QueryDataTableAttributesArgs = {
+  entityType: Scalars['String']['input'];
+};
+
+
+export type QueryDataTableViewArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -27611,6 +27866,11 @@ export type QueryKillChainPhasesArgs = {
 
 export type QueryLabelArgs = {
   id: Scalars['String']['input'];
+};
+
+
+export type QueryLabelMergePreviewArgs = {
+  ids: Array<Scalars['ID']['input']>;
 };
 
 
@@ -28846,6 +29106,27 @@ export type QueryStixDomainObjectArgs = {
 };
 
 
+export type QueryStixDomainObjectChangeTypePreviewArgs = {
+  id: Scalars['String']['input'];
+  newType: Scalars['String']['input'];
+};
+
+
+export type QueryStixDomainObjectChangeTypePreviewRelationsArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  id: Scalars['String']['input'];
+  otherType: Scalars['String']['input'];
+  relationshipType: Scalars['String']['input'];
+  side: TypeChangePreviewSide;
+};
+
+
+export type QueryStixDomainObjectChangeTypeTargetsArgs = {
+  entityType: Scalars['String']['input'];
+};
+
+
 export type QueryStixDomainObjectsArgs = {
   after?: InputMaybe<Scalars['ID']['input']>;
   filters?: InputMaybe<FilterGroup>;
@@ -28877,6 +29158,12 @@ export type QueryStixDomainObjectsDistributionArgs = {
 export type QueryStixDomainObjectsExportFilesArgs = {
   exportContext: ExportContext;
   first?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
+export type QueryStixDomainObjectsMergePreviewArgs = {
+  sourceId: Scalars['String']['input'];
+  survivorId: Scalars['String']['input'];
 };
 
 
@@ -29848,7 +30135,9 @@ export type RegionExportFilesArgs = {
 
 
 export type RegionExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -30202,7 +30491,9 @@ export type ReportExportFilesArgs = {
 
 
 export type ReportExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -30835,7 +31126,9 @@ export type SshKeyExportFilesArgs = {
 
 
 export type SshKeyExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -31202,7 +31495,9 @@ export type SectorExportFilesArgs = {
 
 
 export type SectorExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -31580,7 +31875,9 @@ export type SecurityCoverageExportFilesArgs = {
 
 
 export type SecurityCoverageExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -31910,7 +32207,9 @@ export type SecurityCoverageResultExportFilesArgs = {
 
 
 export type SecurityCoverageResultExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -32221,7 +32520,9 @@ export type SecurityPlatformExportFilesArgs = {
 
 
 export type SecurityPlatformExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -32762,7 +33063,9 @@ export type SoftwareExportFilesArgs = {
 
 
 export type SoftwareExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -33086,7 +33389,9 @@ export type StixCoreObjectExportFilesArgs = {
 
 
 export type StixCoreObjectExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -33481,7 +33786,9 @@ export type StixCoreRelationshipContainersArgs = {
 
 
 export type StixCoreRelationshipExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -33786,7 +34093,9 @@ export type StixCyberObservableExportFilesArgs = {
 
 
 export type StixCyberObservableExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -34105,7 +34414,9 @@ export type StixDomainObjectExportFilesArgs = {
 
 
 export type StixDomainObjectExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -34528,7 +34839,9 @@ export type StixFileExportFilesArgs = {
 
 
 export type StixFileExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -34746,7 +35059,7 @@ export type StixObject = {
   x_opencti_stix_ids?: Maybe<Array<Maybe<Scalars['StixId']['output']>>>;
 };
 
-export type StixObjectOrStixRelationship = AiPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | Directory | DomainName | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Grouping | Hostname | Iccid | Imei | Imsi | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SshKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate;
+export type StixObjectOrStixRelationship = AiPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | DataTableView | Directory | DomainName | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Grouping | Hostname | Iccid | Imei | Imsi | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SshKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate;
 
 export type StixObjectOrStixRelationshipConnection = {
   __typename?: 'StixObjectOrStixRelationshipConnection';
@@ -34760,7 +35073,7 @@ export type StixObjectOrStixRelationshipEdge = {
   node: StixObjectOrStixRelationship;
 };
 
-export type StixObjectOrStixRelationshipOrCreator = AiPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Creator | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | Directory | DomainName | DraftWorkspace | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Group | Grouping | Hostname | Iccid | Imei | Imsi | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SshKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | Status | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | Theme | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vocabulary | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate;
+export type StixObjectOrStixRelationshipOrCreator = AiPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Creator | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | DataTableView | Directory | DomainName | DraftWorkspace | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Group | Grouping | Hostname | Iccid | Imei | Imsi | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SshKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | Status | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | Theme | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vocabulary | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate;
 
 export type StixObjectOrStixRelationshipRefConnection = {
   __typename?: 'StixObjectOrStixRelationshipRefConnection';
@@ -35128,7 +35441,9 @@ export type StixSightingRelationshipContainersArgs = {
 
 
 export type StixSightingRelationshipExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -35800,7 +36115,9 @@ export type SystemExportFilesArgs = {
 
 
 export type SystemExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -36130,7 +36447,9 @@ export type TaskExportFilesArgs = {
 
 
 export type TaskExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -36538,7 +36857,9 @@ export type TextExportFilesArgs = {
 
 
 export type TextExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -36846,7 +37167,9 @@ export type ThreatActorExportFilesArgs = {
 
 
 export type ThreatActorExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -37098,7 +37421,9 @@ export type ThreatActorGroupExportFilesArgs = {
 
 
 export type ThreatActorGroupExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -37435,7 +37760,9 @@ export type ThreatActorIndividualExportFilesArgs = {
 
 
 export type ThreatActorIndividualExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -37838,7 +38165,9 @@ export type ToolExportFilesArgs = {
 
 
 export type ToolExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -38141,7 +38470,9 @@ export type TrackingNumberExportFilesArgs = {
 
 
 export type TrackingNumberExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -38404,6 +38735,88 @@ export type TypeAttribute = {
   upsert: Scalars['Boolean']['output'];
 };
 
+export type TypeChangePreview = {
+  __typename?: 'TypeChangePreview';
+  content: Array<TypeChangePreviewContent>;
+  fields: Array<TypeChangePreviewField>;
+  hasHiddenContent: Scalars['Boolean']['output'];
+  relationGroups: Array<TypeChangePreviewRelationGroup>;
+  relationsSummary: TypeChangePreviewRelationsSummary;
+  sourceId: Scalars['String']['output'];
+  sourceType: Scalars['String']['output'];
+  survivorId?: Maybe<Scalars['String']['output']>;
+  targetType: Scalars['String']['output'];
+};
+
+export type TypeChangePreviewContent = {
+  __typename?: 'TypeChangePreviewContent';
+  count: Scalars['Int']['output'];
+  entityType: Scalars['String']['output'];
+};
+
+export type TypeChangePreviewField = {
+  __typename?: 'TypeChangePreviewField';
+  kind: TypeChangePreviewFieldKind;
+  label: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+  sourceValue?: Maybe<Scalars['String']['output']>;
+  status: TypeChangePreviewFieldStatus;
+  survivorValue?: Maybe<Scalars['String']['output']>;
+  value?: Maybe<Scalars['String']['output']>;
+};
+
+export enum TypeChangePreviewFieldKind {
+  Attribute = 'attribute',
+  Custom = 'custom',
+  Ref = 'ref'
+}
+
+export enum TypeChangePreviewFieldStatus {
+  Kept = 'kept',
+  Merged = 'merged',
+  Note = 'note',
+  Reset = 'reset'
+}
+
+export enum TypeChangePreviewRelationAction {
+  Changed = 'changed',
+  Kept = 'kept',
+  RelatedTo = 'related_to',
+  Removed = 'removed'
+}
+
+export type TypeChangePreviewRelationGroup = {
+  __typename?: 'TypeChangePreviewRelationGroup';
+  action: TypeChangePreviewRelationAction;
+  combined: Scalars['Int']['output'];
+  count: Scalars['Int']['output'];
+  newRelationshipType?: Maybe<Scalars['String']['output']>;
+  otherId?: Maybe<Scalars['String']['output']>;
+  otherType: Scalars['String']['output'];
+  relations?: Maybe<StixCoreRelationshipConnection>;
+  relationshipType: Scalars['String']['output'];
+  side: TypeChangePreviewSide;
+};
+
+
+export type TypeChangePreviewRelationGroupRelationsArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type TypeChangePreviewRelationsSummary = {
+  __typename?: 'TypeChangePreviewRelationsSummary';
+  changed: Scalars['Int']['output'];
+  kept: Scalars['Int']['output'];
+  relatedTo: Scalars['Int']['output'];
+  removed: Scalars['Int']['output'];
+};
+
+export enum TypeChangePreviewSide {
+  From = 'from',
+  To = 'to'
+}
+
 export enum UnitSystem {
   Imperial = 'Imperial',
   Metric = 'Metric',
@@ -38494,7 +38907,9 @@ export type UrlExportFilesArgs = {
 
 
 export type UrlExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -38801,7 +39216,9 @@ export type UserAccountExportFilesArgs = {
 
 
 export type UserAccountExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -39051,7 +39468,9 @@ export type UserAgentExportFilesArgs = {
 
 
 export type UserAgentExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -39746,7 +40165,9 @@ export type VulnerabilityExportFilesArgs = {
 
 
 export type VulnerabilityExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -40177,7 +40598,9 @@ export type WindowsRegistryKeyExportFilesArgs = {
 
 
 export type WindowsRegistryKeyExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -40394,7 +40817,9 @@ export type WindowsRegistryValueTypeExportFilesArgs = {
 
 
 export type WindowsRegistryValueTypeExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -41047,7 +41472,9 @@ export type X509CertificateExportFilesArgs = {
 
 
 export type X509CertificateExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -41455,6 +41882,7 @@ export type ResolversUnionTypes<_RefType extends Record<string, unknown>> = Reso
     | ( BasicStoreEntityCustomView )
     | ( BasicStoreEntityDataComponent )
     | ( BasicStoreEntityDataSource )
+    | ( BasicStoreEntityDataTableView )
     | ( Omit<Directory, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<_RefType['CaseConnection']>, connectors?: Maybe<Array<Maybe<_RefType['Connector']>>>, containers?: Maybe<_RefType['ContainerConnection']>, createdBy?: Maybe<_RefType['Identity']>, createdIndicator?: Maybe<_RefType['Indicator']>, creators?: Maybe<Array<_RefType['Creator']>>, editContext?: Maybe<Array<_RefType['EditUserContext']>>, exportFiles?: Maybe<_RefType['FileConnection']>, externalReferences?: Maybe<_RefType['ExternalReferenceConnection']>, groupings?: Maybe<_RefType['GroupingConnection']>, importFiles?: Maybe<_RefType['FileConnection']>, indicators?: Maybe<_RefType['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<_RefType['Work']>>>, notes?: Maybe<_RefType['NoteConnection']>, objectLabel?: Maybe<Array<_RefType['Label']>>, objectMarking?: Maybe<Array<_RefType['MarkingDefinition']>>, objectOrganization?: Maybe<Array<_RefType['Organization']>>, observedData?: Maybe<_RefType['ObservedDataConnection']>, opinions?: Maybe<_RefType['OpinionConnection']>, pendingFiles?: Maybe<_RefType['FileConnection']>, reports?: Maybe<_RefType['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, stixCoreRelationships?: Maybe<_RefType['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<_RefType['Inference']>>> } )
     | ( Omit<DomainName, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<_RefType['CaseConnection']>, connectors?: Maybe<Array<Maybe<_RefType['Connector']>>>, containers?: Maybe<_RefType['ContainerConnection']>, createdBy?: Maybe<_RefType['Identity']>, createdIndicator?: Maybe<_RefType['Indicator']>, creators?: Maybe<Array<_RefType['Creator']>>, editContext?: Maybe<Array<_RefType['EditUserContext']>>, exportFiles?: Maybe<_RefType['FileConnection']>, externalReferences?: Maybe<_RefType['ExternalReferenceConnection']>, groupings?: Maybe<_RefType['GroupingConnection']>, importFiles?: Maybe<_RefType['FileConnection']>, indicators?: Maybe<_RefType['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<_RefType['Work']>>>, notes?: Maybe<_RefType['NoteConnection']>, objectLabel?: Maybe<Array<_RefType['Label']>>, objectMarking?: Maybe<Array<_RefType['MarkingDefinition']>>, objectOrganization?: Maybe<Array<_RefType['Organization']>>, observedData?: Maybe<_RefType['ObservedDataConnection']>, opinions?: Maybe<_RefType['OpinionConnection']>, pendingFiles?: Maybe<_RefType['FileConnection']>, reports?: Maybe<_RefType['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, stixCoreRelationships?: Maybe<_RefType['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<_RefType['Inference']>>> } )
     | ( Omit<EmailAddr, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<_RefType['CaseConnection']>, connectors?: Maybe<Array<Maybe<_RefType['Connector']>>>, containers?: Maybe<_RefType['ContainerConnection']>, createdBy?: Maybe<_RefType['Identity']>, createdIndicator?: Maybe<_RefType['Indicator']>, creators?: Maybe<Array<_RefType['Creator']>>, editContext?: Maybe<Array<_RefType['EditUserContext']>>, exportFiles?: Maybe<_RefType['FileConnection']>, externalReferences?: Maybe<_RefType['ExternalReferenceConnection']>, groupings?: Maybe<_RefType['GroupingConnection']>, importFiles?: Maybe<_RefType['FileConnection']>, indicators?: Maybe<_RefType['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<_RefType['Work']>>>, notes?: Maybe<_RefType['NoteConnection']>, objectLabel?: Maybe<Array<_RefType['Label']>>, objectMarking?: Maybe<Array<_RefType['MarkingDefinition']>>, objectOrganization?: Maybe<Array<_RefType['Organization']>>, observedData?: Maybe<_RefType['ObservedDataConnection']>, opinions?: Maybe<_RefType['OpinionConnection']>, pendingFiles?: Maybe<_RefType['FileConnection']>, reports?: Maybe<_RefType['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, stixCoreRelationships?: Maybe<_RefType['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<_RefType['Inference']>>> } )
@@ -41552,6 +41980,7 @@ export type ResolversUnionTypes<_RefType extends Record<string, unknown>> = Reso
     | ( BasicStoreEntityCustomView )
     | ( BasicStoreEntityDataComponent )
     | ( BasicStoreEntityDataSource )
+    | ( BasicStoreEntityDataTableView )
     | ( Omit<Directory, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<_RefType['CaseConnection']>, connectors?: Maybe<Array<Maybe<_RefType['Connector']>>>, containers?: Maybe<_RefType['ContainerConnection']>, createdBy?: Maybe<_RefType['Identity']>, createdIndicator?: Maybe<_RefType['Indicator']>, creators?: Maybe<Array<_RefType['Creator']>>, editContext?: Maybe<Array<_RefType['EditUserContext']>>, exportFiles?: Maybe<_RefType['FileConnection']>, externalReferences?: Maybe<_RefType['ExternalReferenceConnection']>, groupings?: Maybe<_RefType['GroupingConnection']>, importFiles?: Maybe<_RefType['FileConnection']>, indicators?: Maybe<_RefType['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<_RefType['Work']>>>, notes?: Maybe<_RefType['NoteConnection']>, objectLabel?: Maybe<Array<_RefType['Label']>>, objectMarking?: Maybe<Array<_RefType['MarkingDefinition']>>, objectOrganization?: Maybe<Array<_RefType['Organization']>>, observedData?: Maybe<_RefType['ObservedDataConnection']>, opinions?: Maybe<_RefType['OpinionConnection']>, pendingFiles?: Maybe<_RefType['FileConnection']>, reports?: Maybe<_RefType['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, stixCoreRelationships?: Maybe<_RefType['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<_RefType['Inference']>>> } )
     | ( Omit<DomainName, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<_RefType['CaseConnection']>, connectors?: Maybe<Array<Maybe<_RefType['Connector']>>>, containers?: Maybe<_RefType['ContainerConnection']>, createdBy?: Maybe<_RefType['Identity']>, createdIndicator?: Maybe<_RefType['Indicator']>, creators?: Maybe<Array<_RefType['Creator']>>, editContext?: Maybe<Array<_RefType['EditUserContext']>>, exportFiles?: Maybe<_RefType['FileConnection']>, externalReferences?: Maybe<_RefType['ExternalReferenceConnection']>, groupings?: Maybe<_RefType['GroupingConnection']>, importFiles?: Maybe<_RefType['FileConnection']>, indicators?: Maybe<_RefType['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<_RefType['Work']>>>, notes?: Maybe<_RefType['NoteConnection']>, objectLabel?: Maybe<Array<_RefType['Label']>>, objectMarking?: Maybe<Array<_RefType['MarkingDefinition']>>, objectOrganization?: Maybe<Array<_RefType['Organization']>>, observedData?: Maybe<_RefType['ObservedDataConnection']>, opinions?: Maybe<_RefType['OpinionConnection']>, pendingFiles?: Maybe<_RefType['FileConnection']>, reports?: Maybe<_RefType['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, stixCoreRelationships?: Maybe<_RefType['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<_RefType['Inference']>>> } )
     | ( BasicStoreEntityDraftWorkspace )
@@ -41669,6 +42098,7 @@ export type ResolversInterfaceTypes<_RefType extends Record<string, unknown>> = 
     | ( BasicStoreEntityCustomView )
     | ( BasicStoreEntityDataComponent )
     | ( BasicStoreEntityDataSource )
+    | ( BasicStoreEntityDataTableView )
     | ( BasicStoreEntityDecayExclusionRule )
     | ( BasicStoreEntityDecayRule )
     | ( BasicStoreEntityDeleteOperation )
@@ -41818,6 +42248,7 @@ export type ResolversInterfaceTypes<_RefType extends Record<string, unknown>> = 
     | ( BasicStoreEntityCsvMapper )
     | ( CustomFieldDefinition )
     | ( BasicStoreEntityCustomView )
+    | ( BasicStoreEntityDataTableView )
     | ( BasicStoreEntityDecayExclusionRule )
     | ( BasicStoreEntityDecayRule )
     | ( BasicStoreEntityDeleteOperation )
@@ -42445,6 +42876,12 @@ export type ResolversTypes = ResolversObject<{
   DataSourceConnection: ResolverTypeWrapper<Omit<DataSourceConnection, 'edges'> & { edges?: Maybe<Array<Maybe<ResolversTypes['DataSourceEdge']>>> }>;
   DataSourceEdge: ResolverTypeWrapper<Omit<DataSourceEdge, 'node'> & { node: ResolversTypes['DataSource'] }>;
   DataSourcesOrdering: DataSourcesOrdering;
+  DataTableAttributeDefinition: ResolverTypeWrapper<DataTableAttributeDefinition>;
+  DataTableAttributeRef: ResolverTypeWrapper<DataTableAttributeRef>;
+  DataTableAttributeValue: ResolverTypeWrapper<DataTableAttributeValueSource>;
+  DataTableRowAttributes: ResolverTypeWrapper<Omit<DataTableRowAttributes, 'values'> & { values: Array<ResolversTypes['DataTableAttributeValue']> }>;
+  DataTableView: ResolverTypeWrapper<BasicStoreEntityDataTableView>;
+  DataTableViewAddInput: DataTableViewAddInput;
   DateFormat: DateFormat;
   DateTime: ResolverTypeWrapper<Scalars['DateTime']['output']>;
   DecayChartData: ResolverTypeWrapper<DecayChartData>;
@@ -42529,6 +42966,7 @@ export type ResolversTypes = ResolversObject<{
   EmailTemplateEdge: ResolverTypeWrapper<Omit<EmailTemplateEdge, 'node'> & { node: ResolversTypes['EmailTemplate'] }>;
   EmailTemplateOrdering: EmailTemplateOrdering;
   EntitySetting: ResolverTypeWrapper<BasicStoreEntityEntitySetting>;
+  EntitySettingAttributesConfigurationImport: ResolverTypeWrapper<Omit<EntitySettingAttributesConfigurationImport, 'entitySetting'> & { entitySetting: ResolversTypes['EntitySetting'] }>;
   EntitySettingConnection: ResolverTypeWrapper<Omit<EntitySettingConnection, 'edges'> & { edges: Array<ResolversTypes['EntitySettingEdge']> }>;
   EntitySettingEdge: ResolverTypeWrapper<Omit<EntitySettingEdge, 'node'> & { node: ResolversTypes['EntitySetting'] }>;
   EntitySettingsOrdering: EntitySettingsOrdering;
@@ -42776,6 +43214,8 @@ export type ResolversTypes = ResolversObject<{
   LabelConnection: ResolverTypeWrapper<Omit<LabelConnection, 'edges'> & { edges: Array<ResolversTypes['LabelEdge']> }>;
   LabelEdge: ResolverTypeWrapper<Omit<LabelEdge, 'node'> & { node: ResolversTypes['Label'] }>;
   LabelEditMutations: ResolverTypeWrapper<Omit<LabelEditMutations, 'contextClean' | 'contextPatch' | 'fieldPatch'> & { contextClean?: Maybe<ResolversTypes['Label']>, contextPatch?: Maybe<ResolversTypes['Label']>, fieldPatch?: Maybe<ResolversTypes['Label']> }>;
+  LabelMergePreview: ResolverTypeWrapper<Omit<LabelMergePreview, 'sources' | 'target'> & { sources: Array<ResolversTypes['LabelUsage']>, target: ResolversTypes['LabelUsage'] }>;
+  LabelUsage: ResolverTypeWrapper<Omit<LabelUsage, 'label'> & { label: ResolversTypes['Label'] }>;
   LabelsOrdering: LabelsOrdering;
   Language: ResolverTypeWrapper<BasicStoreEntityLanguage>;
   LanguageAddInput: LanguageAddInput;
@@ -43314,6 +43754,15 @@ export type ResolversTypes = ResolversObject<{
   TriggerType: TriggerType;
   TriggersOrdering: TriggersOrdering;
   TypeAttribute: ResolverTypeWrapper<TypeAttribute>;
+  TypeChangePreview: ResolverTypeWrapper<Omit<TypeChangePreview, 'relationGroups'> & { relationGroups: Array<ResolversTypes['TypeChangePreviewRelationGroup']> }>;
+  TypeChangePreviewContent: ResolverTypeWrapper<TypeChangePreviewContent>;
+  TypeChangePreviewField: ResolverTypeWrapper<TypeChangePreviewField>;
+  TypeChangePreviewFieldKind: TypeChangePreviewFieldKind;
+  TypeChangePreviewFieldStatus: TypeChangePreviewFieldStatus;
+  TypeChangePreviewRelationAction: TypeChangePreviewRelationAction;
+  TypeChangePreviewRelationGroup: ResolverTypeWrapper<Omit<TypeChangePreviewRelationGroup, 'relations'> & { relations?: Maybe<ResolversTypes['StixCoreRelationshipConnection']> }>;
+  TypeChangePreviewRelationsSummary: ResolverTypeWrapper<TypeChangePreviewRelationsSummary>;
+  TypeChangePreviewSide: TypeChangePreviewSide;
   UnitSystem: UnitSystem;
   UnknownStixCoreObjectsOrdering: UnknownStixCoreObjectsOrdering;
   UpdateConnectorManagerStatusInput: UpdateConnectorManagerStatusInput;
@@ -43692,6 +44141,12 @@ export type ResolversParentTypes = ResolversObject<{
   DataSourceAddInput: DataSourceAddInput;
   DataSourceConnection: Omit<DataSourceConnection, 'edges'> & { edges?: Maybe<Array<Maybe<ResolversParentTypes['DataSourceEdge']>>> };
   DataSourceEdge: Omit<DataSourceEdge, 'node'> & { node: ResolversParentTypes['DataSource'] };
+  DataTableAttributeDefinition: DataTableAttributeDefinition;
+  DataTableAttributeRef: DataTableAttributeRef;
+  DataTableAttributeValue: DataTableAttributeValueSource;
+  DataTableRowAttributes: Omit<DataTableRowAttributes, 'values'> & { values: Array<ResolversParentTypes['DataTableAttributeValue']> };
+  DataTableView: BasicStoreEntityDataTableView;
+  DataTableViewAddInput: DataTableViewAddInput;
   DateTime: Scalars['DateTime']['output'];
   DecayChartData: DecayChartData;
   DecayData: DecayData;
@@ -43763,6 +44218,7 @@ export type ResolversParentTypes = ResolversObject<{
   EmailTemplateConnection: Omit<EmailTemplateConnection, 'edges'> & { edges: Array<ResolversParentTypes['EmailTemplateEdge']> };
   EmailTemplateEdge: Omit<EmailTemplateEdge, 'node'> & { node: ResolversParentTypes['EmailTemplate'] };
   EntitySetting: BasicStoreEntityEntitySetting;
+  EntitySettingAttributesConfigurationImport: Omit<EntitySettingAttributesConfigurationImport, 'entitySetting'> & { entitySetting: ResolversParentTypes['EntitySetting'] };
   EntitySettingConnection: Omit<EntitySettingConnection, 'edges'> & { edges: Array<ResolversParentTypes['EntitySettingEdge']> };
   EntitySettingEdge: Omit<EntitySettingEdge, 'node'> & { node: ResolversParentTypes['EntitySetting'] };
   Event: BasicStoreEntityEvent;
@@ -43970,6 +44426,8 @@ export type ResolversParentTypes = ResolversObject<{
   LabelConnection: Omit<LabelConnection, 'edges'> & { edges: Array<ResolversParentTypes['LabelEdge']> };
   LabelEdge: Omit<LabelEdge, 'node'> & { node: ResolversParentTypes['Label'] };
   LabelEditMutations: Omit<LabelEditMutations, 'contextClean' | 'contextPatch' | 'fieldPatch'> & { contextClean?: Maybe<ResolversParentTypes['Label']>, contextPatch?: Maybe<ResolversParentTypes['Label']>, fieldPatch?: Maybe<ResolversParentTypes['Label']> };
+  LabelMergePreview: Omit<LabelMergePreview, 'sources' | 'target'> & { sources: Array<ResolversParentTypes['LabelUsage']>, target: ResolversParentTypes['LabelUsage'] };
+  LabelUsage: Omit<LabelUsage, 'label'> & { label: ResolversParentTypes['Label'] };
   Language: BasicStoreEntityLanguage;
   LanguageAddInput: LanguageAddInput;
   LanguageConnection: Omit<LanguageConnection, 'edges'> & { edges?: Maybe<Array<Maybe<ResolversParentTypes['LanguageEdge']>>> };
@@ -44426,6 +44884,11 @@ export type ResolversParentTypes = ResolversObject<{
   TriggerEdge: Omit<TriggerEdge, 'node'> & { node: ResolversParentTypes['Trigger'] };
   TriggerLiveAddInput: TriggerLiveAddInput;
   TypeAttribute: TypeAttribute;
+  TypeChangePreview: Omit<TypeChangePreview, 'relationGroups'> & { relationGroups: Array<ResolversParentTypes['TypeChangePreviewRelationGroup']> };
+  TypeChangePreviewContent: TypeChangePreviewContent;
+  TypeChangePreviewField: TypeChangePreviewField;
+  TypeChangePreviewRelationGroup: Omit<TypeChangePreviewRelationGroup, 'relations'> & { relations?: Maybe<ResolversParentTypes['StixCoreRelationshipConnection']> };
+  TypeChangePreviewRelationsSummary: TypeChangePreviewRelationsSummary;
   UpdateConnectorManagerStatusInput: UpdateConnectorManagerStatusInput;
   Upload: Scalars['Upload']['output'];
   Url: Omit<Url, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<ResolversParentTypes['CaseConnection']>, connectors?: Maybe<Array<Maybe<ResolversParentTypes['Connector']>>>, containers?: Maybe<ResolversParentTypes['ContainerConnection']>, createdBy?: Maybe<ResolversParentTypes['Identity']>, createdIndicator?: Maybe<ResolversParentTypes['Indicator']>, creators?: Maybe<Array<ResolversParentTypes['Creator']>>, editContext?: Maybe<Array<ResolversParentTypes['EditUserContext']>>, exportFiles?: Maybe<ResolversParentTypes['FileConnection']>, externalReferences?: Maybe<ResolversParentTypes['ExternalReferenceConnection']>, groupings?: Maybe<ResolversParentTypes['GroupingConnection']>, importFiles?: Maybe<ResolversParentTypes['FileConnection']>, indicators?: Maybe<ResolversParentTypes['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<ResolversParentTypes['Work']>>>, notes?: Maybe<ResolversParentTypes['NoteConnection']>, objectLabel?: Maybe<Array<ResolversParentTypes['Label']>>, objectMarking?: Maybe<Array<ResolversParentTypes['MarkingDefinition']>>, objectOrganization?: Maybe<Array<ResolversParentTypes['Organization']>>, observedData?: Maybe<ResolversParentTypes['ObservedDataConnection']>, opinions?: Maybe<ResolversParentTypes['OpinionConnection']>, pendingFiles?: Maybe<ResolversParentTypes['FileConnection']>, reports?: Maybe<ResolversParentTypes['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<ResolversParentTypes['Distribution']>>>, stixCoreRelationships?: Maybe<ResolversParentTypes['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<ResolversParentTypes['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<ResolversParentTypes['Inference']>>> };
@@ -45273,7 +45736,7 @@ export type BankAccountResolvers<ContextType = any, ParentType extends Resolvers
 }>;
 
 export type BasicObjectResolvers<ContextType = any, ParentType extends ResolversParentTypes['BasicObject'] = ResolversParentTypes['BasicObject']> = ResolversObject<{
-  __resolveType: TypeResolveFn<'AIPrompt' | 'AdministrativeArea' | 'Artifact' | 'AttackPattern' | 'AuthenticationProvider' | 'AutonomousSystem' | 'BankAccount' | 'Campaign' | 'Capability' | 'CaseIncident' | 'CaseRfi' | 'CaseRft' | 'CaseTemplate' | 'Catalog' | 'Channel' | 'City' | 'Connector' | 'ConnectorManager' | 'Country' | 'CourseOfAction' | 'Credential' | 'CryptocurrencyWallet' | 'CryptographicKey' | 'CsvMapper' | 'CustomFieldDefinition' | 'CustomView' | 'DataComponent' | 'DataSource' | 'DecayExclusionRule' | 'DecayRule' | 'DeleteOperation' | 'Directory' | 'DisseminationList' | 'DomainName' | 'DraftWorkspace' | 'EmailAddr' | 'EmailMessage' | 'EmailMimePartType' | 'EmailTemplate' | 'EntitySetting' | 'Event' | 'ExclusionList' | 'ExternalReference' | 'Feedback' | 'FintelDesign' | 'FintelTemplate' | 'Form' | 'Group' | 'Grouping' | 'Hostname' | 'ICCID' | 'IMEI' | 'IMSI' | 'IPv4Addr' | 'IPv6Addr' | 'Incident' | 'Indicator' | 'Individual' | 'Infrastructure' | 'IngestionCsv' | 'IngestionDeduplicationRule' | 'IngestionJson' | 'IngestionRss' | 'IngestionTaxii' | 'IngestionTaxiiCollection' | 'IntrusionSet' | 'JsonMapper' | 'KillChainPhase' | 'Label' | 'Language' | 'MacAddr' | 'Malware' | 'MalwareAnalysis' | 'ManagedConnector' | 'ManagerConfiguration' | 'MarkingDefinition' | 'MeUser' | 'MediaContent' | 'Mutex' | 'Narrative' | 'NetworkTraffic' | 'NewsFeedItem' | 'Note' | 'Notification' | 'Notifier' | 'ObservedData' | 'Opinion' | 'Organization' | 'PaymentCard' | 'Persona' | 'PhoneNumber' | 'Pir' | 'Playbook' | 'Position' | 'Process' | 'PublicDashboard' | 'Region' | 'Report' | 'Role' | 'SSHKey' | 'SavedFilter' | 'Sector' | 'SecurityCoverage' | 'SecurityCoverageResult' | 'SecurityPlatform' | 'Settings' | 'Software' | 'StixFile' | 'SupportPackage' | 'System' | 'Task' | 'TaskTemplate' | 'Text' | 'Theme' | 'ThreatActorGroup' | 'ThreatActorIndividual' | 'Tool' | 'TrackingNumber' | 'Trigger' | 'Url' | 'User' | 'UserAccount' | 'UserAgent' | 'Vocabulary' | 'Vulnerability' | 'WindowsRegistryKey' | 'WindowsRegistryValueType' | 'Workspace' | 'X509Certificate', ParentType, ContextType>;
+  __resolveType: TypeResolveFn<'AIPrompt' | 'AdministrativeArea' | 'Artifact' | 'AttackPattern' | 'AuthenticationProvider' | 'AutonomousSystem' | 'BankAccount' | 'Campaign' | 'Capability' | 'CaseIncident' | 'CaseRfi' | 'CaseRft' | 'CaseTemplate' | 'Catalog' | 'Channel' | 'City' | 'Connector' | 'ConnectorManager' | 'Country' | 'CourseOfAction' | 'Credential' | 'CryptocurrencyWallet' | 'CryptographicKey' | 'CsvMapper' | 'CustomFieldDefinition' | 'CustomView' | 'DataComponent' | 'DataSource' | 'DataTableView' | 'DecayExclusionRule' | 'DecayRule' | 'DeleteOperation' | 'Directory' | 'DisseminationList' | 'DomainName' | 'DraftWorkspace' | 'EmailAddr' | 'EmailMessage' | 'EmailMimePartType' | 'EmailTemplate' | 'EntitySetting' | 'Event' | 'ExclusionList' | 'ExternalReference' | 'Feedback' | 'FintelDesign' | 'FintelTemplate' | 'Form' | 'Group' | 'Grouping' | 'Hostname' | 'ICCID' | 'IMEI' | 'IMSI' | 'IPv4Addr' | 'IPv6Addr' | 'Incident' | 'Indicator' | 'Individual' | 'Infrastructure' | 'IngestionCsv' | 'IngestionDeduplicationRule' | 'IngestionJson' | 'IngestionRss' | 'IngestionTaxii' | 'IngestionTaxiiCollection' | 'IntrusionSet' | 'JsonMapper' | 'KillChainPhase' | 'Label' | 'Language' | 'MacAddr' | 'Malware' | 'MalwareAnalysis' | 'ManagedConnector' | 'ManagerConfiguration' | 'MarkingDefinition' | 'MeUser' | 'MediaContent' | 'Mutex' | 'Narrative' | 'NetworkTraffic' | 'NewsFeedItem' | 'Note' | 'Notification' | 'Notifier' | 'ObservedData' | 'Opinion' | 'Organization' | 'PaymentCard' | 'Persona' | 'PhoneNumber' | 'Pir' | 'Playbook' | 'Position' | 'Process' | 'PublicDashboard' | 'Region' | 'Report' | 'Role' | 'SSHKey' | 'SavedFilter' | 'Sector' | 'SecurityCoverage' | 'SecurityCoverageResult' | 'SecurityPlatform' | 'Settings' | 'Software' | 'StixFile' | 'SupportPackage' | 'System' | 'Task' | 'TaskTemplate' | 'Text' | 'Theme' | 'ThreatActorGroup' | 'ThreatActorIndividual' | 'Tool' | 'TrackingNumber' | 'Trigger' | 'Url' | 'User' | 'UserAccount' | 'UserAgent' | 'Vocabulary' | 'Vulnerability' | 'WindowsRegistryKey' | 'WindowsRegistryValueType' | 'Workspace' | 'X509Certificate', ParentType, ContextType>;
   entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   metrics?: Resolver<Maybe<Array<Maybe<ResolversTypes['Metric']>>>, ParentType, ContextType>;
@@ -46199,6 +46662,7 @@ export type ConfigPresetImportSessionSelectionResolvers<ContextType = any, Paren
 
 export type ConfigPresetImportTypeResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportType'] = ResolversParentTypes['ConfigPresetImportType']> = ResolversObject<{
   conflictsCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  defaultMode?: Resolver<ResolversTypes['ConfigImportMode'], ParentType, ContextType>;
   description?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   group?: Resolver<ResolversTypes['ConfigPresetExportableGroup'], ParentType, ContextType>;
   incompatibleCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -47241,6 +47705,46 @@ export type DataSourceEdgeResolvers<ContextType = any, ParentType extends Resolv
   node?: Resolver<ResolversTypes['DataSource'], ParentType, ContextType>;
 }>;
 
+export type DataTableAttributeDefinitionResolvers<ContextType = any, ParentType extends ResolversParentTypes['DataTableAttributeDefinition'] = ResolversParentTypes['DataTableAttributeDefinition']> = ResolversObject<{
+  label?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  sortable?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+}>;
+
+export type DataTableAttributeRefResolvers<ContextType = any, ParentType extends ResolversParentTypes['DataTableAttributeRef'] = ResolversParentTypes['DataTableAttributeRef']> = ResolversObject<{
+  color?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  ref_id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+}>;
+
+export type DataTableAttributeValueResolvers<ContextType = any, ParentType extends ResolversParentTypes['DataTableAttributeValue'] = ResolversParentTypes['DataTableAttributeValue']> = ResolversObject<{
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  refs?: Resolver<Maybe<Array<ResolversTypes['DataTableAttributeRef']>>, ParentType, ContextType>;
+  value?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
+}>;
+
+export type DataTableRowAttributesResolvers<ContextType = any, ParentType extends ResolversParentTypes['DataTableRowAttributes'] = ResolversParentTypes['DataTableRowAttributes']> = ResolversObject<{
+  entity_id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  values?: Resolver<Array<ResolversTypes['DataTableAttributeValue']>, ParentType, ContextType>;
+}>;
+
+export type DataTableViewResolvers<ContextType = any, ParentType extends ResolversParentTypes['DataTableView'] = ResolversParentTypes['DataTableView']> = ResolversObject<{
+  columns?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  creator_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  metrics?: Resolver<Maybe<Array<Maybe<ResolversTypes['Metric']>>>, ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  order_by?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  order_mode?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
+  scope?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  standard_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
 export interface DateTimeScalarConfig extends GraphQLScalarTypeConfig<ResolversTypes['DateTime'], any> {
   name: 'DateTime';
 }
@@ -47871,6 +48375,7 @@ export type EmailTemplateEdgeResolvers<ContextType = any, ParentType extends Res
 }>;
 
 export type EntitySettingResolvers<ContextType = any, ParentType extends ResolversParentTypes['EntitySetting'] = ResolversParentTypes['EntitySetting']> = ResolversObject<{
+  attributesConfigurationExport?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   attributesDefinitions?: Resolver<Array<ResolversTypes['TypeAttribute']>, ParentType, ContextType>;
   attributes_configuration?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   availableSettings?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
@@ -47898,6 +48403,12 @@ export type EntitySettingResolvers<ContextType = any, ParentType extends Resolve
   workflow_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   workflow_published_version_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
+export type EntitySettingAttributesConfigurationImportResolvers<ContextType = any, ParentType extends ResolversParentTypes['EntitySettingAttributesConfigurationImport'] = ResolversParentTypes['EntitySettingAttributesConfigurationImport']> = ResolversObject<{
+  entitySetting?: Resolver<ResolversTypes['EntitySetting'], ParentType, ContextType>;
+  reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
 export type EntitySettingConnectionResolvers<ContextType = any, ParentType extends ResolversParentTypes['EntitySettingConnection'] = ResolversParentTypes['EntitySettingConnection']> = ResolversObject<{
@@ -49762,7 +50273,7 @@ export type IngestionTaxiiEdgeResolvers<ContextType = any, ParentType extends Re
 }>;
 
 export type InternalObjectResolvers<ContextType = any, ParentType extends ResolversParentTypes['InternalObject'] = ResolversParentTypes['InternalObject']> = ResolversObject<{
-  __resolveType: TypeResolveFn<'AuthenticationProvider' | 'Capability' | 'CaseTemplate' | 'Catalog' | 'Connector' | 'ConnectorManager' | 'CsvMapper' | 'CustomFieldDefinition' | 'CustomView' | 'DecayExclusionRule' | 'DecayRule' | 'DeleteOperation' | 'DisseminationList' | 'DraftWorkspace' | 'EmailTemplate' | 'EntitySetting' | 'ExclusionList' | 'FintelDesign' | 'FintelTemplate' | 'Form' | 'Group' | 'IngestionCsv' | 'IngestionDeduplicationRule' | 'IngestionJson' | 'IngestionRss' | 'IngestionTaxii' | 'IngestionTaxiiCollection' | 'JsonMapper' | 'ManagedConnector' | 'ManagerConfiguration' | 'MeUser' | 'NewsFeedItem' | 'Notification' | 'Notifier' | 'Pir' | 'Playbook' | 'PublicDashboard' | 'Role' | 'SavedFilter' | 'Settings' | 'SupportPackage' | 'TaskTemplate' | 'Theme' | 'Trigger' | 'User' | 'Workspace', ParentType, ContextType>;
+  __resolveType: TypeResolveFn<'AuthenticationProvider' | 'Capability' | 'CaseTemplate' | 'Catalog' | 'Connector' | 'ConnectorManager' | 'CsvMapper' | 'CustomFieldDefinition' | 'CustomView' | 'DataTableView' | 'DecayExclusionRule' | 'DecayRule' | 'DeleteOperation' | 'DisseminationList' | 'DraftWorkspace' | 'EmailTemplate' | 'EntitySetting' | 'ExclusionList' | 'FintelDesign' | 'FintelTemplate' | 'Form' | 'Group' | 'IngestionCsv' | 'IngestionDeduplicationRule' | 'IngestionJson' | 'IngestionRss' | 'IngestionTaxii' | 'IngestionTaxiiCollection' | 'JsonMapper' | 'ManagedConnector' | 'ManagerConfiguration' | 'MeUser' | 'NewsFeedItem' | 'Notification' | 'Notifier' | 'Pir' | 'Playbook' | 'PublicDashboard' | 'Role' | 'SavedFilter' | 'Settings' | 'SupportPackage' | 'TaskTemplate' | 'Theme' | 'Trigger' | 'User' | 'Workspace', ParentType, ContextType>;
   entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -50076,6 +50587,17 @@ export type LabelEditMutationsResolvers<ContextType = any, ParentType extends Re
   fieldPatch?: Resolver<Maybe<ResolversTypes['Label']>, ParentType, ContextType, RequireFields<LabelEditMutationsFieldPatchArgs, 'input'>>;
 }>;
 
+export type LabelMergePreviewResolvers<ContextType = any, ParentType extends ResolversParentTypes['LabelMergePreview'] = ResolversParentTypes['LabelMergePreview']> = ResolversObject<{
+  relabelledCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  sources?: Resolver<Array<ResolversTypes['LabelUsage']>, ParentType, ContextType>;
+  target?: Resolver<ResolversTypes['LabelUsage'], ParentType, ContextType>;
+}>;
+
+export type LabelUsageResolvers<ContextType = any, ParentType extends ResolversParentTypes['LabelUsage'] = ResolversParentTypes['LabelUsage']> = ResolversObject<{
+  entitiesCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  label?: Resolver<ResolversTypes['Label'], ParentType, ContextType>;
+}>;
+
 export type LanguageResolvers<ContextType = any, ParentType extends ResolversParentTypes['Language'] = ResolversParentTypes['Language']> = ResolversObject<{
   aliases?: Resolver<Maybe<Array<Maybe<ResolversTypes['String']>>>, ParentType, ContextType>;
   avatar?: Resolver<Maybe<ResolversTypes['OpenCtiFile']>, ParentType, ContextType>;
@@ -50188,6 +50710,7 @@ export type ListTaskResolvers<ContextType = any, ParentType extends ResolversPar
   task_expected_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   task_ids?: Resolver<Maybe<Array<ResolversTypes['ID']>>, ParentType, ContextType>;
   task_processed_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  task_resumed_by?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   type?: Resolver<Maybe<ResolversTypes['BackgroundTaskType']>, ParentType, ContextType>;
   work?: Resolver<Maybe<ResolversTypes['Work']>, ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
@@ -50709,6 +51232,7 @@ export type MeUserResolvers<ContextType = any, ParentType extends ResolversParen
   can_manage_sensitive_config?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   capabilities?: Resolver<Array<ResolversTypes['Capability']>, ParentType, ContextType>;
   capabilitiesInDraft?: Resolver<Array<ResolversTypes['Capability']>, ParentType, ContextType>;
+  datatable_view_preferences?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   date_format?: Resolver<Maybe<ResolversTypes['DateFormat']>, ParentType, ContextType>;
   default_dashboard?: Resolver<Maybe<ResolversTypes['Workspace']>, ParentType, ContextType>;
   default_dashboard_preset?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -51033,6 +51557,9 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   dataSourceFieldPatch?: Resolver<Maybe<ResolversTypes['DataSource']>, ParentType, ContextType, RequireFields<MutationDataSourceFieldPatchArgs, 'id' | 'input'>>;
   dataSourceRelationAdd?: Resolver<Maybe<ResolversTypes['StixRefRelationship']>, ParentType, ContextType, RequireFields<MutationDataSourceRelationAddArgs, 'id' | 'input'>>;
   dataSourceRelationDelete?: Resolver<Maybe<ResolversTypes['DataSource']>, ParentType, ContextType, RequireFields<MutationDataSourceRelationDeleteArgs, 'id' | 'relationship_type' | 'toId'>>;
+  dataTableViewAdd?: Resolver<Maybe<ResolversTypes['DataTableView']>, ParentType, ContextType, RequireFields<MutationDataTableViewAddArgs, 'input'>>;
+  dataTableViewDelete?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationDataTableViewDeleteArgs, 'id'>>;
+  dataTableViewFieldPatch?: Resolver<Maybe<ResolversTypes['DataTableView']>, ParentType, ContextType, RequireFields<MutationDataTableViewFieldPatchArgs, 'id'>>;
   decayExclusionRuleAdd?: Resolver<Maybe<ResolversTypes['DecayExclusionRule']>, ParentType, ContextType, RequireFields<MutationDecayExclusionRuleAddArgs, 'input'>>;
   decayExclusionRuleDelete?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationDecayExclusionRuleDeleteArgs, 'id'>>;
   decayExclusionRuleFieldPatch?: Resolver<Maybe<ResolversTypes['DecayExclusionRule']>, ParentType, ContextType, RequireFields<MutationDecayExclusionRuleFieldPatchArgs, 'id' | 'input'>>;
@@ -51059,6 +51586,7 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   emailTemplateDelete?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationEmailTemplateDeleteArgs, 'id'>>;
   emailTemplateFieldPatch?: Resolver<Maybe<ResolversTypes['EmailTemplate']>, ParentType, ContextType, RequireFields<MutationEmailTemplateFieldPatchArgs, 'id' | 'input'>>;
   emailTemplateTestSend?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType, RequireFields<MutationEmailTemplateTestSendArgs, 'id'>>;
+  entitySettingAttributesConfigurationImport?: Resolver<ResolversTypes['EntitySettingAttributesConfigurationImport'], ParentType, ContextType, RequireFields<MutationEntitySettingAttributesConfigurationImportArgs, 'file' | 'targetType'>>;
   entitySettingsFieldPatch?: Resolver<Maybe<Array<Maybe<ResolversTypes['EntitySetting']>>>, ParentType, ContextType, RequireFields<MutationEntitySettingsFieldPatchArgs, 'ids' | 'input'>>;
   eventAdd?: Resolver<Maybe<ResolversTypes['Event']>, ParentType, ContextType, RequireFields<MutationEventAddArgs, 'input'>>;
   eventContextClean?: Resolver<Maybe<ResolversTypes['Event']>, ParentType, ContextType, RequireFields<MutationEventContextCleanArgs, 'id'>>;
@@ -51159,6 +51687,7 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   killChainPhaseEdit?: Resolver<Maybe<ResolversTypes['KillChainPhaseEditMutations']>, ParentType, ContextType, RequireFields<MutationKillChainPhaseEditArgs, 'id'>>;
   labelAdd?: Resolver<Maybe<ResolversTypes['Label']>, ParentType, ContextType, RequireFields<MutationLabelAddArgs, 'input'>>;
   labelEdit?: Resolver<Maybe<ResolversTypes['LabelEditMutations']>, ParentType, ContextType, RequireFields<MutationLabelEditArgs, 'id'>>;
+  labelsMerge?: Resolver<Maybe<ResolversTypes['ListTask']>, ParentType, ContextType, RequireFields<MutationLabelsMergeArgs, 'ids'>>;
   languageAdd?: Resolver<Maybe<ResolversTypes['Language']>, ParentType, ContextType, RequireFields<MutationLanguageAddArgs, 'input'>>;
   languageContextClean?: Resolver<Maybe<ResolversTypes['Language']>, ParentType, ContextType, RequireFields<MutationLanguageContextCleanArgs, 'id'>>;
   languageContextPatch?: Resolver<Maybe<ResolversTypes['Language']>, ParentType, ContextType, RequireFields<MutationLanguageContextPatchArgs, 'id' | 'input'>>;
@@ -52976,6 +53505,9 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   dataSanityOperations?: Resolver<Array<ResolversTypes['DataSanityOperation']>, ParentType, ContextType>;
   dataSource?: Resolver<Maybe<ResolversTypes['DataSource']>, ParentType, ContextType, RequireFields<QueryDataSourceArgs, 'id'>>;
   dataSources?: Resolver<Maybe<ResolversTypes['DataSourceConnection']>, ParentType, ContextType, Partial<QueryDataSourcesArgs>>;
+  dataTableAttributeValues?: Resolver<Array<ResolversTypes['DataTableRowAttributes']>, ParentType, ContextType, RequireFields<QueryDataTableAttributeValuesArgs, 'attributes' | 'ids'>>;
+  dataTableAttributes?: Resolver<Array<ResolversTypes['DataTableAttributeDefinition']>, ParentType, ContextType, RequireFields<QueryDataTableAttributesArgs, 'entityType'>>;
+  dataTableView?: Resolver<Maybe<ResolversTypes['DataTableView']>, ParentType, ContextType, RequireFields<QueryDataTableViewArgs, 'id'>>;
   decayExclusionRule?: Resolver<Maybe<ResolversTypes['DecayExclusionRule']>, ParentType, ContextType, RequireFields<QueryDecayExclusionRuleArgs, 'id'>>;
   decayExclusionRules?: Resolver<Maybe<ResolversTypes['DecayExclusionRuleConnection']>, ParentType, ContextType, Partial<QueryDecayExclusionRulesArgs>>;
   decayRule?: Resolver<Maybe<ResolversTypes['DecayRule']>, ParentType, ContextType, RequireFields<QueryDecayRuleArgs, 'id'>>;
@@ -53086,6 +53618,7 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   killChainPhase?: Resolver<Maybe<ResolversTypes['KillChainPhase']>, ParentType, ContextType, RequireFields<QueryKillChainPhaseArgs, 'id'>>;
   killChainPhases?: Resolver<Maybe<ResolversTypes['KillChainPhaseConnection']>, ParentType, ContextType, Partial<QueryKillChainPhasesArgs>>;
   label?: Resolver<Maybe<ResolversTypes['Label']>, ParentType, ContextType, RequireFields<QueryLabelArgs, 'id'>>;
+  labelMergePreview?: Resolver<Maybe<ResolversTypes['LabelMergePreview']>, ParentType, ContextType, RequireFields<QueryLabelMergePreviewArgs, 'ids'>>;
   labels?: Resolver<Maybe<ResolversTypes['LabelConnection']>, ParentType, ContextType, Partial<QueryLabelsArgs>>;
   language?: Resolver<Maybe<ResolversTypes['Language']>, ParentType, ContextType, RequireFields<QueryLanguageArgs, 'id'>>;
   languages?: Resolver<Maybe<ResolversTypes['LanguageConnection']>, ParentType, ContextType, Partial<QueryLanguagesArgs>>;
@@ -53246,9 +53779,13 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   stixCyberObservablesNumber?: Resolver<Maybe<ResolversTypes['Number']>, ParentType, ContextType, Partial<QueryStixCyberObservablesNumberArgs>>;
   stixCyberObservablesTimeSeries?: Resolver<Maybe<Array<Maybe<ResolversTypes['TimeSeries']>>>, ParentType, ContextType, Partial<QueryStixCyberObservablesTimeSeriesArgs>>;
   stixDomainObject?: Resolver<Maybe<ResolversTypes['StixDomainObject']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectArgs, 'id'>>;
+  stixDomainObjectChangeTypePreview?: Resolver<Maybe<ResolversTypes['TypeChangePreview']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectChangeTypePreviewArgs, 'id' | 'newType'>>;
+  stixDomainObjectChangeTypePreviewRelations?: Resolver<Maybe<ResolversTypes['StixCoreRelationshipConnection']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectChangeTypePreviewRelationsArgs, 'id' | 'otherType' | 'relationshipType' | 'side'>>;
+  stixDomainObjectChangeTypeTargets?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectChangeTypeTargetsArgs, 'entityType'>>;
   stixDomainObjects?: Resolver<Maybe<ResolversTypes['StixDomainObjectConnection']>, ParentType, ContextType, Partial<QueryStixDomainObjectsArgs>>;
   stixDomainObjectsDistribution?: Resolver<Maybe<Array<Maybe<ResolversTypes['Distribution']>>>, ParentType, ContextType, RequireFields<QueryStixDomainObjectsDistributionArgs, 'field' | 'operation'>>;
   stixDomainObjectsExportFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectsExportFilesArgs, 'exportContext'>>;
+  stixDomainObjectsMergePreview?: Resolver<Maybe<ResolversTypes['TypeChangePreview']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectsMergePreviewArgs, 'sourceId' | 'survivorId'>>;
   stixDomainObjectsNumber?: Resolver<Maybe<ResolversTypes['Number']>, ParentType, ContextType, Partial<QueryStixDomainObjectsNumberArgs>>;
   stixDomainObjectsTimeSeries?: Resolver<Maybe<Array<Maybe<ResolversTypes['TimeSeries']>>>, ParentType, ContextType, RequireFields<QueryStixDomainObjectsTimeSeriesArgs, 'field' | 'interval' | 'operation' | 'startDate'>>;
   stixMetaObject?: Resolver<Maybe<ResolversTypes['StixMetaObject']>, ParentType, ContextType, RequireFields<QueryStixMetaObjectArgs, 'id'>>;
@@ -54992,7 +55529,7 @@ export type StixObjectResolvers<ContextType = any, ParentType extends ResolversP
 }>;
 
 export type StixObjectOrStixRelationshipResolvers<ContextType = any, ParentType extends ResolversParentTypes['StixObjectOrStixRelationship'] = ResolversParentTypes['StixObjectOrStixRelationship']> = ResolversObject<{
-  __resolveType: TypeResolveFn<'AIPrompt' | 'AdministrativeArea' | 'Artifact' | 'AttackPattern' | 'AutonomousSystem' | 'BankAccount' | 'Campaign' | 'CaseIncident' | 'CaseRfi' | 'CaseRft' | 'CaseTemplate' | 'Channel' | 'City' | 'Country' | 'CourseOfAction' | 'Credential' | 'CryptocurrencyWallet' | 'CryptographicKey' | 'CsvMapper' | 'CustomView' | 'DataComponent' | 'DataSource' | 'Directory' | 'DomainName' | 'EmailAddr' | 'EmailMessage' | 'EmailMimePartType' | 'EntitySetting' | 'Event' | 'ExternalReference' | 'Feedback' | 'Grouping' | 'Hostname' | 'ICCID' | 'IMEI' | 'IMSI' | 'IPv4Addr' | 'IPv6Addr' | 'Incident' | 'Indicator' | 'Individual' | 'Infrastructure' | 'IntrusionSet' | 'KillChainPhase' | 'Label' | 'Language' | 'MacAddr' | 'Malware' | 'MalwareAnalysis' | 'ManagerConfiguration' | 'MarkingDefinition' | 'MediaContent' | 'Mutex' | 'Narrative' | 'NetworkTraffic' | 'Note' | 'ObservedData' | 'Opinion' | 'Organization' | 'PaymentCard' | 'Persona' | 'PhoneNumber' | 'Pir' | 'Position' | 'Process' | 'PublicDashboard' | 'Region' | 'Report' | 'SSHKey' | 'SavedFilter' | 'Sector' | 'SecurityCoverage' | 'SecurityCoverageResult' | 'SecurityPlatform' | 'Software' | 'StixCoreRelationship' | 'StixFile' | 'StixRefRelationship' | 'StixSightingRelationship' | 'System' | 'Task' | 'Text' | 'ThreatActorGroup' | 'ThreatActorIndividual' | 'Tool' | 'TrackingNumber' | 'Url' | 'UserAccount' | 'UserAgent' | 'Vulnerability' | 'WindowsRegistryKey' | 'WindowsRegistryValueType' | 'Workspace' | 'X509Certificate', ParentType, ContextType>;
+  __resolveType: TypeResolveFn<'AIPrompt' | 'AdministrativeArea' | 'Artifact' | 'AttackPattern' | 'AutonomousSystem' | 'BankAccount' | 'Campaign' | 'CaseIncident' | 'CaseRfi' | 'CaseRft' | 'CaseTemplate' | 'Channel' | 'City' | 'Country' | 'CourseOfAction' | 'Credential' | 'CryptocurrencyWallet' | 'CryptographicKey' | 'CsvMapper' | 'CustomView' | 'DataComponent' | 'DataSource' | 'DataTableView' | 'Directory' | 'DomainName' | 'EmailAddr' | 'EmailMessage' | 'EmailMimePartType' | 'EntitySetting' | 'Event' | 'ExternalReference' | 'Feedback' | 'Grouping' | 'Hostname' | 'ICCID' | 'IMEI' | 'IMSI' | 'IPv4Addr' | 'IPv6Addr' | 'Incident' | 'Indicator' | 'Individual' | 'Infrastructure' | 'IntrusionSet' | 'KillChainPhase' | 'Label' | 'Language' | 'MacAddr' | 'Malware' | 'MalwareAnalysis' | 'ManagerConfiguration' | 'MarkingDefinition' | 'MediaContent' | 'Mutex' | 'Narrative' | 'NetworkTraffic' | 'Note' | 'ObservedData' | 'Opinion' | 'Organization' | 'PaymentCard' | 'Persona' | 'PhoneNumber' | 'Pir' | 'Position' | 'Process' | 'PublicDashboard' | 'Region' | 'Report' | 'SSHKey' | 'SavedFilter' | 'Sector' | 'SecurityCoverage' | 'SecurityCoverageResult' | 'SecurityPlatform' | 'Software' | 'StixCoreRelationship' | 'StixFile' | 'StixRefRelationship' | 'StixSightingRelationship' | 'System' | 'Task' | 'Text' | 'ThreatActorGroup' | 'ThreatActorIndividual' | 'Tool' | 'TrackingNumber' | 'Url' | 'UserAccount' | 'UserAgent' | 'Vulnerability' | 'WindowsRegistryKey' | 'WindowsRegistryValueType' | 'Workspace' | 'X509Certificate', ParentType, ContextType>;
 }>;
 
 export type StixObjectOrStixRelationshipConnectionResolvers<ContextType = any, ParentType extends ResolversParentTypes['StixObjectOrStixRelationshipConnection'] = ResolversParentTypes['StixObjectOrStixRelationshipConnection']> = ResolversObject<{
@@ -55006,7 +55543,7 @@ export type StixObjectOrStixRelationshipEdgeResolvers<ContextType = any, ParentT
 }>;
 
 export type StixObjectOrStixRelationshipOrCreatorResolvers<ContextType = any, ParentType extends ResolversParentTypes['StixObjectOrStixRelationshipOrCreator'] = ResolversParentTypes['StixObjectOrStixRelationshipOrCreator']> = ResolversObject<{
-  __resolveType: TypeResolveFn<'AIPrompt' | 'AdministrativeArea' | 'Artifact' | 'AttackPattern' | 'AutonomousSystem' | 'BankAccount' | 'Campaign' | 'CaseIncident' | 'CaseRfi' | 'CaseRft' | 'CaseTemplate' | 'Channel' | 'City' | 'Country' | 'CourseOfAction' | 'Creator' | 'Credential' | 'CryptocurrencyWallet' | 'CryptographicKey' | 'CsvMapper' | 'CustomView' | 'DataComponent' | 'DataSource' | 'Directory' | 'DomainName' | 'DraftWorkspace' | 'EmailAddr' | 'EmailMessage' | 'EmailMimePartType' | 'EntitySetting' | 'Event' | 'ExternalReference' | 'Feedback' | 'Group' | 'Grouping' | 'Hostname' | 'ICCID' | 'IMEI' | 'IMSI' | 'IPv4Addr' | 'IPv6Addr' | 'Incident' | 'Indicator' | 'Individual' | 'Infrastructure' | 'IntrusionSet' | 'KillChainPhase' | 'Label' | 'Language' | 'MacAddr' | 'Malware' | 'MalwareAnalysis' | 'ManagerConfiguration' | 'MarkingDefinition' | 'MediaContent' | 'Mutex' | 'Narrative' | 'NetworkTraffic' | 'Note' | 'ObservedData' | 'Opinion' | 'Organization' | 'PaymentCard' | 'Persona' | 'PhoneNumber' | 'Pir' | 'Position' | 'Process' | 'PublicDashboard' | 'Region' | 'Report' | 'SSHKey' | 'SavedFilter' | 'Sector' | 'SecurityCoverage' | 'SecurityCoverageResult' | 'SecurityPlatform' | 'Software' | 'Status' | 'StixCoreRelationship' | 'StixFile' | 'StixRefRelationship' | 'StixSightingRelationship' | 'System' | 'Task' | 'Text' | 'Theme' | 'ThreatActorGroup' | 'ThreatActorIndividual' | 'Tool' | 'TrackingNumber' | 'Url' | 'UserAccount' | 'UserAgent' | 'Vocabulary' | 'Vulnerability' | 'WindowsRegistryKey' | 'WindowsRegistryValueType' | 'Workspace' | 'X509Certificate', ParentType, ContextType>;
+  __resolveType: TypeResolveFn<'AIPrompt' | 'AdministrativeArea' | 'Artifact' | 'AttackPattern' | 'AutonomousSystem' | 'BankAccount' | 'Campaign' | 'CaseIncident' | 'CaseRfi' | 'CaseRft' | 'CaseTemplate' | 'Channel' | 'City' | 'Country' | 'CourseOfAction' | 'Creator' | 'Credential' | 'CryptocurrencyWallet' | 'CryptographicKey' | 'CsvMapper' | 'CustomView' | 'DataComponent' | 'DataSource' | 'DataTableView' | 'Directory' | 'DomainName' | 'DraftWorkspace' | 'EmailAddr' | 'EmailMessage' | 'EmailMimePartType' | 'EntitySetting' | 'Event' | 'ExternalReference' | 'Feedback' | 'Group' | 'Grouping' | 'Hostname' | 'ICCID' | 'IMEI' | 'IMSI' | 'IPv4Addr' | 'IPv6Addr' | 'Incident' | 'Indicator' | 'Individual' | 'Infrastructure' | 'IntrusionSet' | 'KillChainPhase' | 'Label' | 'Language' | 'MacAddr' | 'Malware' | 'MalwareAnalysis' | 'ManagerConfiguration' | 'MarkingDefinition' | 'MediaContent' | 'Mutex' | 'Narrative' | 'NetworkTraffic' | 'Note' | 'ObservedData' | 'Opinion' | 'Organization' | 'PaymentCard' | 'Persona' | 'PhoneNumber' | 'Pir' | 'Position' | 'Process' | 'PublicDashboard' | 'Region' | 'Report' | 'SSHKey' | 'SavedFilter' | 'Sector' | 'SecurityCoverage' | 'SecurityCoverageResult' | 'SecurityPlatform' | 'Software' | 'Status' | 'StixCoreRelationship' | 'StixFile' | 'StixRefRelationship' | 'StixSightingRelationship' | 'System' | 'Task' | 'Text' | 'Theme' | 'ThreatActorGroup' | 'ThreatActorIndividual' | 'Tool' | 'TrackingNumber' | 'Url' | 'UserAccount' | 'UserAgent' | 'Vocabulary' | 'Vulnerability' | 'WindowsRegistryKey' | 'WindowsRegistryValueType' | 'Workspace' | 'X509Certificate', ParentType, ContextType>;
 }>;
 
 export type StixObjectOrStixRelationshipRefConnectionResolvers<ContextType = any, ParentType extends ResolversParentTypes['StixObjectOrStixRelationshipRefConnection'] = ResolversParentTypes['StixObjectOrStixRelationshipRefConnection']> = ResolversObject<{
@@ -56253,6 +56790,52 @@ export type TypeAttributeResolvers<ContextType = any, ParentType extends Resolve
   scale?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   upsert?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+}>;
+
+export type TypeChangePreviewResolvers<ContextType = any, ParentType extends ResolversParentTypes['TypeChangePreview'] = ResolversParentTypes['TypeChangePreview']> = ResolversObject<{
+  content?: Resolver<Array<ResolversTypes['TypeChangePreviewContent']>, ParentType, ContextType>;
+  fields?: Resolver<Array<ResolversTypes['TypeChangePreviewField']>, ParentType, ContextType>;
+  hasHiddenContent?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  relationGroups?: Resolver<Array<ResolversTypes['TypeChangePreviewRelationGroup']>, ParentType, ContextType>;
+  relationsSummary?: Resolver<ResolversTypes['TypeChangePreviewRelationsSummary'], ParentType, ContextType>;
+  sourceId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  sourceType?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  survivorId?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  targetType?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type TypeChangePreviewContentResolvers<ContextType = any, ParentType extends ResolversParentTypes['TypeChangePreviewContent'] = ResolversParentTypes['TypeChangePreviewContent']> = ResolversObject<{
+  count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  entityType?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type TypeChangePreviewFieldResolvers<ContextType = any, ParentType extends ResolversParentTypes['TypeChangePreviewField'] = ResolversParentTypes['TypeChangePreviewField']> = ResolversObject<{
+  kind?: Resolver<ResolversTypes['TypeChangePreviewFieldKind'], ParentType, ContextType>;
+  label?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  sourceValue?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['TypeChangePreviewFieldStatus'], ParentType, ContextType>;
+  survivorValue?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  value?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type TypeChangePreviewRelationGroupResolvers<ContextType = any, ParentType extends ResolversParentTypes['TypeChangePreviewRelationGroup'] = ResolversParentTypes['TypeChangePreviewRelationGroup']> = ResolversObject<{
+  action?: Resolver<ResolversTypes['TypeChangePreviewRelationAction'], ParentType, ContextType>;
+  combined?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  newRelationshipType?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  otherId?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  otherType?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  relations?: Resolver<Maybe<ResolversTypes['StixCoreRelationshipConnection']>, ParentType, ContextType, Partial<TypeChangePreviewRelationGroupRelationsArgs>>;
+  relationshipType?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  side?: Resolver<ResolversTypes['TypeChangePreviewSide'], ParentType, ContextType>;
+}>;
+
+export type TypeChangePreviewRelationsSummaryResolvers<ContextType = any, ParentType extends ResolversParentTypes['TypeChangePreviewRelationsSummary'] = ResolversParentTypes['TypeChangePreviewRelationsSummary']> = ResolversObject<{
+  changed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  kept?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  relatedTo?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  removed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export interface UploadScalarConfig extends GraphQLScalarTypeConfig<ResolversTypes['Upload'], any> {
@@ -57543,6 +58126,11 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   DataSource?: DataSourceResolvers<ContextType>;
   DataSourceConnection?: DataSourceConnectionResolvers<ContextType>;
   DataSourceEdge?: DataSourceEdgeResolvers<ContextType>;
+  DataTableAttributeDefinition?: DataTableAttributeDefinitionResolvers<ContextType>;
+  DataTableAttributeRef?: DataTableAttributeRefResolvers<ContextType>;
+  DataTableAttributeValue?: DataTableAttributeValueResolvers<ContextType>;
+  DataTableRowAttributes?: DataTableRowAttributesResolvers<ContextType>;
+  DataTableView?: DataTableViewResolvers<ContextType>;
   DateTime?: GraphQLScalarType;
   DecayChartData?: DecayChartDataResolvers<ContextType>;
   DecayData?: DecayDataResolvers<ContextType>;
@@ -57598,6 +58186,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   EmailTemplateConnection?: EmailTemplateConnectionResolvers<ContextType>;
   EmailTemplateEdge?: EmailTemplateEdgeResolvers<ContextType>;
   EntitySetting?: EntitySettingResolvers<ContextType>;
+  EntitySettingAttributesConfigurationImport?: EntitySettingAttributesConfigurationImportResolvers<ContextType>;
   EntitySettingConnection?: EntitySettingConnectionResolvers<ContextType>;
   EntitySettingEdge?: EntitySettingEdgeResolvers<ContextType>;
   Event?: EventResolvers<ContextType>;
@@ -57746,6 +58335,8 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   LabelConnection?: LabelConnectionResolvers<ContextType>;
   LabelEdge?: LabelEdgeResolvers<ContextType>;
   LabelEditMutations?: LabelEditMutationsResolvers<ContextType>;
+  LabelMergePreview?: LabelMergePreviewResolvers<ContextType>;
+  LabelUsage?: LabelUsageResolvers<ContextType>;
   Language?: LanguageResolvers<ContextType>;
   LanguageConnection?: LanguageConnectionResolvers<ContextType>;
   LanguageEdge?: LanguageEdgeResolvers<ContextType>;
@@ -58082,6 +58673,11 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   TriggerConnection?: TriggerConnectionResolvers<ContextType>;
   TriggerEdge?: TriggerEdgeResolvers<ContextType>;
   TypeAttribute?: TypeAttributeResolvers<ContextType>;
+  TypeChangePreview?: TypeChangePreviewResolvers<ContextType>;
+  TypeChangePreviewContent?: TypeChangePreviewContentResolvers<ContextType>;
+  TypeChangePreviewField?: TypeChangePreviewFieldResolvers<ContextType>;
+  TypeChangePreviewRelationGroup?: TypeChangePreviewRelationGroupResolvers<ContextType>;
+  TypeChangePreviewRelationsSummary?: TypeChangePreviewRelationsSummaryResolvers<ContextType>;
   Upload?: GraphQLScalarType;
   Url?: UrlResolvers<ContextType>;
   User?: UserResolvers<ContextType>;

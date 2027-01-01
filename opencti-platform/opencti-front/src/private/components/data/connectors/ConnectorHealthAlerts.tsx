@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { graphql, useFragment } from 'react-relay';
 import { useTheme } from '@mui/material/styles';
-import Button from '@common/button/Button';
+import ShowMoreButton from '@common/button/ShowMoreButton';
 import IngestionHealthBanner from '@components/data/connectors/IngestionHealthBanner';
 import { useFormatter } from '../../../../components/i18n';
 import useHealthCheckMessage from './useHealthCheckMessage';
@@ -55,9 +55,12 @@ const HealthAlert = ({ severity, messages, since, subject }: HealthAlertProps) =
       title={title}
       lines={[first, ...(expanded ? others : [])].map((message) => (others.length > 0 ? `- ${message}` : message))}
       action={others.length > 0 && (
-        <Button variant="secondary" size="small" onClick={() => setExpanded((value) => !value)}>
-          {expanded ? t_i18n('Show less') : t_i18n('Show {count} more', { values: { count: others.length } })}
-        </Button>
+        <ShowMoreButton
+          variant="secondary"
+          expanded={expanded}
+          onToggle={() => setExpanded((value) => !value)}
+          hiddenCount={others.length}
+        />
       )}
     />
   );

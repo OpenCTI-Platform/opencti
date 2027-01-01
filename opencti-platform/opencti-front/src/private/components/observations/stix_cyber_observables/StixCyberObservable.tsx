@@ -52,10 +52,13 @@ const stixCyberObservableFragment = graphql`
 
 interface StixCyberObservableProps {
   stixCyberObservableData: StixCyberObservable_stixCyberObservable$key;
+  // False for the artifacts, which have no Analyses tab
+  hasAnalysesTab?: boolean;
 }
 
 const StixCyberObservable: React.FC<StixCyberObservableProps> = ({
   stixCyberObservableData,
+  hasAnalysesTab = true,
 }) => {
   const stixCyberObservable = useFragment<StixCyberObservable_stixCyberObservable$key>(
     stixCyberObservableFragment,
@@ -82,11 +85,13 @@ const StixCyberObservable: React.FC<StixCyberObservableProps> = ({
           <SimpleStixObjectOrStixRelationshipStixCoreRelationships
             stixObjectOrStixRelationshipId={stixCyberObservable.id}
             stixObjectOrStixRelationshipLink={`/dashboard/observations/observables/${stixCyberObservable.id}/knowledge`}
+            hasAllRelationshipsTab={false}
           />
         </Grid>
         <Grid size={6}>
           <StixCoreObjectOrStixRelationshipLastContainers
             stixCoreObjectOrStixRelationshipId={stixCyberObservable.id}
+            hasAnalysesTab={hasAnalysesTab}
           />
         </Grid>
         <Grid size={6}>

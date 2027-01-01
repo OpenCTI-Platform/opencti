@@ -51,7 +51,7 @@ const stixDomainObjectKnowledgeStixCoreRelationshipsNumberQuery = graphql`
 
 class StixDomainObjectKnowledgeComponent extends Component {
   render() {
-    const { t, n, stixDomainObjectId, theme } = this.props;
+    const { t, stixDomainObjectId, theme } = this.props;
     return (
       <>
         <Grid
@@ -75,7 +75,7 @@ class StixDomainObjectKnowledgeComponent extends Component {
                   return (
                     <CardNumber
                       label={t('Total reports')}
-                      value={n(total)}
+                      value={total}
                       diffLabel={t('30 days')}
                       diffValue={difference}
                       icon={(
@@ -115,7 +115,7 @@ class StixDomainObjectKnowledgeComponent extends Component {
                   return (
                     <CardNumber
                       label={t('Total observables')}
-                      value={n(total)}
+                      value={total}
                       diffLabel={t('30 days')}
                       diffValue={difference}
                       icon={(
@@ -154,7 +154,7 @@ class StixDomainObjectKnowledgeComponent extends Component {
                   return (
                     <CardNumber
                       label={t('Total relations')}
-                      value={n(total)}
+                      value={total}
                       diffLabel={t('30 days')}
                       diffValue={difference}
                       icon={(

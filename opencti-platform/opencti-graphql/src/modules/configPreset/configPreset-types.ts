@@ -87,6 +87,8 @@ export interface ConfigPresetFamilyDefinition {
   importer?: ConfigPresetImporter;
   // What an import can do with the items that already exist: OVERWRITE when absent. The dialog offers a choice from two modes.
   importModes?: ConfigImportMode[];
+  // The mode of an item in conflict that the user did not choose one for, one of importModes: OVERWRITE when absent
+  defaultImportMode?: ConfigImportMode;
   // The import dialog lists the items of this family page by page when a bundle holds many of them (see listPagedConfigPresetImportTypes).
   // Only for a family whose items ask the user for nothing: no credential, no service account, a single import mode.
   importPaged?: boolean;

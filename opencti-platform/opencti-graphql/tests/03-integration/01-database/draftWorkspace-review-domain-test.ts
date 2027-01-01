@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, it, expect } from 'vitest';
-import { ADMIN_USER, getAuthUser, testContext, USER_EDITOR } from '../../utils/testQuery';
+import { ADMIN_USER, getAuthUser, PLATFORM_ORGANIZATION, testContext, USER_EDITOR } from '../../utils/testQuery';
 import {
   addDraftWorkspace,
   buildDraftVersion,
@@ -25,6 +25,7 @@ import { ENTITY_TYPE_LOCATION_CITY } from '../../../src/schema/stixDomainObject'
 import { ENTITY_TYPE_LOCATION_ADMINISTRATIVE_AREA } from '../../../src/modules/administrativeArea/administrativeArea-types';
 import { executionContext } from '../../../src/utils/access';
 import { DRAFT_OPERATION_CREATE, DRAFT_OPERATION_UPDATE } from '../../../src/modules/draftWorkspace/draftOperations';
+import {MARKING_TLP_CLEAR} from '../../../src/schema/identifier';
 
 describe('Draft workspace review domain — new queries from PR #15637', () => {
   let testDraftId: string;
@@ -198,13 +199,15 @@ describe('Draft workspace review domain — new queries from PR #15637', () => {
       const draftCtx = { ...testContext, draft_context: testDraftId };
       const result = await resolveIdRepresentatives(draftCtx, editorAuthUser, {
         draftId: testDraftId,
-        ids: [city.standard_id, area.standard_id],
+        ids: [city.standard_id, area.standard_id, MARKING_TLP_CLEAR],
       });
-      expect(result.length).toBe(2);
+      expect(result.length).toBe(3);
       const cityRes = result.find((r) => r.id === city.standard_id);
       expect(cityRes?.representative_main).toBe('ReviewCity');
       const areaRes = result.find((r) => r.id === area.standard_id);
       expect(areaRes?.representative_main).toBe('ReviewArea');
+      const marking = result.find((r) => r.id === MARKING_TLP_CLEAR);
+      expect(marking?.representative_main).toBe('TLP:CLEAR');
     });
 
     it('should return null representative_main for unknown ids', async () => {
@@ -241,6 +244,20 @@ describe('Draft workspace review domain — new queries from PR #15637', () => {
       const nameField = result.find((f) => f.field === 'name');
       expect(nameField).toBeDefined();
       expect(nameField!.values).toContain('ReviewCity');
+    });
+
+    it('should not return fields of a non-draft entity', async () => {
+      const result = await getEntityFields(testContext, editorAuthUser, {
+        draftId: testDraftId,
+        entityId: USER_EDITOR.id,
+      });
+      expect(result.length).toBe(0);
+
+      const result2 = await getEntityFields(testContext, editorAuthUser, {
+        draftId: testDraftId,
+        entityId: PLATFORM_ORGANIZATION.id,
+      });
+      expect(result2.length).toBe(0);
     });
 
     it('should not include internal/excluded fields', async () => {

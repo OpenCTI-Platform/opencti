@@ -35,6 +35,12 @@ const V2_FAMILIES = [
     itemType: 'customization.workflows',
     configuration: { target_type: 'Report', scope: 'GLOBAL', name: 'Report', definition: { initialState: 'NEW', states: [], transitions: [] } },
   },
+  {
+    familyId: 'savedFilters',
+    itemPath: 'customization/saved_filters/Report.json',
+    itemType: 'customization.savedFilters',
+    configuration: { name: 'Report', scope: 'reports', filters: { mode: 'and', filters: [], filterGroups: [] }, authorized_members: [] },
+  },
 ];
 
 // The contract of a family behind a feature flag: with the flag off the platform does not know it at all.

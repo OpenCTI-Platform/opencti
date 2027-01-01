@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router';
 import { boundaryWrapper } from '../Error';
 import Loader from '../../../components/Loader';
 import EntryGuard from '../nav/EntryGuard';
+import LegacyFormRedirect from '../data/forms/LegacyFormRedirect';
 
 const Integrations = lazy(() => import('./Integrations'));
 const RootConnector = lazy(() => import('@components/data/connectors/Root'));
@@ -42,6 +43,10 @@ const Root = () => {
               {boundaryWrapper(IngestionCatalogConnector)}
             </EntryGuard>
           )}
+        />
+        <Route
+          path="/feeds/form/:formId"
+          element={<LegacyFormRedirect />}
         />
         <Route
           path="/feeds/:feedKind/:feedId"

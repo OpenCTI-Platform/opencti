@@ -141,6 +141,7 @@ const RootTool = ({ queryRef, toolId }: RootToolProps) => {
             />
             <StixDomainObjectHeader
               entityType="Tool"
+              enableChangeType
               stixDomainObject={tool}
               EditComponent={(
                 <Security needs={[KNOWLEDGE_KNUPDATE]}>

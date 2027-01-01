@@ -1,4 +1,3 @@
-import * as R from 'ramda';
 import { delEditContext, notify, setEditContext } from '../database/redis';
 import {
   createEntity,
@@ -16,7 +15,7 @@ import { ENTITY_TYPE_EXTERNAL_REFERENCE } from '../schema/stixMetaObject';
 import { ABSTRACT_STIX_REF_RELATIONSHIP, BASE_TYPE_ENTITY, buildRefRelationKey } from '../schema/general';
 import { isStixRefRelationship, RELATION_EXTERNAL_REFERENCE } from '../schema/stixRefRelationship';
 import { isEmptyField } from '../database/utils';
-import { BYPASS, isPublicDashboardUser, KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE } from '../utils/access';
+import { isPublicDashboardUser, isUserHasCapabilityInContext, KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE } from '../utils/access';
 import { stixCoreObjectImportDelete, stixCoreObjectImportPush, stixCoreObjectImportPushRef } from './stixCoreObject';
 import { addFilter } from '../utils/filtering/filtering-utils';
 import { loadFile } from '../database/file-storage';
@@ -77,8 +76,7 @@ export const externalReferenceImportFiles = async (context, user, externalRefere
 
 export const addExternalReference = async (context, user, externalReference) => {
   const referenceAttachment = conf.get('app:reference_attachment');
-  const userCapabilities = R.flatten(user.capabilities.map((c) => c.name.split('_')));
-  const isAllowedToByPass = userCapabilities.includes(BYPASS) || userCapabilities.includes(KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE);
+  const isAllowedToByPass = isUserHasCapabilityInContext(context, user, KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE);
   if (!isAllowedToByPass && referenceAttachment && isEmptyField(externalReference.file)) {
     throw ValidationError('You must provide an attachment to create a new external reference', 'file');
   }

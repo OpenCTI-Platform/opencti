@@ -1,6 +1,6 @@
 import React, { FunctionComponent, Suspense, useCallback, useEffect, useState } from 'react';
 import { graphql, PreloadedQuery, useQueryLoader, usePreloadedQuery } from 'react-relay';
-import { Input, Text } from '@filigran/design-system';
+import { Alert, Input, Text } from '@filigran/design-system';
 import { FileDownloadOutlined } from '@mui/icons-material';
 import Divider from '@mui/material/Divider';
 import { useTheme } from '@mui/material/styles';
@@ -60,6 +60,9 @@ const configPresetExportDrawerMutation = graphql`
 
 type ExportableTypes = ConfigPresetExportDrawerQuery['response']['configPresetExportableTypes'];
 
+// The types whose items the import always writes inactive, whatever their state here: the export says so when one of them is selected
+export const CONFIG_PRESET_IMPORTED_INACTIVE_TYPES = ['decayRules', 'decayExclusionRules'];
+
 interface ConfigPresetExportContentProps {
   types: ExportableTypes;
   onClose: () => void;
@@ -84,6 +87,7 @@ const ConfigPresetExportContent: FunctionComponent<ConfigPresetExportContentProp
   const managedType = types.find((type) => type.key === managedTypeKey);
   const [commitExport, exporting] = useApiMutation<ConfigPresetExportDrawerMutation>(configPresetExportDrawerMutation);
   const selections = buildConfigPresetSelections(types, selection);
+  const hasImportedInactiveItems = selections.some(({ type }) => CONFIG_PRESET_IMPORTED_INACTIVE_TYPES.includes(type));
 
   const handleExport = () => {
     commitExport({
@@ -123,6 +127,13 @@ const ConfigPresetExportContent: FunctionComponent<ConfigPresetExportContentProp
           onExpandedGroupsChange={setExpandedGroups}
           lockedTitle="Activate the Enterprise Edition to export this item"
         />
+        {hasImportedInactiveItems && (
+          <Alert
+            severity="warning"
+            title={t_i18n('Decay rules are imported inactive')}
+            description={t_i18n('The selected decay rules and decay exclusion rules will be deactivated when they are imported. Enable them manually on the target platform.')}
+          />
+        )}
         <Input
           label={t_i18n('Bundle name')}
           value={bundleName}

@@ -459,11 +459,11 @@ class ListLines extends Component {
                   </ListItemIcon>
                 )}
                 {checkboxExtension && (
-                  <span style={{ width: '56px' }}>
+                  <span style={{ width: '56px', flexShrink: 0 }}>
                   </span>
                 )}
                 {iconExtension && (
-                  <span style={{ width: '56px' }}>
+                  <span style={{ width: '56px', flexShrink: 0 }}>
                   </span>
                 )}
                 <ListItemText

@@ -2,7 +2,6 @@ import React, { FunctionComponent } from 'react';
 import ListItem from '@mui/material/ListItem';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
-import { styled } from '@mui/material/styles';
 import { graphql, useFragment } from 'react-relay';
 import TableViewIcon from '@mui/icons-material/TableView';
 import JsonMapperPopover from '@components/data/jsonMapper/JsonMapperPopover';
@@ -10,9 +9,7 @@ import { JsonMapperLine_jsonMapper$key } from '@components/data/jsonMapper/__gen
 import { jsonMappers_MappersQuery$variables } from '@components/data/jsonMapper/__generated__/jsonMappers_MappersQuery.graphql';
 import { DataColumns } from '../../../../components/list_lines';
 import ErrorNotFound from '../../../../components/ErrorNotFound';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 const jsonMapperFragment = graphql`
   fragment JsonMapperLine_jsonMapper on JsonMapper {

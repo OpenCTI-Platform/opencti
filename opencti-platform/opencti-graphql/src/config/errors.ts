@@ -208,6 +208,13 @@ export const ValidationError = (message: string, field?: string | number, data?:
   ...(data ?? {}),
 });
 
+// The errors that refuse what was asked (a functional, validation or unsupported error), not the transient failures of the platform: a lock timeout,
+// an engine failure or an aborted request are business errors too, but asking again can succeed
+const REFUSED_REQUEST_ERRORS = [FUNCTIONAL_ERROR, VALIDATION_ERROR, UNSUPPORTED_ERROR];
+export const isRefusedRequestError = (e: unknown): e is GraphQLError => {
+  return e instanceof GraphQLError && REFUSED_REQUEST_ERRORS.includes(e.extensions?.code as string);
+};
+
 // The caller sent an input that the platform cannot use (ex: unknown or malformed filter key).
 // It is a mistake of the client, already reported in the response: not a platform failure.
 export const BAD_USER_INPUT_ERROR = 'BAD_USER_INPUT_ERROR';

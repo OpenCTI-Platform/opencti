@@ -1,6 +1,5 @@
 import Button from '@common/button/Button';
 import Tag from '@common/tag/Tag';
-import TextList from '@common/text/TextList';
 import { IndicatorDetails_indicator$data } from '@components/observations/indicators/__generated__/IndicatorDetails_indicator.graphql';
 import { TroubleshootOutlined } from '@mui/icons-material';
 import { Stack, Tooltip } from '@mui/material';
@@ -16,6 +15,7 @@ import ExpandableMarkdown from '../../../../components/ExpandableMarkdown';
 import FieldOrEmpty from '../../../../components/FieldOrEmpty';
 import { useFormatter } from '../../../../components/i18n';
 import ItemBoolean from '../../../../components/ItemBoolean';
+import ItemOpenVocabList from '../../../../components/ItemOpenVocabList';
 import ItemScore from '../../../../components/ItemScore';
 import StixCoreObjectKillChainPhasesView from '../../common/stix_core_objects/StixCoreObjectKillChainPhasesView';
 import DecayDialogContent from './DecayDialogContent';
@@ -148,22 +148,7 @@ const IndicatorDetailsComponent: FunctionComponent<IndicatorDetailsComponentProp
             >
               {t_i18n('Indicator types')}
             </Label>
-            <FieldOrEmpty source={indicator.indicator_types}>
-              <Stack
-                direction="row"
-                sx={{
-                  flexWrap: 'wrap',
-                  gap: 1,
-                }}
-              >
-                {indicator.indicator_types?.map((indicatorType) => (
-                  <Tag
-                    key={indicatorType}
-                    label={indicatorType}
-                  />
-                ))}
-              </Stack>
-            </FieldOrEmpty>
+            <ItemOpenVocabList type="indicator_type_ov" values={indicator.indicator_types} />
           </Grid>
           <Grid size={4}>
             <Label
@@ -183,7 +168,7 @@ const IndicatorDetailsComponent: FunctionComponent<IndicatorDetailsComponentProp
             >
               {t_i18n('Platforms')}
             </Label>
-            <TextList list={indicator.x_mitre_platforms} />
+            <ItemOpenVocabList type="platforms_ov" values={indicator.x_mitre_platforms} />
           </Grid>
           <CustomFieldValuesDisplay entityType={indicator.entity_type} values={indicator.customFieldValues ?? []} />
         </Grid>

@@ -1,0 +1,14 @@
+[
+  {
+    "pattern": "opencti-platform/opencti-graphql/src/migrations/**",
+    "reason": "historical database migration, executed once — no value in typing it"
+  },
+  {
+    "pattern": "opencti-platform/opencti-graphql/src/stixpattern/**",
+    "reason": "parser generated from an ANTLR grammar, regenerated rather than edited"
+  },
+  {
+    "pattern": "**/__generated__/**",
+    "reason": "Relay compiler output, regenerated on every build"
+  }
+]

@@ -26,7 +26,7 @@ const StixCoreObjectFormSelector: FunctionComponent<StixCoreObjectFormSelectorPr
     >
       {({ onClose }) => {
         const handleFormSelect = (formId: string) => {
-          navigate(`/dashboard/integrations/feeds/form/${formId}`);
+          navigate(`/dashboard/data/forms/${formId}`);
           onClose();
         };
         return (

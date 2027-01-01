@@ -21,8 +21,9 @@ const STRONG_CONFIGURATION = {
 };
 
 // The configuration is read once, when the modules are loaded:
-// reload them with the given environment variables.
+// reload them with the given environment variables, without the storage ones of the shell.
 const loadModules = async (env: Record<string, string>) => {
+  Object.keys(process.env).filter((name) => /^(s3|minio)__/i.test(name)).forEach((name) => vi.stubEnv(name, undefined));
   Object.entries({ ...STRONG_CONFIGURATION, ...env }).forEach(([key, value]) => vi.stubEnv(key, value));
   vi.resetModules();
   const credentials = await import('../../../src/config/default-credentials');
@@ -50,6 +51,7 @@ describe('Default credentials', () => {
     ['rabbitmq:password', 'changeme', 'RABBITMQ__PASSWORD'],
     ['minio:secret_key', 'minioadmin', 'MINIO__SECRET_KEY'],
     ['minio:secret_key', 'ChangeMe', 'MINIO__SECRET_KEY'],
+    ['minio:secret_key', 'rustfsadmin', 'MINIO__SECRET_KEY'],
     ['elasticsearch:password', 'changeme', 'ELASTICSEARCH__PASSWORD'],
     ['elasticsearch:password', 'admin', 'ELASTICSEARCH__PASSWORD'],
     ['redis:password', 'ChangeMe', 'REDIS__PASSWORD'],
@@ -65,6 +67,7 @@ describe('Default credentials', () => {
     ['rabbitmq:username', 'rabbitmq:password', 'changeme', 'RABBITMQ__USERNAME', 'RABBITMQ__PASSWORD'],
     ['minio:access_key', 'minio:secret_key', 'minioadmin', 'MINIO__ACCESS_KEY', 'MINIO__SECRET_KEY'],
     ['minio:access_key', 'minio:secret_key', 'ChangeMe', 'MINIO__ACCESS_KEY', 'MINIO__SECRET_KEY'],
+    ['minio:access_key', 'minio:secret_key', 'rustfsadmin', 'MINIO__ACCESS_KEY', 'MINIO__SECRET_KEY'],
     ['elasticsearch:username', 'elasticsearch:password', 'changeme', 'ELASTICSEARCH__USERNAME', 'ELASTICSEARCH__PASSWORD'],
     ['elasticsearch:username', 'elasticsearch:password', 'admin', 'ELASTICSEARCH__USERNAME', 'ELASTICSEARCH__PASSWORD'],
     ['redis:username', 'redis:password', 'changeme', 'REDIS__USERNAME', 'REDIS__PASSWORD'],
@@ -91,6 +94,7 @@ describe('Default credentials', () => {
     ['rabbitmq:username', 'changeme', 'RABBITMQ__USERNAME'],
     ['minio:access_key', 'minioadmin', 'MINIO__ACCESS_KEY'],
     ['minio:access_key', 'ChangeMe', 'MINIO__ACCESS_KEY'],
+    ['minio:access_key', 'rustfsadmin', 'MINIO__ACCESS_KEY'],
     ['elasticsearch:username', 'elastic', 'ELASTICSEARCH__USERNAME'],
     ['elasticsearch:username', 'admin', 'ELASTICSEARCH__USERNAME'],
     ['redis:username', 'default', 'REDIS__USERNAME'],
@@ -113,7 +117,7 @@ describe('Default credentials', () => {
     expect(findDefaultCredentials()).toEqual(['rabbitmq:username', 'rabbitmq:password']);
   });
 
-  it.each(['MinioAdmin', 'MINIOADMIN'])('should ignore the case of the MinIO default %s', async (value) => {
+  it.each(['MinioAdmin', 'MINIOADMIN', 'RustfsAdmin', 'RUSTFSADMIN'])('should ignore the case of the object storage default %s', async (value) => {
     const { findDefaultCredentials } = await loadModules({ MINIO__ACCESS_KEY: value, MINIO__SECRET_KEY: value });
 
     expect(findDefaultCredentials()).toEqual(['minio:access_key', 'minio:secret_key']);
@@ -376,6 +380,46 @@ describe('Default credentials', () => {
     expect(findDefaultCredentials()).toEqual(['minio:access_key', 'minio:secret_key']);
   });
 
+  describe('Object storage keys under the s3 name', () => {
+    it('should find the default keys of default.json when no storage key is configured', async () => {
+      const { findDefaultCredentials } = await loadModules({ MINIO__ACCESS_KEY: undefined, MINIO__SECRET_KEY: undefined } as unknown as Record<string, string>);
+
+      expect(findDefaultCredentials()).toEqual(['s3:access_key', 's3:secret_key']);
+    });
+
+    it('should find the s3 keys set to the RustFS default', async () => {
+      const { findDefaultCredentials } = await loadModules({ S3__ACCESS_KEY: 'rustfsadmin', S3__SECRET_KEY: 'rustfsadmin' });
+
+      expect(findDefaultCredentials()).toEqual(['s3:access_key', 's3:secret_key']);
+    });
+
+    it('should find the s3 keys set to a default, over the former minio names', async () => {
+      const { findDefaultCredentials } = await loadModules({ S3__ACCESS_KEY: 'minioadmin', S3__SECRET_KEY: 'ChangeMe' });
+
+      expect(findDefaultCredentials()).toEqual(['s3:access_key', 's3:secret_key']);
+    });
+
+    it('should skip the s3 keys with an AWS role set under the s3 name', async () => {
+      const { findDefaultCredentials } = await loadModules({
+        S3__USE_AWS_ROLE: 'true', S3__ACCESS_KEY: 'ChangeMe', S3__SECRET_KEY: 'ChangeMe', MINIO__ACCESS_KEY: 'ChangeMe', MINIO__SECRET_KEY: 'ChangeMe',
+      });
+
+      expect(findDefaultCredentials()).toEqual([]);
+    });
+
+    it('should leave the s3 keys to a remote credentials provider set under the s3 name, and check them once resolved', async () => {
+      const { findDefaultCredentials, findResolvedMinioDefaultCredentials } = await loadModules({
+        S3__CREDENTIALS_PROVIDER__SELECTOR: 'cyberark',
+        S3__CREDENTIALS_PROVIDER__FIELD_TARGETS: '["accessKeyId","secretAccessKey"]',
+        S3__ACCESS_KEY: 'ChangeMe',
+        S3__SECRET_KEY: 'ChangeMe',
+      });
+
+      expect(findDefaultCredentials()).toEqual([]);
+      expect(findResolvedMinioDefaultCredentials({ accessKeyId: 'ChangeMe', secretAccessKey: 'ChangeMe' })).toEqual(['s3:access_key', 's3:secret_key']);
+    });
+  });
+
   describe('MinIO keys resolved by a remote credentials provider', () => {
     const PROVIDER = {
       MINIO__CREDENTIALS_PROVIDER__SELECTOR: 'cyberark',
@@ -461,13 +505,13 @@ describe('Default credentials', () => {
     });
 
     it('should warn with the setting names, never the values, when disabled', async () => {
-      const { checkDefaultCredentials, warn } = await loadModules({ RABBITMQ__PASSWORD: 'Guest', MINIO__SECRET_KEY: 'minioadmin' });
+      const { checkDefaultCredentials, warn } = await loadModules({ RABBITMQ__PASSWORD: 'Guest', MINIO__SECRET_KEY: 'minioadmin', S3__ACCESS_KEY: 'rustfsadmin' });
 
       expect(() => checkDefaultCredentials()).not.toThrow();
       expect(warn).toHaveBeenCalledTimes(1);
       const [message, meta] = warn.mock.calls[0];
-      expect(meta).toEqual({ settings: ['rabbitmq:password', 'minio:secret_key'] });
-      expect(JSON.stringify([message, meta])).not.toMatch(/guest|minioadmin/i);
+      expect(meta).toEqual({ settings: ['rabbitmq:password', 's3:access_key', 'minio:secret_key'] });
+      expect(JSON.stringify([message, meta])).not.toMatch(/guest|minioadmin|rustfsadmin/i);
     });
 
     it('should refuse to start when enabled', async () => {

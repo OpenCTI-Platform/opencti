@@ -18,8 +18,8 @@ export const toConfigPresetSelection = (selections: ReadonlyArray<ConfigPresetSe
   ]));
 };
 
-// The modes of the session by item, the default one left out
+// The modes of the session by item. Every saved mode is kept: OVERWRITE is the choice of the user for a type whose default is COPY
 export const toConfigImportModes = (selections: ReadonlyArray<ConfigPresetSessionSelection>): ConfigImportModes => {
   return Object.fromEntries(selections.flatMap(({ type, item_modes: itemModes }) => (itemModes ?? [])
-    .flatMap(({ key, mode }) => (mode !== 'OVERWRITE' && isConfigImportMode(mode) ? [[configImportModeKey(type, key), mode]] : []))));
+    .flatMap(({ key, mode }) => (isConfigImportMode(mode) ? [[configImportModeKey(type, key), mode]] : []))));
 };

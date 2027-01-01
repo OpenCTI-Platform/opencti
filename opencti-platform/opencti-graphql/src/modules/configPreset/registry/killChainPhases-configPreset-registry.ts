@@ -4,7 +4,7 @@ import { exportKillChainPhase } from '../../killChainPhase/killChainPhase-export
 import { getKillChainPhaseStandardId, importKillChainPhase } from '../../killChainPhase/killChainPhase-import';
 import type { BasicStoreEntityKillChainPhase } from '../../killChainPhase/killChainPhase-types';
 import type { ConfigPresetFamilyDefinition, ConfigPresetItemDefinition } from '../configPreset-types';
-import type { ConfigPresetImporter } from '../import/configPreset-import-types';
+import { type ConfigPresetImporter, configPresetPlanKey } from '../import/configPreset-import-types';
 import { buildConfigPresetConnection, checkStandardId, taxonomyGroup, toAppliedStatus, toComputedItem } from './common-configPreset-registry';
 
 export const KILL_CHAIN_PHASES_FAMILY_ID = 'killChainPhases';
@@ -31,7 +31,7 @@ const toKillChainPhaseItem = (phase: BasicStoreEntityKillChainPhase): ConfigPres
 });
 
 const killChainPhasesImporter: ConfigPresetImporter = {
-  compute: async (context, user, item, _plan, mode) => {
+  compute: async (context, user, item, plan, mode) => {
     const { kill_chain_name: killChainName, phase_name: phaseName } = item.configuration;
     const hasNames = typeof killChainName === 'string' && typeof phaseName === 'string';
     const label = { label: hasNames ? `${killChainName.trim()}: ${phaseName.trim()}` : item.id, translatable: false };
@@ -46,7 +46,12 @@ const killChainPhasesImporter: ConfigPresetImporter = {
     if (mismatch) {
       return mismatch;
     }
-    return toComputedItem(label, await importKillChainPhase(context, user, item.configuration, { mode, dryRun: true }));
+    const result = await importKillChainPhase(context, user, item.configuration, { mode, dryRun: true });
+    // The attribute settings of the same import can point to it as a default value
+    if (result.status === 'created' && !result.exists) {
+      plan.created.add(configPresetPlanKey(KILL_CHAIN_PHASES_FAMILY_ID, item.id));
+    }
+    return toComputedItem(label, result);
   },
   apply: async (context, user, item, computed, mode) => {
     return toAppliedStatus(await importKillChainPhase(context, user, item.configuration, { mode }), computed);

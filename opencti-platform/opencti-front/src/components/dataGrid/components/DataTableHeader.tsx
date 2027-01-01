@@ -3,15 +3,17 @@ import { ArrowDropDown, ArrowDropUp, MoreVert } from '@mui/icons-material';
 import IconButton from '@common/button/IconButton';
 import SimpleDraggable from 'react-draggable';
 import { styled } from '@mui/material/styles';
-import Tooltip from '@mui/material/Tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import { DataTableHeaderProps, DataTableVariant } from '../dataTableTypes';
 import { useDataTableContext } from './DataTableContext';
+import { isDataColumn } from '../dataTableColumnsConfig';
 
 export const SELECT_COLUMN_SIZE = 42;
 export const ICON_COLUMN_SIZE = 56;
 
 // Marks the column menu button whichever way @common/button renders it: design-system button or MUI fallback.
 const COLUMN_MENU_BUTTON_CLASS = 'DataTableHeader-columnMenu';
+const COLUMN_MENU_BUTTON_OPEN_CLASS = `${COLUMN_MENU_BUTTON_CLASS}-open`;
 
 const HeaderContainer = styled('div')(({ theme }) => ({
   flex: '0 0 auto',
@@ -23,15 +25,16 @@ const HeaderContainer = styled('div')(({ theme }) => ({
   '& .react-draggable-dragging': {
     backgroundColor: theme.palette.primary.main,
   },
-  [`& .${COLUMN_MENU_BUTTON_CLASS}`]: {
+  // Out of the flow while hidden, so that the title has the whole width of the column. It keeps its box, not
+  // `display: none`, because the panel of the columns stays anchored to it once the menu is closed.
+  [`&:not(:hover) .${COLUMN_MENU_BUTTON_CLASS}:not(.${COLUMN_MENU_BUTTON_OPEN_CLASS})`]: {
     visibility: 'hidden',
+    position: 'absolute',
+    right: 0,
   },
   '&:hover': {
     '& .react-draggable': {
       backgroundColor: theme.palette.primary.main,
-    },
-    [`& .${COLUMN_MENU_BUTTON_CLASS}`]: {
-      visibility: 'visible',
     },
   },
 }));
@@ -52,7 +55,16 @@ const Label = styled('button', {
   fontSize: '12px',
   width: '100%',
   cursor: sortable ? 'pointer' : 'unset',
+  '& svg': {
+    flexShrink: 0,
+  },
 }));
+
+const LabelText = styled('span')({
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+});
 
 const Draggable = styled('div')(({ theme }) => ({
   position: 'absolute',
@@ -87,6 +99,9 @@ const DataTableHeader: FunctionComponent<DataTableHeaderProps> = ({
     variant,
     formatter: { t_i18n },
     tableWidthState: [tableWidth],
+    hasColumnsCatalog,
+    onApplyColumns,
+    useDataTablePaginationLocalStorage: { viewStorage: { sortBy: viewSortBy, orderAsc: viewOrderAsc } },
   } = useDataTableContext();
 
   // To avoid spamming sorting (and calling API)
@@ -105,16 +120,13 @@ const DataTableHeader: FunctionComponent<DataTableHeaderProps> = ({
   const hasColumnMenu = !disableColumnMenu && (column.isSortable || (availableFilterKeys ?? []).includes(column.id));
   const cellWidth = Math.round(tableWidth * (column.percentWidth / 100));
 
-  return (
+  const header = (
     <HeaderContainer
-      key={column.id}
       style={{ width: cellWidth }}
     >
       <div style={{ overflow: 'hidden', flex: 1 }} role="columnheader" aria-sort={sortBy ? (orderAsc ? 'ascending' : 'descending') : 'none'}>
         <Label type="button" sortable={column.isSortable} onClick={throttleSortColumn} disabled={!column.isSortable}>
-          <Tooltip title={t_i18n(column.label)}>
-            <span>{t_i18n(column.label)}</span>
-          </Tooltip>
+          <LabelText>{t_i18n(column.label)}</LabelText>
           {sortBy && column.isSortable && (orderAsc ? <ArrowDropUp /> : <ArrowDropDown />)}
         </Label>
       </div>
@@ -122,11 +134,8 @@ const DataTableHeader: FunctionComponent<DataTableHeaderProps> = ({
         <IconButton
           disableRipple
           aria-label={t_i18n('View more')}
-          className={COLUMN_MENU_BUTTON_CLASS}
+          className={isActive ? `${COLUMN_MENU_BUTTON_CLASS} ${COLUMN_MENU_BUTTON_OPEN_CLASS}` : COLUMN_MENU_BUTTON_CLASS}
           onClick={openColumnMenu}
-          style={{
-            visibility: isActive ? 'visible' : undefined,
-          }}
           sx={{
             marginRight: 1,
             opacity: 0.5,
@@ -174,7 +183,17 @@ const DataTableHeader: FunctionComponent<DataTableHeaderProps> = ({
                 });
               }
 
-              setColumns(newColumns);
+              if (hasColumnsCatalog) {
+                // The columns of the user are kept for the list, with their new width.
+                onApplyColumns(
+                  // A width above the table is kept at 100: the view of the list does not hold more
+                  newColumns.filter(isDataColumn).map(({ id, visible, percentWidth }) => ({ id, visible: visible ?? true, percentWidth: Math.min(percentWidth, 100) })),
+                  { sortBy: viewSortBy, orderAsc: viewOrderAsc },
+                  { delaySave: true },
+                );
+              } else {
+                setColumns(newColumns);
+              }
             }
           }}
         >
@@ -182,6 +201,15 @@ const DataTableHeader: FunctionComponent<DataTableHeaderProps> = ({
         </SimpleDraggable>
       )}
     </HeaderContainer>
+  );
+
+  // Opened by the whole header, because the menu button takes the place of a part of the title on hover.
+  // Aligned with the start of the header, where the title is: a column can be much wider than its title.
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{header}</TooltipTrigger>
+      <TooltipContent align="start">{t_i18n(column.label)}</TooltipContent>
+    </Tooltip>
   );
 };
 

@@ -3,11 +3,13 @@ import { addLabel, findLabelPaginated, findById, labelCleanContext, labelDelete,
 import { fetchEditContext } from '../database/redis';
 import { subscribeToInstanceEvents } from '../graphql/subscriptionWrapper';
 import { ENTITY_TYPE_LABEL } from '../schema/stixMetaObject';
+import { labelMergePreview, mergeLabels } from '../modules/label/label-merge';
 
 const labelResolvers = {
   Query: {
     label: (_, { id }, context) => findById(context, context.user, id),
     labels: (_, args, context) => findLabelPaginated(context, context.user, args),
+    labelMergePreview: (_, { ids }, context) => labelMergePreview(context, context.user, ids),
   },
   Label: {
     editContext: (label) => fetchEditContext(label.id),
@@ -20,6 +22,7 @@ const labelResolvers = {
       contextClean: () => labelCleanContext(context, context.user, id),
     }),
     labelAdd: (_, { input }, context) => addLabel(context, context.user, input),
+    labelsMerge: (_, { ids }, context) => mergeLabels(context, context.user, ids),
   },
   Subscription: {
     label: {

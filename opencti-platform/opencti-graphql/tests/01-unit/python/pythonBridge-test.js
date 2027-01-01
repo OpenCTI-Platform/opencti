@@ -145,6 +145,16 @@ it('Check unchecked pattern type is valid', async () => {
   expect(check).toEqual({ valid: true });
 });
 
+it.each([
+  ['suricata', 'alert http any any -> any any (msg:"x"; sid:1; rev:1;)', true],
+  ['suricata', 'alert (', false],
+  ['eql', 'process where process_name == "cmd.exe"', true],
+  ['eql', 'process where ==', false],
+])('Check %s indicator syntax of %j', async (patternType, pattern, expected) => {
+  const check = await checkIndicatorSyntax(testContext, ADMIN_USER, patternType, pattern);
+  expect(check.valid).toEqual(expected);
+});
+
 it('Check child python execution ignores a shell set on the object prototype', async () => {
   Object.prototype.shell = '/nonexistent/shell';
   try {

@@ -29,6 +29,7 @@ import Security from '../../../../utils/Security';
 import { authorizedMembersToOptions, CAN_USE_ENTITY_TYPES, useGetCurrentUserAccessRight } from '../../../../utils/authorizedMembers';
 import { getMainRepresentative } from '../../../../utils/defaultRepresentatives';
 import useDraftContext from '../../../../utils/hooks/useDraftContext';
+import useHelper from '../../../../utils/hooks/useHelper';
 import { useIsEnforceReference } from '../../../../utils/hooks/useEntitySettings';
 import useGranted, {
   AUTOMATION,
@@ -39,6 +40,7 @@ import useGranted, {
   KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE,
   KNOWLEDGE_KNUPDATE_KNDELETE,
   KNOWLEDGE_KNUPDATE_KNMANAGEAUTHMEMBERS,
+  KNOWLEDGE_KNUPDATE_KNMERGE,
   KNOWLEDGE_KNUPDATE_KNORGARESTRICT,
 } from '../../../../utils/hooks/useGranted';
 import { DraftChip } from '../draft/DraftChip';
@@ -53,6 +55,7 @@ import StixCoreObjectMenuItemUnderEE from '../stix_core_objects/StixCoreObjectMe
 import StixCoreObjectQuickSubscription from '../stix_core_objects/StixCoreObjectQuickSubscription';
 import StixCoreObjectSharing from '../stix_core_objects/StixCoreObjectSharing';
 import StixCoreObjectSharingList from '../stix_core_objects/StixCoreObjectSharingList';
+import StixDomainObjectChangeTypeDrawer from './change_type/StixDomainObjectChangeTypeDrawer';
 import { XtmEmblem } from '../xtm/counterpart/core/XtmEmblem';
 import { xtmProductsFor } from '../xtm/counterpart/core/xtmProducts';
 import { stixCoreObjectQuickSubscriptionContentQuery } from '../stix_core_objects/stixCoreObjectTriggersUtils';
@@ -294,6 +297,7 @@ const StixDomainObjectHeader = (props) => {
     enableEnricher,
     enableEnrollPlaybook,
     enableAuthorizedMembers,
+    enableChangeType,
     redirectToContent,
     // id of an object the other XTM products can also hold: one icon-only emblem per product that
     // holds this entity type (xtmProductsFor), the server reads its key and answers per product
@@ -321,6 +325,11 @@ const StixDomainObjectHeader = (props) => {
   const isKnowledgeEnricher = useGranted([KNOWLEDGE_KNENRICHMENT]) && canEdit;
   const isKnowledgeDeleter = useGranted([KNOWLEDGE_KNUPDATE_KNDELETE]) && canEdit;
   const isBypassEnforcedRef = useGranted([BYPASS, KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE]);
+  // Change of type (opencti#3571): for the types of a conversion group, behind its feature flag, not in a draft
+  const { isFeatureEnable } = useHelper();
+  const isMerger = useGranted([KNOWLEDGE_KNUPDATE_KNMERGE]) && canEdit;
+  const displayChangeType = enableChangeType && isFeatureEnable('CROSS_TYPE_MERGE') && isMerger && !draftContext;
+  const [isChangeTypeOpen, setIsChangeTypeOpen] = useState(false);
 
   const [isEnrollPlaybookOpen, setEnrollPlaybookOpen] = useState(false);
   const [isSharingOpen, setIsSharingOpen] = useState(false);
@@ -485,6 +494,7 @@ const StixDomainObjectHeader = (props) => {
   const displayPopoverMenu = (disableSharing !== true && !displaySharingButton && isSharingGranted)
     || (enableEnrollPlaybook && !displayEnrollPlaybookButton && isEnrichPlaybookGranted)
     || (enableEnricher && isKnowledgeEnricher)
+    || displayChangeType
     || isKnowledgeDeleter;
 
   const title = getMainRepresentative(stixDomainObject);
@@ -623,6 +633,15 @@ const StixDomainObjectHeader = (props) => {
                         needs={[AUTOMATION]}
                         matchAll
                       />
+                    )}
+                    {displayChangeType && (
+                      <MenuItem onClick={() => {
+                        setIsChangeTypeOpen(true);
+                        closeMenu();
+                      }}
+                      >
+                        {t_i18n('Change type')}
+                      </MenuItem>
                     )}
                     {isKnowledgeDeleter && (
                       <MenuItem onClick={() => {
@@ -811,6 +830,13 @@ const StixDomainObjectHeader = (props) => {
             </Form>
           )}
         </Formik>
+      )}
+      {displayChangeType && (
+        <StixDomainObjectChangeTypeDrawer
+          open={isChangeTypeOpen}
+          onClose={() => setIsChangeTypeOpen(false)}
+          entity={{ id: stixDomainObject.id, entity_type: stixDomainObject.entity_type ?? entityType, name: title }}
+        />
       )}
       {disableSharing !== true && (
         <StixCoreObjectSharing

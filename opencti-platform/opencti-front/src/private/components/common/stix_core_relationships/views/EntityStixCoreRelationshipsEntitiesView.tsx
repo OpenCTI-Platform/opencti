@@ -288,6 +288,7 @@ const EntityStixCoreRelationshipsEntitiesView: FunctionComponent<EntityStixCoreR
               : ['Threat-Actor', 'Intrusion-Set', 'Campaign', 'Incident', 'Malware', 'Tool', 'Malware-Analysis'],
           }}
           exportContext={{ entity_id: entityId, entity_type: 'Stix-Core-Object' }}
+          knowledgeEntityId={entityId}
           toolbarWarningMessage={t_i18n('Be careful, you are about to delete the selected entities (not the relationships)')}
           additionalHeaderToggleButtons={[
             <ViewSwitchingButtons

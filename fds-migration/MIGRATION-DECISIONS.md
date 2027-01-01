@@ -17,8 +17,10 @@ git grep -n "MIGRATION-DECISIONS.md#"
 ```
 
 A section whose citation is gone should be deleted with it. Library *gaps* do
-not belong here: they go to `LIBRARY-FEEDBACK.md`, and a workaround in the code
-keeps its `FDS-WORKAROUND #N` marker pointing there.
+not belong here: they are reported through a *Component gap* issue on the
+design-system repository (label `consumer:gap`), and a workaround in the code
+keeps its `FDS-WORKAROUND #N` marker pointing to its `LIBRARY-FEEDBACK.md`
+entry.
 
 ---
 

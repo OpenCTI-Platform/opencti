@@ -95,6 +95,9 @@ import {
 } from '../migration/status-to-definition-converter';
 import { assertCanEnterRequestAccessOutcome, findStateOutcome, mirrorRequestAccessStatus, recordRequestAccessDecision, type RequestAccessOutcome } from './workflow-request-access';
 
+// Max affected entities kept per validation error in a stored draft (see saveWorkflowDraftUnderLock).
+const MAX_STORED_ERROR_PATHS = 100;
+
 // EE-only action types – conditions on transitions and onEnter/onExit state actions.
 // 'validateDraft' is a CE feature and must NOT be listed here.
 const EE_ONLY_ACTION_TYPES = new Set<WorkflowActionConfig['type']>([
@@ -1154,7 +1157,12 @@ const saveWorkflowDraftUnderLock = async (
     timestamp: new Date().toISOString(),
     createdBy: executionUser.id,
     content: definition,
-    validation_errors: errors.map(({ stateId: _stateId, ...error }) => error),
+    // Each affected entity of an error is a nested object in Elasticsearch (limit 10000 per document):
+    // a status used by thousands of entities must not make the draft unsavable. The editor lists these
+    // references in a toast, and publish re-validates, so a bounded sample is stored.
+    validation_errors: errors.map(({ stateId: _stateId, ...error }) => (
+      error.path ? { ...error, path: error.path.slice(0, MAX_STORED_ERROR_PATHS) } : error
+    )),
   };
 
   // 1. Check if we have an existing workflow linked
@@ -1173,7 +1181,12 @@ const saveWorkflowDraftUnderLock = async (
       // Cap at 100 entries to prevent unbounded growth (e.g. from a save loop triggered by UI hooks).
       const MAX_VERSIONS = 100;
       const allVersions = existingWorkflow.all_versions || [];
-      const updatedVersions = [versionData, ...allVersions].slice(0, MAX_VERSIONS);
+      // Elasticsearch counts every nested object of the document (versions, their errors, the errors' paths)
+      // against index.mapping.nested_objects.limit (10000). Only draft_version needs its validation errors
+      // (it is what the editor reads); history entries drop them so the history stays within the limit.
+      const updatedVersions = [versionData, ...allVersions]
+        .map((version) => ({ ...version, validation_errors: [] }))
+        .slice(0, MAX_VERSIONS);
 
       // draft_version is always in all_versions
       await updateAttribute(executionContext, executionUser, existingWorkflow.id, ENTITY_TYPE_WORKFLOW_DEFINITION, [
@@ -1209,7 +1222,8 @@ const saveWorkflowDraftUnderLock = async (
   const workflowDefinitionInput = {
     name: workflowName,
     draft_version: versionData,
-    all_versions: [versionData],
+    // history entries carry no validation errors (see the update branch): only draft_version does
+    all_versions: [{ ...versionData, validation_errors: [] }],
   };
   const workflowDefinition = await createEntity(
     executionContext,

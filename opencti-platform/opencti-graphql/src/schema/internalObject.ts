@@ -7,6 +7,7 @@ import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../modules/draftWorkspace/draftWork
 import { ENTITY_TYPE_EXCLUSION_LIST } from '../modules/exclusionList/exclusionList-types';
 import { ENTITY_TYPE_FINTEL_TEMPLATE } from '../modules/fintelTemplate/fintelTemplate-types';
 import { ENTITY_TYPE_SAVED_FILTER } from '../modules/savedFilter/savedFilter-types';
+import { ENTITY_TYPE_DATATABLE_VIEW } from '../modules/dataTableView/dataTableView-types';
 import { ENTITY_TYPE_INGESTION_DEDUPLICATION_RULE } from '../modules/ingestionDeduplication/ingestionDeduplicationRule-types';
 import { ENTITY_TYPE_PIR } from '../modules/pir/pir-types';
 import { ENTITY_TYPE_FINTEL_DESIGN } from '../modules/fintelDesign/fintelDesign-types';
@@ -72,6 +73,7 @@ const DATED_INTERNAL_OBJECTS = [
   ENTITY_TYPE_DRAFT_WORKSPACE,
   ENTITY_TYPE_EXCLUSION_LIST,
   ENTITY_TYPE_SAVED_FILTER,
+  ENTITY_TYPE_DATATABLE_VIEW,
   ENTITY_TYPE_PIR,
   ENTITY_TYPE_FORM,
   ENTITY_TYPE_THEME,
@@ -112,6 +114,7 @@ const INTERNAL_OBJECTS = [
   ENTITY_TYPE_EXCLUSION_LIST,
   ENTITY_TYPE_FINTEL_TEMPLATE,
   ENTITY_TYPE_SAVED_FILTER,
+  ENTITY_TYPE_DATATABLE_VIEW,
   ENTITY_TYPE_PIR,
   ENTITY_TYPE_FINTEL_DESIGN,
   ENTITY_TYPE_THEME,

@@ -6,7 +6,6 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import { MoreVert } from '@mui/icons-material';
 import Skeleton from '@mui/material/Skeleton';
-import { styled } from '@mui/material/styles';
 import IconButton from '@common/button/IconButton';
 import { ListItemButton } from '@mui/material';
 import { useFormatter } from '../../../../components/i18n';
@@ -21,14 +20,12 @@ import Security from '../../../../utils/Security';
 import ItemEntityType from '../../../../components/ItemEntityType';
 import { DraftChip } from '../draft/DraftChip';
 import { EMPTY_VALUE } from '../../../../utils/String';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 const itemSx = {
   paddingLeft: '15px',
   height: 50,
 };
-
-const BodyItem = styled('div')(bodyItemStyle);
 
 const ContainerStixObjectOrStixRelationshipLineComponent = ({
   node,

@@ -7,12 +7,11 @@ import Divider from '@mui/material/Divider';
 import ExpandableMarkdown from '../../../../components/ExpandableMarkdown';
 import { useFormatter } from '../../../../components/i18n';
 import ItemOpenVocab from '../../../../components/ItemOpenVocab';
+import ItemOpenVocabList from '../../../../components/ItemOpenVocabList';
 import { CaseRftDetails_case$key } from './__generated__/CaseRftDetails_case.graphql';
 import Card from '../../../../components/common/card/Card';
 import Label from '../../../../components/common/label/Label';
 import FieldOrEmpty from '../../../../components/FieldOrEmpty';
-import Tag from '../../../../components/common/tag/Tag';
-import { Stack } from '@mui/material';
 
 const CaseRftDetailsFragment = graphql`
   fragment CaseRftDetails_case on CaseRft {
@@ -66,7 +65,6 @@ const CaseRftDetails: FunctionComponent<CaseRftDetailsProps> = ({
 }) => {
   const { t_i18n } = useFormatter();
   const data = useFragment(CaseRftDetailsFragment, caseRftData);
-  const takedownTypes = data.takedown_types ?? [];
 
   return (
     <div style={{ height: '100%' }} data-testid="case-rft-details-page">
@@ -84,22 +82,7 @@ const CaseRftDetails: FunctionComponent<CaseRftDetailsProps> = ({
             <Label>
               {t_i18n('Request for takedown types')}
             </Label>
-            <FieldOrEmpty source={takedownTypes}>
-              <Stack
-                direction="row"
-                sx={{
-                  flexWrap: 'wrap',
-                  gap: 1,
-                }}
-              >
-                {takedownTypes.map((takedownType) => (
-                  <Tag
-                    key={takedownType}
-                    label={takedownType}
-                  />
-                ))}
-              </Stack>
-            </FieldOrEmpty>
+            <ItemOpenVocabList type="request_for_takedown_types_ov" values={data.takedown_types} />
           </Grid>
           <Grid size={6}>
             <Label>

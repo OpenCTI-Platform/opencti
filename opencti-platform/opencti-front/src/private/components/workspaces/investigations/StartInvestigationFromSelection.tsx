@@ -1,0 +1,294 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { graphql } from 'react-relay';
+import type { Subscription } from 'relay-runtime';
+import IconButton from '@common/button/IconButton';
+import { ExploreOutlined } from '@mui/icons-material';
+import { useFormatter } from '../../../../components/i18n';
+import { fetchQuery, handleError } from '../../../../relay/environment';
+import { getMainRepresentative } from '../../../../utils/defaultRepresentatives';
+import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
+import { addFilter, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
+import useDraftContext from '../../../../utils/hooks/useDraftContext';
+import useStartInvestigation from './useStartInvestigation';
+import StartInvestigationDialog from './StartInvestigationDialog';
+import { hasPostFilteredKey, investigationDefaultName, investigationEntityIds, InvestigationSelectionElement, knowledgeRelationshipTypes } from './investigationFromSelection';
+import type { StartInvestigationFromSelectionQuery } from './__generated__/StartInvestigationFromSelectionQuery.graphql';
+import type { StartInvestigationFromSelectionLinksQuery } from './__generated__/StartInvestigationFromSelectionLinksQuery.graphql';
+
+// The ids of every selected element, and the name of the first one only (the default name of the investigation)
+const startInvestigationFromSelectionQuery = graphql`
+  query StartInvestigationFromSelectionQuery($count: Int!, $search: String, $filters: FilterGroup, $entitiesOnly: Boolean!) {
+    entities: stixCoreObjects(first: $count, search: $search, filters: $filters) @include(if: $entitiesOnly) {
+      edges {
+        node {
+          id
+        }
+      }
+    }
+    firstEntity: stixCoreObjects(first: 1, search: $search, filters: $filters) @include(if: $entitiesOnly) {
+      edges {
+        node {
+          representative {
+            main
+          }
+        }
+      }
+    }
+    elements: stixObjectOrStixRelationships(first: $count, search: $search, filters: $filters) @skip(if: $entitiesOnly) {
+      edges {
+        node {
+          ... on StixCoreObject {
+            id
+          }
+          ... on StixCoreRelationship {
+            id
+            from {
+              ... on BasicObject {
+                id
+              }
+              ... on BasicRelationship {
+                id
+              }
+            }
+            to {
+              ... on BasicObject {
+                id
+              }
+              ... on BasicRelationship {
+                id
+              }
+            }
+          }
+          ... on StixSightingRelationship {
+            id
+            from {
+              ... on BasicObject {
+                id
+              }
+              ... on BasicRelationship {
+                id
+              }
+            }
+            to {
+              ... on BasicObject {
+                id
+              }
+              ... on BasicRelationship {
+                id
+              }
+            }
+          }
+        }
+      }
+    }
+    firstElement: stixObjectOrStixRelationships(first: 1, search: $search, filters: $filters) @skip(if: $entitiesOnly) {
+      edges {
+        node {
+          ... on StixObject {
+            representative {
+              main
+            }
+          }
+          ... on StixRelationship {
+            representative {
+              main
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
+const startInvestigationFromSelectionLinksQuery = graphql`
+  query StartInvestigationFromSelectionLinksQuery($count: Int!, $after: ID, $filters: FilterGroup) {
+    stixCoreRelationships(first: $count, after: $after, filters: $filters) {
+      edges {
+        node {
+          id
+        }
+      }
+      pageInfo {
+        endCursor
+        hasNextPage
+      }
+    }
+  }
+`;
+
+// The platform's default page
+const LINKS_PAGE_SIZE = 500;
+
+interface StartInvestigationFromSelectionProps {
+  selectedElements: Record<string, InvestigationSelectionElement>;
+  deSelectedElements?: Record<string, unknown>;
+  selectAll: boolean;
+  numberOfSelectedElements: number;
+  maxNumberOfElements: number;
+  filters?: FilterGroup;
+  search?: string;
+  knowledgeEntityId?: string;
+  disabled?: boolean;
+}
+
+const StartInvestigationFromSelection = ({
+  selectedElements,
+  deSelectedElements,
+  selectAll,
+  numberOfSelectedElements,
+  maxNumberOfElements,
+  filters,
+  search,
+  knowledgeEntityId,
+  disabled = false,
+}: StartInvestigationFromSelectionProps) => {
+  const { t_i18n, smhd } = useFormatter();
+  const draftContext = useDraftContext();
+  const { startInvestigation, creating } = useStartInvestigation();
+  const [fetching, setFetching] = useState(false);
+  const [pending, setPending] = useState<{ name: string; entityIds: string[] } | null>(null);
+  const [creationError, setCreationError] = useState<string>();
+  const request = useRef<Subscription | null>(null);
+
+  // Leaving the list while the selection or its links are fetched creates no investigation
+  useEffect(() => () => request.current?.unsubscribe(), []);
+  const tooManyElements = numberOfSelectedElements > maxNumberOfElements;
+
+  let tooltip = t_i18n('Start an investigation');
+  if (draftContext) {
+    tooltip = t_i18n('Not available in draft');
+  } else if (tooManyElements) {
+    tooltip = t_i18n('An investigation can be started from {max} elements at most', { values: { max: maxNumberOfElements } });
+  }
+
+  // `firstElement` gives the default name: the selected element itself, or the first one fetched on select all
+  const start = (elements: InvestigationSelectionElement[], firstElement: unknown, linkIds: string[] = []) => {
+    if (!startInvestigation || elements.length === 0) {
+      return;
+    }
+    const fallbackName = t_i18n('entity_Investigation');
+    const firstName = getMainRepresentative(firstElement, fallbackName) || fallbackName;
+    setPending({
+      name: investigationDefaultName(firstName, elements.length, smhd(new Date())),
+      entityIds: investigationEntityIds([...elements, ...linkIds.map((id) => ({ id }))], knowledgeEntityId),
+    });
+  };
+
+  const finish = () => {
+    request.current = null;
+    setFetching(false);
+  };
+  const fail = (error: Error) => {
+    finish();
+    handleError(error);
+  };
+
+  // On a Knowledge tab Entities view, the relationships between the tab's entity and the selection, of the types the tab lists
+  const startWithLinks = (elements: InvestigationSelectionElement[], firstElement: unknown) => {
+    const relationshipTypes = knowledgeRelationshipTypes(filters, knowledgeEntityId);
+    if (!knowledgeEntityId || !relationshipTypes || elements.length === 0) {
+      finish();
+      start(elements, firstElement);
+      return;
+    }
+    const linkFilters: FilterGroup = {
+      mode: 'and',
+      filters: [
+        { key: 'fromOrToId', values: [knowledgeEntityId], operator: 'eq', mode: 'or' },
+        { key: 'fromOrToId', values: elements.map(({ id }) => id), operator: 'eq', mode: 'or' },
+        ...(relationshipTypes.length > 0 ? [{ key: 'relationship_type', values: relationshipTypes, operator: 'eq', mode: 'or' }] : []),
+      ],
+      filterGroups: [],
+    };
+    const linkIds: string[] = [];
+    const fetchLinks = (after?: string | null) => {
+      fetchQuery<StartInvestigationFromSelectionLinksQuery>(startInvestigationFromSelectionLinksQuery, {
+        count: LINKS_PAGE_SIZE,
+        after,
+        filters: normalizeFilterGroupForBackend(linkFilters),
+      }).subscribe({
+        start: (subscription) => {
+          request.current = subscription;
+        },
+        next: (data) => {
+          const links = data?.stixCoreRelationships;
+          linkIds.push(...(links?.edges ?? []).flatMap((edge) => (edge?.node?.id ? [edge.node.id] : [])));
+          if (links?.pageInfo.hasNextPage && links.pageInfo.endCursor) {
+            fetchLinks(links.pageInfo.endCursor);
+            return;
+          }
+          finish();
+          start(elements, firstElement, linkIds);
+        },
+        error: fail,
+      });
+    };
+    setFetching(true);
+    fetchLinks();
+  };
+
+  const handleClick = () => {
+    if (!selectAll) {
+      const elements = Object.values(selectedElements);
+      startWithLinks(elements, elements[0]);
+      return;
+    }
+    // The list's filters and search, without the deselected elements (as the tasks of the toolbar exclude them)
+    const excludedIds = Object.keys(deSelectedElements ?? {});
+    const selectionFilters = excludedIds.length > 0 ? addFilter(filters, 'internal_id', excludedIds, 'not_eq', 'and') : filters;
+    // Same query as the list for these filters: the other one returns a single page, short of the entities the platform drops
+    const entitiesOnly = hasPostFilteredKey(filters);
+    setFetching(true);
+    fetchQuery<StartInvestigationFromSelectionQuery>(startInvestigationFromSelectionQuery, {
+      count: numberOfSelectedElements,
+      search,
+      filters: normalizeFilterGroupForBackend(selectionFilters),
+      entitiesOnly,
+    }).subscribe({
+      start: (subscription) => {
+        request.current = subscription;
+      },
+      next: (data) => {
+        const edges = (entitiesOnly ? data?.entities?.edges : data?.elements?.edges) ?? [];
+        // Elements other than entities, observables, relationships and sightings come back without an id
+        const elements = edges
+          .map((edge) => edge?.node)
+          .filter((node): node is InvestigationSelectionElement => !!node?.id);
+        const firstElement = entitiesOnly ? data?.firstEntity?.edges?.[0]?.node : data?.firstElement?.edges?.[0]?.node;
+        startWithLinks(elements, firstElement);
+      },
+      error: fail,
+    });
+  };
+
+  return (
+    <>
+      <IconButton
+        tooltip={tooltip}
+        aria-label={t_i18n('Start an investigation')}
+        disabled={disabled || !startInvestigation || tooManyElements || numberOfSelectedElements === 0 || creating || fetching}
+        onClick={handleClick}
+        size="small"
+      >
+        <ExploreOutlined fontSize="small" />
+      </IconButton>
+      {pending && startInvestigation && (
+        <StartInvestigationDialog
+          defaultName={pending.name}
+          creating={creating}
+          error={creationError}
+          onAdd={(name, description) => {
+            setCreationError(undefined);
+            startInvestigation(name, pending.entityIds, description, setCreationError);
+          }}
+          onClose={() => {
+            setPending(null);
+            setCreationError(undefined);
+          }}
+        />
+      )}
+    </>
+  );
+};
+
+export default StartInvestigationFromSelection;

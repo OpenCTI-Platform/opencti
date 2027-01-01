@@ -181,6 +181,7 @@ import {
   postChatbotArtifactDownload,
   postChatbotMessage,
   postChatbotMessageApprove,
+  postChatbotMessageCancel,
   postChatbotMessageFeedback,
   postChatbotMessageSteer,
   postChatbotUpload,
@@ -1568,6 +1569,76 @@ describe('httpChatbotProxy: postChatbotMessageSteer', () => {
 
     expect(res.status).toHaveBeenCalledWith(503);
     expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'An unexpected error occurred' });
+  });
+});
+
+describe('httpChatbotProxy: postChatbotMessageCancel', () => {
+  let res: ReturnType<typeof buildRes>;
+
+  const CANCEL_BODY = { conversation_id: '33333333-3333-3333-3333-333333333333', awaiting_send: true };
+
+  const refuseWith = (status: number, detail: string) => {
+    const httpError = new Error(`Request failed with status code ${status}`) as any;
+    httpError.response = { status, data: { detail } };
+    mockPost.mockRejectedValue(httpError);
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupAuthenticatedContext();
+    res = buildRes();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should return 403 when user is not authenticated', async () => {
+    vi.mocked(createAuthenticatedContext).mockResolvedValue({ user: null } as any);
+
+    await postChatbotMessageCancel(buildReq(CANCEL_BODY), res);
+
+    expect(res.sendStatus).toHaveBeenCalledWith(403);
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('should return 400 when the body is missing', async () => {
+    await postChatbotMessageCancel(buildReq(undefined), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('should forward the body whole with the panel id and pass the upstream answer through', async () => {
+    mockPost.mockResolvedValue({ status: 202, data: { turn: 'none' } });
+    const req = { body: CANCEL_BODY, headers: { 'x-chat-client-id': 'panel-1' } } as any;
+
+    await postChatbotMessageCancel(req, res);
+
+    const [url, sentBody, opts] = mockPost.mock.calls[0];
+    expect(url).toBe('/api/v1/platform/chat/messages/cancel');
+    expect(sentBody).toEqual(CANCEL_BODY);
+    expect(opts.headers).toEqual({ 'X-Chat-Client-Id': 'panel-1' });
+    expect(res.status).toHaveBeenCalledWith(202);
+    expect(res.json).toHaveBeenCalledWith({ turn: 'none' });
+  });
+
+  // The chatbot closes its stream on the first and shows the second.
+  it.each(['Not Found', 'Conversation not found'])('should hand on a 404 saying "%s"', async (detail) => {
+    refuseWith(404, detail);
+
+    await postChatbotMessageCancel(buildReq(CANCEL_BODY), res);
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: detail });
+  });
+
+  it('should answer 503 when XTM One cannot be reached', async () => {
+    mockPost.mockRejectedValue(new Error('Network failure'));
+
+    await postChatbotMessageCancel(buildReq(CANCEL_BODY), res);
+
+    expect(res.status).toHaveBeenCalledWith(503);
   });
 });
 

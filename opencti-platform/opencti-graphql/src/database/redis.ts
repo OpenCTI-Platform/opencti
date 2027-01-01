@@ -1470,7 +1470,47 @@ export const redisGetChangeTypePendingEvent = async (entityId: string): Promise<
 export const redisDeleteChangeTypePendingEvent = async (entityId: string) => {
   await getClientBase().del(changeTypePendingEventKey(entityId));
 };
+
+// The rules a change of type applies once the entity is unlocked, queued while the relations are converted: a run that
+// stops before they are all applied applies the rest when resumed. Same TTL as the pending event.
+const changeTypePendingRulesKey = (entityId: string) => `change_type_pending_rules_${entityId}`;
+
+export const redisPushChangeTypePendingRules = async (entityId: string, application: { ids: string[]; ruleIds: string[] }) => {
+  const key = changeTypePendingRulesKey(entityId);
+  await getClientBase().rpush(key, JSON.stringify(application));
+  await getClientBase().expire(key, CHANGE_TYPE_PENDING_EVENT_TTL);
+};
+
+// The oldest application still to run, left in the queue until it has run
+export const redisPeekChangeTypePendingRules = async (entityId: string): Promise<{ ids: string[]; ruleIds: string[] } | null> => {
+  const raw = await getClientBase().lindex(changeTypePendingRulesKey(entityId), 0);
+  return raw ? JSON.parse(raw) : null;
+};
+
+export const redisShiftChangeTypePendingRules = async (entityId: string) => {
+  await getClientBase().lpop(changeTypePendingRulesKey(entityId));
+};
 // endregion - change of type pending event
+
+// region label merge pending event
+// The stream event of a label merge, kept from the write of the kept label until the event is published, for the same
+// reason as a change of type: the merged labels are deleted in between, a resumed run can't build the event again.
+const LABEL_MERGE_PENDING_EVENT_TTL = 7 * 24 * 60 * 60; // 7 days
+const labelMergePendingEventKey = (targetId: string) => `label_merge_pending_event_${targetId}`;
+
+export const redisSetLabelMergePendingEvent = async (targetId: string, event: object) => {
+  await getClientBase().set(labelMergePendingEventKey(targetId), JSON.stringify(event), 'EX', LABEL_MERGE_PENDING_EVENT_TTL);
+};
+
+export const redisGetLabelMergePendingEvent = async (targetId: string): Promise<unknown | null> => {
+  const raw = await getClientBase().get(labelMergePendingEventKey(targetId));
+  return raw ? JSON.parse(raw) : null;
+};
+
+export const redisDeleteLabelMergePendingEvent = async (targetId: string) => {
+  await getClientBase().del(labelMergePendingEventKey(targetId));
+};
+// endregion - label merge pending event
 
 // region config preset import session
 // The wizard state of an administrator, one JSON document per user. Not an indexed entity, for the same reason as the user merge journal.

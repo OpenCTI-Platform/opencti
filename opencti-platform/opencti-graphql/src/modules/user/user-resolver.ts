@@ -1,6 +1,6 @@
 import { DateFormat, TimeFormat } from '../../generated/graphql';
 import type { EditContext, EditInput, InternalRelationshipAddInput, Resolvers, UnitSystem } from '../../generated/graphql';
-import type { AuthContext } from '../../types/user';
+import type { AuthContext, AuthUser } from '../../types/user';
 import { ENTITY_TYPE_USER, type BasicStoreEntityUser } from './user-types';
 import { BUS_TOPICS, ENABLED_DEMO_MODE } from '../../config/conf';
 import { internalLoadById } from '../../database/middleware-loader';
@@ -62,10 +62,11 @@ import { subscribeToInstanceEvents, subscribeToUserEvents } from '../../graphql/
 import { publishUserAction } from '../../listener/UserActionListener';
 import { findById as findDraftById } from '../draftWorkspace/draftWorkspace-domain';
 import { findById as findWorskpaceById } from '../workspace/workspace-domain';
-import { REDACTED_USER } from '../../utils/access';
+import { INTERNAL_USERS, REDACTED_USER, SYSTEM_USER } from '../../utils/access';
 import { getNotifiers } from '../notifier/notifier-domain';
 import { RELATION_HAS_CAPABILITY_IN_DRAFT } from '../../schema/internalRelationship';
 import { loadCreator } from '../../database/members';
+import { getEntitiesMapFromCache } from '../../database/cache';
 import { issueConnectorJWT } from '../connector/connector-domain';
 import { findUserLoginHistory } from './user-login-history';
 
@@ -92,6 +93,15 @@ const userResolvers: Resolvers = {
     groups: (current, args, context) => userGroupsPaginated(context, context.user, current.id, args),
     objectOrganization: (current, args, context) => userOrganizationsPaginated(context, context.user, current.id, args),
     objectAssignedOrganization: (current, args, context) => userOrganizationsPaginatedWithoutInferences(context, context.user, current.id, args),
+    creator: async (current, _, context) => {
+      const creatorId = Array.isArray(current.creator_id) ? current.creator_id[0] : current.creator_id;
+      if (!creatorId) return null;
+      if (!INTERNAL_USERS[creatorId]) {
+        const users = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
+        if (!users.has(creatorId)) return null;
+      }
+      return loadCreator(context, context.user, creatorId);
+    },
     editContext: (current) => fetchEditContext(current.id),
     sessions: (current) => findUserSessions(current.id),
     effective_confidence_level: (current, _, context) => context.batch.userEffectiveConfidenceBatchLoader.load(current),

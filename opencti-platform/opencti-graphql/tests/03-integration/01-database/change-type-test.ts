@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
-import { ADMIN_USER, getAuthUser, getUserIdByEmail, testContext, USER_EDITOR } from '../../utils/testQuery';
+import { ADMIN_USER, getAuthUser, getUserIdByEmail, PLATFORM_ORGANIZATION, TEST_ORGANIZATION, testContext, USER_EDITOR } from '../../utils/testQuery';
 import { queryAsAdmin, queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
 import { createEntity, createRelation, deleteElementById, storeLoadByIdWithRefs } from '../../../src/database/middleware';
 import { fullEntitiesList, fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
@@ -10,7 +10,7 @@ import { getClientBase, redisGetChangeTypePendingEvent, redisSetChangeTypePendin
 import { LIVE_STREAM_NAME } from '../../../src/database/stream/stream-utils';
 import { ACTION_TYPE_CHANGE_TYPE, createListTask } from '../../../src/domain/backgroundTask-common';
 import { createQueryTask } from '../../../src/domain/backgroundTask';
-import { BackgroundTaskScope } from '../../../src/generated/graphql';
+import { BackgroundTaskScope, FilterMode } from '../../../src/generated/graphql';
 import { stixObjectMerge } from '../../../src/domain/stix';
 import { STIX_EXT_OCTI } from '../../../src/types/stix-2-1-extensions';
 import { resolveRelationConversion } from '../../../src/database/type-conversion';
@@ -135,7 +135,7 @@ const track = <T extends { internal_id: string; entity_type: string }>(element: 
 
 const ends: Record<End, BasicStoreEntity> = {} as Record<End, BasicStoreEntity>;
 
-describe('Change of type in place', () => {
+describe('RFC-OCTI-0013/TST-002 Change of type in place', () => {
   beforeAll(async () => {
     const create = async (type: string, input: Record<string, unknown>) => track(await createEntity(testContext, ADMIN_USER, input, type) as BasicStoreEntity);
     ends.country = await create(ENTITY_TYPE_LOCATION_COUNTRY, { name: `CT country ${suffix}` });
@@ -191,12 +191,12 @@ describe('Change of type in place', () => {
     } as any);
     notes.forEach((note) => track(note));
     if (dropped.length > 0) {
-      expect(result.noteId).toBeDefined();
-      expect(notes.map((n) => n.internal_id)).toContain(result.noteId);
-      const note = notes.find((n) => n.internal_id === result.noteId);
+      expect(result.noteIds).toHaveLength(1);
+      expect(notes.map((n) => n.internal_id)).toContain(result.noteIds[0]);
+      const note = notes.find((n) => n.internal_id === result.noteIds[0]);
       expect(note.attribute_abstract).toBe(`Values from ${sourceType} ${name}`);
     } else {
-      expect(result.noteId).toBeUndefined();
+      expect(result.noteIds).toEqual([]);
       expect(notes.length).toBe(0);
     }
 
@@ -239,7 +239,7 @@ describe('Change of type in place', () => {
 
     // Replay: nothing left to do, no second note
     const replay = await changeEntityType(testContext, ADMIN_USER, entity.internal_id, { fromType: sourceType, toType: targetType });
-    expect(replay.noteId).toBeUndefined();
+    expect(replay.noteIds).toEqual([]);
     expect(replay.relationsConverted).toBe(0);
     expect(replay.relationsCombined).toBe(0);
   });
@@ -282,7 +282,7 @@ describe('Change of type in place', () => {
     const report = await reportOf(`CT kept duplicate report ${suffix}`, [variantOf.internal_id, exploits.internal_id]);
     const result = await changeEntityType(testContext, ADMIN_USER, malware.internal_id, { fromType: ENTITY_TYPE_MALWARE, toType: ENTITY_TYPE_TOOL });
     // "Is family" goes to a note, deleted with the rest
-    if (result.noteId) track({ internal_id: result.noteId, entity_type: ENTITY_TYPE_CONTAINER_NOTE });
+    result.noteIds.forEach((id) => track({ internal_id: id, entity_type: ENTITY_TYPE_CONTAINER_NOTE }));
     expect(result.relationsCombined).toBe(1);
     const after = await fullRelationsList<BasicStoreRelation>(testContext, ADMIN_USER, ABSTRACT_STIX_CORE_RELATIONSHIP, { fromOrToId: malware.internal_id });
     expect(after.map((r) => r.internal_id).sort()).toEqual([relatedTo.internal_id, exploits.internal_id].sort());
@@ -294,13 +294,15 @@ describe('Change of type in place', () => {
     expect(objectIds).not.toContain(variantOf.internal_id);
   });
 
-  it('moves the files and keeps the markings of the values copied into the note, for a user without these markings', async () => {
+  it('moves the files and keeps the markings and organizations of the values copied into the note, for a user without these markings', async () => {
     const editor = await getAuthUser(await getUserIdByEmail(USER_EDITOR.email));
     const redMarking = await internalLoadById<any>(testContext, ADMIN_USER, MARKING_TLP_RED);
     const sample = track(await createEntity(testContext, ADMIN_USER, {
-      name: `ct-sample-${suffix}.exe`, hashes: { MD5: `${suffix}`.padStart(32, '0') }, objectMarking: [redMarking.internal_id],
+      name: `ct-sample-${suffix}.exe`, hashes: { MD5: `${suffix}`.padStart(32, '0') }, objectMarking: [redMarking.internal_id], objectOrganization: [TEST_ORGANIZATION.id],
     }, ENTITY_HASHED_OBSERVABLE_STIX_FILE) as BasicStoreEntity);
-    const malware = track(await createEntity(testContext, ADMIN_USER, { name: `CT files ${suffix}`, is_family: true, samples: [sample.internal_id] }, ENTITY_TYPE_MALWARE) as BasicStoreEntity);
+    const malware = track(await createEntity(testContext, ADMIN_USER, {
+      name: `CT files ${suffix}`, is_family: true, samples: [sample.internal_id], objectOrganization: [TEST_ORGANIZATION.id],
+    }, ENTITY_TYPE_MALWARE) as BasicStoreEntity);
     const file = fileToReadStream('./tests/data/', 'file-storage-helper-test.txt', `ct-${suffix}.txt`, 'text/plain');
     await stixCoreObjectImportPush(testContext, ADMIN_USER, malware.internal_id, file, { noTriggerImport: true });
     // Exports aren't listed on the entity: they move too
@@ -317,10 +319,54 @@ describe('Change of type in place', () => {
     expect(exportFiles.map((f) => f.name)).toEqual([`ct-export-${suffix}.txt`]);
     expect(await allFilesForPaths(testContext, ADMIN_USER, [`export/${ENTITY_TYPE_MALWARE}/${malware.internal_id}`])).toEqual([]);
     // The note lists the sample (by its hash, its representative value), so it gets the sample's marking on top of the entity's
-    const note = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, result.noteId as string);
+    const note = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, result.noteIds[0]);
     track(note);
     expect(note.content).toContain(`${suffix}`.padStart(32, '0'));
     expect(note.objectMarking.map((m: any) => m.internal_id)).toContain(redMarking.internal_id);
+    // And the entity's organizations, so that its users keep seeing the values
+    expect(note.objectOrganization.map((o: any) => o.standard_id)).toEqual([TEST_ORGANIZATION.id]);
+  });
+
+  it('puts the values of an object not shared with the entity\'s organizations into a note restricted to their intersection', async () => {
+    const restrictedSample = track(await createEntity(testContext, ADMIN_USER, {
+      name: `ct-restricted-sample-${suffix}.exe`, hashes: { MD5: `${suffix}1`.padStart(32, '0') }, objectOrganization: [PLATFORM_ORGANIZATION.id],
+    }, ENTITY_HASHED_OBSERVABLE_STIX_FILE) as BasicStoreEntity);
+    const sharedSample = track(await createEntity(testContext, ADMIN_USER, {
+      name: `ct-shared-sample-${suffix}.exe`, hashes: { MD5: `${suffix}2`.padStart(32, '0') }, objectOrganization: [TEST_ORGANIZATION.id],
+    }, ENTITY_HASHED_OBSERVABLE_STIX_FILE) as BasicStoreEntity);
+    const malware = track(await createEntity(testContext, ADMIN_USER, {
+      name: `CT restricted sample ${suffix}`, is_family: true, samples: [restrictedSample.internal_id, sharedSample.internal_id], objectOrganization: [TEST_ORGANIZATION.id],
+    }, ENTITY_TYPE_MALWARE) as BasicStoreEntity);
+
+    await changeEntityType(testContext, ADMIN_USER, malware.internal_id, { fromType: ENTITY_TYPE_MALWARE, toType: ENTITY_TYPE_TOOL });
+
+    const notes = await fullEntitiesList<any>(testContext, ADMIN_USER, [ENTITY_TYPE_CONTAINER_NOTE], {
+      filters: { mode: FilterMode.And, filters: [{ key: ['objects'], values: [malware.internal_id] }], filterGroups: [] },
+    });
+    const loaded = await Promise.all(notes.map((note) => storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, note.internal_id)));
+    loaded.forEach((note) => track(note));
+    const organizationsOf = (note: any) => (note.objectOrganization ?? []).map((o: any) => o.standard_id);
+    // Readers of the tool's organization never see the hash of the sample not shared with them
+    const shared = loaded.find((note) => organizationsOf(note).includes(TEST_ORGANIZATION.id));
+    expect(shared.content).toContain(`${suffix}2`.padStart(32, '0'));
+    expect(shared.content).not.toContain(`${suffix}1`.padStart(32, '0'));
+    // Disjoint organizations intersect to none (platform organization only), so neither side leaks the other's entity
+    const restricted = loaded.find((note) => organizationsOf(note).length === 0);
+    expect(restricted).toBeDefined();
+    expect(restricted.content).toContain(`${suffix}1`.padStart(32, '0'));
+    expect(loaded).toHaveLength(2);
+  });
+
+  it('keeps a real date equal to a default one in the note, outside the dates that bound an interval', async () => {
+    const individual = track(await createEntity(testContext, ADMIN_USER, {
+      name: `CT date of birth ${suffix}`, date_of_birth: '1970-01-01T00:00:00.000Z',
+    }, ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL) as BasicStoreEntity);
+
+    const result = await changeEntityType(testContext, ADMIN_USER, individual.internal_id, { fromType: ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL, toType: ENTITY_TYPE_INTRUSION_SET });
+
+    const note = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, result.noteIds[0]);
+    track(note);
+    expect(note.content).toContain('1970-01-01');
   });
 
   it('refuses when an entity of the new type already exists', async () => {

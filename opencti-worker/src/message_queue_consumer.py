@@ -54,15 +54,49 @@ class MessageQueueConsumer:  # pylint: disable=too-many-instance-attributes
     pika_parameters: pika.ConnectionParameters
     submit_fn: Callable[[Callable[[], None]], Future[None]]
     handle_message: Callable[[str], Literal["ack", "nack", "requeue"]]
+    on_close: Callable[[], None] | None = None
     should_stop: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:
         self._init_stats(time.monotonic())
-        self.pika_connection = pika.BlockingConnection(self.pika_parameters)
-        self.channel = self.pika_connection.channel()
-        self.channel.basic_qos(prefetch_count=1)
-        self.thread = Thread(target=self.consume_queue, name=self.queue_name)
-        self.thread.start()
+        try:
+            self.pika_connection = pika.BlockingConnection(self.pika_parameters)
+            self.channel = self.pika_connection.channel()
+            self.channel.basic_qos(prefetch_count=1)
+            self.thread = Thread(target=self.consume_queue, name=self.queue_name)
+            self.thread.start()
+        except Exception:
+            self._close_resources()
+            raise
+
+    def _close_handler(self) -> None:
+        if self.on_close is not None:
+            try:
+                self.on_close()
+            except Exception as exc:
+                self.logger.warning(
+                    "Failed to close queue handler",
+                    {"queue": self.queue_name, "exception": exc},
+                )
+
+    def _close_resources(self, task: Future[None] | None = None) -> None:
+        # Setup can fail before either resource is assigned.
+        for name in ("channel", "pika_connection"):
+            resource = getattr(self, name, None)
+            try:
+                if resource is not None and resource.is_open:
+                    resource.close()
+            except Exception as exc:
+                self.logger.warning(
+                    "Failed to close queue resource",
+                    {"queue": self.queue_name, "resource": name, "exception": exc},
+                )
+
+        # A broker error can end the loop while the pool still uses the HTTP session.
+        if task is not None and not task.done():
+            task.add_done_callback(lambda _: self._close_handler())
+        else:
+            self._close_handler()
 
     def _init_stats(self, now: float) -> None:
         # Stats are written by the pool thread (consume_message) and read by
@@ -144,6 +178,7 @@ class MessageQueueConsumer:  # pylint: disable=too-many-instance-attributes
             self._stats.record(result, duration_ms)
 
     def consume_queue(self) -> None:
+        task_future = None
         try:
             self.logger.info(
                 "Thread for queue started",
@@ -171,14 +206,16 @@ class MessageQueueConsumer:  # pylint: disable=too-many-instance-attributes
                     self.consume_message, method.delivery_tag, body
                 )
                 task_future = self.submit_fn(consume)
-                while task_future.running():  # Loop while the thread is processing
+                while not task_future.done():
                     self.pika_connection.sleep(0.05)
                     # Keep reporting completed work during a long processing
                     self._maybe_log_stats(time.monotonic())
+                task_future = None
                 self.logger.debug("Message processed, thread terminated")
         except Exception as e:
             self.logger.error("Unhandled exception", {"exception": e})
         finally:
+            self._close_resources(task_future)
             self._flush_stats(time.monotonic())
             self.logger.info(
                 "Thread for queue terminated",

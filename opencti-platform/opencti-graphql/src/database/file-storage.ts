@@ -10,7 +10,7 @@ import type { BasicStoreEntityDocument } from '../modules/internal/document/docu
 import type { BasicStoreBase, BasicStoreEntity, BasicStoreObject, StoreFile } from '../types/store';
 import type { BasicStoreEntityConnector } from '../modules/connector/connector-types';
 import type { BasicStoreEntitySynchronizer } from '../types/connector';
-import conf, { logApp } from '../config/conf';
+import conf, { logApp, storageConfKey } from '../config/conf';
 import { now, sinceNowInMinutes, truncate, utcDate } from '../utils/format';
 import { FunctionalError, ResourceNotFoundError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
 import { createWork, deleteWorkForFile, deleteWorkForSource, reportExpectation } from '../domain/work';
@@ -49,8 +49,8 @@ import { ENTITY_TYPE_SYNC } from '../schema/internalObject';
 import { OPENCTI_SYSTEM_UUID } from '../schema/general';
 import xtmOneClient from '../modules/xtm/one/xtm-one-client';
 
-// Minio configuration
-const excludedFiles = conf.get('minio:excluded_files') || ['.DS_Store'];
+// Object storage configuration
+const excludedFiles = conf.get(storageConfKey('excluded_files')) || ['.DS_Store'];
 export const defaultValidationMode = conf.get('app:validation_mode');
 
 export const specialTypesExtensions = {

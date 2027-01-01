@@ -1,0 +1,30 @@
+# Unit tests of the scripts shipped with the agent skills (.github/skills/*/scripts).
+# Plain Node, no dependency: the scripts must keep working without `yarn install`.
+name: Skill scripts tests
+
+on:
+  pull_request:
+    paths:
+      - '.github/skills/**'
+      - '.github/workflows/ci-test-skill-scripts.yml'
+  push:
+    branches:
+      - master
+    paths:
+      - '.github/skills/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migrate-js-to-ts:
+    name: migrate-js-to-ts scripts
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Run the tests
+        run: node --test '.github/skills/migrate-js-to-ts/scripts/test/*.test.mjs'

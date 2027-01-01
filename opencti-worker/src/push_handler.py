@@ -41,6 +41,9 @@ class PushHandler:  # pylint: disable=too-many-instance-attributes
         # For sync queues, the queue id is the sync id.
         self.api.sync_id = self.connector_id
 
+    def close(self) -> None:
+        self.api.session.close()
+
     def send_bundle_to_specific_queue(
         self,
         push_channel: BlockingChannel,

@@ -103,6 +103,22 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
     case 'Another dissemination list of the bundle has this name': return t_i18n('Another dissemination list of the bundle has this name');
     case 'Dissemination list already exists': return t_i18n('Dissemination list already exists');
     case 'Dissemination list name already exists': return t_i18n('Dissemination list name already exists');
+    case 'Several saved filters have this name': return t_i18n('Several saved filters have this name');
+    case 'Another saved filter of the bundle has this name': return t_i18n('Another saved filter of the bundle has this name');
+    case 'Saved filter already exists': return t_i18n('Saved filter already exists');
+    case 'Saved filter name already exists': return t_i18n('Saved filter name already exists');
+    case 'Dashboard variables cannot be used in a saved filter': return t_i18n('Dashboard variables cannot be used in a saved filter');
+    case 'Imported inactive: enable it manually': return t_i18n('Imported inactive: enable it manually');
+    case 'Overwritten and deactivated: enable it manually': return t_i18n('Overwritten and deactivated: enable it manually');
+    case 'A built-in decay rule cannot be overwritten': return t_i18n('A built-in decay rule cannot be overwritten');
+    case 'Several decay rules have this name': return t_i18n('Several decay rules have this name');
+    case 'Another decay rule of the bundle has this name': return t_i18n('Another decay rule of the bundle has this name');
+    case 'Decay rule already exists': return t_i18n('Decay rule already exists');
+    case 'Decay rule name already exists': return t_i18n('Decay rule name already exists');
+    case 'Several decay exclusion rules have this name': return t_i18n('Several decay exclusion rules have this name');
+    case 'Another decay exclusion rule of the bundle has this name': return t_i18n('Another decay exclusion rule of the bundle has this name');
+    case 'Decay exclusion rule already exists': return t_i18n('Decay exclusion rule already exists');
+    case 'Decay exclusion rule name already exists': return t_i18n('Decay exclusion rule name already exists');
     case 'Several form intakes have this name': return t_i18n('Several form intakes have this name');
     case 'Another form intake of the bundle has this name': return t_i18n('Another form intake of the bundle has this name');
     case 'Form intake already exists': return t_i18n('Form intake already exists');
@@ -208,6 +224,14 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
   const missingDashboard = reason.match(/^Default dashboard not found: (.+)$/)?.[1];
   if (missingDashboard) {
     return t_i18n('Default dashboard not found: {name}', { values: { name: missingDashboard } });
+  }
+  const missingFilterValues = reason.match(/^Filter values not found, kept as they are: (.+)$/)?.[1];
+  if (missingFilterValues) {
+    return t_i18n('Filter values not found, kept as they are: {ids}', { values: { ids: missingFilterValues } });
+  }
+  const missingMembers = reason.match(/^Members not found, left out: (.+)$/)?.[1];
+  if (missingMembers) {
+    return t_i18n('Members not found, left out: {ids}', { values: { ids: missingMembers } });
   }
   const unknownCapabilities = reason.match(/^Unknown capabilities: (.+)$/)?.[1];
   if (unknownCapabilities) {

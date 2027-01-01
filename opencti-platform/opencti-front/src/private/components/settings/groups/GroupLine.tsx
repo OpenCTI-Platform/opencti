@@ -6,7 +6,6 @@ import ListItemText from '@mui/material/ListItemText';
 import { CheckCircleOutlined, DoNotDisturbOnOutlined, KeyboardArrowRightOutlined, ReportGmailerrorred } from '@mui/icons-material';
 import Skeleton from '@mui/material/Skeleton';
 import { Link } from 'react-router';
-import { styled } from '@mui/material/styles';
 import { GroupLine_node$data } from '@components/settings/groups/__generated__/GroupLine_node.graphql';
 import Tooltip from '@mui/material/Tooltip';
 import DangerZoneChip from '@components/common/danger_zone/DangerZoneChip';
@@ -14,9 +13,7 @@ import { ListItemButton } from '@mui/material';
 import { useFormatter } from '../../../../components/i18n';
 import { DataColumns } from '../../../../components/list_lines';
 import useSensitiveModifications from '../../../../utils/hooks/useSensitiveModifications';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 interface GroupLineProps {
   dataColumns: DataColumns;
@@ -41,7 +38,7 @@ const GroupLineComponent: React.FC<GroupLineProps> = (props) => {
             <BodyItem
               style={{ width: dataColumns.name.width, display: 'flex', alignItems: 'center', gap: '8px' }}
             >
-              <span>{node.name}</span>
+              {node.name}
               {isSensitive && <DangerZoneChip />}
             </BodyItem>
             <BodyItem

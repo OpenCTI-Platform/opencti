@@ -78,12 +78,14 @@ import { getMainRepresentative } from '../../../utils/defaultRepresentatives';
 import type { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
 import { getEntityTypeThreeFirstLevelsFilterValues, removeIdAndIncorrectKeysFromFilterGroupObject, serializeFilterGroupForBackend } from '../../../utils/filters/filtersUtils';
 import useAuth from '../../../utils/hooks/useAuth';
+import useHelper from '../../../utils/hooks/useHelper';
 import {
   AUTOMATION,
   AUTOMATION_AUTMANAGE,
   BYPASS,
   EXPLORE_EXUPDATE_EXDELETE,
   EXPLORE_EXUPDATE_PUBLISH,
+  INVESTIGATION_INUPDATE,
   INVESTIGATION_INUPDATE_INDELETE,
   isBypassUser,
   KNOWLEDGE_KNUPDATE,
@@ -133,6 +135,8 @@ import {
 } from '../../../utils/customFields';
 
 import EnrollPlaybookDrawer from '@components/data/drawers/EnrollPlaybookDrawer';
+import StartInvestigationFromSelection from '@components/workspaces/investigations/StartInvestigationFromSelection';
+import { isInvestigableSelection } from '@components/workspaces/investigations/investigationFromSelection';
 import BackgroundTaskLaunch from '../common/background_task/BackgroundTaskLaunch';
 import { confirmsOnlyAboveLimit } from '../common/background_task/BackgroundTaskLaunch.utils';
 import type { BackgroundTaskScope } from '../common/background_task/__generated__/BackgroundTaskLaunchQueryTaskAddMutation.graphql';
@@ -422,6 +426,8 @@ interface SelectedElement {
   kill_chain_name?: string | null;
   createdBy?: { name?: string | null } | null;
   objectMarking?: ComponentProps<typeof ItemMarkings>['markingDefinitions'];
+  from?: { id?: string } | null;
+  to?: { id?: string } | null;
 }
 
 interface FieldOption {
@@ -468,6 +474,7 @@ interface DataTableToolBarProps {
   // Hidden in a draft the user cannot edit
   displayEditButtons?: boolean;
   taskScope?: string;
+  knowledgeEntityId?: string;
 }
 
 const DataTableToolBar = ({
@@ -496,10 +503,12 @@ const DataTableToolBar = ({
   warningMessage,
   displayEditButtons = true,
   taskScope,
+  knowledgeEntityId,
 }: DataTableToolBarProps) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const { schema, settings, me, platformModuleHelpers } = useAuth();
+  const { isFeatureEnable } = useHelper();
   // The update entities drawer offers the custom fields: their definitions are loaded once elements are selected
   const customFieldDefinitions = useCustomFieldDefinitions(numberOfSelectedElements > 0);
 
@@ -1489,11 +1498,10 @@ const DataTableToolBar = ({
               value={selectedOptions(actionsInputs[i]) || []}
               multiple={true}
               closeOnSelect
+              isOptionEqualToValue={(a, b) => a.value === b.value}
               options={containers}
               inputValue={actionsInputs[i]?.inputValue || ''}
-              onInputChange={(newValue, meta) => {
-                if (meta.cause === 'type') searchContainers(i, newValue);
-              }}
+              onInputChange={(newValue) => searchContainers(i, newValue)}
               onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
               renderOption={(option) => (
                 <>
@@ -1548,6 +1556,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchMarkingDefinitions(i, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -1587,6 +1596,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchLabels(i, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -1727,6 +1737,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchExternalReferences(i, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -1766,6 +1777,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchAssignees(i, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -1805,6 +1817,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchParticipants(i, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -1881,6 +1894,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchVocabulary(i, selectedField, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -1961,6 +1975,7 @@ const DataTableToolBar = ({
             inputValue={actionsInputs[i]?.inputValue || ''}
             onInputChange={(newValue, meta) => {
               if (meta.cause === 'type') searchKillChains(i, newValue);
+              else setActionInputValue(i, newValue);
             }}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
@@ -2004,11 +2019,10 @@ const DataTableToolBar = ({
             value={selectedOptions(actionsInputs[i]) || []}
             multiple={true}
             closeOnSelect
+            isOptionEqualToValue={(a, b) => a.value === b.value}
             options={organizations}
             inputValue={actionsInputs[i]?.inputValue || ''}
-            onInputChange={(newValue, meta) => {
-              if (meta.cause === 'type') searchActionInputOrganizations(i, newValue);
-            }}
+            onInputChange={(newValue) => searchActionInputOrganizations(i, newValue)}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
               <>
@@ -2043,11 +2057,10 @@ const DataTableToolBar = ({
             value={selectedOptions(actionsInputs[i]) || []}
             multiple={true}
             closeOnSelect
+            isOptionEqualToValue={(a, b) => a.value === b.value}
             options={groups}
             inputValue={actionsInputs[i]?.inputValue || ''}
-            onInputChange={(newValue, meta) => {
-              if (meta.cause === 'type') searchGroups(i, newValue);
-            }}
+            onInputChange={(newValue) => searchGroups(i, newValue)}
             onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
             renderOption={(option) => (
               <>
@@ -2237,6 +2250,17 @@ const DataTableToolBar = ({
   // endregion
   // region orgaSharing
   const isShareableType = !notShareableTypes.includes(selectedTypes[0]);
+  // endregion
+  // region investigation
+  const canStartInvestigation = isFeatureEnable('INVESTIGATION_FROM_SELECTION')
+    && (!taskScope || taskScope === 'KNOWLEDGE')
+    && !trashOperationsEnabled
+    && !removeAuthMembersEnabled
+    && isInvestigableSelection(selectedTypes, [
+      ...stixCyberObservableSubTypes,
+      ...stixDomainObjectSubTypes,
+      ...schema.scrs.map((scr) => scr.label),
+    ]);
   // endregion
   // region merge
   const typesAreNotMergable = notMergableTypes.includes(selectedTypes[0]);
@@ -2552,6 +2576,21 @@ const DataTableToolBar = ({
                   </EETooltip>
                 </Security>
               </>
+            )}
+            {canStartInvestigation && (
+              <Security needs={[INVESTIGATION_INUPDATE]}>
+                <StartInvestigationFromSelection
+                  selectedElements={selectedElements}
+                  deSelectedElements={deSelectedElements}
+                  selectAll={selectAll}
+                  numberOfSelectedElements={numberOfSelectedElements}
+                  maxNumberOfElements={maxNumberOfObservablesToCopy}
+                  filters={filters}
+                  search={search}
+                  knowledgeEntityId={knowledgeEntityId}
+                  disabled={processing}
+                />
+              </Security>
             )}
             {!isInDraft
               && (!taskScope || taskScope === 'KNOWLEDGE')
@@ -3016,11 +3055,10 @@ const DataTableToolBar = ({
           value={selectedOptions(actionsInputs[0]) || []}
           multiple={true}
           closeOnSelect
+          isOptionEqualToValue={(a, b) => a.value === b.value}
           options={containers}
           inputValue={actionsInputs[0]?.inputValue || ''}
-          onInputChange={(newValue, meta) => {
-            if (meta.cause === 'type') searchContainers(0, newValue);
-          }}
+          onInputChange={(newValue) => searchContainers(0, newValue)}
           onValueChange={(next, meta) => handleChangeActionInputValues(0, next, meta.event)}
           renderOption={(option) => (
             <>
@@ -3128,11 +3166,10 @@ const DataTableToolBar = ({
           value={shareOrganizations}
           multiple={true}
           closeOnSelect
+          isOptionEqualToValue={(a, b) => a.value === b.value}
           options={organizations}
           inputValue={organizationInput}
-          onInputChange={(newValue, meta) => {
-            if (meta.cause === 'type') searchOrganizations(newValue);
-          }}
+          onInputChange={(newValue) => searchOrganizations(newValue)}
           onValueChange={(next) => setShareOrganizations(next as ActionOption[])}
           renderOption={(option) => (
             <>
@@ -3200,11 +3237,10 @@ const DataTableToolBar = ({
           value={shareOrganizations}
           multiple={true}
           closeOnSelect
+          isOptionEqualToValue={(a, b) => a.value === b.value}
           options={organizations}
           inputValue={organizationInput}
-          onInputChange={(newValue, meta) => {
-            if (meta.cause === 'type') searchOrganizations(newValue);
-          }}
+          onInputChange={(newValue) => searchOrganizations(newValue)}
           onValueChange={(next) => setShareOrganizations(next as ActionOption[])}
           renderOption={(option) => (
             <>

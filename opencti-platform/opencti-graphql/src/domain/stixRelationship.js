@@ -4,7 +4,7 @@ import { ApolloServerErrorCode } from '@apollo/server/errors';
 import { deleteElementById, distributionRelations, timeSeriesBreakdownRelations, timeSeriesRelations } from '../database/middleware';
 import { ABSTRACT_STIX_RELATIONSHIP } from '../schema/general';
 import { buildRelationsFilter, pageRelationsConnection, storeLoadById } from '../database/middleware-loader';
-import { isEmptyField, READ_INDEX_INFERRED_RELATIONSHIPS, READ_RELATIONSHIPS_INDICES } from '../database/utils';
+import { isEmptyField, READ_INDEX_INFERRED_RELATIONSHIPS, READ_RELATIONSHIPS_INDICES, RESTRICTED_INFORMATION } from '../database/utils';
 import { elCount } from '../database/engine';
 import { STIX_SPEC_VERSION, stixCoreRelationshipsMapping } from '../database/stix';
 import { UnsupportedError } from '../config/errors';
@@ -12,6 +12,32 @@ import { schemaTypesDefinition } from '../schema/schema-types';
 import { isStixRelationship } from '../schema/stixRelationship';
 import { addDynamicFromAndToToFilters } from '../utils/filtering/filtering-utils';
 import { pushAll } from '../utils/arrayUtil';
+
+// A relationship denormalizes the names of its endpoints (fromName / toName) without their access rights.
+// Same check as the from / to resolvers: an endpoint the user cannot load is not accessible.
+const isEndpointAccessible = async (rel, side, context) => {
+  if (rel[side]) {
+    return true;
+  }
+  const id = rel[`${side}Id`];
+  if (!id) {
+    return true; // nothing to check (relationship not read from the database), keep the stored name
+  }
+  return !!(await context.batch.idsBatchLoader.load({ id, type: rel[`${side}Type`] }));
+};
+
+// The relationship with the names of the endpoints the user cannot access hidden, to build its representative
+export const hideInaccessibleEndpointNames = async (context, rel) => {
+  const [isFromAccessible, isToAccessible] = await Promise.all([
+    isEndpointAccessible(rel, 'from', context),
+    isEndpointAccessible(rel, 'to', context),
+  ]);
+  return {
+    ...rel,
+    fromName: isFromAccessible ? rel.fromName : RESTRICTED_INFORMATION,
+    toName: isToAccessible ? rel.toName : RESTRICTED_INFORMATION,
+  };
+};
 
 export const findStixRelationPaginated = async (context, user, args) => {
   const filters = addDynamicFromAndToToFilters(args);

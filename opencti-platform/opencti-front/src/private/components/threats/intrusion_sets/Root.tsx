@@ -157,6 +157,7 @@ const RootIntrusionSet = ({ intrusionSetId, queryRef }: RootIntrusionSetProps) =
             />
             <StixDomainObjectHeader
               entityType="Intrusion-Set"
+              enableChangeType
               stixDomainObject={intrusionSet}
               xtmCounterpartId={intrusionSet.id}
               EditComponent={(

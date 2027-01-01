@@ -8,7 +8,9 @@ import AskArianePanel from './AskArianePanel';
 const banners = vi.hoisted(() => ({ settingsMessages: 0, top: 0 }));
 
 vi.mock('@filigran/chatbot', () => ({
-  ChatPanel: ({ topOffset }: { topOffset: number }) => <div data-testid="chat-panel" data-top-offset={topOffset} />,
+  ChatPanel: ({ topOffset, apiEndpoints }: { topOffset: number; apiEndpoints: { cancel?: string } }) => (
+    <div data-testid="chat-panel" data-top-offset={topOffset} data-cancel={apiEndpoints.cancel} />
+  ),
 }));
 
 vi.mock('../settings/settings_messages/SettingsMessagesBanner', () => ({
@@ -27,7 +29,7 @@ const renderPanel = (bannerHeightNumber: number) => testRender(
 
 const topOffset = async () => Number((await screen.findByTestId('chat-panel')).dataset.topOffset);
 
-describe('AskArianePanel - top offset', () => {
+describe('AskArianePanel', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 404 }))));
   });
@@ -49,5 +51,11 @@ describe('AskArianePanel - top offset', () => {
     banners.top = 40;
     renderPanel(20);
     expect(await topOffset()).toBe(TOP_BAR_HEIGHT_FALLBACK + 20 + 30 + 40);
+  });
+
+  // Naming it is what makes the chatbot declare `supports_cancel`
+  it('should name the cancel route of the proxy', async () => {
+    renderPanel(0);
+    expect((await screen.findByTestId('chat-panel')).dataset.cancel).toBe('/messages/cancel');
   });
 });

@@ -119,3 +119,24 @@ describe('A group that becomes the default group of the ingestion users', () => 
     expect(plan.ingestionGroupPlanned).toBe(planned);
   });
 });
+
+describe('A group of the import, as a target of the other items', () => {
+  it('records the standard id it is written under on compute, and null when it fails', async () => {
+    const plan = newPlan();
+    vi.mocked(importGroup).mockResolvedValue({ status: 'overwritten', exists: true, targetId: groupItem.id });
+    await importerOf('groups').compute(context, user, groupItem, plan, ConfigImportMode.Overwrite);
+    expect(plan.targets).toEqual(new Map([[`groups/${groupItem.id}`, groupItem.id]]));
+    vi.mocked(importGroup).mockResolvedValue({ status: 'failed', code: 'invalid', reason: 'nope', exists: false, targetId: groupItem.id });
+    await importerOf('groups').compute(context, user, groupItem, plan, ConfigImportMode.Overwrite);
+    expect(plan.targets).toEqual(new Map([[`groups/${groupItem.id}`, null]]));
+  });
+
+  it('records the copy the import writes on apply', async () => {
+    const plan = newPlan();
+    const copy = groupStandardId('SOC (1)');
+    vi.mocked(importGroup).mockResolvedValue({ status: 'created', exists: true, targetId: copy });
+    const computed = { label: 'SOC', translatable: false, exists: true, conflict: true, status: 'created' as const };
+    await importerOf('groups').apply(context, user, groupItem, computed, ConfigImportMode.Copy, plan);
+    expect(configPresetTargets(plan, 'groups')).toEqual(new Map([[groupItem.id, copy]]));
+  });
+});

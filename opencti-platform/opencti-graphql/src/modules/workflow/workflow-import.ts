@@ -1,6 +1,6 @@
 import * as R from 'ramda';
 import { GraphQLError } from 'graphql';
-import { FUNCTIONAL_ERROR, UNSUPPORTED_ERROR, VALIDATION_ERROR } from '../../config/errors';
+import { isRefusedRequestError } from '../../config/errors';
 import { internalFindByIdsMapped } from '../../database/middleware-loader';
 import { isEnterpriseEditionUpToDate } from '../../enterprise-edition/ee';
 import { StatusScope } from '../../generated/graphql';
@@ -41,9 +41,6 @@ const refused = configImportRefusal<WorkflowImportConfiguration, WorkflowImportC
 
 const STANDARD_ID_PATTERN = /^[a-z][a-z0-9-]*--[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const isStandardId = (value: string) => STANDARD_ID_PATTERN.test(value);
-
-const REFUSAL_CODES = [FUNCTIONAL_ERROR, UNSUPPORTED_ERROR, VALIDATION_ERROR];
-const isRefusal = (error: unknown): error is GraphQLError => error instanceof GraphQLError && REFUSAL_CODES.includes(error.extensions.code as string);
 
 const validationReason = (errors: WorkflowValidationError[]) => configImportReasonValue(errors.map(({ message }) => message).join(', '));
 
@@ -117,7 +114,7 @@ export const importConfigPresetWorkflow = async (
     assertScopeAllowed(targetType, scope);
     validateSetting(targetType, settingOf(scope));
   } catch (error) {
-    if (!isRefusal(error)) throw error;
+    if (!isRefusedRequestError(error)) throw error;
     return refused('failed', 'entity_type', 'Workflows cannot be imported for this entity type', false, data);
   }
   const entitySetting = await getWorkflowConfig(liveContext, liveUser, targetType);
@@ -146,7 +143,7 @@ export const importConfigPresetWorkflow = async (
   try {
     errors = await validateWorkflowDefinitionData(liveContext, liveUser, content, targetType, existing?.id, scope);
   } catch (error) {
-    if (!isRefusal(error)) throw error;
+    if (!isRefusedRequestError(error)) throw error;
     return refused('failed', 'validation', refusalReason(error), exists, data);
   }
   // What an earlier item creates has no id yet: only the lookup of its status templates waits until it is written
@@ -162,7 +159,7 @@ export const importConfigPresetWorkflow = async (
   try {
     await saveAndPublishWorkflowDefinition(liveContext, liveUser, targetType, content, scope);
   } catch (error) {
-    if (!isRefusal(error)) throw error;
+    if (!isRefusedRequestError(error)) throw error;
     return refused('failed', 'publish_refused', refusalReason(error), exists, data);
   }
   return imported;

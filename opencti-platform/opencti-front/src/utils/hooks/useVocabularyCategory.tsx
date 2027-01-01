@@ -2,6 +2,7 @@ import { graphql, loadQuery, usePreloadedQuery } from 'react-relay';
 import { useState } from 'react';
 import { useVocabularyCategoryQuery, VocabularyCategory } from './__generated__/useVocabularyCategoryQuery.graphql';
 import { ApplicationError, environment } from '../../relay/environment';
+import { findAttributeCategory } from '../vocabulary/vocabularyCategory';
 
 export interface VocabularyDefinition {
   key: string;
@@ -91,6 +92,9 @@ const useVocabularyCategory = () => {
     const findCategory = entityCategories.find((e) => e.fields.map((f) => f.key).includes(field));
     return findCategory?.key;
   };
+  const attributeToCategory = (entityType: string | null | undefined, attribute: string): VocabularyCategory | undefined => {
+    return findAttributeCategory(data.vocabularyCategories, entityType, attribute);
+  };
   const isVocabularyField = (entityType: string | undefined, field: string): boolean => {
     return fieldToCategory(entityType, field) !== undefined;
   };
@@ -107,6 +111,7 @@ const useVocabularyCategory = () => {
     isVocabularyField,
     isClosedCategory,
     fieldToCategory,
+    attributeToCategory,
     findCategory,
     typeToCategory,
     categoriesOptions: categories.map((cat) => ({ value: cat, label: cat })),

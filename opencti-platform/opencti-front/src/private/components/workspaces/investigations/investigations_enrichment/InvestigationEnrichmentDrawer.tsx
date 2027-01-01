@@ -37,7 +37,7 @@ interface InvestigationEnrichmentDrawerProps {
   isSending: boolean;
   onLaunched: () => void;
   askRefresh: () => void;
-  onExpand?: (newObjects: ObjectToParse[]) => void;
+  onExpand?: (newObjects: ObjectToParse[], signal?: AbortSignal) => Promise<void>;
 }
 
 const InvestigationEnrichmentDrawer = ({

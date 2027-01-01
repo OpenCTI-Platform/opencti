@@ -1,7 +1,9 @@
 import { expect, it, describe, beforeAll, afterAll } from 'vitest';
 import gql from 'graphql-tag';
-import { ADMIN_USER, testContext, USER_SECURITY } from '../../utils/testQuery';
-import { queryAsAdmin } from '../../utils/testQueryHelper';
+import { ADMIN_USER, testContext, USER_CONNECTOR, USER_EDITOR, USER_SECURITY } from '../../utils/testQuery';
+import { queryAsAdmin, queryAsUserIsExpectedError } from '../../utils/testQueryHelper';
+import conf from '../../../src/config/conf';
+import { ENTITY_TYPE_EXTERNAL_REFERENCE } from '../../../src/schema/stixMetaObject';
 import { elLoadById } from '../../../src/database/engine';
 import { taskQuery } from '../../../src/manager/taskManager';
 import { pushAll } from '../../../src/utils/arrayUtil';
@@ -305,6 +307,48 @@ describe('ExternalReference resolver standard behavior', () => {
     const queryResult = await queryAsAdmin({ query: READ_QUERY, variables: { id: externalReferenceStixId } });
     expect(queryResult).not.toBeNull();
     expect(queryResult.data.externalReference).toBeNull();
+  });
+});
+
+describe('ExternalReference creation with mandatory attachment', () => {
+  const CREATE_QUERY = gql`
+    mutation ExternalReferenceAdd($input: ExternalReferenceAddInput!) {
+      externalReferenceAdd(input: $input) {
+        id
+        source_name
+      }
+    }
+  `;
+  let previousReferenceAttachment;
+  beforeAll(() => {
+    previousReferenceAttachment = conf.get('app:reference_attachment');
+    conf.set('app:reference_attachment', true);
+  });
+  afterAll(() => {
+    conf.set('app:reference_attachment', previousReferenceAttachment);
+  });
+
+  it('should require an attachment for a user without the bypass reference capability', async () => {
+    await queryAsUserIsExpectedError(
+      USER_EDITOR,
+      { query: CREATE_QUERY, variables: { input: { source_name: 'ExternalReferenceWithoutAttachment', url: 'https://example.com/editor' } } },
+      'You must provide an attachment to create a new external reference',
+    );
+  });
+
+  it('should not require an attachment for a user with the bypass reference capability', async () => {
+    const queryResult = await queryAsUser(USER_CONNECTOR, {
+      query: CREATE_QUERY,
+      variables: { input: { source_name: 'ExternalReferenceBypassAttachment', url: 'https://example.com/bypass' } },
+    });
+    const referenceId = queryResult.data?.externalReferenceAdd?.id;
+    try {
+      expect(queryResult.data.externalReferenceAdd.source_name).toEqual('ExternalReferenceBypassAttachment');
+    } finally {
+      if (referenceId) {
+        await deleteElementById(testContext, ADMIN_USER, referenceId, ENTITY_TYPE_EXTERNAL_REFERENCE);
+      }
+    }
   });
 });
 

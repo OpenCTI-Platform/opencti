@@ -74,8 +74,9 @@ def test_tls_reject_unauthorized_environment_wins_over_config():
     "env, expected", [({}, False), ({"OPENCTI_TLS_REJECT_UNAUTHORIZED": "true"}, True)]
 )
 def test_api_client_ssl_verify_defaults_to_global_switch(env, expected):
-    with patch.dict(os.environ, env, clear=True), patch.object(
-        OpenCTIApiClient, "_setup_proxy_certificates"
+    with (
+        patch.dict(os.environ, env, clear=True),
+        patch.object(OpenCTIApiClient, "_setup_proxy_certificates"),
     ):
         client = OpenCTIApiClient(
             url="http://localhost:4000",
@@ -118,22 +119,26 @@ def test_tls_verification_disabled_warning_is_skipped_when_enabled_globally(
     env, config
 ):
     app_logger = MagicMock()
-    with patch.dict(os.environ, env, clear=True), patch.object(
-        opencti_tls, "_tls_warning_logged", False
+    with (
+        patch.dict(os.environ, env, clear=True),
+        patch.object(opencti_tls, "_tls_warning_logged", False),
     ):
         log_tls_verification_disabled(app_logger, config)
     app_logger.warning.assert_not_called()
 
 
 def _build_api_client(setup_proxy_certificates=None, **kwargs):
-    with patch.object(
-        OpenCTIApiClient,
-        "_setup_proxy_certificates",
-        autospec=True,
-        side_effect=setup_proxy_certificates,
-    ), patch(
-        "pycti.api.opencti_api_client.log_tls_verification_disabled"
-    ) as log_warning:
+    with (
+        patch.object(
+            OpenCTIApiClient,
+            "_setup_proxy_certificates",
+            autospec=True,
+            side_effect=setup_proxy_certificates,
+        ),
+        patch(
+            "pycti.api.opencti_api_client.log_tls_verification_disabled"
+        ) as log_warning,
+    ):
         OpenCTIApiClient(
             url="http://localhost:4000",
             token="test-token",

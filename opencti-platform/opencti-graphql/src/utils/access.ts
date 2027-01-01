@@ -10,6 +10,7 @@ import { getEntitiesMapFromCache, getEntityFromCache } from '../database/cache';
 import { extractIdsFromStoreObject, isNotEmptyField, READ_INDEX_INTERNAL_RELATIONSHIPS, REDACTED_INFORMATION, RESTRICTED_INFORMATION } from '../database/utils';
 import { type Creator, type FilterGroup, FilterMode, FilterOperator, type Participant } from '../generated/graphql';
 import type { BasicStoreEntityDraftWorkspace } from '../modules/draftWorkspace/draftWorkspace-types';
+import { getDraftContext } from './draftContext';
 import { OPENCTI_SYSTEM_UUID } from '../schema/general';
 import { ENTITY_TYPE_GROUP, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_USER, isInternalObject } from '../schema/internalObject';
 import { RELATION_PARTICIPATE_TO } from '../schema/internalRelationship';
@@ -744,6 +745,11 @@ export const isUserHasCapabilities = (user: AuthUser, capabilities: string[] = [
   return capabilities.every((capability) => isUserHasCapability(user, capability, options));
 };
 
+// Draft capabilities apply when the request runs in a draft, as for the @auth directive, not when the user's stored draft is set
+export const isUserHasCapabilityInContext = (context: AuthContext, user: AuthUser, capability: string): boolean => {
+  return isUserHasCapability({ ...user, draft_context: getDraftContext(context, user) }, capability);
+};
+
 export const isOnlyOrgaAdmin = (user: AuthUser) => {
   return !isUserHasCapability(user, SETTINGS_SET_ACCESSES) && isUserHasCapability(user, VIRTUAL_ORGANIZATION_ADMIN);
 };
@@ -868,7 +874,7 @@ export const isOrganizationAllowed = (context: AuthContext, element: BasicStoreC
   return isEntityOrganizationsAllowed(context, element.internal_id, elementOrganizations, user, hasPlatformOrg);
 };
 
-const isOrganizationUnrestrictedForEntityType = (entityType: string | undefined) => {
+export const isOrganizationUnrestrictedForEntityType = (entityType: string | undefined) => {
   // The type can be missing or unknown for raw stix coming from outside the platform (ex: a location
   // without x_opencti_location_type in a bundle returned by a connector): apply the organization check.
   if (!entityType || !(isBasicObject(entityType) || isBasicRelationship(entityType))) {
@@ -1162,8 +1168,8 @@ export type ParticipantWithOrgIds = Participant & Creator & {
 };
 
 export enum FilterMembersMode {
-  RESTRICT = 'restrict', // remove restricted users
-  EXCLUDE = 'exclude', // replace restricted users by a user named 'RESTRICTED'
+  RESTRICT = 'restrict', // replace restricted users by a user named 'Restricted'
+  EXCLUDE = 'exclude', // remove restricted users
 }
 
 /**

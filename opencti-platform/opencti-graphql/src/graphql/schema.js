@@ -72,6 +72,7 @@ import basicObjectResolvers from '../resolvers/basicObject';
 import { FunctionalError } from '../config/errors';
 import { makeFeatureFlagDirectiveTransformer } from './featureFlagDirective';
 import { makeFilterArgsValidationTransformer } from './filterArgsValidation';
+import { addDataTableOrderingValues } from '../modules/dataTableView/dataTableView-ordering';
 
 const schemaTypeDefs = [globalTypeDefs];
 
@@ -275,6 +276,8 @@ const createSchema = () => {
     resolvers,
     inheritResolversFromInterfaces: true,
   });
+  // The lists can be sorted by every attribute of their entities (see dataTableView-ordering).
+  schema = addDataTableOrderingValues(schema);
   schema = constraintDirectiveDocumentation()(schema);
   // the filter check is applied first so that it runs inside the auth check: a user without the capability gets Forbidden
   schema = makeFilterArgsValidationTransformer()(schema);

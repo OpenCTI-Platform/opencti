@@ -365,6 +365,32 @@ describe('ConfigPresetExportDrawer', () => {
     });
   });
 
+  describe('decay rules', () => {
+    const customization = { key: 'customization', label: 'Customization' };
+    const decayCatalog = () => [
+      ...catalog,
+      type('decayRules', 'Decay rules', [item('rule-1', 'IP short lifetime', { translatable: false })], { group: customization }),
+      type('decayExclusionRules', 'Decay exclusion rules', [item('exclusion-1', 'Allow-listed', { translatable: false })], { group: customization }),
+    ];
+    const warning = () => screen.queryByText('Decay rules are imported inactive');
+
+    it('warns that the decay rules are deactivated on import while one of them is selected', async () => {
+      const { user } = await renderOpenDrawer(vi.fn(), decayCatalog());
+      expect(warning()).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Expand Customization (2/2)' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Decay rules (1/1)' }));
+      // A decay exclusion rule is still selected
+      expect(warning()).toBeInTheDocument();
+      await user.click(screen.getByRole('checkbox', { name: 'Decay exclusion rules (1/1)' }));
+      expect(warning()).not.toBeInTheDocument();
+    });
+
+    it('does not warn without any decay rule in the bundle', async () => {
+      await renderOpenDrawer();
+      expect(warning()).not.toBeInTheDocument();
+    });
+  });
+
   it('shows the description of each category under its name', async () => {
     await renderOpenDrawer(vi.fn(), tableCatalog());
     expect(screen.getByText('Title, favicon, default theme, language')).toBeInTheDocument();

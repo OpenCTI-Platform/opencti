@@ -5,7 +5,6 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Skeleton from '@mui/material/Skeleton';
 import { CircleOutlined } from '@mui/icons-material';
-import { styled } from '@mui/material/styles';
 import { ListItemButton } from '@mui/material';
 import { Checkbox } from '@filigran/design-system';
 import { DraftChip } from '../draft/DraftChip';
@@ -14,9 +13,7 @@ import ItemMarkings from '../../../../components/ItemMarkings';
 import { getMainRepresentative } from '../../../../utils/defaultRepresentatives';
 import ItemEntityType from '../../../../components/ItemEntityType';
 import { EMPTY_VALUE } from '../../../../utils/String';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 const ContainerAddStixCoreObjectsLineComponent = ({
   dataColumns,

@@ -1116,6 +1116,71 @@ describe('Workflow Domain', () => {
     expect(createEntity).not.toHaveBeenCalled();
   });
 
+  it('should not keep validation errors in the version history (Elasticsearch nested documents limit)', async () => {
+    const definition = JSON.stringify({ name: 'Updated Workflow', initialState: 'draft', transitions: [] });
+    const error = { type: 'unreachable_state', message: 'State is unreachable', path: [{ id: 's1', entity_type: 'Status' }] };
+    const previousVersion = {
+      id: 'version-1',
+      timestamp: '2024-01-01T00:00:00Z',
+      createdBy: 'user-1',
+      content: '{"name":"Updated Workflow","initialState":"draft","transitions":[]}',
+      validation_errors: [error, error],
+    };
+    (validateWorkflowDefinitionData as any).mockResolvedValueOnce([{ ...error, stateId: 's1' }]);
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    (storeLoadById as any)
+      .mockResolvedValueOnce({ id: 'workflow-id', name: 'Updated Workflow', all_versions: [previousVersion], draft_version: previousVersion })
+      .mockResolvedValueOnce({ id: 'workflow-id', name: 'Updated Workflow', all_versions: [{ id: 'x' }], draft_version: { id: 'x' } });
+
+    await setWorkflowDefinition(mockContext, mockUser, 'Incident', definition);
+
+    const inputs = (updateAttribute as any).mock.calls.at(-1)[4];
+    const history = inputs.find((i: any) => i.key === 'all_versions').value;
+    const draft = inputs.find((i: any) => i.key === 'draft_version').value[0];
+    expect(history).toHaveLength(2);
+    // draft_version keeps its errors (it is what the editor reads), history entries carry none
+    expect(draft.validation_errors).toHaveLength(1);
+    expect(history[0].id).toBe(draft.id);
+    expect(history[1].id).toBe('version-1');
+    expect(history.every((v: any) => v.validation_errors.length === 0)).toBe(true);
+  });
+
+  it('should cap the affected entities stored per validation error (Elasticsearch nested documents limit)', async () => {
+    const definition = JSON.stringify({ initialState: 'draft', transitions: [] });
+    const path = Array.from({ length: 5000 }, (_, i) => ({ id: `entity-${i}`, entity_type: 'Report' }));
+    (validateWorkflowDefinitionData as any).mockResolvedValueOnce([
+      { type: 'STATUS_IN_USE', message: 'Cannot remove statuses', path, stateId: 's1' },
+      { type: 'OTHER', message: 'No path' },
+    ]);
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id' });
+    (createEntity as any).mockResolvedValue({ id: 'workflow-id', name: 'Workflow for Incident', all_versions: [{ id: 'x' }], draft_version: { id: 'x' } });
+    (updateAttribute as any).mockResolvedValue({ element: { id: 'entity-setting-id', workflow_id: 'workflow-id' } });
+
+    await setWorkflowDefinition(mockContext, mockUser, 'Incident', definition);
+
+    const stored = (createEntity as any).mock.calls.at(-1)[2].draft_version.validation_errors;
+    expect(stored[0].path).toHaveLength(100);
+    expect(stored[0].path[0].id).toBe('entity-0');
+    expect(stored[1].path).toBeUndefined();
+  });
+
+  it('should store validation errors once, in draft_version only, when creating a workflow', async () => {
+    const definition = JSON.stringify({ initialState: 'draft', transitions: [] });
+    const error = { type: 'unreachable_state', message: 'State is unreachable', path: [{ id: 's1', entity_type: 'Status' }] };
+    (validateWorkflowDefinitionData as any).mockResolvedValueOnce([{ ...error, stateId: 's1' }]);
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id' });
+    (createEntity as any).mockResolvedValue({ id: 'workflow-id', name: 'Workflow for Incident', all_versions: [{ id: 'x' }], draft_version: { id: 'x' } });
+    (updateAttribute as any).mockResolvedValue({ element: { id: 'entity-setting-id', workflow_id: 'workflow-id' } });
+
+    await setWorkflowDefinition(mockContext, mockUser, 'Incident', definition);
+
+    const input = (createEntity as any).mock.calls.at(-1)[2];
+    expect(input.draft_version.validation_errors).toHaveLength(1);
+    expect(input.all_versions).toHaveLength(1);
+    expect(input.all_versions[0].id).toBe(input.draft_version.id);
+    expect(input.all_versions[0].validation_errors).toEqual([]);
+  });
+
   it('should create and link workflow when no linked workflow exists', async () => {
     const definition = JSON.stringify({
       initialState: 'draft',

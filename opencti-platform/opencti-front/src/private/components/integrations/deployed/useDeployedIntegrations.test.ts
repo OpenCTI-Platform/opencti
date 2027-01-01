@@ -316,7 +316,7 @@ describe('useDeployedIntegrations', () => {
       expect(item.status).toBe('active');
       expect(item.running).toBe(true);
       expect(item.updatedAt).toBe('2026-03-01T00:00:00.000Z');
-      expect(item.detailUrl).toBe('/dashboard/integrations/feeds/form/form-1');
+      expect(item.detailUrl).toBe('/dashboard/data/forms/form-1');
     });
   });
 });

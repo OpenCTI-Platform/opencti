@@ -71,6 +71,14 @@ type EntitySetting implements InternalObject & BasicObject {
     search: String
   ): FintelTemplateConnection @auth(for: [SETTINGS_SETCUSTOMIZATION])
   requestAccessConfiguration: RequestAccessConfiguration @auth
+  # The attribute settings of the entity type as one configuration preset JSON file
+  attributesConfigurationExport: String! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
+}
+
+type EntitySettingAttributesConfigurationImport {
+  status: String!
+  reason: String
+  entitySetting: EntitySetting!
 }
 
 # Ordering
@@ -107,6 +115,7 @@ type Query {
 # Mutations
 type Mutation {
   entitySettingsFieldPatch(ids: [ID!]!, input: [EditInput!]!, commitMessage: String, references: [String]): [EntitySetting] @auth(for: [SETTINGS_SETCUSTOMIZATION, SETTINGS_SETPARAMETERS])
+  entitySettingAttributesConfigurationImport(targetType: String!, file: Upload!): EntitySettingAttributesConfigurationImport! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
 }
 
 # Subscriptions

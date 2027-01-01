@@ -102,6 +102,7 @@ const DataSourceComponent: React.FC<DataSourceProps> = ({ dataSourceData }) => {
                     <SimpleStixObjectOrStixRelationshipStixCoreRelationships
                       stixObjectOrStixRelationshipId={dataSource.id}
                       stixObjectOrStixRelationshipLink={`/dashboard/techniques/data_sources/${dataSource.id}/knowledge`}
+                      hasAllRelationshipsTab={false}
                     />
                   </Grid>
                 );
@@ -110,6 +111,7 @@ const DataSourceComponent: React.FC<DataSourceProps> = ({ dataSourceData }) => {
                   <Grid key={key} size={width}>
                     <StixCoreObjectOrStixRelationshipLastContainers
                       stixCoreObjectOrStixRelationshipId={dataSource.id}
+                      hasAnalysesTab={false}
                     />
                   </Grid>
                 );

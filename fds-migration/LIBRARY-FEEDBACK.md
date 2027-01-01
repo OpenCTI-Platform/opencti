@@ -1,10 +1,14 @@
 # Library feedback — OpenCTI → filigran-design-system
 
-Gaps and friction found while consuming `@filigran/design-system` in this
-product. Nothing here is fixed library-side: per the migration contract a
-missing or awkward library capability is reported, never forked or worked
-around inside the library. Each entry states what the product needed, what the
-library offers today, what the product did instead, and the concrete ask.
+Ledger of the workarounds the code carries while consuming
+`@filigran/design-system` in this product. It is not a reporting channel: a gap
+is reported through a *Component gap* issue on the design-system repository
+(label `consumer:gap`), and the entry links that issue. Nothing here is fixed
+library-side: per the migration contract a missing or awkward library
+capability is reported, never forked or worked around inside the library. Each
+entry states what the product needed, what the library offers today, what the
+product did instead, and its gap issue (entries written before the issue
+channel state the concrete ask instead).
 
 Every workaround in the code is reduced to a single `FDS-WORKAROUND #N` marker
 naming its removal condition and pointing here by entry number, so the two

@@ -1,4 +1,5 @@
 import * as R from 'ramda';
+import { loadCreator } from '../database/members';
 import {
   buildRestrictedEntity,
   createEntity,
@@ -332,8 +333,15 @@ export const observedDataPaginated = async (context, user, stixCoreObjectId, opt
   return pageRegardingEntitiesConnection(context, user, stixCoreObjectId, RELATION_OBJECT, ENTITY_TYPE_CONTAINER_OBSERVED_DATA, true, opts);
 };
 
-export const externalReferencesPaginated = async (context, user, stixCoreObjectId, opts) => {
-  return pageRegardingEntitiesConnection(context, user, stixCoreObjectId, RELATION_EXTERNAL_REFERENCE, ENTITY_TYPE_EXTERNAL_REFERENCE, false, opts);
+export const externalReferencesPaginated = async (context, user, stixCoreObjectId, opts = {}) => {
+  // Newest references first by default, so that a reference just created shows at the top of the entity's list.
+  // An ordering given by the caller is kept as is, with its own mode.
+  const args = opts.orderBy ? opts : {
+    ...opts,
+    orderBy: 'created_at',
+    orderMode: 'desc',
+  };
+  return pageRegardingEntitiesConnection(context, user, stixCoreObjectId, RELATION_EXTERNAL_REFERENCE, ENTITY_TYPE_EXTERNAL_REFERENCE, false, args);
 };
 
 export const stixCoreRelationshipsPaginated = (context, user, stixCoreObjectId, args) => {
@@ -1181,7 +1189,7 @@ export const aiActivity = async (context, user, args) => {
   const { id, language = 'English', forceRefresh = false } = args;
   // Resolve in cache
   const identifier = `${id}-activity`;
-  if (!forceRefresh && aiResponseCache[identifier] && utcDate(aiResponseCache[identifier].updatedAt).isAfter(minutesAgo(AI_INSIGHTS_REFRESH_TIMEOUT))) {
+  if (!forceRefresh && aiResponseCache[identifier] && utcDate(aiResponseCache[identifier].updated_at).isAfter(minutesAgo(AI_INSIGHTS_REFRESH_TIMEOUT))) {
     await notify(BUS_TOPICS[AI_BUS].EDIT_TOPIC, { bus_id: identifier, content: aiResponseCache[identifier].result }, user);
     return aiResponseCache[identifier];
   }
@@ -1222,7 +1230,7 @@ export const aiForecast = async (context, user, args) => {
   const { id, language = 'English', forceRefresh = false } = args;
   // Resolve in cache
   const identifier = `${id}-forecast`;
-  if (!forceRefresh && aiResponseCache[identifier] && utcDate(aiResponseCache[identifier].updatedAt).isAfter(minutesAgo(AI_INSIGHTS_REFRESH_TIMEOUT))) {
+  if (!forceRefresh && aiResponseCache[identifier] && utcDate(aiResponseCache[identifier].updated_at).isAfter(minutesAgo(AI_INSIGHTS_REFRESH_TIMEOUT))) {
     return aiResponseCache[identifier];
   }
   // Resolve the entity
@@ -1253,13 +1261,38 @@ export const aiHistory = async (context, user, args) => {
   const { id, language = 'English', forceRefresh = false } = args;
   // Resolve in cache
   const identifier = `${id}-history`;
-  if (!forceRefresh && aiResponseCache[identifier] && utcDate(aiResponseCache[identifier].updatedAt).isAfter(minutesAgo(AI_INSIGHTS_REFRESH_TIMEOUT))) {
-    return aiResponseCache[identifier];
+  // The summary names the authors of the activities, which not every user can see: it is cached per user
+  const cacheKey = `${identifier}-${user.id}`;
+  if (!forceRefresh && aiResponseCache[cacheKey] && utcDate(aiResponseCache[cacheKey].updated_at).isAfter(minutesAgo(AI_INSIGHTS_REFRESH_TIMEOUT))) {
+    return aiResponseCache[cacheKey];
   }
   // Resolve the entity
   const stixCoreObject = await storeLoadById(context, user, id, ABSTRACT_STIX_CORE_OBJECT);
   // Resolve logs
   const logs = await getHistory(context, user, stixCoreObject.id);
+  // Resolving an author checks its visibility in database: do it once per author
+  const authors = new Map();
+  const loadAuthor = (authorId) => {
+    if (!authors.has(authorId)) {
+      // The promise is stored, not its result: all the logs are processed in parallel
+      authors.set(authorId, loadCreator(context, user, authorId));
+    }
+    return authors.get(authorId);
+  };
+  // Logs only hold user ids: give the model the names, and no other identifier it could quote
+  const activities = await Promise.all(logs.map(async (log) => {
+    const author = await loadAuthor(log.applicant_id || log.user_id);
+    // The message is the shortened one of the History tab: changes hold the complete content
+    const { message, changes, commit } = await context.batch.logContextDataBatchLoader.load({ log, args: {} });
+    return {
+      timestamp: log.timestamp,
+      action: log.event_scope ?? log.event_type,
+      user: author.name,
+      message,
+      changes,
+      commit,
+    };
+  }));
   const userPrompt = `
   # Instructions
 
@@ -1280,7 +1313,7 @@ export const aiHistory = async (context, user, args) => {
   
   ## Logs
   This is the latest 200 logs entries of this entity.
-  ${JSON.stringify(logs)}
+  ${JSON.stringify(activities)}
   `;
   // Get results
   const result = await queryAi(identifier, systemPrompt, userPrompt, user);
@@ -1289,7 +1322,7 @@ export const aiHistory = async (context, user, args) => {
   const finalResult = cleanHtmlTags(result);
 
   const history = { result: finalResult, updated_at: now() };
-  aiResponseCache[identifier] = history;
+  aiResponseCache[cacheKey] = history;
   return history;
 };
 

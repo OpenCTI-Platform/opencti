@@ -142,6 +142,127 @@ describe('stixCoreObjectsDistributionByEntity', () => {
   });
 });
 
+describe('StixCoreObject externalReferences field', () => {
+  // Malware Paradise Ransomware has 3 external references in test data
+  const MALWARE_STIX_ID = 'malware--faa5b705-cf44-4e50-8472-29e5fec43c3c';
+  const EXTERNAL_REFERENCES_QUERY = gql`
+    query StixCoreObjectExternalReferences($id: String!, $first: Int, $after: ID) {
+      stixCoreObject(id: $id) {
+        externalReferences(first: $first, after: $after) {
+          edges {
+            cursor
+            node {
+              id
+              created_at
+            }
+          }
+          pageInfo {
+            endCursor
+            hasNextPage
+            globalCount
+          }
+        }
+      }
+    }
+  `;
+  type ExternalReferencesPage = {
+    edges: { cursor: string; node: { id: string; created_at: string | Date } }[];
+    pageInfo: { endCursor: string; hasNextPage: boolean; globalCount: number };
+  };
+  const queryPage = async (variables: { first: number; after?: string }) => {
+    const result = await queryAsAdminWithSuccess({ query: EXTERNAL_REFERENCES_QUERY, variables: { id: MALWARE_STIX_ID, ...variables } });
+    return result.data?.stixCoreObject.externalReferences as ExternalReferencesPage;
+  };
+
+  it('should page through the external references with the cursor of the last one loaded', async () => {
+    const firstPage = await queryPage({ first: 2 });
+    const { globalCount } = firstPage.pageInfo;
+    expect(globalCount).toBeGreaterThanOrEqual(3);
+    expect(firstPage.edges.length).toEqual(2);
+    expect(firstPage.pageInfo.hasNextPage).toEqual(true);
+
+    const nextPage = await queryPage({ first: 100, after: firstPage.pageInfo.endCursor });
+    expect(nextPage.edges.length).toEqual(globalCount - 2);
+    expect(nextPage.pageInfo.hasNextPage).toEqual(false);
+    // The total does not depend on the page
+    expect(nextPage.pageInfo.globalCount).toEqual(globalCount);
+
+    // Every reference is loaded once: no overlap between the pages
+    const firstIds = firstPage.edges.map(({ node }) => node.id);
+    const nextIds = nextPage.edges.map(({ node }) => node.id);
+    expect(nextIds.some((id) => firstIds.includes(id))).toEqual(false);
+    const allPagesIds = [...firstIds, ...nextIds];
+    const allAtOnce = await queryPage({ first: 100 });
+    expect(allPagesIds).toEqual(allAtOnce.edges.map(({ node }) => node.id));
+  });
+
+  it('should list the newest external references first', async () => {
+    const page = await queryPage({ first: 100 });
+    const creationDates = page.edges.map(({ node }) => new Date(node.created_at).getTime());
+    const newestFirst = [...creationDates].sort((a, b) => b - a);
+    expect(creationDates).toEqual(newestFirst);
+  });
+
+  describe('search', () => {
+    const SEARCH_QUERY = gql`
+      query StixCoreObjectExternalReferencesSearch($id: String!, $first: Int, $search: String) {
+        stixCoreObject(id: $id) {
+          externalReferences(first: $first, search: $search) {
+            edges {
+              node {
+                id
+                source_name
+              }
+            }
+            pageInfo {
+              globalCount
+            }
+          }
+        }
+      }
+    `;
+    type SearchPage = { edges: { node: { id: string; source_name: string } }[]; pageInfo: { globalCount: number } };
+    const search = async (term: string | undefined, first = 100) => {
+      const result = await queryAsAdminWithSuccess({ query: SEARCH_QUERY, variables: { id: MALWARE_STIX_ID, first, search: term } });
+      return result.data?.stixCoreObject.externalReferences as SearchPage;
+    };
+
+    it('should only list the external references of the entity matching the search', async () => {
+      const all = await search(undefined);
+      expect(all.edges.length).toBeGreaterThanOrEqual(3);
+      const { source_name: sourceName } = all.edges[0].node;
+      const found = await search(sourceName);
+      expect(found.edges.map(({ node }) => node.id)).toContain(all.edges[0].node.id);
+      // The references of the entity matching are a part of its references: never another entity's ones
+      const allIds = all.edges.map(({ node }) => node.id);
+      expect(found.edges.every(({ node }) => allIds.includes(node.id))).toEqual(true);
+      expect(found.pageInfo.globalCount).toEqual(found.edges.length);
+    });
+
+    it('should list no external reference when nothing matches the search', async () => {
+      // A single token: a hyphenated or multi-word term is split into words, any of which can match (OR)
+      const found = await search('zzqxnomatchxqzz');
+      expect(found.edges.length).toEqual(0);
+      expect(found.pageInfo.globalCount).toEqual(0);
+    });
+
+    it('should list all the external references without search', async () => {
+      const all = await search(undefined);
+      const emptySearch = await search('');
+      expect(emptySearch.edges.length).toEqual(all.edges.length);
+    });
+
+    it('should page the results of a search', async () => {
+      const all = await search(undefined);
+      const { source_name: sourceName } = all.edges[0].node;
+      const found = await search(sourceName);
+      const firstResult = await search(sourceName, 1);
+      expect(firstResult.edges.length).toEqual(1);
+      expect(firstResult.pageInfo.globalCount).toEqual(found.pageInfo.globalCount);
+    });
+  });
+});
+
 describe('Distributions on the status', () => {
   // Each entity type has its own Status for a shared template: a distribution on the status must count a template once
   const DISTRIBUTION_QUERY = gql`

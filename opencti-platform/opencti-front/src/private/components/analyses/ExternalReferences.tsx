@@ -26,7 +26,7 @@ interface ExternalReferencesProps {
   location: Location;
 }
 
-const externalReferencesLineFragment = graphql`
+export const externalReferencesLineFragment = graphql`
   fragment ExternalReferencesLine_node on ExternalReference {
     id
     entity_type
@@ -45,7 +45,7 @@ const externalReferencesLineFragment = graphql`
   }
 `;
 
-const externalReferencesLinesQuery = graphql`
+export const externalReferencesLinesQuery = graphql`
   query ExternalReferencesLinesPaginationQuery(
     $search: String
     $count: Int!
@@ -66,7 +66,7 @@ const externalReferencesLinesQuery = graphql`
   }
 `;
 
-const externalReferencesLinesFragment = graphql`
+export const externalReferencesLinesFragment = graphql`
   fragment ExternalReferencesLines_data on Query
   @argumentDefinitions(
     search: { type: "String" }

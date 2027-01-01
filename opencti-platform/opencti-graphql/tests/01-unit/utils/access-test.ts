@@ -13,7 +13,10 @@ import {
   isUserAccountActive,
   isUserAccountExpired,
   isUserCanAccessStreamUpdateEvent,
+  isUserHasCapabilityInContext,
   isUserInPlatformOrganization,
+  KNOWLEDGE_KNPARTICIPATE,
+  KNOWLEDGE_KNUPDATE,
   KNOWLEDGE_KNUPDATE_KNMANAGEAUTHMEMBERS,
   MEMBER_ACCESS_RIGHT_ADMIN,
   MEMBER_ACCESS_RIGHT_EDIT,
@@ -683,5 +686,31 @@ describe('user account activity', () => {
   it('should refuse an active account whose expiration date is past, as expired: its status is updated later by the expiration manager', () => {
     expect(isUserAccountActive({ account_status: 'Active', account_lock_after_date: PAST })).toBe(false);
     expect(isUserAccountExpired({ account_status: 'Active', account_lock_after_date: PAST })).toBe(true);
+  });
+});
+
+describe('isUserHasCapabilityInContext testing', () => {
+  const participantWithDraftUpdate = {
+    capabilities: [{ name: KNOWLEDGE_KNPARTICIPATE }],
+    capabilitiesInDraft: [{ name: KNOWLEDGE_KNUPDATE }],
+  } as unknown as AuthUser;
+  const userInStoredDraft = { ...participantWithDraftUpdate, draft_context: 'draft-stored-on-the-user' } as AuthUser;
+
+  it('should apply draft capabilities when the request runs in a draft', () => {
+    const context = { ...testContext, draft_context: 'draft-of-the-request' };
+    expect(isUserHasCapabilityInContext(context, participantWithDraftUpdate, KNOWLEDGE_KNUPDATE)).toBe(true);
+  });
+  it('should apply draft capabilities when the request uses the draft stored on the user', () => {
+    const context = { ...testContext, draft_context: undefined };
+    expect(isUserHasCapabilityInContext(context, userInStoredDraft, KNOWLEDGE_KNUPDATE)).toBe(true);
+  });
+  it('should ignore draft capabilities when the request leaves the stored draft with an empty draft id', () => {
+    const context = { ...testContext, draft_context: '' };
+    expect(isUserHasCapabilityInContext(context, userInStoredDraft, KNOWLEDGE_KNUPDATE)).toBe(false);
+    expect(isUserHasCapabilityInContext(context, userInStoredDraft, KNOWLEDGE_KNPARTICIPATE)).toBe(true);
+  });
+  it('should ignore draft capabilities outside any draft', () => {
+    const context = { ...testContext, draft_context: undefined };
+    expect(isUserHasCapabilityInContext(context, participantWithDraftUpdate, KNOWLEDGE_KNUPDATE)).toBe(false);
   });
 });

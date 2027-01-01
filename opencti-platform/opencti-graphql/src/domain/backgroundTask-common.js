@@ -12,13 +12,15 @@ import {
   isUserHasCapability,
   KNOWLEDGE_KNASKIMPORT,
   KNOWLEDGE_KNUPDATE,
+  KNOWLEDGE_KNUPDATE_KNDELETE,
+  KNOWLEDGE_KNUPDATE_KNMERGE,
   MEMBER_ACCESS_RIGHT_ADMIN,
   SETTINGS_SET_ACCESSES,
   SETTINGS_SETCUSTOMIZATION,
   SETTINGS_SETLABELS,
   SYSTEM_USER,
 } from '../utils/access';
-import { isKnowledge, KNOWLEDGE_UPDATE } from '../schema/general';
+import { isKnowledge } from '../schema/general';
 import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../config/errors';
 import { elIndex } from '../database/engine';
 import { INDEX_INTERNAL_OBJECTS, isNotEmptyField } from '../database/utils';
@@ -39,7 +41,8 @@ import { validateEnrichmentInvestigation } from '../modules/workspace/investigat
 import { getBestBackgroundConnectorId } from '../database/rabbitmq';
 import { addUserBackgroundTaskCount } from '../manager/telemetryManager';
 import { COMMENT_MAX_LENGTH } from '../modules/workflow/types/workflow-types';
-import { CROSS_TYPE_MERGE_FEATURE_FLAG } from '../config/conf';
+import { CROSS_TYPE_MERGE_FEATURE_FLAG, LABEL_MERGE_FEATURE_FLAG } from '../config/conf';
+import { ACTION_TYPE_LABEL_MERGE } from '../modules/label/label-merge-guard';
 
 export const TASK_TYPE_QUERY = 'QUERY';
 export const TASK_TYPE_RULE = 'RULE';
@@ -224,24 +227,33 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
     if (!isAuthorized) {
       throw ForbiddenAccess();
     }
+    // 1.1 A label merge keeps one label, the task's only id, and merges the labels of its only action
+    if (actions.some((a) => a.type === ACTION_TYPE_LABEL_MERGE)) {
+      enforceEnableFeatureFlag(LABEL_MERGE_FEATURE_FLAG);
+      if (taskType !== TASK_TYPE_LIST || ids?.length !== 1 || actions.length !== 1 || (actions[0].context?.values ?? []).length === 0) {
+        throw FunctionalError('A label merge keeps one label and merges others, alone in its task');
+      }
+    }
+  } else if (actions.some((a) => a.type === ACTION_TYPE_LABEL_MERGE)) {
+    throw FunctionalError('A label merge is a background task of scope Settings');
   } else if (scope === BackgroundTaskScope.Knowledge) { // 02. Background task of scope Knowledge
-    // 2.1. The user should have the capability KNOWLEDGE_UPDATE
-    const isAuthorized = isUserHasCapability(user, KNOWLEDGE_UPDATE);
+    // 2.1. The user should have the capability KNOWLEDGE_KNUPDATE
+    const isAuthorized = isUserHasCapability(user, KNOWLEDGE_KNUPDATE);
     if (!isAuthorized) {
       throw ForbiddenAccess();
     }
     const askForDeletionRelatedAction = actions.filter((a) => isDeleteRestrictedAction(a)).length > 0;
     if (askForDeletionRelatedAction) {
-      // 2.2. If deletion related action available, the user should have the capability KNOWLEDGE_DELETE
-      const isDeletionRelatedActionAuthorized = isUserHasCapability(user, 'KNOWLEDGE_KNUPDATE_KNDELETE');
+      // 2.2. If deletion related action available, the user should have the capability KNOWLEDGE_KNUPDATE_KNDELETE
+      const isDeletionRelatedActionAuthorized = isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNDELETE);
       if (!isDeletionRelatedActionAuthorized) {
         throw ForbiddenAccess();
       }
     }
-    // 2.3. If merge action, the user should have the capability KNOWLEDGE_MERGE
+    // 2.3. If merge action, the user should have the capability KNOWLEDGE_KNUPDATE_KNMERGE
     const askForMergeAction = actions.filter((a) => a.type === ACTION_TYPE_MERGE || a.type === ACTION_TYPE_CHANGE_TYPE).length > 0;
     if (askForMergeAction) {
-      const isMergeActionAuthorized = isUserHasCapability(user, 'KNOWLEDGE_KNUPDATE_KNMERGE');
+      const isMergeActionAuthorized = isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNMERGE);
       if (!isMergeActionAuthorized) {
         throw ForbiddenAccess();
       }
@@ -553,6 +565,13 @@ export const isTaskAccessible = (user, task) => {
 export const rejectChangeTypeAction = (input) => {
   if ((input.actions ?? []).some((a) => a.type === ACTION_TYPE_CHANGE_TYPE)) {
     throw FunctionalError('A change of type is requested with the changeType mutation');
+  }
+};
+
+// A label merge is requested with the labelsMerge mutation, which picks the kept label: the generic task mutations refuse it
+export const rejectLabelMergeAction = (input) => {
+  if ((input.actions ?? []).some((a) => a.type === ACTION_TYPE_LABEL_MERGE)) {
+    throw FunctionalError('A label merge is requested with the labelsMerge mutation');
   }
 };
 

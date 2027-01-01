@@ -7,15 +7,12 @@ import ListItemText from '@mui/material/ListItemText';
 import Skeleton from '@mui/material/Skeleton';
 import { PersonOutlined, AccountCircleOutlined, KeyboardArrowRightOutlined, HorizontalRule, Security, ReportGmailerrorred, ManageAccountsOutlined } from '@mui/icons-material';
 import { Link } from 'react-router';
-import { styled } from '@mui/material/styles';
 import { UserLine_node$data } from '@components/settings/users/__generated__/UserLine_node.graphql';
 import { ListItemButton } from '@mui/material';
 import { useFormatter } from '../../../../components/i18n';
 import { DataColumns } from '../../../../components/list_lines';
-import FieldOrEmpty from '../../../../components/FieldOrEmpty';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import { emptyFilled } from '../../../../utils/String';
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 interface UserLineComponentProps {
   dataColumns: DataColumns;
@@ -61,12 +58,12 @@ const UserLineComponent: React.FC<UserLineComponentProps> = (props) => {
             <BodyItem
               style={{ width: dataColumns.firstname.width }}
             >
-              <FieldOrEmpty source={node.firstname}>{node.firstname}</FieldOrEmpty>
+              {emptyFilled(node.firstname)}
             </BodyItem>
             <BodyItem
               style={{ width: dataColumns.lastname.width }}
             >
-              <FieldOrEmpty source={node.lastname}>{node.lastname}</FieldOrEmpty>
+              {emptyFilled(node.lastname)}
             </BodyItem>
             <BodyItem
               style={{ width: dataColumns.effective_confidence_level.width }}

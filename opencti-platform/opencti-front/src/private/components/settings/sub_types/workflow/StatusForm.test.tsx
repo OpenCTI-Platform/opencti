@@ -15,8 +15,12 @@ vi.mock('./WorkflowFieldList', () => ({
   default: () => <div data-testid="workflow-field-list" />,
 }));
 
+const statusTemplateFieldProps = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('@components/common/form/StatusTemplateField', () => ({
-  default: () => <div data-testid="status-template-field" />,
+  default: (props: Record<string, unknown>) => {
+    statusTemplateFieldProps.current = props;
+    return <div data-testid="status-template-field" />;
+  },
 }));
 
 vi.mock('../../../../../utils/hooks/useEnterpriseEdition', () => ({
@@ -36,11 +40,12 @@ const renderForm = (
   entityType = 'DraftWorkspace',
   scope?: 'GLOBAL' | 'REQUEST_ACCESS',
   workflowStatusIds?: Record<string, string>,
+  usedStatusTemplateIds?: string[],
 ) => {
   return testRender(
     <Formik initialValues={initialValues as WorkflowEditionFormValues} onSubmit={onSubmit}>
       <Form>
-        <StatusForm entityType={entityType} scope={scope} workflowStatusIds={workflowStatusIds} />
+        <StatusForm entityType={entityType} scope={scope} workflowStatusIds={workflowStatusIds} usedStatusTemplateIds={usedStatusTemplateIds} />
       </Form>
     </Formik>,
   );
@@ -480,5 +485,13 @@ describe('StatusForm – Status ID', () => {
     renderForm({ onEnter: [], onExit: [] }, vi.fn(), 'DraftWorkspace', undefined, { 'tpl-a': 'status-a' });
     expect(screen.queryByTestId('workflow-status-id')).toBeNull();
     expect(screen.queryByText('Status ID')).toBeNull();
+  });
+});
+
+describe('StatusForm – statuses already in the workflow', () => {
+  it('hands the used status templates to the status field so they are disabled', () => {
+    vi.mocked(useEnterpriseEdition).mockReturnValue(false);
+    renderForm({ onEnter: [], onExit: [] }, vi.fn(), 'Report', 'GLOBAL', {}, ['a', 'b']);
+    expect(statusTemplateFieldProps.current.disabledTemplateIds).toEqual(['a', 'b']);
   });
 });

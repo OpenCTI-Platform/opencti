@@ -7,7 +7,6 @@ import ListItemText from '@mui/material/ListItemText';
 import { MoreVert } from '@mui/icons-material';
 import Skeleton from '@mui/material/Skeleton';
 import { graphql, useFragment } from 'react-relay';
-import { styled } from '@mui/material/styles';
 import { DataColumns } from '../../../../components/list_lines';
 import { FormLine_node$key } from './__generated__/FormLine_node.graphql';
 import { FormLinesPaginationQuery$variables } from './__generated__/FormLinesPaginationQuery.graphql';
@@ -16,9 +15,7 @@ import FormPopover from './FormPopover';
 import ItemBoolean from '../../../../components/ItemBoolean';
 import ItemIcon from '../../../../components/ItemIcon';
 import { EMPTY_VALUE } from '../../../../utils/String';
-import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
-
-const BodyItem = styled('div')(bodyItemStyle);
+import BodyItem from '../../../../components/list_lines/BodyItem';
 
 const formLineFragment = graphql`
   fragment FormLine_node on Form {
@@ -69,7 +66,7 @@ export const FormLineComponent: FunctionComponent<FormLineComponentProps> = ({
       <ListItemButton
         sx={{ paddingLeft: '10px', height: 50 }}
         component={Link}
-        to={`/dashboard/integrations/feeds/form/${data.id}`}
+        to={`/dashboard/data/forms/${data.id}`}
       >
         <ListItemIcon sx={{ color: 'primary.main' }}>
           <ItemIcon type={mainEntityType} />

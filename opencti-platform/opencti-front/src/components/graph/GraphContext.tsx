@@ -46,6 +46,9 @@ interface GraphContextValue {
   // --- view state never saved
   isFullscreen: boolean;
   setIsFullscreen: Setter<boolean>;
+  /** How far along the running expansion is, in percent. */
+  expandProgress?: number;
+  setExpandProgress: Setter<number | undefined>;
   // --- misc
   context?: string;
   /** Name of what the graph shows, for the exported image. */
@@ -125,6 +128,7 @@ const GraphStateProvider = ({
     };
   });
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [expandProgress, setExpandProgress] = useState<number>();
 
   useEffect(() => {
     if (localStorageKey) {
@@ -252,6 +256,8 @@ const GraphStateProvider = ({
     readOnly,
     isFullscreen,
     setIsFullscreen,
+    expandProgress,
+    setExpandProgress,
     rawPositions,
     rawObjects,
     setRawObjects,
@@ -263,6 +269,7 @@ const GraphStateProvider = ({
     graphState,
     rawPositions,
     isFullscreen,
+    expandProgress,
     title,
     readOnly,
   ]);

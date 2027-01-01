@@ -78,8 +78,32 @@ export const insertOngoingExports = (store, entityId, rootField, input) => {
   });
 };
 
-export const deleteNodeFromId = (store, containerId, key, filters, id) => {
+/**
+ * Removes a node from a connection of the store, and lowers the total of the connection.
+ * Nothing happens when the container or its connection is not in the store (list not mounted):
+ * the list will be refetched on its next mount.
+ *
+ * @param {import('relay-runtime').RecordSourceSelectorProxy} store The store, as given to a mutation updater.
+ * @param {string} containerId Id of the record holding the connection, e.g. the entity whose list it is.
+ * @param {string} key Key of the connection, as in its `@connection(key: ...)`.
+ * @param {Record<string, unknown> | undefined} filters Filters of the connection; `count` and `id` are ignored.
+ * @param {string} id Id of the node to remove.
+ * @param {{ decrementWhenNotLoaded?: boolean }} [options]
+ * @param {boolean} [options.decrementWhenNotLoaded=false] Lower the total even when the node is not loaded in the
+ * connection, so that a paginated list keeps a right total (e.g. its "Show more" count). Only for a caller that knows
+ * the node was in this list on the server, such as a relation just removed: by default, a node not loaded may not
+ * belong to this list at all, and the total is kept.
+ *
+ * @example
+ * // A reference detached from an entity, maybe not loaded in its paginated panel
+ * deleteNodeFromId(store, entityId, 'Pagination_externalReferences', undefined, referenceId, { decrementWhenNotLoaded: true });
+ */
+export const deleteNodeFromId = (store, containerId, key, filters, id, options = {}) => {
   const record = store.get(containerId);
+  // The container is not in the store: no list of it to update
+  if (!record) {
+    return;
+  }
   // Connections cannot use count as a filter because we NEED to update the count when we remove new elements
   const params = { ...filters };
   delete params.count;
@@ -105,11 +129,13 @@ export const deleteNodeFromId = (store, containerId, key, filters, id) => {
     return node.getValue('id') === id;
   });
 
-  if (!nodeExists) {
+  if (!nodeExists && !options.decrementWhenNotLoaded) {
     return;
   }
 
-  ConnectionHandler.deleteNode(conn, id);
+  if (nodeExists) {
+    ConnectionHandler.deleteNode(conn, id);
+  }
 
   const pageInfo = conn.getLinkedRecord('pageInfo');
   if (pageInfo) {

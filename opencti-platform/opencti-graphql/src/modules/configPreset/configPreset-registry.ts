@@ -11,6 +11,7 @@ import { rolesFamily } from './registry/roles-configPreset-registry';
 import { groupsFamily } from './registry/groups-configPreset-registry';
 import { policiesFamily } from './registry/policies-configPreset-registry';
 import { emailTemplatesFamily } from './registry/emailTemplates-configPreset-registry';
+import { decayExclusionRulesFamily, decayRulesFamily } from './registry/decayRules-configPreset-registry';
 import { disseminationListsFamily } from './registry/disseminationLists-configPreset-registry';
 import { labelsFamily } from './registry/labels-configPreset-registry';
 import { connectorsFamily } from './registry/connectors-configPreset-registry';
@@ -27,7 +28,9 @@ import { fintelDesignsFamily } from './registry/fintelDesigns-configPreset-regis
 import { fintelTemplatesFamily } from './registry/fintelTemplates-configPreset-registry';
 import { customViewsFamily } from './registry/customViews-configPreset-registry';
 import { overviewLayoutsFamily } from './registry/overviewLayouts-configPreset-registry';
+import { attributesFamily } from './registry/attributes-configPreset-registry';
 import { workflowsFamily } from './registry/workflows-configPreset-registry';
+import { savedFiltersFamily } from './registry/savedFilters-configPreset-registry';
 import { dashboardsFamily } from './registry/dashboards-configPreset-registry';
 import { formIntakesFamily } from './registry/formIntakes-configPreset-registry';
 
@@ -56,8 +59,12 @@ export const CONFIG_PRESET_FAMILIES: ConfigPresetFamilyDefinition[] = [
   caseTemplatesFamily,
   dashboardsFamily,
   overviewLayoutsFamily,
+  attributesFamily,
   customViewsFamily,
   workflowsFamily,
+  savedFiltersFamily,
+  decayRulesFamily,
+  decayExclusionRulesFamily,
   connectorsFamily,
   rssFeedsFamily,
   csvFeedsFamily,

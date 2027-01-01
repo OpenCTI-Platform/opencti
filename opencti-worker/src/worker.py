@@ -256,6 +256,8 @@ class Worker:  # pylint: disable=too-few-public-methods, too-many-instance-attri
                 connector_config["connection"]["pass"],
             ),
             ssl_options=ssl_options,
+            # pika 1.5 drops the connection on bodies over 64 MiB.
+            max_inbound_message_body_size=pika.ConnectionParameters.MAX_INBOUND_MESSAGE_BODY_SIZE_LIMIT,
         )
 
     def stop(self) -> None:
@@ -342,6 +344,7 @@ class Worker:  # pylint: disable=too-few-public-methods, too-many-instance-attri
                                 push_thread_pool_selector.submit, is_realtime
                             ),
                             push_handler.handle_message,
+                            on_close=push_handler.close,
                         )
 
                     # Listen for webhook message

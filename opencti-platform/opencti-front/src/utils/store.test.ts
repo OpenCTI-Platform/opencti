@@ -3,7 +3,7 @@ import { commitLocalUpdate, commitMutation, ConnectionHandler, GraphQLTaggedNode
 import { createMockEnvironment, MockPayloadGenerator } from 'relay-test-utils';
 import FileManagerExportMutation from '@components/common/files/__generated__/FileManagerExportMutation.graphql';
 import StixCoreObjectFilesAndHistoryExportMutation from '@components/common/stix_core_objects/__generated__/StixCoreObjectFilesAndHistoryExportMutation.graphql';
-import { insertOngoingExports } from './store';
+import { deleteNodeFromId, insertOngoingExports } from './store';
 
 const ENTITY_ID = 'report--1';
 const input = {
@@ -70,5 +70,79 @@ describe('Function: insertOngoingExports()', () => {
     const environment = setupEnvironment({ withFilesList: false });
     expect(() => askExport(environment, FileManagerExportMutation, 'stixCoreObjectEdit')).not.toThrow();
     expect(readExportFiles(environment)).toBeNull();
+  });
+});
+
+describe('Function: deleteNodeFromId()', () => {
+  const OBJECT_ID = 'malware--1';
+  const KEY = 'Pagination_externalReferences';
+
+  // A panel list holding the given references, out of a total of `globalCount`
+  const setupList = (loadedIds: string[], globalCount: number) => {
+    const environment = createMockEnvironment();
+    commitLocalUpdate(environment, (store) => {
+      const object = store.create(OBJECT_ID, 'Malware');
+      const conn = store.create(`client:${OBJECT_ID}:__${KEY}_connection`, 'ExternalReferenceConnection');
+      const edges = loadedIds.map((id) => {
+        const node = store.create(id, 'ExternalReference');
+        node.setValue(id, 'id');
+        const edge = store.create(`client:edge:${id}`, 'ExternalReferenceEdge');
+        edge.setLinkedRecord(node, 'node');
+        return edge;
+      });
+      conn.setLinkedRecords(edges, 'edges');
+      const pageInfo = store.create(`client:${OBJECT_ID}:pageInfo`, 'PageInfo');
+      pageInfo.setValue(globalCount, 'globalCount');
+      conn.setLinkedRecord(pageInfo, 'pageInfo');
+      object.setLinkedRecord(conn, `__${KEY}_connection`);
+    });
+    return environment;
+  };
+
+  const readList = (environment: ReturnType<typeof createMockEnvironment>) => {
+    let list = { ids: [] as unknown[], globalCount: undefined as unknown };
+    commitLocalUpdate(environment, (store) => {
+      const object = store.get(OBJECT_ID);
+      const conn = object ? ConnectionHandler.getConnection(object, KEY) : null;
+      list = {
+        ids: (conn?.getLinkedRecords('edges') ?? []).map((edge) => edge?.getLinkedRecord('node')?.getValue('id')),
+        globalCount: conn?.getLinkedRecord('pageInfo')?.getValue('globalCount'),
+      };
+    });
+    return list;
+  };
+
+  const remove = (environment: ReturnType<typeof createMockEnvironment>, id: string, options?: { decrementWhenNotLoaded?: boolean }) => {
+    commitLocalUpdate(environment, (store) => deleteNodeFromId(store, OBJECT_ID, KEY, undefined, id, options));
+  };
+
+  it('should remove a loaded node and lower the total', () => {
+    const environment = setupList(['ref-1', 'ref-2'], 20);
+    remove(environment, 'ref-1');
+    expect(readList(environment)).toEqual({ ids: ['ref-2'], globalCount: 19 });
+  });
+
+  it('should keep the total when the node is not loaded, by default', () => {
+    const environment = setupList(['ref-1', 'ref-2'], 20);
+    remove(environment, 'ref-15');
+    expect(readList(environment)).toEqual({ ids: ['ref-1', 'ref-2'], globalCount: 20 });
+  });
+
+  it('should lower the total when the node is not loaded, if asked', () => {
+    const environment = setupList(['ref-1', 'ref-2'], 20);
+    remove(environment, 'ref-15', { decrementWhenNotLoaded: true });
+    expect(readList(environment)).toEqual({ ids: ['ref-1', 'ref-2'], globalCount: 19 });
+  });
+
+  it('should remove a loaded node and lower the total only once, if asked', () => {
+    const environment = setupList(['ref-1', 'ref-2'], 20);
+    remove(environment, 'ref-1', { decrementWhenNotLoaded: true });
+    expect(readList(environment)).toEqual({ ids: ['ref-2'], globalCount: 19 });
+  });
+
+  it('should never lower the total below 0', () => {
+    const environment = setupList([], 0);
+    remove(environment, 'ref-15', { decrementWhenNotLoaded: true });
+    expect(readList(environment)).toEqual({ ids: [], globalCount: 0 });
   });
 });

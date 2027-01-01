@@ -53,6 +53,8 @@ interface DrawerProps {
   // Lets the focus leave the drawer, for a design system (Radix) dialog opened from it: two focus traps
   // pulling the focus back to their own content recurse until "Maximum call stack size exceeded".
   disableEnforceFocus?: boolean;
+  // Layer of the drawer; raised by a parent laid over the whole window (full screen).
+  zIndex?: number;
 }
 
 const getDrawerWidth = (size: DrawerSize) => {
@@ -79,6 +81,7 @@ const Drawer = forwardRef<HTMLDivElement, DrawerProps>(({
   size = 'large',
   disableBackdropClose = false,
   disableEnforceFocus = false,
+  zIndex = 1202,
 }: DrawerProps, ref) => {
   const {
     bannerSettings: { bannerHeightNumber },
@@ -195,7 +198,7 @@ const Drawer = forwardRef<HTMLDivElement, DrawerProps>(({
             }
           : handleClose}
         sx={{
-          zIndex: 1202,
+          zIndex,
         }}
         slotProps={{
           transition: { onExited },

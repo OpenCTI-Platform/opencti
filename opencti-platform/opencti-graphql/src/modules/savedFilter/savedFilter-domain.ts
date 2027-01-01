@@ -3,8 +3,15 @@ import { ForbiddenAccess, FunctionalError } from '../../config/errors';
 import { updateAttribute } from '../../database/middleware';
 import { type BasicStoreEntitySavedFilter, ENTITY_TYPE_SAVED_FILTER, type StoreEntitySavedFilter } from './savedFilter-types';
 import type { AuthContext, AuthUser } from '../../types/user';
-import { pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
-import type { InputMaybe, MemberAccessInput, MutationSavedFilterFieldPatchArgs, QuerySavedFiltersArgs, SavedFilterAddInput } from '../../generated/graphql';
+import { type EntityOptions, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
+import {
+  FilterMode,
+  type InputMaybe,
+  type MemberAccessInput,
+  type MutationSavedFilterFieldPatchArgs,
+  type QuerySavedFiltersArgs,
+  type SavedFilterAddInput,
+} from '../../generated/graphql';
 import { createInternalObject, deleteInternalObject } from '../../domain/internalObject';
 import { getUserAccessRight, isUserHasCapability, KNOWLEDGE_KNSHAREFILTERS, MEMBER_ACCESS_CREATOR, MEMBER_ACCESS_RIGHT_ADMIN } from '../../utils/access';
 import { addSharedSavedFiltersPermissionChangesCount } from '../../manager/telemetryManager';
@@ -24,6 +31,18 @@ export const findSavedFilter = (context: AuthContext, user: AuthUser, id: string
 
 export const findSavedFilterPaginated = (context: AuthContext, user: AuthUser, args: QuerySavedFiltersArgs) => {
   return pageEntitiesConnection<BasicStoreEntitySavedFilter>(context, user, [ENTITY_TYPE_SAVED_FILTER], args);
+};
+
+export const findAllSavedFilters = (context: AuthContext, user: AuthUser, args: EntityOptions<BasicStoreEntitySavedFilter> = {}) => {
+  return fullEntitiesList<BasicStoreEntitySavedFilter>(context, user, [ENTITY_TYPE_SAVED_FILTER], args);
+};
+
+// The name is not unique: every saved filter of the scope that has exactly this name (the scope is not filterable, it is compared here)
+export const findSavedFiltersByNameAndScope = async (context: AuthContext, user: AuthUser, name: string, scope: string) => {
+  const savedFilters = await findAllSavedFilters(context, user, {
+    filters: { mode: FilterMode.And, filters: [{ key: ['name'], values: [name] }], filterGroups: [] },
+  });
+  return savedFilters.filter((savedFilter) => savedFilter.name === name && savedFilter.scope === scope);
 };
 
 const initializeAuthorizedMembers = (
@@ -62,9 +81,11 @@ export const addSavedFilter = (context: AuthContext, user: AuthUser, input: Save
   const contextOutOfDraft = { ...context, draft_context: '' };
   // construct final creation input
   const canShare = isUserHasCapability(user, KNOWLEDGE_KNSHAREFILTERS);
+  // authorized_members must not be forwarded: entity creation would copy it over restricted_members
+  const { authorized_members, ...attributes } = input;
   const savedFiltersToCreate = {
-    ...input,
-    restricted_members: initializeAuthorizedMembers(canShare ? input.authorized_members : undefined, user),
+    ...attributes,
+    restricted_members: initializeAuthorizedMembers(canShare ? authorized_members : undefined, user),
   };
   return createInternalObject<StoreEntitySavedFilter>(contextOutOfDraft, user, savedFiltersToCreate, ENTITY_TYPE_SAVED_FILTER);
 };
@@ -82,11 +103,17 @@ export const deleteSavedFilter = async (context: AuthContext, user: AuthUser, sa
   return deleteInternalObject(contextOutOfDraft, user, savedFilterId, ENTITY_TYPE_SAVED_FILTER);
 };
 
+// Sharing is only done through savedFilterEditAuthorizedMembers, which requires KNOWLEDGE_KNSHAREFILTERS
+const PATCHABLE_SAVED_FILTER_KEYS = ['name', 'filters', 'scope'];
+
 export const fieldPatchSavedFilter = async (context: AuthContext, user: AuthUser, args: MutationSavedFilterFieldPatchArgs) => {
   const { id, input } = args;
   const savedFilter = await findSavedFilter(context, user, id);
   if (!savedFilter) throw FunctionalError('Saved filter cannot be found', { id });
   if (!input) throw FunctionalError('No input given for field patch', { input });
+  if (input.some((editInput) => !PATCHABLE_SAVED_FILTER_KEYS.includes(editInput.key))) {
+    throw ForbiddenAccess('These saved filter attributes cannot be updated', { keys: input.map((i) => i.key) });
+  }
   input.filter((editInput) => editInput.key === 'filters').forEach((editInput) => editInput.value.forEach(assertNoDashboardVariable));
 
   // Only the creator can update a saved filter unless the user has the KNOWLEDGE_KNSHAREFILTERS capability
