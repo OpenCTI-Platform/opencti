@@ -1,3 +1,8 @@
+codecov:
+  notify:
+    # Statuses are published once, by the explicit send-notifications step after all uploads
+    manual_trigger: true
+
 coverage:
   status:
     project:
