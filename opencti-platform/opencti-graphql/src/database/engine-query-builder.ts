@@ -770,7 +770,7 @@ const buildFieldForScriptQuery = (field: string) => {
 export const buildLocalMustFilter = (validFilter: any) => {
   const valuesFiltering = [];
   const noValuesFiltering = [];
-  const { key, values, nested, negateNested, operator = 'eq', mode: localFilterMode = 'or' } = validFilter;
+  const { key, values, nested, negateNested, operator = 'eq', mode: localFilterMode = 'or', useTermsQuery = false } = validFilter;
   if (isEmptyField(key)) {
     throw FunctionalError('A filter key must be defined', { key });
   }
@@ -1028,10 +1028,16 @@ export const buildLocalMustFilter = (validFilter: any) => {
       valuesFiltering.push({ range: { [headKey]: { gte: values[0], lte: values[1] } } });
     } else {
       // case where we would like to build a terms query
-      const isTermsQuery = (operator === 'eq' || operator === 'not_eq') && values.length > 0 && !values.includes('EXISTS')
-        && arrayKeys.every((k) => (!k.includes('*') && (k.endsWith(ID_INTERNAL) || k.endsWith(ID_INFERRED))) || IDS_ATTRIBUTES.includes(k) || KEYWORD_TERMS_ATTRIBUTES.includes(k));
+      const isTermsQuery = useTermsQuery || ((operator === 'eq' || operator === 'not_eq') && values.length > 0 && !values.includes('EXISTS')
+        && arrayKeys.every((k) => (!k.includes('*') && (k.endsWith(ID_INTERNAL) || k.endsWith(ID_INFERRED))) || IDS_ATTRIBUTES.includes(k) || KEYWORD_TERMS_ATTRIBUTES.includes(k)));
       if (isTermsQuery) {
-        if (operator === 'eq') {
+        if (useTermsQuery) {
+          for (const key of arrayKeys) {
+            valuesFiltering.push({
+              terms: { [buildFieldForQuery(key)]: values },
+            });
+          }
+        } else if (operator === 'eq') {
           for (let i = 0; i < arrayKeys.length; i += 1) {
             valuesFiltering.push({
               terms: { [`${arrayKeys[i]}.keyword`]: values },
