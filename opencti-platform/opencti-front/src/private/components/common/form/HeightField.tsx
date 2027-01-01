@@ -1,4 +1,4 @@
-import React, { FunctionComponent, ReactElement } from 'react';
+import React, { FunctionComponent, ReactElement, useEffect, useRef, useState } from 'react';
 import { Field, FieldArray } from 'formik';
 import Button from '@common/button/Button';
 import { IconButton } from '@filigran/design-system';
@@ -46,125 +46,174 @@ export const HeightFieldEdit: FunctionComponent<HeightFieldEditProps> = ({
 }): ReactElement => {
   const { t_i18n } = useFormatter();
   const { lengthPrimaryUnit, heightToPivotFormat } = useUserMetric();
+  const [mutationPending, setMutationPending] = useState(false);
+  const mutationPendingRef = useRef(false);
+  const expectedHeightCount = useRef<number | null>(null);
+
+  const startMutation = (expectedCount: number | null = null) => {
+    if (mutationPendingRef.current) return false;
+    mutationPendingRef.current = true;
+    expectedHeightCount.current = expectedCount;
+    setMutationPending(true);
+    return true;
+  };
+  const releaseMutation = () => {
+    mutationPendingRef.current = false;
+    expectedHeightCount.current = null;
+    setMutationPending(false);
+  };
+
+  useEffect(() => {
+    if (
+      mutationPendingRef.current
+      && expectedHeightCount.current !== null
+      && expectedHeightCount.current === (values?.length ?? 0)
+    ) {
+      releaseMutation();
+    }
+  }, [values]);
+
   return (
     <div style={containerStyle}>
-      <FieldArray
-        name={name}
-        render={(arrayHelpers) => (
-          <div id="total_height_read">
-            {(values ?? []).map((height, index) => {
-              return (
-                <div
-                  key={index}
-                  style={{ marginTop: 20, width: '100%', position: 'relative' }}
-                >
-                  <div
-                    style={{
-                      paddingRight: 50,
-                      display: 'grid',
-                      gap: 20,
-                      gridTemplateColumns: 'repeat(2, 1fr)',
-                      alignItems: 'end',
-                    }}
-                  >
-                    <Field
-                      component={TextField}
-                      variant="outlined"
-                      type="number"
-                      min={0}
-                      name={`${name}.${index}.measure`}
-                      label={t_i18n(`Height (${lengthPrimaryUnit})`)}
-                      onSubmit={(_: string, measure: string) => {
-                        if (isNotEmptyField(measure)) {
-                          commitMutation({
-                            ...defaultCommitMutation,
-                            mutation: individualHeightMutation,
-                            variables: {
-                              id,
-                              input: {
-                                key: 'height',
-                                value: [heightToPivotFormat(measure)],
-                                object_path: `/height/${height.index}/measure`,
-                                operation: 'replace',
-                              },
-                            },
-                          });
-                        }
-                      }}
-                    />
-                    <Field
-                      component={DateTimePickerField}
-                      id={`height_date_${index}`}
-                      name={`${name}.${index}.date_seen`}
-                      onSubmit={(_: string, date_seen: string) => {
-                        if (isNotEmptyField(date_seen)) {
-                          commitMutation({
-                            ...defaultCommitMutation,
-                            mutation: individualHeightMutation,
-                            variables: {
-                              id,
-                              input: {
-                                key: 'height',
-                                value: [date_seen],
-                                object_path: `/height/${height.index}/date_seen`,
-                                operation: 'replace',
-                              },
-                            },
-                          });
-                        }
-                      }}
-                      textFieldProps={{
-                        label: t_i18n('Date Seen'),
-                        variant: 'outlined',
-                        helperText: (
-                          <SubscriptionFocus
-                            context={editContext}
-                            fieldName={`${name}.${index}.date_seen`}
-                          />
-                        ),
-                      }}
-                    />
-                  </div>
-                  <IconButton
-                    variant="default"
-                    priority="tertiary"
-                    size="md"
-                    id="deleteHeight"
-                    aria-label="Delete"
-                    style={{ position: 'absolute', right: -10, bottom: 0 }}
-                    icon={<DeleteOutlined sx={{ fontSize: 20 }} />}
-                  />
-                </div>
-              );
-            })}
-            <Button
-              size="small"
-              startIcon={<AddOutlined fontSize="small" />}
-              aria-label="Add"
-              id="addHeight"
-              onClick={() => {
-                const newHeight = { measure: 0, date_seen: new Date().toISOString() };
-                arrayHelpers.push(newHeight);
-                commitMutation({
-                  ...defaultCommitMutation,
-                  mutation: individualHeightMutation,
-                  variables: {
-                    id,
-                    input: {
-                      key: 'height',
-                      value: [newHeight],
-                      operation: 'add',
-                    },
-                  },
-                });
-              }}
-              style={{ marginTop: (values?.length ?? 0) > 0 ? 20 : 0 }}
+      <div id="total_height_read">
+        {(values ?? []).map((height, index) => {
+          return (
+            <div
+              key={index}
+              style={{ marginTop: 20, width: '100%', position: 'relative' }}
             >
-              {t_i18n('Add a height')}
-            </Button>
-          </div>
-        )}
-      />
+              <div
+                style={{
+                  paddingRight: 50,
+                  display: 'grid',
+                  gap: 20,
+                  gridTemplateColumns: 'repeat(2, 1fr)',
+                  alignItems: 'end',
+                }}
+              >
+                <Field
+                  component={TextField}
+                  variant="outlined"
+                  type="number"
+                  min={0}
+                  disabled={mutationPending}
+                  name={`${name}.${index}.measure`}
+                  label={t_i18n(`Height (${lengthPrimaryUnit})`)}
+                  onSubmit={(_: string, measure: string) => {
+                    if (isNotEmptyField(measure) && startMutation()) {
+                      commitMutation({
+                        ...defaultCommitMutation,
+                        mutation: individualHeightMutation,
+                        variables: {
+                          id,
+                          input: {
+                            key: 'height',
+                            value: [heightToPivotFormat(measure)],
+                            object_path: `/height/${height.index}/measure`,
+                            operation: 'replace',
+                          },
+                        },
+                        onCompleted: releaseMutation,
+                        onError: releaseMutation,
+                      });
+                    }
+                  }}
+                />
+                <Field
+                  component={DateTimePickerField}
+                  id={`height_date_${index}`}
+                  disabled={mutationPending}
+                  name={`${name}.${index}.date_seen`}
+                  onSubmit={(_: string, date_seen: string) => {
+                    if (isNotEmptyField(date_seen) && startMutation()) {
+                      commitMutation({
+                        ...defaultCommitMutation,
+                        mutation: individualHeightMutation,
+                        variables: {
+                          id,
+                          input: {
+                            key: 'height',
+                            value: [date_seen],
+                            object_path: `/height/${height.index}/date_seen`,
+                            operation: 'replace',
+                          },
+                        },
+                        onCompleted: releaseMutation,
+                        onError: releaseMutation,
+                      });
+                    }
+                  }}
+                  textFieldProps={{
+                    label: t_i18n('Date Seen'),
+                    variant: 'outlined',
+                    disabled: mutationPending,
+                    helperText: (
+                      <SubscriptionFocus
+                        context={editContext}
+                        fieldName={`${name}.${index}.date_seen`}
+                      />
+                    ),
+                  }}
+                />
+              </div>
+              <IconButton
+                variant="default"
+                priority="tertiary"
+                size="md"
+                id="deleteHeight"
+                aria-label="Delete"
+                disabled={mutationPending}
+                onClick={() => {
+                  if (!startMutation((values?.length ?? 0) - 1)) return;
+                  commitMutation({
+                    ...defaultCommitMutation,
+                    mutation: individualHeightMutation,
+                    variables: {
+                      id,
+                      input: {
+                        key: 'height',
+                        object_path: `/height/${height.index}`,
+                        value: [],
+                        operation: 'remove',
+                      },
+                    },
+                    onError: releaseMutation,
+                  });
+                }}
+                style={{ position: 'absolute', right: -10, bottom: 4 }}
+                icon={<DeleteOutlined sx={{ fontSize: 24 }} />}
+              />
+            </div>
+          );
+        })}
+        <Button
+          size="small"
+          startIcon={<AddOutlined fontSize="small" />}
+          aria-label="Add"
+          id="addHeight"
+          disabled={mutationPending}
+          onClick={() => {
+            const newHeight = { measure: 0, date_seen: new Date().toISOString() };
+            if (!startMutation((values?.length ?? 0) + 1)) return;
+            commitMutation({
+              ...defaultCommitMutation,
+              mutation: individualHeightMutation,
+              variables: {
+                id,
+                input: {
+                  key: 'height',
+                  value: [newHeight],
+                  operation: 'add',
+                },
+              },
+              onError: releaseMutation,
+            });
+          }}
+          style={{ marginTop: (values?.length ?? 0) > 0 ? 20 : 0 }}
+        >
+          {t_i18n('Add a height')}
+        </Button>
+      </div>
     </div>
   );
 };
