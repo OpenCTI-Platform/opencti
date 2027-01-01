@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type Filter, FilterOperator } from '../../../../src/generated/graphql';
-import { adaptFilterToGenericNestedFilterKey } from '../../../../src/utils/filtering/filtering-completeSpecialFilterKeys';
-import { coverageInformation } from '../../../../src/schema/attribute-definition';
+import { adaptFilterToGenericNestedFilterKey, adaptFilterToPirFilterKeys } from '../../../../src/utils/filtering/filtering-completeSpecialFilterKeys';
+import { LAST_PIR_SCORE_DATE_FILTER, LAST_PIR_SCORE_DATE_SUBFILTER, PIR_IDS_SUBFILTER } from '../../../../src/utils/filtering/filtering-constants';
+import { coverageInformation, type NestedObjectAttribute } from '../../../../src/schema/attribute-definition';
 import { isGenericNestedFilterAttribute } from '../../../../src/schema/schema-attributes';
+
+vi.mock('../../../../src/modules/pir/pir-checkPirAccess', () => ({
+  getPirWithAccessCheck: vi.fn().mockResolvedValue({}),
+}));
 
 const filter = (overrides: Partial<Filter>) => ({ key: ['coverage_information'], operator: 'eq', mode: 'and', values: [], ...overrides } as Filter);
 const adapt = (f: Filter) => adaptFilterToGenericNestedFilterKey(f, coverageInformation);
@@ -55,6 +60,53 @@ describe('adaptFilterToGenericNestedFilterKey', () => {
   it('rejects unknown sub-filter keys and operators other than eq, nil and not_nil on the nested filter', () => {
     expect(() => adapt(filter({ values: [{ key: 'unknown', values: ['a'] }] as any }))).toThrow(/sub-filter key/);
     expect(() => adapt(filter({ operator: FilterOperator.NotEq }))).toThrow(/operator/);
+  });
+  it('validates date sub-filters on a generic nested attribute', () => {
+    const nestedWithDate: NestedObjectAttribute = {
+      ...coverageInformation,
+      mappings: [
+        ...coverageInformation.mappings,
+        { name: 'last_checked', label: 'Last checked', type: 'date', mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: true },
+      ],
+    };
+    expect(() => adaptFilterToGenericNestedFilterKey(
+      filter({ values: [{ key: 'last_checked', operator: 'gte', values: ['2025-12-21 2026-03-20'] }] as any }),
+      nestedWithDate,
+    )).toThrow('last_checked expects a date');
+    expect(() => adaptFilterToGenericNestedFilterKey(
+      filter({ values: [{ key: 'last_checked', operator: 'within', values: ['2025-12-21 2026-03-20', 'now'] }] as any }),
+      nestedWithDate,
+    )).toThrow('last_checked expects a date');
+    expect(adaptFilterToGenericNestedFilterKey(
+      filter({ values: [{ key: 'last_checked', operator: 'gte', values: ['2025-12-21'] }] as any }),
+      nestedWithDate,
+    )?.nested).toEqual([{ key: 'last_checked', operator: 'gte', values: ['2025-12-21'] }]);
+    expect(adaptFilterToGenericNestedFilterKey(
+      filter({ values: [{ key: 'last_checked', operator: 'within', values: ['2025-12-21', 'now'] }] as any }),
+      nestedWithDate,
+    )?.nested).toEqual([{ key: 'last_checked', operator: 'within', values: ['2025-12-21', 'now'] }]);
+  });
+});
+
+describe('adaptFilterToPirFilterKeys', () => {
+  it('validates the date sub-filter on last_pir_score_date', async () => {
+    const pirFilter = (dateValues: string[], operator: FilterOperator = FilterOperator.Gte) => ({
+      key: [LAST_PIR_SCORE_DATE_FILTER],
+      operator: FilterOperator.Eq,
+      mode: 'and',
+      values: [
+        { key: PIR_IDS_SUBFILTER, values: ['pir-id-1'] },
+        { key: LAST_PIR_SCORE_DATE_SUBFILTER, operator, values: dateValues },
+      ],
+    } as Filter);
+    await expect(adaptFilterToPirFilterKeys({} as any, {} as any, LAST_PIR_SCORE_DATE_FILTER, pirFilter(['2025-12-21 2026-03-20'])))
+      .rejects.toThrow('last_pir_score_date expects a date');
+    await expect(adaptFilterToPirFilterKeys({} as any, {} as any, LAST_PIR_SCORE_DATE_FILTER, pirFilter(['2025-12-21 2026-03-20', 'now'], FilterOperator.Within)))
+      .rejects.toThrow('last_pir_score_date expects a date');
+    const result = await adaptFilterToPirFilterKeys({} as any, {} as any, LAST_PIR_SCORE_DATE_FILTER, pirFilter(['2025-12-21']));
+    expect(result.newFilter.nested[0]).toMatchObject({ key: LAST_PIR_SCORE_DATE_FILTER, values: ['2025-12-21'] });
+    const withinResult = await adaptFilterToPirFilterKeys({} as any, {} as any, LAST_PIR_SCORE_DATE_FILTER, pirFilter(['2025-12-21', 'now'], FilterOperator.Within));
+    expect(withinResult.newFilter.nested[0]).toMatchObject({ key: LAST_PIR_SCORE_DATE_FILTER, operator: FilterOperator.Within, values: ['2025-12-21', 'now'] });
   });
 });
 

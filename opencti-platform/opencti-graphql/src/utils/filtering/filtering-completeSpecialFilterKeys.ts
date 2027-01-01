@@ -61,7 +61,7 @@ import {
   READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED,
 } from '../../database/utils';
 import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_OBJECT, buildRefRelationKey, ID_INFERRED, ID_INTERNAL } from '../../schema/general';
-import { addFilter } from './filtering-utils';
+import { addFilter, checkDateFilterValues } from './filtering-utils';
 import type { BasicStoreBase, BasicStoreRelation, BasicWorkflowStatus } from '../../types/store';
 import { getPirWithAccessCheck } from '../../modules/pir/pir-checkPirAccess';
 import { authorizedMembers, type ComplexAttribute, type NestedObjectAttribute } from '../../schema/attribute-definition';
@@ -629,7 +629,7 @@ const adaptFilterToIsInferredFilterKey = (filter: Filter) => {
   return { newFilter, newFilterGroup };
 };
 
-const adaptFilterToPirFilterKeys = async (context: AuthContext, user: AuthUser, filterKey: string, filter: Filter) => {
+export const adaptFilterToPirFilterKeys = async (context: AuthContext, user: AuthUser, filterKey: string, filter: Filter) => {
   const pirIds: string[] = filter.values.find((v) => v.key === PIR_IDS_SUBFILTER)?.values ?? [];
   if (pirIds.length === 0) {
     throw FunctionalError('This filter should be related to at least 1 Pir', { filter });
@@ -639,6 +639,9 @@ const adaptFilterToPirFilterKeys = async (context: AuthContext, user: AuthUser, 
   // push the nested pir filter associated to the given PIR IDs
   const subKey = filterKey === PIR_SCORE_FILTER ? PIR_SCORE_SUBFILTER : LAST_PIR_SCORE_DATE_SUBFILTER;
   const subFilter = filter.values.find((v) => v.key === subKey);
+  if (filterKey === LAST_PIR_SCORE_DATE_FILTER && subFilter) {
+    checkDateFilterValues({ ...subFilter, key: [filterKey], values: subFilter.values ?? [] });
+  }
   const newFilter = {
     key: ['pir_information'],
     values: [],
@@ -734,6 +737,9 @@ export const adaptFilterToGenericNestedFilterKey = (filter: Filter, attribute: N
       throw BadUserInputError('Unsupported sub-filter operator on a nested filter key', { key: attribute.name, subFilterKey: subFilter.key, operator: subOperator });
     }
     if (subFilter.values && subFilter.values.length > 0) {
+      if (mapping.type === 'date') {
+        checkDateFilterValues({ key: [subFilter.key], values: subFilter.values, operator: subOperator });
+      }
       nested.push({ key: subFilter.key, values: subFilter.values, operator: subOperator });
     }
   }
@@ -799,6 +805,7 @@ export const adaptFilterToCustomFieldFilterKey = async (context: AuthContext, us
       subfilterKey = CUSTOM_FIELD_BOOLEAN_VALUE_SUBFILTER;
       break;
     case 'date_value':
+      checkDateFilterValues(filter);
       subfilterKey = CUSTOM_FIELD_DATE_VALUE_SUBFILTER;
       break;
     case 'select_value':

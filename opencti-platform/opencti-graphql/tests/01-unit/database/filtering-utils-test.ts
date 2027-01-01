@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 // Registers all entity/relation modules so schemaAttributesDefinition / schemaRelationsRefDefinition
 // are populated, without requiring a live DB/ES stack (pure in-memory schema registration).
 import '../../../src/modules/index';
-import { addFilter, booleanTrueFilter, checkFiltersValidity, convertRelationRefsFilterKeys } from '../../../src/utils/filtering/filtering-utils';
+import { addFilter, booleanTrueFilter, checkFiltersFormat, checkFiltersValidity, convertRelationRefsFilterKeys } from '../../../src/utils/filtering/filtering-utils';
 import { buildRefRelationKey } from '../../../src/schema/general';
 import { RELATION_OBJECT, RELATION_CREATED_BY } from '../../../src/schema/stixRefRelationship';
 import type { FilterGroup } from '../../../src/generated/graphql';
@@ -125,6 +125,64 @@ describe('Filtering utils', () => {
       expect(thrown.extensions.code).toEqual('BAD_USER_INPUT_ERROR');
       expect(thrown.extensions.data.http_status).toEqual(400);
       expect(thrown.extensions.data.keys).toEqual([key]);
+    });
+  });
+
+  describe('date values', () => {
+    const buildFilterGroup = (key: string, value: unknown, operator?: string) => (
+      { mode: 'and', filters: [{ key: [key], values: [value], operator }], filterGroups: [] } as FilterGroup
+    );
+
+    it.each(['eq', 'not_eq', 'match', 'gt', 'gte', 'lt', 'lte', undefined])('should throw a bad user input error for an invalid date with operator %s', (operator) => {
+      const filterGroup = buildFilterGroup('published', '2025-12-21 2026-03-20', operator);
+      let thrown: any;
+      try {
+        checkFiltersValidity({ mode: 'and', filters: [], filterGroups: [filterGroup] } as FilterGroup);
+      } catch (e) {
+        thrown = e;
+      }
+      expect(thrown.message).toEqual('Incorrect filter values: published expects a date');
+      expect(thrown.extensions.code).toEqual('BAD_USER_INPUT_ERROR');
+      expect(thrown.extensions.data.http_status).toEqual(400);
+      expect(thrown.extensions.data.filter).toEqual(filterGroup.filters[0]);
+    });
+
+    it.each([
+      '', 'hello', '2025-1-1', '2025-13-01', '2025-02-30', '2025-02-30||+1d', '2025-12-21||+1d||garbage', '2025-12-21 10:00',
+      '2025-12-21T25:00:00Z', '2025-12-21T10:00:00+18:01', '2025-12-21T10:00:00+25:00', '2025-12-21Z',
+      '9223372036854775808', '-9223372036854775809', 'NOW', 'now-7', 'now -7d', 'now-7D',
+    ])('should reject "%s", that the engine cannot parse', (value) => {
+      expect(() => checkFiltersValidity(buildFilterGroup('published', value, 'gte'))).toThrow('published expects a date');
+    });
+
+    it.each([
+      '2025', '2025-12', '2025-12-21', '2024-02-29', '2025-12-21T10', '2025-12-21T10:00', '2025-12-21T10:00:00', '2025-12-21T10:00:00Z', '2025-12-21T10:00:00.123Z',
+      '2025-12-21T10:00:00.123456+01:00', '2025-12-21T10:00:00+0100', '2025-12-21T10:00:00+18:00', '2025-12-21T10:00:00-18:00',
+      '2025-12-21T10:00:00UTC', '2025-12-21T10:00:00Europe/Paris',
+      '1766900000000', '-1766900000000', '9223372036854775807', '-9223372036854775808',
+      'now', 'now/d', 'now-7d', 'now-1d/d', 'now-1d-2h', '2025-12-21||+1M/d', 'EXISTS', 1766900000000, null,
+    ])('should accept "%s", that the engine can parse', (value) => {
+      expect(() => checkFiltersValidity(buildFilterGroup('published', value, 'gte'))).not.toThrow();
+    });
+
+    it('should validate dotted date attribute paths without throwing on unknown paths', () => {
+      expect(() => checkFiltersValidity(buildFilterGroup('errors.timestamp', '2025-12-21 2026-03-20', 'gte'))).toThrow('errors.timestamp expects a date');
+      expect(() => checkFiltersValidity(buildFilterGroup('errors.timestamp', '2025-12-21', 'gte'))).not.toThrow();
+      expect(() => checkFiltersValidity(buildFilterGroup('context_data.unknown', 'hello', 'eq'))).not.toThrow();
+    });
+
+    it('should only check the values sent as dates to the engine', () => {
+      expect(() => checkFiltersValidity(buildFilterGroup('name', 'hello', 'eq'))).not.toThrow();
+      expect(() => checkFiltersValidity(buildFilterGroup('published', 'hello', 'nil'))).not.toThrow();
+    });
+
+    it('should not refuse a date at the format check, shared with the stream filters that are not run by the engine', () => {
+      expect(() => checkFiltersFormat(buildFilterGroup('published', '2025-12-21 10:00', 'gte'))).not.toThrow();
+    });
+
+    it('should still validate date values when noFiltersChecking is true', () => {
+      expect(() => checkFiltersValidity(buildFilterGroup('published', '2025-12-21 2026-03-20', 'gte'), true)).toThrow('published expects a date');
+      expect(() => checkFiltersValidity(buildFilterGroup('published', '2025-12-21', 'gte'), true)).not.toThrow();
     });
   });
 });
