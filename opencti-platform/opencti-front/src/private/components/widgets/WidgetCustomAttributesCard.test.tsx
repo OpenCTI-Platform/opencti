@@ -71,3 +71,39 @@ describe('WidgetCustomAttributesCard open vocabularies', () => {
     expect(screen.getByText('-')).toBeInTheDocument();
   });
 });
+
+describe('WidgetCustomAttributesCard dates', () => {
+  const date = '2026-12-31T10:47:10.046Z';
+
+  it.each(['Indicator', 'Report', 'Malware', 'IPv4-Addr'])('formats the platform creation date of a %s', (entityType) => {
+    renderCard(entityType, 'created_at', date);
+    expect(screen.getByText(/2026/)).toBeInTheDocument();
+    expect(screen.queryByText(date)).not.toBeInTheDocument();
+  });
+
+  it('formats a platform creation date column saved before it had an attributeType', () => {
+    renderCard('Report', 'created_at', date, { attribute: 'created_at', label: 'Platform creation date' });
+    expect(screen.queryByText(date)).not.toBeInTheDocument();
+  });
+});
+
+describe('WidgetCustomAttributesCard original dates', () => {
+  // Relay reads observable_value as undefined on an entity that is not an observable
+  const data = {
+    id: 'entity-id',
+    entity_type: 'Report',
+    observable_value: undefined,
+    created: '2020-06-15T12:00:00.000Z',
+    modified: '2021-06-15T12:00:00.000Z',
+    created_at: '2026-06-15T12:00:00.000Z',
+    updated_at: '2027-06-15T12:00:00.000Z',
+  } as unknown as StixCoreObject;
+
+  it.each([
+    ['created', /2020/],
+    ['modified', /2021/],
+  ])('shows the %s date of the entity, not the platform one', (attribute, year) => {
+    testRender(<WidgetCustomAttributesCard column={columnOf('Report', attribute)} data={data} />);
+    expect(screen.getByText(year)).toBeInTheDocument();
+  });
+});
