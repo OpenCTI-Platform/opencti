@@ -77,18 +77,42 @@ const shouldExecuteIngestion = (ingestion: BasicStoreEntityIngestionRss | BasicS
 // endregion
 
 // region Rss ingestion
+/**
+ * A state date later than now, left by an item dated in the future, filters out every new item of the feed.
+ * The state it replaced is unknown, so restart from the last execution. Returns the state date to use.
+ */
+const repairFutureRssStateDate = async (context: AuthContext, ingestion: BasicStoreEntityIngestionRss) => {
+  const { current_state_date, last_execution_date } = ingestion;
+  const currentDate = utcDate();
+  if (!current_state_date || !utcDate(current_state_date).isAfter(currentDate)) {
+    return current_state_date;
+  }
+  const repairedDate = last_execution_date && !utcDate(last_execution_date).isAfter(currentDate) ? utcDate(last_execution_date) : currentDate;
+  const state = { current_state_date: repairedDate.toISOString() };
+  logApp.warn('[OPENCTI-MODULE] Rss ingestion state date is in the future, restarting from the last execution', { name: ingestion.name, futureDate: current_state_date, ...state });
+  await patchRssIngestion(context, SYSTEM_USER, ingestion.internal_id, state);
+  await updateBuiltInConnectorInfo(context, ingestion.user_id, ingestion.id, { state });
+  return repairedDate.toDate();
+};
+
 const rssDataHandler = async (context: AuthContext, httpRssGet: RssGetter, turndownService: TurndownService, ingestion: BasicStoreEntityIngestionRss) => {
   logApp.info(`[OPENCTI-MODULE] Executing Rss ingestion for ${ingestion.name}`);
+  const stateDate = await repairFutureRssStateDate(context, ingestion);
   const data = await httpRssGet(ingestion.uri);
-  const items = await rssDataParser(turndownService, data, ingestion.current_state_date);
+  const ingestionDate = utcDate();
+  const items = await rssDataParser(turndownService, data, stateDate, ingestionDate);
   let lastPubDate;
   if (items.length > 0) {
     logApp.info(`[OPENCTI-MODULE] Rss ingestion execution for ${items.length} items`);
     const bundle = buildRssReportsBundle(ingestion, items);
     // Push the bundle to absorption queue
     await pushBundleToConnectorQueue(context, ingestion, bundle);
-    // Update the state
-    lastPubDate = R.last(items)?.pubDate.toISOString();
+    // Update the state, never with a date in the future: every later item of the feed would be filtered out
+    const pastItems = items.filter((item) => !item.sourceDate.isAfter(ingestionDate));
+    if (pastItems.length < items.length) {
+      logApp.warn('[OPENCTI-MODULE] Rss ingestion items dated in the future, using the ingestion date instead', { name: ingestion.name, count: items.length - pastItems.length });
+    }
+    lastPubDate = R.last(pastItems)?.sourceDate.toISOString() ?? stateDate;
     logApp.info('[OPENCTI-MODULE] lastPubDate:', { lastPubDate });
     await patchRssIngestion(context, SYSTEM_USER, ingestion.internal_id, { current_state_date: lastPubDate, last_execution_date: now() });
     // Patch the related connector

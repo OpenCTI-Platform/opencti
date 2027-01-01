@@ -5,6 +5,8 @@ import { FEED_REQUEST_TIMEOUT } from '../../../../src/modules/ingestion/ingestio
 import type { BasicStoreEntityIngestionRss } from '../../../../src/modules/ingestion/ingestion-types';
 import { getHttpClient } from '../../../../src/utils/http-client';
 import { utcDate } from '../../../../src/utils/format';
+import { getInputIds } from '../../../../src/schema/identifier';
+import { ENTITY_TYPE_CONTAINER_REPORT } from '../../../../src/schema/stixDomainObject';
 
 vi.mock('../../../../src/utils/http-client', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../../../src/utils/http-client')>();
@@ -84,6 +86,17 @@ describe('ingestion-rss-utils', () => {
       expect(items[0].labels).toEqual([]);
     });
 
+    it.each([
+      ['RSS 2.0', (date: string) => rss2(`<item><title>Future</title><pubDate>${date}</pubDate></item>`)],
+      ['Atom', (date: string) => `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Future</title><updated>${date}</updated></entry></feed>`],
+    ])('should not date a %s item later than the ingestion time', async (_, feed) => {
+      const futureDate = utcDate().add(10, 'days').toISOString();
+      const items = await rssDataParser(turndownService, feed(futureDate), undefined);
+      expect(items.map((i) => i.title)).toEqual(['Future']);
+      expect(items[0].pubDate.isAfter(utcDate())).toBe(false);
+      expect(items[0].sourceDate.toISOString()).toBe(futureDate);
+    });
+
     it('should return no item for a document that is neither RSS nor Atom', async () => {
       const items = await rssDataParser(turndownService, '<?xml version="1.0"?><html><body/></html>', undefined);
       expect(items).toEqual([]);
@@ -132,6 +145,7 @@ describe('ingestion-rss-utils', () => {
       link: 'https://feed.example.com/report',
       content: '',
       labels: ['APT'],
+      sourceDate: utcDate('2024-01-02T10:00:00.000Z'),
       pubDate: utcDate('2024-01-02T10:00:00.000Z'),
       ...overrides,
     });
@@ -172,6 +186,46 @@ describe('ingestion-rss-utils', () => {
     it('should not add an external reference when the item has no link', () => {
       const bundle = buildRssReportsBundle(buildIngestion(), [item({ link: undefined })]);
       expect(bundle.objects[0]).not.toHaveProperty('external_references');
+    });
+
+    it('should keep distinct backend deduplication ids for same-title future items with different source dates', () => {
+      const ingestionDate = utcDate('2026-12-30T10:00:00.000Z');
+      const bundle = buildRssReportsBundle(buildIngestion(), [
+        item({ sourceDate: utcDate('2099-01-01T00:00:00.000Z'), pubDate: ingestionDate }),
+        item({ sourceDate: utcDate('2099-02-01T00:00:00.000Z'), pubDate: ingestionDate }),
+      ]);
+      const [first, second] = bundle.objects as Array<{ id: string; name: string; published: string }>;
+
+      expect(first.id).not.toBe(second.id);
+      expect(utcDate(first.published).isAfter(ingestionDate)).toBe(false);
+      expect(utcDate(second.published).isAfter(ingestionDate)).toBe(false);
+
+      const firstIds = getInputIds(ENTITY_TYPE_CONTAINER_REPORT, {
+        entity_type: ENTITY_TYPE_CONTAINER_REPORT,
+        name: first.name,
+        published: first.published,
+        stix_id: first.id,
+      });
+      const secondIds = getInputIds(ENTITY_TYPE_CONTAINER_REPORT, {
+        entity_type: ENTITY_TYPE_CONTAINER_REPORT,
+        name: second.name,
+        published: second.published,
+        stix_id: second.id,
+      });
+      expect(firstIds.filter((id: string) => secondIds.includes(id))).toEqual([]);
+    });
+
+    it('should preserve identical ids and published date for same-title future items with the same source date', () => {
+      const ingestionDate = utcDate('2026-12-30T10:00:00.000Z');
+      const sameFuture = utcDate('2099-01-01T00:00:00.000Z');
+      const bundle = buildRssReportsBundle(buildIngestion(), [
+        item({ sourceDate: sameFuture, pubDate: ingestionDate }),
+        item({ sourceDate: sameFuture, pubDate: ingestionDate }),
+      ]);
+      const [first, second] = bundle.objects as Array<{ id: string; published: string }>;
+
+      expect(first.id).toBe(second.id);
+      expect(first.published).toBe(second.published);
     });
   });
 });
