@@ -27,7 +27,7 @@ interface ThreatActorIndividualDemographicsProps {
 const ThreatActorIndividualDemographics = ({
   threatActorIndividual,
 }: ThreatActorIndividualDemographicsProps) => {
-  const { t_i18n, fsd } = useFormatter();
+  const { t_i18n, calendarDate } = useFormatter();
   const countryRelationship: ThreatActorIndividualDemographicsCountryRelationships = {
     country_of_residence: [],
     citizenship: [],
@@ -127,7 +127,7 @@ const ThreatActorIndividualDemographics = ({
           </Label>
           <div id="date_of_birth">
             {threatActorIndividual.date_of_birth
-              ? fsd(threatActorIndividual.date_of_birth)
+              ? calendarDate(threatActorIndividual.date_of_birth)
               : EMPTY_VALUE}
           </div>
         </Grid>

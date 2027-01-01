@@ -60,6 +60,26 @@ export const formatDisplayDate = (
   });
 };
 
+/** A calendar date stored at UTC midnight, formatted from its UTC day without applying a time zone. */
+export const formatCalendarDate = (
+  intl: IntlShape,
+  date: string | number | Date,
+  display: DateDisplay,
+) => {
+  const utcDate = moment.utc(date);
+  if (!utcDate.isValid()) return EMPTY_VALUE;
+  if (display.dateFormat === 'auto') {
+    return intl.formatDate(utcDate.toDate(), {
+      day: 'numeric',
+      month: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+  }
+  if (display.dateFormat === 'iso') return utcDate.format(ISO_PATTERNS.none);
+  return utcDate.format(NUMERIC_DATE_PATTERNS[display.dateFormat]);
+};
+
 /** A time alone, at the precision of the place unless a time format is chosen. */
 export const formatDisplayTime = (
   intl: IntlShape,

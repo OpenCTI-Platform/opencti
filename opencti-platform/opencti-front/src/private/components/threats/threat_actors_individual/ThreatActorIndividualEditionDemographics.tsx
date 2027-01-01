@@ -15,12 +15,12 @@ import { commitMutation, defaultCommitMutation } from '../../../../relay/environ
 import { SubscriptionFocus } from '../../../../components/Subscription';
 import MarkdownField from '../../../../components/fields/markdownField/MarkdownField';
 import CommitMessage from '../../common/form/CommitMessage';
-import { buildDate } from '../../../../utils/Time';
+import { buildCalendarDate } from '../../../../utils/Time';
 import { ThreatActorIndividualEditionDemographics_ThreatActorIndividual$key } from './__generated__/ThreatActorIndividualEditionDemographics_ThreatActorIndividual.graphql';
 import { EditOperation } from './__generated__/ThreatActorIndividualEditionDetailsFieldPatchMutation.graphql';
 import OpenVocabField from '../../common/form/OpenVocabField';
 import { isEmptyField } from '../../../../utils/utils';
-import DateTimePickerField from '../../../../components/DateTimePickerField';
+import DatePickerField from '../../../../components/DatePickerField';
 import useFormEditor, { GenericData } from '../../../../utils/hooks/useFormEditor';
 import { useDynamicSchemaEditionValidation, useIsMandatoryAttribute, yupShapeConditionalRequired } from '../../../../utils/hooks/useEntitySettings';
 import AlertConfidenceForEntity from '../../../../components/AlertConfidenceForEntity';
@@ -166,7 +166,7 @@ const ThreatActorIndividualEditionDemographicsComponent = ({
   };
 
   const initialValues = {
-    date_of_birth: buildDate(threatActorIndividual.date_of_birth),
+    date_of_birth: buildCalendarDate(threatActorIndividual.date_of_birth),
     gender: threatActorIndividual.gender,
     marital_status: threatActorIndividual.marital_status,
     job_title: threatActorIndividual.job_title,
@@ -215,7 +215,7 @@ const ThreatActorIndividualEditionDemographicsComponent = ({
                 }}
               />
               <Field
-                component={DateTimePickerField}
+                component={DatePickerField}
                 name="date_of_birth"
                 id="DateOfBirth"
                 onFocus={handleChangeFocus}
