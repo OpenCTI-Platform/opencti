@@ -70,6 +70,7 @@ testCreatedCounter.incident = 9; // 2 created and deleted by upsert-limit-dates-
 // +7 by change-type-inferences-test (opencti#3571)
 // +1 by change-type-preview-test (opencti#3571)
 testCreatedCounter.indicator = 75;
+testCreatedCounter.indicator += 2; // zero-delay indicators created by indicator-domain-test
 testCreatedCounter.infrastructure = 1;
 // Counts for:
 // - 2 created and deleted by enrichment-liveness-test

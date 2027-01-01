@@ -218,6 +218,88 @@ describe('DecayRule resolver standard behavior', () => {
     expect(indicatorDecayRuleIP.name).toBe(TEST_IP_DECAY_RULE.name);
   });
 
+  it.each([0, -1, 100001])('should reject a decay rule with lifetime %i', async (decayLifetime) => {
+    await queryAsAdminWithError({
+      query: CREATE_QUERY,
+      variables: {
+        input: {
+          active: true,
+          decay_lifetime: decayLifetime,
+          decay_pound: 0.5,
+          decay_points: [90, 45],
+          decay_revoke_score: 10,
+          description: 'Invalid decay lifetime test',
+          name: `invalid decay lifetime ${decayLifetime}`,
+          order: 12,
+        },
+      },
+    }, 'The decay lifetime must be an integer between 1 and 100000 days', 'VALIDATION_ERROR');
+  });
+
+  it.each([0, -1, 100001, 1.5])('should reject patching a decay rule with lifetime %i', async (decayLifetime) => {
+    const PATCH_QUERY = gql`
+      mutation decayRuleFieldPatch($id: ID!, $input: [EditInput!]!) {
+        decayRuleFieldPatch(id: $id, input: $input) { id }
+      }
+    `;
+
+    await queryAsAdminWithError({
+      query: PATCH_QUERY,
+      variables: {
+        id: customDecayRuleId,
+        input: { key: 'decay_lifetime', value: [decayLifetime] },
+      },
+    }, 'The decay lifetime must be an integer between 1 and 100000 days', 'VALIDATION_ERROR');
+  });
+
+  it('should validate every decay lifetime edit in a patch', async () => {
+    const PATCH_QUERY = gql`
+      mutation decayRuleFieldPatch($id: ID!, $input: [EditInput!]!) {
+        decayRuleFieldPatch(id: $id, input: $input) { id }
+      }
+    `;
+
+    for (const lifetimes of [[42, 0], [0, 42]]) {
+      await queryAsAdminWithError({
+        query: PATCH_QUERY,
+        variables: {
+          id: customDecayRuleId,
+          input: lifetimes.map((decayLifetime) => ({ key: 'decay_lifetime', value: [decayLifetime] })),
+        },
+      }, 'The decay lifetime must be an integer between 1 and 100000 days', 'VALIDATION_ERROR');
+    }
+  });
+
+  it.each([1, 100000])('should allow a decay lifetime of %i days', async (decayLifetime) => {
+    let lifetimeRuleId: string | undefined;
+    try {
+      const oneDayRule = await queryAsAdminWithSuccess({
+        query: CREATE_QUERY,
+        variables: {
+          input: {
+            active: false,
+            decay_lifetime: decayLifetime,
+            decay_pound: 0.5,
+            decay_points: [90, 45],
+            decay_revoke_score: 10,
+            description: 'Decay lifetime boundary test',
+            name: `decay lifetime ${decayLifetime} days`,
+            order: 13,
+          },
+        },
+      });
+      lifetimeRuleId = oneDayRule.data?.decayRuleAdd.id;
+      expect(oneDayRule.data?.decayRuleAdd.decay_lifetime).toBe(decayLifetime);
+    } finally {
+      if (lifetimeRuleId) {
+        await queryAsAdminWithSuccess({
+          query: DELETE_QUERY,
+          variables: { id: lifetimeRuleId },
+        });
+      }
+    }
+  });
+
   it('should DecayRule be field patch', async () => {
     const PATCH_QUERY = gql`
       mutation decayRuleFieldPatch($id: ID!, $input: [EditInput!]!) {
