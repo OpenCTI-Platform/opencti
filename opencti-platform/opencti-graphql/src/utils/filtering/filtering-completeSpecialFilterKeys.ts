@@ -1089,7 +1089,8 @@ export const completeSpecialFilterKeys = async (
         const newFilter = {
           ...filter,
           key: BULK_SEARCH_KEYWORDS_FILTER_KEYS,
-          useTermsQuery: true,
+          useTermsQuery: (filter.operator ?? FilterOperator.Eq) === FilterOperator.Eq
+            && (filter.mode ?? FilterMode.Or) === FilterMode.Or,
         };
         finalFilters.push(newFilter);
       }

@@ -138,6 +138,32 @@ it('should build a bounded set of terms queries for bulk search keywords', async
     .toEqual(BULK_SEARCH_KEYWORDS_FILTER_KEYS.map(() => values));
 });
 
+it('should preserve the existing bulk search query for not_eq filters', async () => {
+  const values = ['first-value', 'second-value'];
+  const completedFilters = await completeSpecialFilterKeys(null, null, {
+    mode: 'and',
+    filters: [{ key: BULK_SEARCH_KEYWORDS_FILTER, values, operator: 'not_eq' }],
+    filterGroups: [],
+  });
+  const query = buildLocalMustFilter(completedFilters.filters[0]);
+
+  expect(query.bool.minimum_should_match).toBe(1);
+  expect(query.bool.should.map((clause) => clause.bool.must_not[0].multi_match.query)).toEqual(values);
+});
+
+it('should preserve the existing bulk search query for and mode', async () => {
+  const values = ['first-value', 'second-value'];
+  const completedFilters = await completeSpecialFilterKeys(null, null, {
+    mode: 'and',
+    filters: [{ key: BULK_SEARCH_KEYWORDS_FILTER, values, mode: 'and' }],
+    filterGroups: [],
+  });
+  const query = buildLocalMustFilter(completedFilters.filters[0]);
+
+  expect(query.bool.minimum_should_match).toBe(values.length);
+  expect(query.bool.should.map((clause) => clause.multi_match.query)).toEqual(values);
+});
+
 it('should include source_name in search fields for external reference lookup', () => {
   const shouldSearch = elGenerateFullTextSearchShould('IETF');
   const allFields = shouldSearch.flatMap((clause) => [
