@@ -5,7 +5,7 @@ import { RedisPubSub } from 'graphql-redis-subscriptions';
 import * as R from 'ramda';
 import conf, { booleanConf, configureCA, DEV_MODE, getStoppingState, loadCert, logApp, REDIS_PREFIX, TOPIC_PREFIX } from '../config/conf';
 import { isNotEmptyField } from './utils';
-import { DatabaseError, LockTimeoutError, TYPE_LOCK_ERROR } from '../config/errors';
+import { DatabaseError, LockTimeoutError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
 import { mergeDeepRightAll, now } from '../utils/format';
 import type { BasicStoreCommon } from '../types/store';
 import type { AuthUser } from '../types/user';
@@ -1621,3 +1621,151 @@ export const redisDeleteIngestionRecord = async (standardId: string, userId: str
   await getClientBase().del(ingestionDeduplicationKey(standardId, userId));
 };
 // endregion - ingestion deduplication
+
+// region - sequence
+// sequence:${name} => integer counter that only goes up, one per name.
+// Each function runs one Lua script on this single key: atomic and cluster safe. A script checks
+// before writing, as Redis does not roll back a failed script.
+// Values are unique but may have gaps: ioredis can send a script again after a reconnection.
+// Uniqueness only holds while Redis keeps its writes: an older snapshot or a lagging replica can give
+// values again. Callers must raise the counter to their highest stored value at startup and deal with
+// duplicates. Redis must not evict these keys (noeviction).
+// Arguments are validated in TypeScript: the scripts only check the stored value and the limit.
+export const SEQUENCE_RESERVE_MAX = 100000;
+// Highest value given: the limit of the Elasticsearch integer type, where callers store the values.
+export const SEQUENCE_MAX = 2147483647;
+const sequenceKey = (name: string) => `sequence:${name}`;
+
+// safe(v): v is a non negative safe integer. current(): the counter, nil when the key is missing,
+// WRONGTYPE when the key is not a string. room(value, n): refuses to go past SEQUENCE_MAX.
+const SEQUENCE_LUA_HELPERS = `
+  local MAX_SAFE = 9007199254740991
+  local function safe(v)
+    return v and string.match(v, '^%d+$') and (v == '0' or string.sub(v, 1, 1) ~= '0') and tonumber(v) <= MAX_SAFE
+  end
+  local function current()
+    local v = redis.call('GET', KEYS[1])
+    if not v then return nil end
+    if not safe(v) then error({ err = 'ERR sequence value is not a non negative safe integer' }) end
+    return tonumber(v)
+  end
+  local function room(value, n)
+    if value + n > ${SEQUENCE_MAX} then error({ err = 'ERR sequence overflow' }) end
+  end`;
+
+// KEYS[1] counter. Returns the incremented value, false when the key is missing.
+const SEQUENCE_NEXT_SCRIPT = `${SEQUENCE_LUA_HELPERS}
+  local value = current()
+  if value == nil then return false end
+  room(value, 1)
+  return redis.call('INCR', KEYS[1])`;
+
+// KEYS[1] counter, ARGV[1] floor. Seeds a missing key at the floor, then returns the incremented value.
+const SEQUENCE_NEXT_OR_SEED_SCRIPT = `${SEQUENCE_LUA_HELPERS}
+  local floor = tonumber(ARGV[1])
+  local value = current()
+  room(value or floor, 1)
+  if value == nil then redis.call('SET', KEYS[1], floor) end
+  return redis.call('INCR', KEYS[1])`;
+
+// KEYS[1] counter, ARGV[1] count. Returns the last value of the block, false when the key is missing.
+const SEQUENCE_RESERVE_SCRIPT = `${SEQUENCE_LUA_HELPERS}
+  local count = tonumber(ARGV[1])
+  local value = current()
+  if value == nil then return false end
+  room(value, count)
+  return redis.call('INCRBY', KEYS[1], count)`;
+
+// KEYS[1] counter, ARGV[1] floor. Sets the counter to max(counter, floor), creating it when missing.
+const SEQUENCE_RAISE_TO_SCRIPT = `${SEQUENCE_LUA_HELPERS}
+  local floor = tonumber(ARGV[1])
+  local value = current()
+  if value ~= nil and value >= floor then return value end
+  redis.call('SET', KEYS[1], floor)
+  return floor`;
+
+// No spaces, ':', '{', '}' or '*': one name gives one key, and a name never chooses the cluster slot.
+const SEQUENCE_NAME_REGEX = /^[A-Za-z0-9_.-]{1,64}$/;
+const assertSequenceName = (name: string) => {
+  if (typeof name !== 'string' || !SEQUENCE_NAME_REGEX.test(name)) {
+    throw UnsupportedError('Sequence name must be 1 to 64 letters, digits, "_", "." or "-"');
+  }
+};
+
+const assertSequenceInteger = (value: number, field: string) => {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw UnsupportedError('Sequence value must be a non negative safe integer', { field, value });
+  }
+};
+
+// Lua false and nil both come back as null: null only means the key is missing.
+const evalSequenceScript = async (client: RedisConnection, script: string, name: string, arg?: number): Promise<number | null> => {
+  const args = arg === undefined ? [] : [arg];
+  const result = await client.eval(script, 1, sequenceKey(name), ...args);
+  return result === null || result === undefined ? null : Number(result);
+};
+
+// A script that must return a value (nextOrSeed, raiseTo) and returns null breaks the contract above.
+const requireSequenceValue = (value: number | null, name: string): number => {
+  if (value === null) {
+    throw DatabaseError('Redis sequence script returned no value', { name });
+  }
+  return value;
+};
+
+// Every sequence function takes an optional client, the base client by default (tests use several connections).
+// Redis and ioredis errors (connection, WRONGTYPE, script errors) are propagated as-is, without wrapping,
+// like the other helpers of this file.
+
+/**
+ * Increment the counter, only if it exists. Values are unique, gaps are possible (see above).
+ * Call it first: compute the floor for redisSequenceNextOrSeed (an aggregation on the stored data) only when it returns null.
+ * @returns the new value, or null when the counter does not exist (never created, or evicted or flushed by Redis):
+ * the caller must then seed it (redisSequenceNextOrSeed, or redisSequenceRaiseTo and retry)
+ */
+export const redisSequenceNext = async (name: string, client = getClientBase()): Promise<number | null> => {
+  assertSequenceName(name);
+  return evalSequenceScript(client, SEQUENCE_NEXT_SCRIPT, name);
+};
+
+/**
+ * Increment the counter, first seeding it at floor when it does not exist (no margin). Values are unique, gaps are possible.
+ * Call redisSequenceNext first and compute the floor only when it returns null, to avoid an aggregation on every call.
+ * @param floor the highest value already used, so a new counter returns floor + 1. It must come from trusted server
+ * data (the highest stored value, read from Elasticsearch), never from user input: a floor at or above SEQUENCE_MAX is
+ * refused when the counter does not exist, and the counter is not created.
+ * @returns the new value, at most SEQUENCE_MAX
+ */
+export const redisSequenceNextOrSeed = async (name: string, floor: number, client = getClientBase()): Promise<number> => {
+  assertSequenceName(name);
+  assertSequenceInteger(floor, 'floor');
+  return requireSequenceValue(await evalSequenceScript(client, SEQUENCE_NEXT_OR_SEED_SCRIPT, name, floor), name);
+};
+
+/**
+ * Reserve a block of count consecutive values in one increment, only if the counter exists. Blocks never overlap, gaps are possible.
+ * @param count an integer between 1 and SEQUENCE_RESERVE_MAX
+ * @returns the first and last values of the block (both included), or null when the counter does not exist (never created,
+ * or evicted or flushed by Redis): the caller must then raise it with redisSequenceRaiseTo and retry
+ */
+export const redisSequenceReserve = async (name: string, count: number, client = getClientBase()): Promise<{ first: number; last: number } | null> => {
+  assertSequenceName(name);
+  if (!Number.isSafeInteger(count) || count < 1 || count > SEQUENCE_RESERVE_MAX) {
+    throw UnsupportedError('Sequence reserve count must be an integer between 1 and the maximum', { count, max: SEQUENCE_RESERVE_MAX });
+  }
+  const last = await evalSequenceScript(client, SEQUENCE_RESERVE_SCRIPT, name, count);
+  return last === null ? null : { first: last - count + 1, last };
+};
+
+/**
+ * Raise the counter to floor, creating it when it does not exist. Never lowers it.
+ * @param floor must come from trusted server data (the highest stored value, read from Elasticsearch), never from
+ * user input: a huge floor would block the counter near the top of the safe integer range. There is no upper bound in code.
+ * @returns the resulting value, max(counter, floor)
+ */
+export const redisSequenceRaiseTo = async (name: string, floor: number, client = getClientBase()): Promise<number> => {
+  assertSequenceName(name);
+  assertSequenceInteger(floor, 'floor');
+  return requireSequenceValue(await evalSequenceScript(client, SEQUENCE_RAISE_TO_SCRIPT, name, floor), name);
+};
+// endregion - sequence
