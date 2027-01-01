@@ -82,7 +82,8 @@ testCreatedCounter.infrastructure = 1;
 testCreatedCounter['intrusion-set'] = 73;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 // 1 created and deleted by rule-component-test (observable an indicator is based on)
-testCreatedCounter['ipv4-addr'] = 3;
+// 1 created and deleted by the PIR query task tests of taskManager-test
+testCreatedCounter['ipv4-addr'] = 4;
 // Counts for:
 // - 1 created and deleted by form-submission-test
 // - 3 created and deleted by killChainPhase-import-test
@@ -116,7 +117,9 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // +3 by change-type-inferences-test (opencti#3571)
 // +6 by change-type-preview-test (opencti#3571)
 // +22 by label-merge-test (1 merged) and +8 by meta-ref-bulk-test, all deleted
-testCreatedCounter.malware = 137; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test,
+// 4 created and deleted by the PIR query task tests of taskManager-test
+testCreatedCounter.malware = 141;
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -367,7 +370,7 @@ testDeletedCounter.infrastructure = 1;
 testDeletedCounter['intrusion-set'] = 76;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 // 1 created and deleted by rule-component-test (observable an indicator is based on)
-testDeletedCounter['ipv4-addr'] = 3;
+testDeletedCounter['ipv4-addr'] = 4; // 1 by the PIR query task tests of taskManager-test
 // Counts for:
 // - 1 created and deleted by form-submission-test
 // - 3 deleted by killChainPhase-import-test
@@ -399,7 +402,9 @@ testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // +6 by change-type-inferences-test (opencti#3571)
 // +5 by change-type-preview-test (opencti#3571)
 // +21 by label-merge-test (the merged one has no delete event) and +8 by meta-ref-bulk-test
-testDeletedCounter.malware = 105; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test,
+// 4 by the PIR query task tests of taskManager-test
+testDeletedCounter.malware = 109;
 testDeletedCounter['malware-analysis'] = 2;
 testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;
