@@ -1,12 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import {
   hasPostFilteredKey,
+  hasUnknownEnds,
   investigationDefaultName,
   investigationEntityIds,
+  investigationLinks,
   investigationNameLength,
   isInvestigableSelection,
   knowledgeRelationshipTypes,
 } from './investigationFromSelection';
+
+describe('hasUnknownEnds', () => {
+  it.each([
+    ['a relationship without its ends', { id: 'rel-1', entity_type: 'uses' }, true],
+    ['a sighting without its ends', { id: 'sighting-1', entity_type: 'stix-sighting-relationship' }, true],
+    ['an element without its type', { id: 'sighting-1' }, true],
+    ['a relationship with its ends', { id: 'rel-1', entity_type: 'uses', from: { id: 'malware-1' }, to: { id: 'tool-1' } }, false],
+    ['a relationship whose ends the user cannot see', { id: 'rel-1', entity_type: 'uses', from: null, to: null }, false],
+    ['an entity', { id: 'malware-1', entity_type: 'Malware' }, false],
+  ])('tells whether the ends of %s are to be fetched', (_case, element, expected) => {
+    expect(hasUnknownEnds(element, ['uses'])).toBe(expected);
+  });
+});
 
 describe('investigationEntityIds', () => {
   it('adds the source and target of relationships and sightings, so the graph can draw them', () => {
@@ -29,6 +44,23 @@ describe('investigationEntityIds', () => {
 
   it('skips the ends the user may not see', () => {
     expect(investigationEntityIds([{ id: 'rel-1', from: null, to: {} }])).toEqual(['rel-1']);
+  });
+});
+
+describe('investigationLinks', () => {
+  const uses = { id: 'rel-1', entity_type: 'uses', from: { id: 'malware-1', entity_type: 'Malware' }, to: { id: 'tool-1', entity_type: 'Tool' } };
+
+  it('gives the relationships among the elements, each once', () => {
+    expect(investigationLinks([{ id: 'malware-1', entity_type: 'Malware' }, uses, uses])).toEqual([{
+      id: 'rel-1',
+      entity_type: 'uses',
+      source: { id: 'malware-1', entity_type: 'Malware' },
+      target: { id: 'tool-1', entity_type: 'Tool' },
+    }]);
+  });
+
+  it('skips the relationships with an end the user may not see', () => {
+    expect(investigationLinks([{ ...uses, from: null }, { ...uses, to: {} }])).toEqual([]);
   });
 });
 

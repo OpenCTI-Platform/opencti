@@ -42,13 +42,16 @@ test.describe('Start an investigation from a selection', { tag: ['@ce', '@groupf
     return data.workspaces.edges.length;
   });
 
-  // Starts the investigation from its dialog, then returns the id of the investigation opened and the ids drawn in its graph.
+  const submitInvestigation = async (page: Page) => {
+    await dialog(page).getByRole('button', { name: 'Add', exact: true }).click();
+    await page.waitForURL(/\/dashboard\/workspaces\/investigations\/[0-9a-f-]{36}$/);
+    return new URL(page.url()).pathname.split('/').pop() ?? '';
+  };
+
   const startInvestigation = async (page: Page, minNodes: number, name?: string) => {
     await startButton(page).click();
     if (name) await dialog(page).getByRole('textbox', { name: /Name/ }).fill(name);
-    await dialog(page).getByRole('button', { name: 'Add', exact: true }).click();
-    await page.waitForURL(/\/dashboard\/workspaces\/investigations\/[0-9a-f-]{36}$/);
-    const investigationId = new URL(page.url()).pathname.split('/').pop() ?? '';
+    const investigationId = await submitInvestigation(page);
     const graph = new GraphPage(page);
     await graph.waitForGraph(minNodes);
     const { nodes, links } = await graph.snapshot();
@@ -86,6 +89,24 @@ test.describe('Start an investigation from a selection', { tag: ['@ce', '@groupf
     }
   });
 
+  test('adds only first neighbors of the chosen target type', async ({ page, playwright }) => {
+    await searchEntities(page, fixture.suffix);
+    await row(page, fixture.malware.name).getByRole('checkbox').click();
+    await startButton(page).click();
+    await dialog(page).getByRole('checkbox', { name: 'Include first neighbors' }).click();
+    await dialog(page).getByRole('checkbox', { name: /^Attack pattern \(1\)$/i }).click();
+
+    const investigationId = await submitInvestigation(page);
+    try {
+      const graph = new GraphPage(page);
+      await graph.waitForGraph(2);
+      const { nodes } = await graph.snapshot();
+      expect(nodes.map((node) => node.id).sort()).toEqual([fixture.malware.id, fixture.attackPattern.id].sort());
+    } finally {
+      await withApiRequest(playwright, (request) => deleteInvestigation(request, investigationId));
+    }
+  });
+
   test('creates nothing when the dialog is cancelled', async ({ page, playwright }) => {
     const investigationsBefore = await countInvestigationsOfFixture(playwright);
     // The fixture's own investigation is found: the count would see a new one
@@ -116,6 +137,24 @@ test.describe('Start an investigation from a selection', { tag: ['@ce', '@groupf
     }
   });
 
+  test('adds the source and target of the relationships selected with Shift', async ({ page, playwright }) => {
+    const relationships = fixture.relationships.filter((r) => [r.fromId, r.toId].includes(fixture.malware.id));
+    await page.goto(`/dashboard/arsenal/malwares/${fixture.malware.id}/knowledge/all`);
+    await page.getByLabel('relationships', { exact: true }).click();
+    await expect(row(page, fixture.ipv4.value)).toBeVisible();
+    const table = new DataTablePage(page);
+    await table.getLineCheckbox(0).click();
+    await table.getLineCheckbox(relationships.length - 1).click({ modifiers: ['Shift'] });
+
+    const { investigationId, nodeIds, linkIds } = await startInvestigation(page, 4);
+    try {
+      expect(nodeIds).toEqual(expect.arrayContaining(relationships.flatMap((r) => [r.fromId, r.toId])));
+      expect(linkIds).toEqual(expect.arrayContaining(relationships.map((r) => r.id)));
+    } finally {
+      await withApiRequest(playwright, (request) => deleteInvestigation(request, investigationId));
+    }
+  });
+
   test('adds the entity of the Knowledge tab and its relationships to the entities selected in it', async ({ page, playwright }) => {
     const malwareUses = fixture.relationships.find((r) => r.fromId === fixture.malware.id && r.toId === fixture.attackPattern.id);
     await page.goto(`/dashboard/arsenal/malwares/${fixture.malware.id}/knowledge/all`);
@@ -129,6 +168,17 @@ test.describe('Start an investigation from a selection', { tag: ['@ce', '@groupf
     } finally {
       await withApiRequest(playwright, (request) => deleteInvestigation(request, investigationId));
     }
+  });
+
+  test('leaves the entity of the Knowledge tab, already in the investigation, out of the neighbors to choose', async ({ page }) => {
+    await page.goto(`/dashboard/arsenal/malwares/${fixture.malware.id}/knowledge/all`);
+    await page.getByLabel('entities', { exact: true }).click();
+    await row(page, fixture.attackPattern.name).getByRole('checkbox').click();
+    await startButton(page).click();
+    await dialog(page).getByRole('checkbox', { name: 'Include first neighbors' }).click();
+
+    await expect(dialog(page).getByRole('checkbox', { name: /^Intrusion set \(1\)$/i })).toBeVisible();
+    await expect(dialog(page).getByRole('checkbox', { name: /^Malware \(/i })).toHaveCount(0);
   });
 
   test('adds every element of the list on select all, except the deselected ones', async ({ page, playwright }) => {

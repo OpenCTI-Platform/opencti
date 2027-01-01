@@ -33,6 +33,7 @@ import InvestigationViewSwitcher, { INVESTIGATION_MATRIX_EXPORT_ID, useInvestiga
 import InvestigationMatrix from './matrix/InvestigationMatrix';
 import { useInvestigationMatrixFilters, useInvestigationMatrixSettings } from './matrix/investigationMatrixSettings';
 import prepareMatrixCapture from './matrix/prepareMatrixCapture';
+import InvestigationExpandOnOpen from './InvestigationExpandOnOpen';
 
 const investigationGraphDataFragment = graphql`
   fragment InvestigationGraphData_fragment on Workspace {
@@ -445,12 +446,14 @@ interface InvestigationGraphComponentProps {
   totalData: number;
   currentData: number;
   dataInvestigation: InvestigationGraph_fragment$key;
+  allObjects?: ObjectToParse[];
 }
 
 const InvestigationGraphComponent = ({
   totalData,
   currentData,
   dataInvestigation,
+  allObjects,
 }: InvestigationGraphComponentProps) => {
   const ref = useRef(null);
   const theme = useTheme<Theme>();
@@ -639,6 +642,7 @@ const InvestigationGraphComponent = ({
               onInvestigationRollback={rollback}
             />
           </Graph>
+          <InvestigationExpandOnOpen objects={allObjects} onExpand={expand} />
         </div>
         {view === 'matrix' && (
           <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
@@ -660,7 +664,7 @@ const InvestigationGraphComponent = ({
 const REFETCH_DEBOUNCE_MS = 50;
 
 interface InvestigationGraphLoaderProps
-  extends Omit<InvestigationGraphComponentProps, 'currentData' | 'totalData'> {
+  extends Omit<InvestigationGraphComponentProps, 'currentData' | 'totalData' | 'allObjects'> {
   investigationId: string;
   dataPositions: InvestigationGraphData_fragment$key;
   queryObjectsRef: PreloadedQuery<InvestigationGraphObjectsQuery>;
@@ -712,6 +716,7 @@ const InvestigationGraphLoader = ({
 
   // The loaded count only moves once the matching objects are published.
   const { objects, loadedCount: dataLoaded } = useInvestigationObjects(workspace);
+  const allLoaded = !hasMore() && dataLoaded === (workspace?.objects?.edges?.length ?? 0);
 
   const positions = useMemo(() => deserializeObjectB64(graph_data), [graph_data]);
 
@@ -726,6 +731,7 @@ const InvestigationGraphLoader = ({
       <InvestigationGraphComponent
         currentData={dataLoaded}
         totalData={workspace?.objects?.pageInfo.globalCount ?? 1}
+        allObjects={allLoaded ? objects : undefined}
         {...otherProps}
       />
     </GraphProvider>

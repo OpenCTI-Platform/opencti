@@ -6,12 +6,15 @@ import type { OperationDescriptor } from 'relay-runtime';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockUserContext, ProvidersWrapper } from '../../../../utils/tests/test-render';
 import InvestigationGraph, { investigationGraphQuery } from './InvestigationGraph';
+import { InvestigationNeighborsRequestProvider } from './InvestigationNeighborsRequest';
 import { InvestigationGraphQuery } from './__generated__/InvestigationGraphQuery.graphql';
 
 const savedPositions = vi.hoisted(() => vi.fn());
 const toolbarProps = vi.hoisted(() => vi.fn());
 const fetchMetaObjectsCount = vi.hoisted(() => vi.fn(async (objects: unknown[]) => objects));
 const updatedEntities = vi.hoisted(() => vi.fn());
+const expandNeighbors = vi.hoisted(() => vi.fn(async () => true));
+const loaded = vi.hoisted(() => ({ edges: [] as unknown[], hasMore: false }));
 
 // The canvas, the toolbar and the header are tested on their own: the graph stands in to show what the investigation gives it.
 vi.mock('../../../../components/graph/Graph', async () => {
@@ -43,12 +46,14 @@ vi.mock('../../../../components/graph/GraphToolbar', () => ({
 }));
 vi.mock('@components/workspaces/workspaceHeader/WorkspaceHeader', () => ({ default: () => null }));
 vi.mock('@components/workspaces/investigations/utils/fetchMetaObjectsCount', () => ({ default: fetchMetaObjectsCount }));
-// The objects of the investigation load page by page through their own query: an empty investigation is enough here.
+// Only the neighbors chosen at the start use it here: the toolbar is mocked.
+vi.mock('../../../../components/graph/utils/useGraphExpansion', () => ({ default: () => ({ expand: expandNeighbors }) }));
+// The objects of the investigation load page by page through their own query: empty unless a test loads some.
 vi.mock('../../../../utils/hooks/useQueryLoading', () => ({ default: () => ({}) }));
 vi.mock('../../../../utils/hooks/usePreloadedPaginationFragment', () => ({
   default: () => ({
-    data: { workspace: { objects: { edges: [], pageInfo: { globalCount: 0 } } } },
-    hasMore: () => false,
+    data: { workspace: { objects: { edges: loaded.edges, pageInfo: { globalCount: loaded.edges.length } } } },
+    hasMore: () => loaded.hasMore,
     loadMore: () => {},
     isLoadingMore: () => false,
   }),
@@ -66,13 +71,17 @@ const renderGraph = (currentUserAccessRight: string, capabilities = ['INVESTIGAT
   });
   relayEnv.mock.queueOperationResolver(resolve);
   const userContext = createMockUserContext({ me: { id: 'user-1', capabilities: capabilities.map((name) => ({ name })) } });
-  render(
+  const graph = () => (
     <ProvidersWrapper relayEnv={relayEnv} userContext={userContext}>
-      <Suspense fallback="loading">
-        <InvestigationGraphOf />
-      </Suspense>
-    </ProvidersWrapper>,
+      <InvestigationNeighborsRequestProvider>
+        <Suspense fallback="loading">
+          <InvestigationGraphOf />
+        </Suspense>
+      </InvestigationNeighborsRequestProvider>
+    </ProvidersWrapper>
   );
+  const { rerender } = render(graph());
+  return { rerender: () => rerender(graph()) };
 };
 
 describe('InvestigationGraph', () => {
@@ -106,6 +115,24 @@ describe('InvestigationGraph', () => {
   it('leaves the graph editable for an editor holding the dashboard update capability, which the server also accepts', async () => {
     renderGraph('admin', ['EXPLORE_EXUPDATE']);
     expect(await screen.findByText('editable')).toBeInTheDocument();
+  });
+
+  it('adds the neighbors chosen at the start only once the last page is loaded', async () => {
+    const edge = (id: string) => ({ types: ['manual'], node: { id, entity_type: 'Malware', parent_types: ['Stix-Domain-Object'] } });
+    window.history.replaceState({ usr: { expandNeighbors: { sourceIds: ['malware-1'], entityTypes: ['Indicator'], relationshipTypes: [] } } }, '');
+    Object.assign(loaded, { edges: [edge('malware-1')], hasMore: true });
+    try {
+      const { rerender } = renderGraph('edit');
+      expect(await screen.findByText('objects: malware-1')).toBeInTheDocument();
+      expect(expandNeighbors).not.toHaveBeenCalled();
+
+      Object.assign(loaded, { edges: [edge('malware-1'), edge('malware-2')], hasMore: false });
+      rerender();
+      await waitFor(() => expect(expandNeighbors).toHaveBeenCalledWith(['malware-1'], ['Indicator'], []));
+      expect(expandNeighbors).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.assign(loaded, { edges: [], hasMore: false });
+    }
   });
 
   describe('expansion', () => {

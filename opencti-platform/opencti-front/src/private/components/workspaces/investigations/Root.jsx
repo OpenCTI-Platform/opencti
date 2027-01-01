@@ -3,6 +3,7 @@ import { Route, Routes, useParams } from 'react-router';
 import { graphql, useSubscription } from 'react-relay';
 import { QueryRenderer } from '../../../../relay/environment';
 import Investigation from './Investigation';
+import { InvestigationNeighborsRequestProvider } from './InvestigationNeighborsRequest';
 import Loader from '../../../../components/Loader';
 import ErrorNotFound from '../../../../components/ErrorNotFound';
 
@@ -38,30 +39,32 @@ const RootInvestigation = () => {
   // Div is required below, if not set, graph is showing a scrollbar
   return (
     <div data-testid="investigation-details-page">
-      <QueryRenderer
-        query={investigationQuery}
-        variables={{ id: workspaceId }}
-        render={({ props }) => {
-          if (props) {
-            if (props.workspace) {
-              return (
-                <Routes>
-                  <Route
-                    path="/*"
-                    element={(
-                      <Investigation
-                        workspace={props.workspace}
-                      />
-                    )}
-                  />
-                </Routes>
-              );
+      <InvestigationNeighborsRequestProvider key={workspaceId}>
+        <QueryRenderer
+          query={investigationQuery}
+          variables={{ id: workspaceId }}
+          render={({ props }) => {
+            if (props) {
+              if (props.workspace) {
+                return (
+                  <Routes>
+                    <Route
+                      path="/*"
+                      element={(
+                        <Investigation
+                          workspace={props.workspace}
+                        />
+                      )}
+                    />
+                  </Routes>
+                );
+              }
+              return <ErrorNotFound />;
             }
-            return <ErrorNotFound />;
-          }
-          return <Loader />;
-        }}
-      />
+            return <Loader />;
+          }}
+        />
+      </InvestigationNeighborsRequestProvider>
     </div>
   );
 };

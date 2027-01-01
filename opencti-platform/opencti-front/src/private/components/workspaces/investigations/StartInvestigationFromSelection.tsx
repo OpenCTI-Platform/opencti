@@ -8,10 +8,20 @@ import { fetchQuery, handleError } from '../../../../relay/environment';
 import { getMainRepresentative } from '../../../../utils/defaultRepresentatives';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import { addFilter, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
+import useAuth from '../../../../utils/hooks/useAuth';
 import useDraftContext from '../../../../utils/hooks/useDraftContext';
 import useStartInvestigation from './useStartInvestigation';
 import StartInvestigationDialog from './StartInvestigationDialog';
-import { hasPostFilteredKey, investigationDefaultName, investigationEntityIds, InvestigationSelectionElement, knowledgeRelationshipTypes } from './investigationFromSelection';
+import {
+  hasPostFilteredKey,
+  hasUnknownEnds,
+  investigationDefaultName,
+  investigationEntityIds,
+  investigationLinks,
+  InvestigationSelectionElement,
+  knowledgeRelationshipTypes,
+} from './investigationFromSelection';
+import type { KnownLink } from './InvestigationExpandDialogContent';
 import type { StartInvestigationFromSelectionQuery } from './__generated__/StartInvestigationFromSelectionQuery.graphql';
 import type { StartInvestigationFromSelectionLinksQuery } from './__generated__/StartInvestigationFromSelectionLinksQuery.graphql';
 
@@ -42,39 +52,49 @@ const startInvestigationFromSelectionQuery = graphql`
           }
           ... on StixCoreRelationship {
             id
+            entity_type
             from {
               ... on BasicObject {
                 id
+                entity_type
               }
               ... on BasicRelationship {
                 id
+                entity_type
               }
             }
             to {
               ... on BasicObject {
                 id
+                entity_type
               }
               ... on BasicRelationship {
                 id
+                entity_type
               }
             }
           }
           ... on StixSightingRelationship {
             id
+            entity_type
             from {
               ... on BasicObject {
                 id
+                entity_type
               }
               ... on BasicRelationship {
                 id
+                entity_type
               }
             }
             to {
               ... on BasicObject {
                 id
+                entity_type
               }
               ... on BasicRelationship {
                 id
+                entity_type
               }
             }
           }
@@ -106,6 +126,27 @@ const startInvestigationFromSelectionLinksQuery = graphql`
       edges {
         node {
           id
+          entity_type
+          from {
+            ... on BasicObject {
+              id
+              entity_type
+            }
+            ... on BasicRelationship {
+              id
+              entity_type
+            }
+          }
+          to {
+            ... on BasicObject {
+              id
+              entity_type
+            }
+            ... on BasicRelationship {
+              id
+              entity_type
+            }
+          }
         }
       }
       pageInfo {
@@ -144,9 +185,10 @@ const StartInvestigationFromSelection = ({
 }: StartInvestigationFromSelectionProps) => {
   const { t_i18n, smhd } = useFormatter();
   const draftContext = useDraftContext();
+  const { schema } = useAuth();
   const { startInvestigation, creating } = useStartInvestigation();
   const [fetching, setFetching] = useState(false);
-  const [pending, setPending] = useState<{ name: string; entityIds: string[] } | null>(null);
+  const [pending, setPending] = useState<{ name: string; entityIds: string[]; neighborSourceIds: string[]; knownLinks: KnownLink[]; selectedCount: number } | null>(null);
   const [creationError, setCreationError] = useState<string>();
   const request = useRef<Subscription | null>(null);
 
@@ -162,15 +204,19 @@ const StartInvestigationFromSelection = ({
   }
 
   // `firstElement` gives the default name: the selected element itself, or the first one fetched on select all
-  const start = (elements: InvestigationSelectionElement[], firstElement: unknown, linkIds: string[] = []) => {
+  const start = (elements: InvestigationSelectionElement[], firstElement: unknown, links: InvestigationSelectionElement[] = []) => {
     if (!startInvestigation || elements.length === 0) {
       return;
     }
     const fallbackName = t_i18n('entity_Investigation');
     const firstName = getMainRepresentative(firstElement, fallbackName) || fallbackName;
     setPending({
+      selectedCount: elements.length,
       name: investigationDefaultName(firstName, elements.length, smhd(new Date())),
-      entityIds: investigationEntityIds([...elements, ...linkIds.map((id) => ({ id }))], knowledgeEntityId),
+      entityIds: investigationEntityIds([...elements, ...links], knowledgeEntityId),
+      // The neighbors of the selection, not those of the entity whose Knowledge tab it comes from
+      neighborSourceIds: investigationEntityIds(elements).filter((id) => id !== knowledgeEntityId),
+      knownLinks: investigationLinks([...elements, ...links]),
     });
   };
 
@@ -200,7 +246,7 @@ const StartInvestigationFromSelection = ({
       ],
       filterGroups: [],
     };
-    const linkIds: string[] = [];
+    const links: InvestigationSelectionElement[] = [];
     const fetchLinks = (after?: string | null) => {
       fetchQuery<StartInvestigationFromSelectionLinksQuery>(startInvestigationFromSelectionLinksQuery, {
         count: LINKS_PAGE_SIZE,
@@ -211,14 +257,14 @@ const StartInvestigationFromSelection = ({
           request.current = subscription;
         },
         next: (data) => {
-          const links = data?.stixCoreRelationships;
-          linkIds.push(...(links?.edges ?? []).flatMap((edge) => (edge?.node?.id ? [edge.node.id] : [])));
-          if (links?.pageInfo.hasNextPage && links.pageInfo.endCursor) {
-            fetchLinks(links.pageInfo.endCursor);
+          const page = data?.stixCoreRelationships;
+          links.push(...(page?.edges ?? []).flatMap((edge) => (edge?.node?.id ? [edge.node] : [])));
+          if (page?.pageInfo.hasNextPage && page.pageInfo.endCursor) {
+            fetchLinks(page.pageInfo.endCursor);
             return;
           }
           finish();
-          start(elements, firstElement, linkIds);
+          start(elements, firstElement, links);
         },
         error: fail,
       });
@@ -227,38 +273,59 @@ const StartInvestigationFromSelection = ({
     fetchLinks();
   };
 
-  const handleClick = () => {
-    if (!selectAll) {
-      const elements = Object.values(selectedElements);
-      startWithLinks(elements, elements[0]);
-      return;
-    }
-    // The list's filters and search, without the deselected elements (as the tasks of the toolbar exclude them)
-    const excludedIds = Object.keys(deSelectedElements ?? {});
-    const selectionFilters = excludedIds.length > 0 ? addFilter(filters, 'internal_id', excludedIds, 'not_eq', 'and') : filters;
-    // Same query as the list for these filters: the other one returns a single page, short of the entities the platform drops
-    const entitiesOnly = hasPostFilteredKey(filters);
+  const fetchElements = (
+    variables: { count: number; search?: string; filters?: FilterGroup; entitiesOnly: boolean },
+    onFetched: (elements: InvestigationSelectionElement[], firstElement: unknown) => void,
+  ) => {
     setFetching(true);
     fetchQuery<StartInvestigationFromSelectionQuery>(startInvestigationFromSelectionQuery, {
-      count: numberOfSelectedElements,
-      search,
-      filters: normalizeFilterGroupForBackend(selectionFilters),
-      entitiesOnly,
+      ...variables,
+      filters: normalizeFilterGroupForBackend(variables.filters),
     }).subscribe({
       start: (subscription) => {
         request.current = subscription;
       },
       next: (data) => {
-        const edges = (entitiesOnly ? data?.entities?.edges : data?.elements?.edges) ?? [];
+        const edges = (variables.entitiesOnly ? data?.entities?.edges : data?.elements?.edges) ?? [];
         // Elements other than entities, observables, relationships and sightings come back without an id
         const elements = edges
           .map((edge) => edge?.node)
           .filter((node): node is InvestigationSelectionElement => !!node?.id);
-        const firstElement = entitiesOnly ? data?.firstEntity?.edges?.[0]?.node : data?.firstElement?.edges?.[0]?.node;
-        startWithLinks(elements, firstElement);
+        const firstElement = variables.entitiesOnly ? data?.firstEntity?.edges?.[0]?.node : data?.firstElement?.edges?.[0]?.node;
+        onFetched(elements, firstElement);
       },
       error: fail,
     });
+  };
+
+  const handleClick = () => {
+    if (!selectAll) {
+      const elements = Object.values(selectedElements);
+      const relationshipTypes = schema.scrs.map(({ label }) => label);
+      const incompleteIds = elements.filter((element) => hasUnknownEnds(element, relationshipTypes)).map(({ id }) => id);
+      if (incompleteIds.length === 0) {
+        startWithLinks(elements, elements[0]);
+        return;
+      }
+      fetchElements({
+        count: incompleteIds.length,
+        filters: addFilter(undefined, 'internal_id', incompleteIds),
+        entitiesOnly: false,
+      }, (fetched) => {
+        const complete = new Map(fetched.map((element) => [element.id, element]));
+        startWithLinks(elements.map((element) => complete.get(element.id) ?? element), elements[0]);
+      });
+      return;
+    }
+    // The list's filters and search, without the deselected elements (as the tasks of the toolbar exclude them)
+    const excludedIds = Object.keys(deSelectedElements ?? {});
+    fetchElements({
+      count: numberOfSelectedElements,
+      search,
+      filters: excludedIds.length > 0 ? addFilter(filters, 'internal_id', excludedIds, 'not_eq', 'and') : filters,
+      // Same query as the list for these filters: the other one returns a single page, short of the entities the platform drops
+      entitiesOnly: hasPostFilteredKey(filters),
+    }, startWithLinks);
   };
 
   return (
@@ -277,9 +344,12 @@ const StartInvestigationFromSelection = ({
           defaultName={pending.name}
           creating={creating}
           error={creationError}
-          onAdd={(name, description) => {
+          neighborSourceIds={pending.neighborSourceIds}
+          knownLinks={pending.knownLinks}
+          selectedCount={pending.selectedCount}
+          onAdd={(name, description, neighbors) => {
             setCreationError(undefined);
-            startInvestigation(name, pending.entityIds, description, setCreationError);
+            startInvestigation(name, pending.entityIds, description, setCreationError, neighbors);
           }}
           onClose={() => {
             setPending(null);

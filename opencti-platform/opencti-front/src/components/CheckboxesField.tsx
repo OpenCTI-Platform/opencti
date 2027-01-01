@@ -9,37 +9,44 @@ import { useFormatter } from './i18n';
 import { FieldOption } from '../utils/field';
 import { Checkbox } from '@filigran/design-system';
 
+interface CheckboxesProps {
+  name: string;
+  label: string;
+  items: FieldOption[];
+  value: FieldOption[];
+  onChange: (value: FieldOption[]) => void;
+  disabled?: boolean;
+}
+
 type CheckboxesFieldProps = FieldProps<FieldOption[]> & {
   label: string;
   items: FieldOption[];
   disabled?: boolean;
 };
 
-const CheckboxesField = ({
-  form,
-  field,
+export const Checkboxes = ({
+  name,
   label,
   items,
+  value,
+  onChange,
   disabled,
-}: CheckboxesFieldProps) => {
+}: CheckboxesProps) => {
   const { t_i18n } = useFormatter();
 
-  const { setFieldValue } = form;
-  const { name, value } = field;
-
-  const isChecked = (val: FieldOption) => value.includes(val);
+  const isChecked = (val: FieldOption) => value.some((option) => option.value === val.value);
 
   const toggle = (val: FieldOption) => {
     if (isChecked(val)) {
-      setFieldValue(name, value.filter((v) => v !== val));
+      onChange(value.filter((option) => option.value !== val.value));
     } else {
-      setFieldValue(name, [...value, val]);
+      onChange([...value, val]);
     }
   };
 
-  const checkAll = () => setFieldValue(name, [...items]);
+  const checkAll = () => onChange([...items]);
 
-  const checkNone = () => setFieldValue(name, []);
+  const checkNone = () => onChange([]);
 
   return (
     <FormControl component="fieldset" name={name}>
@@ -92,5 +99,22 @@ const CheckboxesField = ({
     </FormControl>
   );
 };
+
+const CheckboxesField = ({
+  form,
+  field,
+  label,
+  items,
+  disabled,
+}: CheckboxesFieldProps) => (
+  <Checkboxes
+    name={field.name}
+    label={label}
+    items={items}
+    value={field.value}
+    onChange={(value) => form.setFieldValue(field.name, value)}
+    disabled={disabled}
+  />
+);
 
 export default CheckboxesField;
