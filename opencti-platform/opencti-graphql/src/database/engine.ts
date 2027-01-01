@@ -503,8 +503,15 @@ export const elExecuteWithAbortSignal = async (
 const BULK_MAX_RETRIES = 5;
 const BULK_INITIAL_DELAY_MS = 500;
 
+interface ShardFailure {
+  reason?: Record<string, unknown>;
+}
+
 const collectErrorFieldValues = (error: any, fieldName: string): string[] => {
+  // A search can succeed while one of its shards failed: the reason is then only in the shard failures
+  const shardFailures: ShardFailure[] = error?.extensions?.data?.shards?.failures ?? [];
   const values = [
+    ...shardFailures.map((failure) => failure.reason?.[fieldName]),
     error?.[fieldName],
     error?.cause?.[fieldName],
     error?.cause?.meta?.body?.error?.[fieldName],
