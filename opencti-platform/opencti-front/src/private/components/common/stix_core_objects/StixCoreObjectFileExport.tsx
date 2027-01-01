@@ -416,7 +416,7 @@ const StixCoreObjectFileExportComponent = ({
                 includeBackPage: values.includeBackPage,
               },
             )
-          : htmlToPdf(fileId, fileData);
+          : await htmlToPdf(fileId, fileData);
         const blob = await PDF.getBlob();
         await uploadFile({
           id: scoId,
