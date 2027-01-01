@@ -57,12 +57,12 @@ const ColumnsLinesTitles: FunctionComponent<TriggerLineTitlesProps> = ({
   ) => {
     if (isSortable) {
       const orderComponent = orderAsc ? (
-        <ArrowDropDown
+        <ArrowDropUp
           sx={sortIconSx}
           style={{ top: 0 }}
         />
       ) : (
-        <ArrowDropUp sx={sortIconSx} style={{ top: 0 }} />
+        <ArrowDropDown sx={sortIconSx} style={{ top: 0 }} />
       );
       return (
         <SortableHeaderItem

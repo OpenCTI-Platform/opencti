@@ -112,7 +112,7 @@ class ListLines extends Component {
   renderHeaderElement(field, label, width, isSortable) {
     const { t, sortBy, orderAsc } = this.props;
     if (isSortable) {
-      const orderComponent = orderAsc ? (<ArrowDropDown />) : (<ArrowDropUp />);
+      const orderComponent = orderAsc ? (<ArrowDropUp />) : (<ArrowDropDown />);
       return (
         <SortableHeaderItem
           key={field}

@@ -136,9 +136,9 @@ class StixCyberObservableEntities extends Component {
   SortHeader(field, label, isSortable) {
     const { t } = this.props;
     const sortComponent = this.state.orderAsc ? (
-      <ArrowDropDown style={inlineStylesHeaders.iconSort} />
-    ) : (
       <ArrowDropUp style={inlineStylesHeaders.iconSort} />
+    ) : (
+      <ArrowDropDown style={inlineStylesHeaders.iconSort} />
     );
     if (isSortable) {
       return (

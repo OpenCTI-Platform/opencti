@@ -135,9 +135,9 @@ class ListCards extends Component {
                     size="small"
                   >
                     {orderAsc ? (
-                      <ArrowDownward fontSize="small" />
-                    ) : (
                       <ArrowUpward fontSize="small" />
+                    ) : (
+                      <ArrowDownward fontSize="small" />
                     )}
                   </IconButton>
                 </SortFieldContainer>
