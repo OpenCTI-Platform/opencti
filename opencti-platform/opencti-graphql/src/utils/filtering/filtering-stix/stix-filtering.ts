@@ -1,4 +1,4 @@
-import { type FilterEventContext, type ReadonlyStix, type TesterFunction, testFilterGroup } from '../boolean-logic-engine';
+import { explainFilterGroup, type FilterEventContext, type FilterGroupExplanation, type ReadonlyStix, type TesterFunction, testFilterGroup } from '../boolean-logic-engine';
 import { isUserCanAccessStixElement, SYSTEM_USER } from '../../access';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { getEntitiesMapFromCache } from '../../../database/cache';
@@ -146,4 +146,53 @@ export const isStixMatchFilterGroup = async (
   const map = filterGroup ? await buildResolutionMapForFilterGroup(context, user, filterGroup, cache) : new Map();
 
   return isStixMatchFilterGroup_MockableForUnitTests(context, user, stix, filterGroup, map, eventContext);
+};
+
+/**
+ * Outcome of explainStixMatchFilterGroup: the same truth value as isStixMatchFilterGroup,
+ * plus, when false, the cause: the user cannot access the element, or the first filter that evaluated false.
+ */
+export type StixFilterGroupExplanation = FilterGroupExplanation | { matched: false; accessDenied: true; filter: null };
+
+/**
+ * Mockable core of explainStixMatchFilterGroup (the resolution map is built from the cache, not available in unit tests).
+ */
+export const explainStixMatchFilterGroup_MockableForUnitTests = async (
+  context: AuthContext,
+  user: AuthUser,
+  stix: ReadonlyStix,
+  filterGroup: FilterGroup | undefined,
+  resolutionMap: FilterResolutionMap,
+  eventContext?: FilterEventContext,
+  priorityKeys: string[] = [],
+): Promise<StixFilterGroupExplanation> => {
+  if (filterGroup) {
+    await checkFilterGroupForStixMatch(context, user, filterGroup, true);
+  }
+  const isUserHasAccessToElement = await isUserCanAccessStixElement(context, user, stix as StixObject);
+  if (!isUserHasAccessToElement) {
+    return { matched: false, accessDenied: true, filter: null };
+  }
+  if (!filterGroup) return { matched: true };
+  const resolvedFilterGroup = await resolveFilterGroup(context, user, filterGroup, resolutionMap);
+  const fullFiltersKeyTestersMap = await getFilterKeyTestersMapForFilterGroup(context, user, resolvedFilterGroup);
+  return explainFilterGroup(stix, resolvedFilterGroup, fullFiltersKeyTestersMap, eventContext, priorityKeys);
+};
+
+/**
+ * Same as isStixMatchFilterGroup, but explains a mismatch: used where the platform must tell
+ * why a stored filter (a playbook entry) did not match an event (opencti #21045).
+ * The filter returned is the resolved one: its key and operator are those of the stored filter.
+ */
+export const explainStixMatchFilterGroup = async (
+  context: AuthContext,
+  user: AuthUser,
+  stix: any,
+  filterGroup?: FilterGroup,
+  eventContext?: FilterEventContext,
+  priorityKeys: string[] = [],
+): Promise<StixFilterGroupExplanation> => {
+  const cache = await getEntitiesMapFromCache<StixObject>(context, SYSTEM_USER, ENTITY_TYPE_RESOLVED_FILTERS);
+  const map = filterGroup ? await buildResolutionMapForFilterGroup(context, user, filterGroup, cache) : new Map();
+  return explainStixMatchFilterGroup_MockableForUnitTests(context, user, stix, filterGroup, map, eventContext, priorityKeys);
 };
