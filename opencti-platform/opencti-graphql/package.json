@@ -227,7 +227,7 @@
     "graphql-tag": "2.13.0",
     "jiti": "2.7.0",
     "knip": "6.56.2",
-    "license-checker-rseidelsohn": "5.0.1",
+    "license-checker-rseidelsohn": "6.0.0",
     "node-gyp-build": "4.8.4",
     "tough-cookie": "6.1.1",
     "typescript": "npm:@typescript/typescript6@6.0.2",
