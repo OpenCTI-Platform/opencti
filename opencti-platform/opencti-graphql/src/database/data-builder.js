@@ -11,6 +11,7 @@ import {
   X_WORKFLOW_ID,
 } from '../schema/identifier';
 import { FROM_START, now, UNTIL_END } from '../utils/format';
+import { isFeatureEnabled, THREAT_HUNTING_FEATURE_FLAG } from '../config/conf';
 import { inferIndexFromConceptType, isEmptyField, isNotEmptyField } from './utils';
 import { isStixRelationshipExceptRef } from '../schema/stixRelationship';
 import { isStixCoreRelationship, RELATION_HAS_COVERED } from '../schema/stixCoreRelationship';
@@ -283,6 +284,9 @@ export const buildRelationData = async (context, user, input, opts = {}) => {
     data.description = R.isNil(input.description) ? '' : input.description;
     data.attribute_count = R.isNil(input.attribute_count) ? 1 : input.attribute_count;
     data.x_opencti_negative = R.isNil(input.x_opencti_negative) ? false : input.x_opencti_negative;
+    const isHuntingEnabled = isFeatureEnabled(THREAT_HUNTING_FEATURE_FLAG);
+    if (isHuntingEnabled && isNotEmptyField(input.x_opencti_hunt_id)) data.x_opencti_hunt_id = input.x_opencti_hunt_id;
+    if (isHuntingEnabled && isNotEmptyField(input.x_opencti_hunt_run_id)) data.x_opencti_hunt_run_id = input.x_opencti_hunt_run_id;
     data.first_seen = R.isNil(input.first_seen) ? new Date(FROM_START) : input.first_seen;
     data.last_seen = R.isNil(input.last_seen) ? new Date(UNTIL_END) : input.last_seen;
     //* v8 ignore if */
@@ -415,6 +419,9 @@ const buildRelationInput = (input) => {
     relationAttributes.description = R.isNil(input.description) ? null : input.description;
     relationAttributes.attribute_count = R.isNil(input.attribute_count) ? 1 : input.attribute_count;
     relationAttributes.x_opencti_negative = R.isNil(input.x_opencti_negative) ? false : input.x_opencti_negative;
+    const isHuntingEnabled = isFeatureEnabled(THREAT_HUNTING_FEATURE_FLAG);
+    if (isHuntingEnabled && isNotEmptyField(input.x_opencti_hunt_id)) relationAttributes.x_opencti_hunt_id = input.x_opencti_hunt_id;
+    if (isHuntingEnabled && isNotEmptyField(input.x_opencti_hunt_run_id)) relationAttributes.x_opencti_hunt_run_id = input.x_opencti_hunt_run_id;
     relationAttributes.first_seen = R.isNil(input.first_seen) ? new Date(FROM_START) : input.first_seen;
     relationAttributes.last_seen = R.isNil(input.last_seen) ? new Date(UNTIL_END) : input.last_seen;
     //* v8 ignore if */

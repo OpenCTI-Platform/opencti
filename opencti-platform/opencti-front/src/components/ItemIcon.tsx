@@ -28,6 +28,7 @@ import {
   FlagOutlined,
   HelpOutlined,
   Insights,
+  MyLocationOutlined,
   LayersClearOutlined,
   LinkOutlined,
   LocalOfferOutlined,
@@ -383,6 +384,8 @@ const iconSelector = (
       return (
         <ShieldCheckOutline style={style} fontSize={fontSize} role="img" aria-label={type} />
       );
+    case 'hunt':
+      return <MyLocationOutlined style={style} fontSize={fontSize} role="img" aria-label={type} />;
     case 'history':
       return (
         <ClipboardTextClockOutline

@@ -981,6 +981,11 @@ export const openVocabularies: Record<VocabularyCategory, Array<OpenVocabularyEn
     { key: 'eql' },
     { key: 'shodan' },
     { key: 'nova' },
+    { key: 'logscale' },
+    { key: 'kql' },
+    { key: 'esql' },
+    { key: 'yara-l' },
+    { key: 'xql' },
   ],
   processor_architecture_ov: [
     {

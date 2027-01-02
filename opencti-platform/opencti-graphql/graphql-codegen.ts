@@ -75,6 +75,8 @@ const config: CodegenConfig = {
           DataTableAttributeValue: '../modules/dataTableView/dataTableView-types#DataTableAttributeValueSource',
           FintelDesign: '../modules/fintelDesign/fintelDesign-types#BasicStoreEntityFintelDesign',
           Pir: '../modules/pir/pir-types#BasicStoreEntityPir',
+          Hunt: '../modules/hunt/hunt-types#BasicStoreEntityHunt',
+          HuntRun: '../modules/hunt/huntRun/huntRun-types#BasicStoreEntityHuntRun',
           SecurityPlatform: '../modules/securityPlatform/securityPlatform-types#BasicStoreEntitySecurityPlatform',
           SecurityCoverage: '../modules/securityCoverage/securityCoverage-types#BasicStoreEntitySecurityCoverage',
           SecurityCoverageResult: '../modules/securityCoverage/securityCoverageResult/securityCoverageResult-types#BasicStoreEntitySecurityCoverageResult',

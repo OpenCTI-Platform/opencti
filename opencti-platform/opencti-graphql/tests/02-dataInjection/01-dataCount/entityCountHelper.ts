@@ -4,13 +4,13 @@ export const entitiesCounter = {
   AdministrativeArea: 1,
   AttackPattern: 2,
   Campaign: 1,
-  Capability: 58,
+  Capability: 60,
   City: 1,
   Country: 1,
   CourseOfAction: 1,
   Credential: 1,
   DecayRule: 4,
-  EntitySetting: 47,
+  EntitySetting: 48,
   ExternalReference: 7,
   Group: TESTING_GROUPS.length + 3,
   Incident: 1,
@@ -43,7 +43,7 @@ export const entitiesCounter = {
   ThreatActorIndividual: 2,
   TrackingNumber: 1,
   User: TESTING_USERS.length + 1,
-  Vocabulary: 482, // 361 + 121 System asset vocabularies
+  Vocabulary: 487, // 361 + 121 System asset vocabularies + 5 hunting query languages
   // The onboarding template, and the template for the locked users
   EmailTemplate: 2,
   RetentionRule: 5,

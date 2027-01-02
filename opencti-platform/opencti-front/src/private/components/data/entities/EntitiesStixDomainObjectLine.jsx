@@ -152,6 +152,10 @@ export const entitiesFragment = graphql`
       name
       description
     }
+    ... on Hunt {
+      name
+      description
+    }
     ... on SecurityCoverage {
       name
       description

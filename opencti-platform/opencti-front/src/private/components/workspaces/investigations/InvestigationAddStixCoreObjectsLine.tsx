@@ -258,6 +258,9 @@ export const InvestigationAddStixCoreObjectsLine = createFragmentContainer(
             }
           }
         }
+        ... on Hunt {
+          name
+        }
         ... on SecurityCoverage {
           name
         }

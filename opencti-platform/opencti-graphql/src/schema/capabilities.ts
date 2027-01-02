@@ -25,6 +25,13 @@ export const FORM_INTAKE_CAPABILITY: CapabilityDefinition = { name: KNOWLEDGE_FO
 export const SHARE_FILTERS_CAPABILITY: CapabilityDefinition = { name: KNOWLEDGE_SHARE_FILTERS, description: 'Share filters', attribute_order: 950 };
 // Sibling of SETCUSTOMIZATION on purpose: capabilities are matched by name inclusion, a child of SETCUSTOMIZATION would imply it.
 export const CUSTOM_FIELDS_CAPABILITY: CapabilityDefinition = { name: 'SETCUSTOMFIELDS', description: 'Manage custom fields', attribute_order: 3360 };
+// Granted to no role: every hunt spends the query quota of a security platform and shows who did what on which host.
+export const HUNT_CAPABILITY: CapabilityDefinition = {
+  name: 'KNHUNT',
+  description: 'Launch hunts on security platforms',
+  attribute_order: 850,
+  dependencies: [{ name: 'KNNATIVE', description: 'Run native queries in hunts', attribute_order: 860 }],
+};
 const KNOWLEDGE_CAPABILITIES: CapabilityDefinition = {
   name: KNOWLEDGE,
   description: 'Access knowledge',
@@ -55,6 +62,7 @@ const KNOWLEDGE_CAPABILITIES: CapabilityDefinition = {
       dependencies: [{ name: 'KNASKEXPORT', description: 'Generate knowledge export', attribute_order: 710 }],
     },
     { name: 'KNENRICHMENT', description: 'Ask for knowledge enrichment', attribute_order: 800 },
+    HUNT_CAPABILITY,
     { name: 'KNDISSEMINATION', description: 'Disseminate files by email', attribute_order: 900 },
     SHARE_FILTERS_CAPABILITY,
   ],

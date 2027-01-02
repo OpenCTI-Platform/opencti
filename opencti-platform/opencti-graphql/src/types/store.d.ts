@@ -241,6 +241,8 @@ interface StoreRawRelation extends StoreProxyRelation {
   // boolean
   revoked: boolean;
   x_opencti_negative: boolean;
+  x_opencti_hunt_id?: string;
+  x_opencti_hunt_run_id?: string;
   is_inferred: boolean;
   // number
   confidence: number;

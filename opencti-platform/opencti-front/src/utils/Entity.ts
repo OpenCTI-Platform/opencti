@@ -8,6 +8,8 @@ export const resolveLink = (type = 'unknown'): string | null => {
       return '/dashboard/workspaces/investigations';
     case 'Attack-Pattern':
       return '/dashboard/techniques/attack_patterns';
+    case 'Hunt':
+      return '/dashboard/hunts';
     case 'Campaign':
       return '/dashboard/threats/campaigns';
     case 'Connector':

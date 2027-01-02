@@ -36,7 +36,7 @@ import { getHttpClient } from '../utils/http-client';
 import type { BasicStoreEntityConnector, CachedConnector } from '../modules/connector/connector-types';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../modules/draftWorkspace/draftWorkspace-types';
 import { type BasicStoreEntitySavedFilter, ENTITY_TYPE_SAVED_FILTER } from '../modules/savedFilter/savedFilter-types';
-import { elAggregationCount, elCount } from '../database/engine';
+import { elAggregationCount, elCardinalityCount, elCount } from '../database/engine';
 import {
   READ_INDEX_FILES,
   READ_INDEX_INTERNAL_OBJECTS,
@@ -59,7 +59,7 @@ import {
   ENTITY_TYPE_INGESTION_TAXII_COLLECTION,
 } from '../modules/ingestion/ingestion-types';
 import { ENTITY_TYPE_MANAGER_CONFIGURATION } from '../modules/managerConfiguration/managerConfiguration-types';
-import { FilterMode } from '../generated/graphql';
+import { FilterMode, HuntEntryPoint } from '../generated/graphql';
 import { redisClearTelemetry, redisGetTelemetry, redisGetTelemetryByPrefix, redisSetTelemetryAdd } from '../database/redis';
 import { countOffloadedStreamEvents, rawFetchStreamInfo } from '../database/redis-stream';
 import type { AuthUser } from '../types/user';
@@ -74,6 +74,7 @@ import { isSavedFilterShared } from '../modules/savedFilter/savedFilter-domain';
 import { type BasicStoreEntityCustomFieldDefinition, ENTITY_TYPE_CUSTOM_FIELD_DEFINITION } from '../modules/customField/custom-field-types';
 import { buildCustomFieldsTelemetryItems, isDashboardManifestUsingCustomField, isFilterGroupUsingCustomField } from '../modules/customField/custom-field-telemetry';
 import { type BasicStoreEntityWorkspace, ENTITY_TYPE_WORKSPACE } from '../modules/workspace/workspace-types';
+import { ENTITY_TYPE_HUNT_RUN } from '../modules/hunt/huntRun/huntRun-types';
 import { ENTITY_TYPE_SECURITY_COVERAGE_RESULT } from '../modules/securityCoverage/securityCoverageResult/securityCoverageResult-types';
 import { RELATION_HAS_COVERED } from '../schema/stixCoreRelationship';
 import { getAvailableSettings } from '../modules/entitySetting/entitySetting-utils';
@@ -189,6 +190,15 @@ export const TELEMETRY_GAUGE_NLQ = 'nlqQueryCount';
 export const TELEMETRY_GAUGE_REQUEST_ACCESS = 'requestAccessCreationCount';
 export const TELEMETRY_GAUGE_DRAFT_CREATION = 'draftCreationCount';
 export const TELEMETRY_GAUGE_DRAFT_VALIDATION = 'draftValidationCount';
+export const TELEMETRY_GAUGE_HUNT_LAUNCH = 'huntLaunchCount';
+export const TELEMETRY_GAUGE_HUNT_COMPLETED = 'huntCompletedCount';
+export const TELEMETRY_GAUGE_HUNT_FAILED = 'huntFailedCount';
+export const TELEMETRY_GAUGE_HUNT_WITH_MATCHES = 'huntWithMatchesCount';
+export const TELEMETRY_GAUGE_HUNT_SIGHTING_CREATION = 'huntSightingCreationCount';
+export const TELEMETRY_GAUGE_HUNT_SIGMA_LAUNCH = 'huntSigmaLaunchCount';
+export const TELEMETRY_GAUGE_HUNT_NATIVE_LAUNCH = 'huntNativeLaunchCount';
+export const TELEMETRY_GAUGE_HUNT_VERDICT = 'huntVerdictCount';
+export const TELEMETRY_GAUGE_HUNT_LAUNCH_BY_ORIGIN = 'huntLaunchByOriginCount';
 export const TELEMETRY_GAUGE_CAPABILITIES_IN_DRAFT_UPDATED = 'capabilitiesInDraftUpdateCount';
 export const TELEMETRY_GAUGE_WORKBENCH_UPLOAD = 'workbenchUploadCount';
 export const TELEMETRY_GAUGE_WORKBENCH_DRAFT_CONVERTION = 'workbenchDraftConvertionCount';
@@ -281,6 +291,22 @@ export const addDraftCreationCount = async () => {
 };
 export const addDraftValidationCount = async () => {
   await redisSetTelemetryAdd(TELEMETRY_GAUGE_DRAFT_VALIDATION, 1);
+};
+// Threat hunting usage: counts only, never the values hunted or the queries run.
+export const addHuntTelemetryCount = (gauge: string, count = 1) => {
+  redisSetTelemetryAdd(gauge, count)
+    .catch((reason) => logApp.warn('Error adding hunt count to telemetry', { reason, gauge }));
+};
+// A hunt started without an entry point came through the API, not the interface.
+const HUNT_ENTRY_POINT_API = 'api';
+const HUNT_ACTIVE_USERS_DAYS = 30;
+const HUNT_ENTRY_LABELS: string[] = [...Object.values(HuntEntryPoint), HUNT_ENTRY_POINT_API];
+// Labels come from closed lists only, so the series stay few and say nothing about what was hunted.
+export const addHuntLaunchTelemetry = (entryPoint: HuntEntryPoint | null | undefined, searched: { sigma: boolean; native: boolean }) => {
+  addHuntTelemetryCount(TELEMETRY_GAUGE_HUNT_LAUNCH);
+  if (searched.sigma) addHuntTelemetryCount(TELEMETRY_GAUGE_HUNT_SIGMA_LAUNCH);
+  if (searched.native) addHuntTelemetryCount(TELEMETRY_GAUGE_HUNT_NATIVE_LAUNCH);
+  addHuntTelemetryCount(`${TELEMETRY_GAUGE_HUNT_LAUNCH_BY_ORIGIN}:${entryPoint ?? HUNT_ENTRY_POINT_API}`);
 };
 export const addCapabilitiesInDraftUpdatedCount = async () => {
   await redisSetTelemetryAdd(TELEMETRY_GAUGE_CAPABILITIES_IN_DRAFT_UPDATED, 1);
@@ -630,6 +656,17 @@ export const fetchTelemetryData = async (manager: TelemetryMeterManager) => {
     manager.setInvestigationCount(investigationCount);
     // endregion
 
+    // region Threat hunting information
+    // Analysts who launched at least one hunt in the last 30 days. Only the number leaves the platform.
+    const huntersSince = new Date(Date.now() - HUNT_ACTIVE_USERS_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    const huntActiveUsersCount = await elCardinalityCount(context, TELEMETRY_MANAGER_USER, READ_INDEX_INTERNAL_OBJECTS, 'creator_id', {
+      types: [ENTITY_TYPE_HUNT_RUN],
+      includeAuthorities: true,
+      filters: { mode: FilterMode.And, filters: [{ key: ['created_at'], values: [huntersSince], operator: 'gt' }], filterGroups: [] },
+    });
+    manager.setGauge('huntActiveUsersCount', huntActiveUsersCount);
+    // endregion
+
     // region Workbenches information
     const pendingFileFilter = {
       mode: FilterMode.And,
@@ -884,6 +921,19 @@ export const fetchTelemetryData = async (manager: TelemetryMeterManager) => {
     manager.setDraftCreationCount(draftCreationCountInRedis);
     const draftValidationCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_DRAFT_VALIDATION);
     manager.setDraftValidationCount(draftValidationCountInRedis);
+    manager.setGauge('huntLaunchCount', await redisGetTelemetry(TELEMETRY_GAUGE_HUNT_LAUNCH));
+    manager.setGauge('huntCompletedCount', await redisGetTelemetry(TELEMETRY_GAUGE_HUNT_COMPLETED));
+    manager.setGauge('huntFailedCount', await redisGetTelemetry(TELEMETRY_GAUGE_HUNT_FAILED));
+    manager.setGauge('huntWithMatchesCount', await redisGetTelemetry(TELEMETRY_GAUGE_HUNT_WITH_MATCHES));
+    manager.setGauge('huntSightingCreationCount', await redisGetTelemetry(TELEMETRY_GAUGE_HUNT_SIGHTING_CREATION));
+    manager.setGauge('huntSigmaLaunchCount', await redisGetTelemetry(TELEMETRY_GAUGE_HUNT_SIGMA_LAUNCH));
+    manager.setGauge('huntNativeLaunchCount', await redisGetTelemetry(TELEMETRY_GAUGE_HUNT_NATIVE_LAUNCH));
+    manager.setGauge('huntVerdictCount', await redisGetTelemetry(TELEMETRY_GAUGE_HUNT_VERDICT));
+    const huntLaunchByOrigin = await redisGetTelemetryByPrefix(`${TELEMETRY_GAUGE_HUNT_LAUNCH_BY_ORIGIN}:`);
+    manager.setHuntLaunchByOriginItems(HUNT_ENTRY_LABELS.map((entry) => ({
+      value: huntLaunchByOrigin[entry] ?? 0,
+      attributes: { entry },
+    })));
     const capabilitiesInDraftUpdatedCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_CAPABILITIES_IN_DRAFT_UPDATED);
     manager.setCapabilitiesInDraftUpdatedCount(capabilitiesInDraftUpdatedCountInRedis);
     const workbenchUploadCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_WORKBENCH_UPLOAD);

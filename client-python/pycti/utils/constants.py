@@ -137,6 +137,9 @@ class MultipleRefRelationship(CaseInsensitiveEnum):
     SERVICE_DLL = "service-dll"
     INSTALLED_SOFTWARE = "installed-software"
     RELATION_ANALYSIS_SCO = "analysis-sco"
+    STARTS_FROM = "starts-from"
+    LOOKS_FOR = "looks-for"
+    HUNT_SCOPE = "hunt-scope"
 
 
 # Custom objects

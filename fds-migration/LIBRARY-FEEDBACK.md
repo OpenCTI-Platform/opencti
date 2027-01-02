@@ -3743,3 +3743,25 @@ for "the panel closed".
 **Removal test.** At a pin with that prop: commit the colour from it, delete
 `COLOR_COMMIT_DELAY_MS` and its timer, and check that dragging in the panel sends
 one update when the panel closes.
+
+## 106. `ButtonGroup` items carry an icon only, so a text segmented control has no library component
+
+**Where.** `private/components/hunts/HuntLaunchDialog.tsx`, the time range of the
+threat hunting launch dialog ("24 hours / 7 days / 30 days").
+
+**Needed.** A short exclusive choice between three text options, all visible at
+once, as a segmented control.
+
+**Today.** `ButtonGroupItem` requires `icon` and renders no text (its
+`aria-label` is mandatory because of that). MUI `ToggleButtonGroup` is enforced
+by `check-mui-regression.mjs`, so it is not a fallback either.
+
+**Consequence.** The dialog uses the library `Select` instead: the three options
+are one click further away and not visible together. Marked
+`FDS-WORKAROUND #106` at the call site.
+
+**Ask.** A text (or icon + text) variant of `ButtonGroupItem`.
+
+**Removal test.** At a pin with a text `ButtonGroupItem`: replace the `Select` of
+the time range with a `ButtonGroup` of three text items, delete the marker, and
+confirm the choice is kept by keyboard and pointer.

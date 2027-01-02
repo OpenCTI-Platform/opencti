@@ -4096,10 +4096,10 @@ export const getExistingRelations = async (
   context: AuthContext,
   user: AuthUser,
   input: Record<string, any>,
-  opts: { fromRule?: string } = {},
+  opts: { fromRule?: string; matchByIdOnly?: boolean } = {},
 ) => {
   const { from, to, relationship_type: relationshipType } = input;
-  const { fromRule } = opts;
+  const { fromRule, matchByIdOnly = false } = opts;
   const existingRelationships: StoreProxyRelation[] = [];
   if (fromRule) {
     // In case inferred rule, try to find the relation with basic filters
@@ -4118,7 +4118,8 @@ export const getExistingRelations = async (
     const searchFilters = {
       mode: FilterMode.Or,
       filters: [{ key: ['ids'], values: getInputIds(relationshipType, input, false) }],
-      filterGroups: [{
+      // A relation with an ID of its own is not merged into another one that links the same elements around the same dates
+      filterGroups: matchByIdOnly ? [] : [{
         mode: FilterMode.And,
         filters: [
           {
@@ -4151,6 +4152,7 @@ export const getExistingRelations = async (
 };
 type CreateRelationRawOpts = UpdateEventOpts & {
   fromRule?: string;
+  matchByIdOnly?: boolean;
   locks?: string[];
   bypassValidation?: boolean;
   references?: string[];

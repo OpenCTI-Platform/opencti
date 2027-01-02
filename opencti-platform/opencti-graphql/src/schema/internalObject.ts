@@ -10,6 +10,7 @@ import { ENTITY_TYPE_SAVED_FILTER } from '../modules/savedFilter/savedFilter-typ
 import { ENTITY_TYPE_DATATABLE_VIEW } from '../modules/dataTableView/dataTableView-types';
 import { ENTITY_TYPE_INGESTION_DEDUPLICATION_RULE } from '../modules/ingestionDeduplication/ingestionDeduplicationRule-types';
 import { ENTITY_TYPE_PIR } from '../modules/pir/pir-types';
+import { ENTITY_TYPE_HUNT_RUN } from '../modules/hunt/huntRun/huntRun-types';
 import { ENTITY_TYPE_FINTEL_DESIGN } from '../modules/fintelDesign/fintelDesign-types';
 import { ENTITY_TYPE_EMAIL_TEMPLATE } from '../modules/emailTemplate/emailTemplate-types';
 import { ENTITY_TYPE_FORM } from '../modules/form/form-types';
@@ -82,6 +83,7 @@ const DATED_INTERNAL_OBJECTS = [
   ENTITY_TYPE_WORKFLOW_DEFINITION,
   ENTITY_TYPE_WORKFLOW_INSTANCE,
   ENTITY_TYPE_INGESTION_DEDUPLICATION_RULE,
+  ENTITY_TYPE_HUNT_RUN,
 ];
 const INTERNAL_OBJECTS = [
   ENTITY_TYPE_SETTINGS,

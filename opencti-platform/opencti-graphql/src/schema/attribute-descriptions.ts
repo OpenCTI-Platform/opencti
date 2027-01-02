@@ -31,6 +31,7 @@ import { ENTITY_TYPE_CONTAINER_CASE_RFT } from '../modules/case/case-rft/case-rf
 import { ENTITY_TYPE_CONTAINER_FEEDBACK } from '../modules/case/feedback/feedback-types';
 import { ENTITY_TYPE_CONTAINER_TASK } from '../modules/task/task-types';
 import { ENTITY_TYPE_MALWARE_ANALYSIS } from '../modules/malwareAnalysis/malwareAnalysis-types';
+import { ENTITY_TYPE_HUNT } from '../modules/hunt/hunt-types';
 import { ENTITY_TYPE_SECURITY_COVERAGE } from '../modules/securityCoverage/securityCoverage-types';
 import { ENTITY_TYPE_SECURITY_COVERAGE_RESULT } from '../modules/securityCoverage/securityCoverageResult/securityCoverageResult-types';
 import { isStixSightingRelationship, STIX_SIGHTING_RELATIONSHIP } from './stixSightingRelationship';
@@ -314,10 +315,19 @@ export const ATTRIBUTE_DESCRIPTIONS_BY_TYPE: Record<string, Record<string, strin
   [ENTITY_TYPE_SECURITY_COVERAGE_RESULT]: {
     resultOf: 'Security coverage this result belongs to.',
   },
+  [ENTITY_TYPE_HUNT]: {
+    hypothesis: 'What the hunt expects to find, and why.',
+    hunt_period_days: 'Number of days of events the hunt searches: 1, 7 or 30.',
+    huntStartsFrom: 'Reports, groupings, cases, indicators and observables whose content is hunted.',
+    huntLooksFor: 'Attack patterns the hunt looks for.',
+    huntScope: 'Security platforms the hunt searches.',
+  },
   // -- Sighting --
   [STIX_SIGHTING_RELATIONSHIP]: {
     attribute_count: 'Number of times the entity was sighted.',
     x_opencti_negative: 'Whether the sighting is a false positive.',
+    x_opencti_hunt_id: 'STIX ID of the hunt that recorded the sighting.',
+    x_opencti_hunt_run_id: 'ID of the latest hunt run that saw the entity.',
     first_seen: 'Date of the first sighting, in ISO 8601.',
     last_seen: 'Date of the last sighting, in ISO 8601.',
   },

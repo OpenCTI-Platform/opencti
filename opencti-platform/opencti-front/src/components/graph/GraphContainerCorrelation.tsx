@@ -233,6 +233,9 @@ const graphContainerCorrelationObjectsFragment = graphql`
             ... on Case {
               name
             }
+            ... on Hunt {
+              name
+            }
             ... on SecurityCoverage {
               name
             }

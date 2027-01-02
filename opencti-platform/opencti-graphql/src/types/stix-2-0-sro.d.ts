@@ -18,4 +18,6 @@ export interface StixSighting extends StixRelationshipObject {
   sighting_of_ref: StixId;
   where_sighted_refs: Array<StixId>;
   x_opencti_negative: boolean;
+  x_opencti_hunt_id?: string;
+  x_opencti_hunt_run_id?: string;
 }

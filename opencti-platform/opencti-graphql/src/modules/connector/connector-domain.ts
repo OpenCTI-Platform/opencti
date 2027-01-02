@@ -1237,7 +1237,7 @@ export const connectorDelete = async (context: AuthContext, user: AuthUser, conn
   return element.internal_id;
 };
 
-const updateConnector = async (context: AuthContext, user: AuthUser, connectorId: string, input: EditInput[]) => {
+export const updateConnector = async (context: AuthContext, user: AuthUser, connectorId: string, input: EditInput[]) => {
   const { element } = await updateAttribute<StoreEntityConnector>(context, user, connectorId, ENTITY_TYPE_CONNECTOR, input);
   await publishUserAction({
     user,

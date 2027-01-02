@@ -1,0 +1,224 @@
+# The question a hunt asks: shareable. What its searches found stays on its runs.
+type Hunt implements BasicObject & StixObject & StixCoreObject & StixDomainObject {
+  id: ID! # internal_id
+  standard_id: String!
+  entity_type: String!
+  parent_types: [String!]!
+  metrics:[Metric]
+  # StixObject
+  representative: Representative!
+  x_opencti_stix_ids: [StixId]
+  is_inferred: Boolean!
+  spec_version: String!
+  created_at: DateTime!
+  updated_at: DateTime!
+  x_opencti_modified_at: DateTime
+  draftVersion: DraftVersion
+  refreshed_at: DateTime
+  # inferences
+  x_opencti_inferences: [Inference]
+  # StixCoreObject
+  createdBy: Identity
+  currentUserAccessRight: String
+  numberOfConnectedElement: Int!
+  objectMarking: [MarkingDefinition!]
+  objectOrganization: [Organization!]
+  objectLabel: [Label!]
+  externalReferences(first: Int, after: ID): ExternalReferenceConnection
+  containersNumber: Number
+  containers(first: Int, entityTypes: [String!]): ContainerConnection
+  reports(first: Int): ReportConnection
+  notes(first: Int): NoteConnection
+  opinions(first: Int): OpinionConnection
+  observedData(first: Int): ObservedDataConnection
+  groupings(first: Int): GroupingConnection
+  cases(first: Int): CaseConnection
+  stixCoreRelationships(
+    first: Int
+    after: ID
+    orderBy: StixCoreRelationshipsOrdering
+    orderMode: OrderingMode
+    fromId: StixRef
+    toId: StixRef
+    fromTypes: [String]
+    toTypes: [String]
+    relationship_type: String
+    startTimeStart: DateTime
+    startTimeStop: DateTime
+    stopTimeStart: DateTime
+    stopTimeStop: DateTime
+    firstSeenStart: DateTime
+    firstSeenStop: DateTime
+    lastSeenStart: DateTime
+    lastSeenStop: DateTime
+    confidences: [Int]
+    search: String
+    filters: FilterGroup
+  ): StixCoreRelationshipConnection
+  stixCoreObjectsDistribution(
+    relationship_type: [String]
+    toTypes: [String]
+    field: String!
+    startDate: DateTime
+    endDate: DateTime
+    dateAttribute: String
+    operation: StatsOperation!
+    limit: Int
+    order: String
+    types: [String]
+    filters: FilterGroup
+    search: String
+  ): [Distribution] @auth(for: [KNOWLEDGE, EXPLORE])
+  stixCoreRelationshipsDistribution(
+    field: String!
+    operation: StatsOperation!
+    startDate: DateTime
+    endDate: DateTime
+    dateAttribute: String
+    isTo: Boolean
+    limit: Int
+    order: String
+    elementWithTargetTypes: [String]
+    fromId: [String]
+    fromRole: String
+    fromTypes: [String]
+    toId: [String]
+    toRole: String
+    toTypes: [String]
+    relationship_type: [String]
+    confidences: [Int]
+    search: String
+    filters: FilterGroup
+  ): [Distribution] @auth(for: [KNOWLEDGE, EXPLORE])
+  opinions_metrics: OpinionsMetrics
+  # StixDomainObject
+  revoked: Boolean!
+  confidence: Int
+  lang: String
+  created: DateTime
+  modified: DateTime
+  x_opencti_graph_data: String
+  objectAssignee: [Assignee!]
+  objectParticipant: [Participant!]
+  avatar: OpenCtiFile
+  fintelTemplates: [FintelTemplate!]
+  filesFromTemplate(
+    first: Int
+    prefixMimeType: String
+    after: ID
+    orderBy: FileOrdering
+    orderMode: OrderingMode
+    search: String
+    filters: FilterGroup
+  ): FileConnection
+  # Technical
+  creators: [Creator!]
+  toStix(version: Version): String
+  importFiles(
+    first: Int
+    prefixMimeType: String
+    after: ID
+    orderBy: FileOrdering
+    orderMode: OrderingMode
+    search: String
+    filters: FilterGroup
+  ): FileConnection
+  pendingFiles(
+    first: Int
+    after: ID
+    orderBy: FileOrdering
+    orderMode: OrderingMode
+    search: String
+    filters: FilterGroup
+  ): FileConnection
+  exportFiles(first: Int): FileConnection
+  editContext: [EditUserContext!]
+  connectors(onlyAlive: Boolean): [Connector]
+  jobs(first: Int): [Work]
+  status: Status
+  workflowEnabled: Boolean
+  workflowInstance: WorkflowInstance
+  x_opencti_closing_reason: String
+  pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
+  customFieldValues: [CustomFieldValue!]
+  # Hunt
+  name: String!
+  description: String
+  hypothesis: String
+  hunt_period_days: Int!
+  huntStartsFrom: [StixCoreObject!]
+  huntLooksFor: [AttackPattern!]
+  huntScope: [SecurityPlatform!]
+  runs(first: Int, after: ID): HuntRunConnection @auth(for: [KNOWLEDGE_KNHUNT])
+}
+
+enum HuntsOrdering {
+  name
+  confidence
+  created
+  created_at
+  creator
+  modified
+  updated_at
+  objectMarking
+  _score
+}
+
+type HuntConnection {
+  pageInfo: PageInfo!
+  edges: [HuntEdge!]!
+}
+
+type HuntEdge {
+  cursor: String!
+  node: Hunt!
+}
+
+type Query {
+  hunt(id: String!): Hunt @auth(for: [KNOWLEDGE]) @ff(flags: ["THREAT_HUNTING"])
+  hunts(
+    first: Int
+    after: ID
+    orderBy: HuntsOrdering
+    orderMode: OrderingMode
+    filters: FilterGroup
+    search: String
+  ): HuntConnection @auth(for: [KNOWLEDGE]) @ff(flags: ["THREAT_HUNTING"])
+}
+
+input HuntAddInput {
+  name: String! @constraint(minLength: 2, format: "not-blank")
+  description: String
+  hypothesis: String
+  hunt_period_days: Int
+  huntStartsFrom: [String!]!
+  huntLooksFor: [String!]
+  huntScope: [String!]
+  confidence: Int
+  createdBy: String
+  objectMarking: [String]
+  objectLabel: [String]
+  objectOrganization: [String]
+  externalReferences: [String]
+  created: DateTime
+  modified: DateTime
+  revoked: Boolean
+  # inherited, used by client python
+  stix_id: StixId
+  x_opencti_stix_ids: [StixId]
+  x_opencti_workflow_id: String
+  x_opencti_modified_at: DateTime
+  update: Boolean
+  customFieldValues: [CustomFieldValueAddInput!]
+  files: [Upload]
+  filesMarkings: [[String]]
+  noTriggerImport: [Boolean]
+  embedded: [Boolean]
+  upsertOperations: [EditInput!]
+}
+
+# Fields and references are edited through stixDomainObjectEdit, like any other domain object.
+type Mutation {
+  huntAdd(input: HuntAddInput!): Hunt @auth(for: [KNOWLEDGE_KNUPDATE, KNOWLEDGE_KNHUNT]) @ff(flags: ["THREAT_HUNTING"])
+  huntDelete(id: ID!): ID @auth(for: [KNOWLEDGE_KNUPDATE_KNDELETE]) @ff(flags: ["THREAT_HUNTING"])
+}

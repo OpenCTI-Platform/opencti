@@ -71,7 +71,7 @@ export const stixDomainObjectCreationAllTypesQuery = graphql`
   }
 `;
 
-const UNSUPPORTED_TYPES = ['Language', 'Note', 'Opinion', 'Feedback']; // Language as no ui, note and opinion are not useful
+const UNSUPPORTED_TYPES = ['Language', 'Note', 'Opinion', 'Feedback', 'Hunt']; // Language as no ui, note and opinion are not useful, hunts are launched
 const IDENTITY_ENTITIES = [
   'Sector',
   'Organization',

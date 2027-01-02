@@ -19,12 +19,14 @@ class ConnectorType(Enum):
     - INTERNAL_ANALYSIS: Analyzes files or STIX2 data and produces file output
     - INTERNAL_EXPORT_FILE: Exports STIX2 data to files in OpenCTI file system
     - STREAM: Reads the event stream and performs custom actions
+    - INTERNAL_HUNT: Searches a security platform (SIEM, EDR) for values sent by OpenCTI hunts
 
     Scope definition varies by type:
         - EXTERNAL_IMPORT: None (imports everything)
         - INTERNAL_IMPORT_FILE: MIME types to support (e.g., application/json)
         - INTERNAL_ENRICHMENT: Entity types to support (e.g., Report, Hash)
         - INTERNAL_EXPORT_FILE: MIME types to generate (e.g., application/pdf)
+        - INTERNAL_HUNT: Kinds of value the platform can search (e.g., ipv4, domain, sha256)
     """
 
     EXTERNAL_IMPORT = "EXTERNAL_IMPORT"
@@ -33,6 +35,7 @@ class ConnectorType(Enum):
     INTERNAL_ANALYSIS = "INTERNAL_ANALYSIS"
     INTERNAL_EXPORT_FILE = "INTERNAL_EXPORT_FILE"
     STREAM = "STREAM"
+    INTERNAL_HUNT = "INTERNAL_HUNT"
 
 
 class OpenCTIConnector:

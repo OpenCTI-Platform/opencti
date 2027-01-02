@@ -188,6 +188,10 @@ export const stixCoreRelationshipCreationFromEntityStixCoreObjectsLineFragment =
       description
       security_platform_type
     }
+    ... on Hunt {
+      name
+      description
+    }
     ... on SecurityCoverage {
       name
       description

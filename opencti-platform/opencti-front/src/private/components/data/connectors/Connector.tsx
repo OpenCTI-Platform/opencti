@@ -2,6 +2,8 @@ import ConnectorPopover from '@components/data/connectors/ConnectorPopover';
 import IntegrationStatusChip from '@components/data/connectors/IntegrationStatusChip';
 import ConnectorHealthAlerts from '@components/data/connectors/ConnectorHealthAlerts';
 import ManagedConnectorEdition from '@components/data/connectors/ManagedConnectorEdition';
+import HuntSourceGroups from '@components/hunts/HuntSourceGroups';
+import { THREAT_HUNTING_FEATURE_FLAG } from '@components/hunts/Hunt.entries';
 import UpdateIcon from '@mui/icons-material/Update';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -36,7 +38,7 @@ import {
 import { deserializeFilterGroupForFrontend, isFilterGroupNotEmpty, serializeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
 import useFiltersState from '../../../../utils/filters/useFiltersState';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
-import useGranted, { MODULES_MODMANAGE, SETTINGS_SETACCESSES } from '../../../../utils/hooks/useGranted';
+import useGranted, { KNOWLEDGE_KNUPDATE, MODULES_MODMANAGE, SETTINGS_SETACCESSES } from '../../../../utils/hooks/useGranted';
 import useHelper from '../../../../utils/hooks/useHelper';
 import Security from '../../../../utils/Security';
 import { FIVE_SECONDS, formatUptime } from '../../../../utils/Time';
@@ -1018,6 +1020,15 @@ const ConnectorComponent: FunctionComponent<ConnectorComponentProps> = ({ connec
       </div>
 
       <ConnectorHealthAlerts ingestionHealth={connector.ingestionHealth} />
+
+      {connector.connector_type === 'INTERNAL_HUNT' && isFeatureEnable(THREAT_HUNTING_FEATURE_FLAG) && (
+        <Security needs={[MODULES_MODMANAGE]}>
+          {/* Choosing groups needs their list, which managing connectors does not give */}
+          <Security needs={[KNOWLEDGE_KNUPDATE, SETTINGS_SETACCESSES]}>
+            <HuntSourceGroups key={connector.id} connectorId={connector.id} />
+          </Security>
+        </Security>
+      )}
 
       <Tabs value={tabValue} onValueChange={setTabValue}>
         <TabsList className="mb-6">
