@@ -21,6 +21,8 @@ const buildStixReportForExport = (workspace: BasicStoreEntityWorkspace, investig
     internal_id: uuidv4(),
     standard_id: id,
     name: workspace.name,
+    created: workspace.created_at,
+    modified: workspace.updated_at,
     published: workspace.created_at,
     entity_type: ENTITY_TYPE_CONTAINER_REPORT,
     parent_types: getParentTypes(ENTITY_TYPE_CONTAINER_REPORT),

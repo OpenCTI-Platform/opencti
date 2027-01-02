@@ -437,6 +437,8 @@ interface StoreEntity extends BasicStoreEntity, StoreCommon {
 
 interface StoreEntityReport extends StoreCommon {
   name: string;
+  created: Date;
+  modified: Date;
   published: Date;
   [INPUT_OBJECTS]: Array<StoreEntity>;
 }
