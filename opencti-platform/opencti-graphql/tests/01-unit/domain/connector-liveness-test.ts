@@ -15,7 +15,9 @@ import { createEntity, internalDeleteElementById, patchAttribute, updateAttribut
 import { storeLoadById, topEntitiesList } from '../../../src/database/middleware-loader';
 import { notify } from '../../../src/database/redis';
 import {
+  redisAddConnectorStart,
   redisDeleteConnectorHeartbeat,
+  redisDeleteConnectorStarts,
   redisGetConnectorHeartbeat,
   redisGetConnectorsHeartbeats,
   redisSetConnectorHeartbeat,
@@ -63,6 +65,8 @@ vi.mock('../../../src/database/redis', async (importOriginal) => ({
 
 vi.mock('../../../src/modules/connector/connector-redis', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../src/modules/connector/connector-redis')>()),
+  redisAddConnectorStart: vi.fn(),
+  redisDeleteConnectorStarts: vi.fn(),
   redisSetConnectorHeartbeat: vi.fn(),
   redisGetConnectorHeartbeat: vi.fn(),
   redisGetConnectorsHeartbeats: vi.fn(),
@@ -275,6 +279,70 @@ describe('connectorsForCache', () => {
     expect(cached.connector_scope).toEqual(['Report']);
     expect(builtIn).toHaveProperty('active', true);
     expect(redisGetConnectorsHeartbeats).not.toHaveBeenCalled();
+  });
+});
+
+describe('connector starts', () => {
+  const input = { id: 'connector-1', name: 'Test Connector', type: ConnectorType.ExternalImport, scope: ['Report'] };
+  const redisError = new Error('OOM command not allowed when used memory > maxmemory');
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('should record a start at each registration of an existing connector', async () => {
+    vi.mocked(storeLoadById).mockResolvedValue(baseConnector as never);
+    vi.mocked(patchAttribute).mockResolvedValueOnce({ element: baseConnector } as never);
+
+    const result = await registerConnector(testContext, testUser, input);
+
+    expect(redisAddConnectorStart).toHaveBeenCalledExactlyOnceWith('connector-1', result?.last_seen_at);
+  });
+
+  it('should record a start when creating a connector', async () => {
+    vi.mocked(storeLoadById).mockResolvedValueOnce(undefined as never);
+    vi.mocked(createEntity).mockResolvedValueOnce(baseConnector as never);
+
+    const result = await registerConnector(testContext, testUser, input);
+
+    expect(redisAddConnectorStart).toHaveBeenCalledExactlyOnceWith('connector-1', result?.last_seen_at);
+  });
+
+  it('should not record a start for a built-in connector, registered by the platform', async () => {
+    vi.mocked(storeLoadById).mockResolvedValue({ ...baseConnector, built_in: true } as never);
+    vi.mocked(patchAttribute).mockResolvedValueOnce({ element: { ...baseConnector, built_in: true } } as never);
+
+    await registerConnector(testContext, testUser, input, { built_in: true, active: true });
+
+    expect(redisAddConnectorStart).not.toHaveBeenCalled();
+  });
+
+  it('should not record a start when a connector pings', async () => {
+    vi.mocked(storeLoadById).mockResolvedValueOnce({ ...baseConnector, connector_state: 'state' } as never);
+    vi.mocked(patchAttribute).mockResolvedValueOnce({ element: { ...baseConnector, connector_state: 'state' } } as never);
+
+    await pingConnector(testContext, testUser, 'connector-1', 'state', undefined as never);
+
+    expect(redisAddConnectorStart).not.toHaveBeenCalled();
+  });
+
+  it('should still register the connector when its start cannot be recorded', async () => {
+    vi.mocked(storeLoadById).mockResolvedValue(baseConnector as never);
+    vi.mocked(patchAttribute).mockResolvedValueOnce({ element: baseConnector } as never);
+    vi.mocked(redisAddConnectorStart).mockRejectedValueOnce(redisError);
+
+    const result = await registerConnector(testContext, testUser, input);
+
+    expect(result?.active).toBe(true);
+    expect(notify).toHaveBeenCalled();
+  });
+
+  it('should delete the starts with the connector, and still delete the connector when it fails', async () => {
+    vi.mocked(internalDeleteElementById).mockResolvedValueOnce({ element: baseConnector } as never);
+    vi.mocked(redisDeleteConnectorStarts).mockRejectedValueOnce(redisError);
+
+    expect(await connectorDelete(testContext, testUser, 'connector-1')).toBe('connector-1');
+    expect(redisDeleteConnectorStarts).toHaveBeenCalledWith('connector-1');
   });
 });
 

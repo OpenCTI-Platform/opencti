@@ -10,8 +10,10 @@ import { isPublicDashboardUser, isUserHasCapability, SETTINGS_SET_ACCESSES, SYST
 import { notify } from '../../database/redis';
 import {
   type ConnectorHealthMetrics,
+  redisAddConnectorStart,
   redisDeleteConnectorErrors,
   redisDeleteConnectorHeartbeat,
+  redisDeleteConnectorStarts,
   redisGetConnectorErrors,
   redisGetConnectorHealthMetrics,
   redisGetConnectorHeartbeat,
@@ -891,6 +893,14 @@ const recordRegistrationHeartbeat = async (connectorId: string, lastSeenAt: stri
     logApp.warn('[OPENCTI-MODULE] Unable to record connector heartbeat on registration', { cause: err, connectorId });
   }
 };
+// Best effort: a missing start only lowers the count sent to XTM One, and must not prevent the connector from starting.
+const recordConnectorStart = async (connectorId: string, startedAt: string) => {
+  try {
+    await redisAddConnectorStart(connectorId, startedAt);
+  } catch (err) {
+    logApp.warn('[OPENCTI-MODULE] Unable to record connector start on registration', { cause: err, connectorId });
+  }
+};
 interface RegisterOptions {
   built_in?: boolean;
   active?: boolean;
@@ -1153,6 +1163,7 @@ export const registerConnector = async (
     // Before notifying: the connectors cache must not reload the connector without its heartbeat
     if (lastSeenAt) {
       await recordRegistrationHeartbeat(id, lastSeenAt);
+      await recordConnectorStart(id, lastSeenAt);
     }
     // Notify configuration change for caching system
     await notify(BUS_TOPICS[ABSTRACT_INTERNAL_OBJECT].EDIT_TOPIC, element, user);
@@ -1193,6 +1204,7 @@ export const registerConnector = async (
   // Before notifying: the connectors cache must not load the connector without its heartbeat
   if (lastSeenAt) {
     await recordRegistrationHeartbeat(id, lastSeenAt);
+    await recordConnectorStart(id, lastSeenAt);
   }
   // Notify configuration change for caching system
   await notify(BUS_TOPICS[ABSTRACT_INTERNAL_OBJECT].ADDED_TOPIC, createdConnector, user);
@@ -1209,6 +1221,12 @@ export const connectorDelete = async (context: AuthContext, user: AuthUser, conn
   } catch (err) {
     // Best effort: the connector is already deleted, an orphan heartbeat is never read
     logApp.warn('[OPENCTI-MODULE] Unable to delete connector heartbeat', { cause: err, connectorId });
+  }
+  try {
+    await redisDeleteConnectorStarts(element.internal_id);
+  } catch (err) {
+    // Best effort: orphan starts are never read and expire anyway
+    logApp.warn('[OPENCTI-MODULE] Unable to delete connector starts', { cause: err, connectorId });
   }
   try {
     await redisDeleteConnectorErrors(element.internal_id);
