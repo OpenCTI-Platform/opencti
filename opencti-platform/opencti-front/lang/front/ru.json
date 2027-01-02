@@ -21,6 +21,7 @@
   "Saved filter name already exists": "Имя сохранённого фильтра уже существует",
   "saved filters": "сохранённые фильтры",
   "Several saved filters have this name": "Несколько сохранённых фильтров имеют это имя",
+  "Some tasks could not be loaded.": "Не удалось загрузить некоторые задачи.",
   "workflows": "рабочие процессы",
   "A workflow transition of this entity is still running.": "Переход рабочего процесса для этой сущности ещё выполняется.",
   "The types this entity can change into could not be loaded": "Не удалось загрузить типы, в которые можно изменить эту сущность",

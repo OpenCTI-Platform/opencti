@@ -1,5 +1,5 @@
 import Grid from '@mui/material/Grid';
-import React, { useRef } from 'react';
+import React from 'react';
 import { graphql, useFragment } from 'react-relay';
 import { convertMarkings } from '../../../../utils/edition';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
@@ -112,7 +112,6 @@ interface CaseRfiProps {
 
 const CaseRfi: React.FC<CaseRfiProps> = ({ caseRfiData, enableReferences }) => {
   const { t_i18n } = useFormatter();
-  const ref = useRef(null);
   const caseRfi = useFragment(caseRfiFragment, caseRfiData);
   const overviewLayoutCustomization = useOverviewLayoutCustomization(caseRfi.entity_type);
 
@@ -174,7 +173,7 @@ const CaseRfi: React.FC<CaseRfiProps> = ({ caseRfiData, enableReferences }) => {
                 );
               case 'task':
                 return (
-                  <Grid key={key} size={{ xs: width }} ref={ref}>
+                  <Grid key={key} size={{ xs: width }}>
                     {queryRef && (
                       <React.Suspense
                         fallback={(
@@ -205,7 +204,6 @@ const CaseRfi: React.FC<CaseRfiProps> = ({ caseRfiData, enableReferences }) => {
                           orderAsc={orderAsc}
                           handleSort={helpers.handleSort}
                           defaultMarkings={convertMarkings(caseRfi)}
-                          containerRef={ref}
                           enableReferences={enableReferences}
                         />
                       </React.Suspense>

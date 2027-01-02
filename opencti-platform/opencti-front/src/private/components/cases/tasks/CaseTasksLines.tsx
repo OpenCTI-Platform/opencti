@@ -2,9 +2,8 @@ import Button from '@common/button/Button';
 import Dialog from '@common/dialog/Dialog';
 import Drawer from '@components/common/drawer/Drawer';
 import { AddOutlined, ContentPasteGoOutlined } from '@mui/icons-material';
-import { GridTypeMap } from '@mui/material';
 import { Form, Formik } from 'formik';
-import { FunctionComponent, MutableRefObject, useState } from 'react';
+import { FunctionComponent, useEffect, useState } from 'react';
 import { graphql, PreloadedQuery } from 'react-relay';
 import IconButton from '../../../../components/common/button/IconButton';
 import Card from '../../../../components/common/card/Card';
@@ -12,7 +11,6 @@ import WidgetNoData from '../../../../components/dashboard/WidgetNoData';
 import FormButtonContainer from '../../../../components/common/form/FormButtonContainer';
 import { useFormatter } from '../../../../components/i18n';
 import ListLines from '../../../../components/list_lines/ListLines';
-import ListLinesContent from '../../../../components/list_lines/ListLinesContent';
 import { handleErrorInForm } from '../../../../relay/environment';
 import { FieldOption } from '../../../../utils/field';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
@@ -24,6 +22,8 @@ import { CaseTasksLinesQuery, CaseTasksLinesQuery$variables } from './__generate
 import CaseTaskCreation from './CaseTaskCreation';
 import { CaseTasksLine } from './CaseTasksLine';
 import { tasksDataColumns } from './tasksDataColumns';
+
+const TASKS_PAGE_SIZE = 100;
 
 export const caseTasksLinesQuery = graphql`
   query CaseTasksLinesQuery(
@@ -63,6 +63,7 @@ const caseTasksLinesFragment = graphql`
     ) @connection(key: "Pagination_tasks") {
       edges {
         node {
+          id
           ...CaseTasksLine_data
         }
       }
@@ -78,7 +79,6 @@ interface CaseTasksLinesProps {
   sortBy: string | undefined;
   orderAsc: boolean | undefined;
   handleSort?: (field: string, order: boolean) => void;
-  containerRef: MutableRefObject<GridTypeMap | null>;
   enableReferences: boolean;
 }
 
@@ -90,7 +90,6 @@ const CaseTasksLines: FunctionComponent<CaseTasksLinesProps> = ({
   sortBy,
   orderAsc,
   handleSort,
-  containerRef,
   enableReferences,
 }) => {
   const { t_i18n } = useFormatter();
@@ -99,13 +98,27 @@ const CaseTasksLines: FunctionComponent<CaseTasksLinesProps> = ({
   const handleOpen = () => setOpen(true);
   const handleClose = () => setOpen(false);
   const [commit] = useApiMutation(caseSetTemplateQuery);
-  const { data } = usePreloadedPaginationFragment<CaseTasksLinesQuery,
+  const { data, hasMore, isLoading, loadMore } = usePreloadedPaginationFragment<CaseTasksLinesQuery,
     CaseTasksLines_data$key>({
     queryRef,
     linesQuery: caseTasksLinesQuery,
     linesFragment: caseTasksLinesFragment,
   });
   const { count: _, ...tasksFilters } = paginationOptions;
+  const [hasLoadingFailed, setHasLoadingFailed] = useState(false);
+  const loadNextPage = () => {
+    setHasLoadingFailed(false);
+    loadMore(TASKS_PAGE_SIZE, {
+      onComplete: (error: Error | null) => setHasLoadingFailed(!!error),
+    });
+  };
+  // The card has no scrollbar of its own, so every page is loaded. Depending on
+  // data only means a failed page waits for the user to retry.
+  useEffect(() => {
+    if (hasMore() && !isLoading) {
+      loadNextPage();
+    }
+  }, [data]);
   return (
     <div style={{ height: '100%' }}>
       <Dialog
@@ -203,17 +216,24 @@ const CaseTasksLines: FunctionComponent<CaseTasksLinesProps> = ({
             secondaryAction={true}
             iconExtension
           >
-            <ListLinesContent
-              dataColumns={tasksDataColumns}
-              dataList={data?.tasks?.edges ?? []}
-              LineComponent={CaseTasksLine}
-              isLoading={() => false}
-              entityId={caseId}
-              paginationOptions={tasksFilters}
-              containerRef={containerRef}
-              enableReferences={enableReferences}
-            />
+            {(data?.tasks?.edges ?? []).map(({ node }) => (
+              <CaseTasksLine
+                key={node.id}
+                node={node}
+                entityId={caseId}
+                paginationOptions={tasksFilters}
+                enableReferences={enableReferences}
+              />
+            ))}
           </ListLines>
+        )}
+        {hasLoadingFailed && (
+          <div role="alert" style={{ textAlign: 'center', paddingTop: 10 }}>
+            <p>{t_i18n('Some tasks could not be loaded.')}</p>
+            <Button variant="secondary" onClick={loadNextPage}>
+              {t_i18n('Retry')}
+            </Button>
+          </div>
         )}
       </Card>
     </div>

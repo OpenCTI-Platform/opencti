@@ -21,6 +21,7 @@
   "Saved filter name already exists": "保存済みフィルターの名前は既に存在します",
   "saved filters": "保存済みフィルター",
   "Several saved filters have this name": "複数の保存済みフィルターがこの名前を使用しています",
+  "Some tasks could not be loaded.": "一部のタスクを読み込めませんでした。",
   "workflows": "ワークフロー",
   "A workflow transition of this entity is still running.": "このエンティティのワークフロー遷移がまだ実行中です。",
   "The types this entity can change into could not be loaded": "このエンティティの変更先となるタイプを読み込めませんでした",

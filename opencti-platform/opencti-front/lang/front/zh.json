@@ -21,6 +21,7 @@
   "Saved filter name already exists": "已保存筛选器的名称已存在",
   "saved filters": "已保存的筛选器",
   "Several saved filters have this name": "多个已保存的筛选器使用此名称",
+  "Some tasks could not be loaded.": "部分任务无法加载。",
   "workflows": "工作流",
   "A workflow transition of this entity is still running.": "此实体的工作流转换仍在进行中。",
   "The types this entity can change into could not be loaded": "无法加载此实体可更改为的类型",
