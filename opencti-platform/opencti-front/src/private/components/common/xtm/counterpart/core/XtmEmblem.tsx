@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useIntl } from 'react-intl';
 import Box from '@mui/material/Box';
 import Popover from '@mui/material/Popover';
 import { Chip, Paper, Separator, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
@@ -9,8 +10,9 @@ import useGranted, { SETTINGS_SETPARAMETERS } from '../../../../../../utils/hook
 import useXtmCounterpart, { useXtmCounterpartStates, type XtmCounterpart, type XtmCounterpartState } from './useXtmCounterparts';
 import { XTM_CONNECT_DOC_URL } from './xtmConnect';
 import { XtmMark } from './XtmMark';
-import { XtmPivotPreview } from './XtmPivotPreview';
+import { FACT_COLUMNS, XtmPivotPreview } from './XtmPivotPreview';
 import { previewFactsOf, type FactFormatters } from './counterpartFacts';
+import { counterpartTypeLabelOf } from './counterpartTypes';
 import { XTMONE_PRODUCT, type XtmProduct } from './xtmProducts';
 
 // One emblem per object, identical in OpenCTI, OpenAEV and OpenCRQ (Sam, 23 Nov 2026): the XTM One
@@ -47,8 +49,15 @@ export const safeCounterpartUrl = (url: string | null | undefined): string | und
 };
 
 const useFactFormatters = (): FactFormatters => {
+  const intl = useIntl();
   const { t_i18n, n, fd } = useFormatter();
-  return { t_i18n, count: (v) => n(v), money: (v) => n(v), date: (v) => fd(v) };
+  // The row card is itself a tooltip, so a shortened value carries the exact one: "12.35K (12,345)".
+  const number = (value: number) => {
+    const compact = n(value);
+    const exact = intl.formatNumber(value);
+    return compact === exact ? exact : `${compact} (${exact})`;
+  };
+  return { t_i18n, count: number, money: number, date: (v) => fd(v) };
 };
 
 /** The preview of a match, used by the list-row mark tooltip. */
@@ -59,7 +68,7 @@ export const XtmCounterpartPreview: React.FC<{ product: XtmProduct; counterpart:
     <XtmPivotPreview
       mark={<XtmMark src={product.mark} size={16} color={emblemInk(product, true)} />}
       productName={product.name}
-      entityType={counterpart.object_type}
+      entityType={counterpartTypeLabelOf(counterpart.object_type, t_i18n)}
       name={counterpart.object_name}
       facts={previewFactsOf(counterpart.facts, product.facts, formatters)}
       action={t_i18n(product.action)}
@@ -94,6 +103,7 @@ const ProductSection: React.FC<{ product: XtmProduct; state: XtmCounterpartState
     not_connected: { label: t_i18n('Not connected'), severity: 'neutral' },
   };
   const counterpart = state.status === 'match' ? state.counterpart : null;
+  const typeLabel = counterpartTypeLabelOf(counterpart?.object_type, t_i18n);
   const facts = counterpart ? previewFactsOf(counterpart.facts, product.facts, formatters) : [];
   const href = counterpart ? safeCounterpartUrl(counterpart.object_url) : undefined;
   return (
@@ -106,13 +116,13 @@ const ProductSection: React.FC<{ product: XtmProduct; state: XtmCounterpartState
       {counterpart && (
         <>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-            {counterpart.object_type && <Chip label={counterpart.object_type} />}
+            {typeLabel && <Chip label={typeLabel} />}
             {counterpart.object_name && (
               <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{counterpart.object_name}</Box>
             )}
           </Box>
           {facts.length > 0 && (
-            <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 2, rowGap: 0.5, m: 0 }}>
+            <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: FACT_COLUMNS, columnGap: 2, rowGap: 0.5, m: 0 }}>
               {facts.map((fact) => (
                 <Box key={fact.label} sx={{ display: 'contents' }}>
                   <Box component="dt" sx={{ color: SECONDARY_INK }}>{fact.label}</Box>
