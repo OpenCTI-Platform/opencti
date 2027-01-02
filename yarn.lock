@@ -2094,30 +2094,30 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@formatjs/icu-messageformat-parser@npm:3.5.23":
-  version: 3.5.23
-  resolution: "@formatjs/icu-messageformat-parser@npm:3.5.23"
+"@formatjs/icu-messageformat-parser@npm:3.5.24":
+  version: 3.5.24
+  resolution: "@formatjs/icu-messageformat-parser@npm:3.5.24"
   dependencies:
-    "@formatjs/icu-skeleton-parser": "npm:2.1.13"
-  checksum: 10c0/133c2058bb7f59944ac97dce1ed358de988b31f97e1ec8e0c334d0b9548bfe80bde3ce47248cd72376d96aae8273ca6fd92ddded12abceecdc01b7abd88bb6c6
+    "@formatjs/icu-skeleton-parser": "npm:2.2.0"
+  checksum: 10c0/3178ccc774c06d505308572d01f08e883eeab0d005788baaecc6c6a57706d1b4e59f8ef74c59b55ab0f0497768562f17b60214708901a9e7807be359c04d6525
   languageName: node
   linkType: hard
 
-"@formatjs/icu-skeleton-parser@npm:2.1.13":
-  version: 2.1.13
-  resolution: "@formatjs/icu-skeleton-parser@npm:2.1.13"
-  checksum: 10c0/b8296e15516a136795bdfbcac3b6a8e42b7b6ebc692460f1e3b919379b5bbe5b87c3b81003a83c64b59d389fc11ae6206f49fb0b7232a63e7f65b7bd4a57b5ac
+"@formatjs/icu-skeleton-parser@npm:2.2.0":
+  version: 2.2.0
+  resolution: "@formatjs/icu-skeleton-parser@npm:2.2.0"
+  checksum: 10c0/612454cdbd69d0f86e2b128f321ac99bb2751f234c41fddad55aecac0b63010336f629ed5fd305ad5fd95d6974e0200bf0636e2e7ad83987de15ea89e875bf7d
   languageName: node
   linkType: hard
 
-"@formatjs/intl@npm:6.2.3":
-  version: 6.2.3
-  resolution: "@formatjs/intl@npm:6.2.3"
+"@formatjs/intl@npm:6.2.4":
+  version: 6.2.4
+  resolution: "@formatjs/intl@npm:6.2.4"
   dependencies:
     "@formatjs/fast-memoize": "npm:3.1.8"
-    "@formatjs/icu-messageformat-parser": "npm:3.5.23"
-    intl-messageformat: "npm:13.0.0"
-  checksum: 10c0/4531d12c5271027b66f90c6eb7987464e2036602f36db67148dc63a18813c77f655ab032b1dc1689e1b218b8d69f964770338c890b847830bd48167467995035
+    "@formatjs/icu-messageformat-parser": "npm:3.5.24"
+    intl-messageformat: "npm:13.1.0"
+  checksum: 10c0/1422091c7b9737e1dda14b4811d80c7389b0a79900cc100f45931343691e291029cc8d908c679dd99771990a3fec3954214c517ec66e50fca70b46313ca28397
   languageName: node
   linkType: hard
 
@@ -15035,13 +15035,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"intl-messageformat@npm:13.0.0":
-  version: 13.0.0
-  resolution: "intl-messageformat@npm:13.0.0"
+"intl-messageformat@npm:13.1.0":
+  version: 13.1.0
+  resolution: "intl-messageformat@npm:13.1.0"
   dependencies:
     "@formatjs/fast-memoize": "npm:3.1.8"
-    "@formatjs/icu-messageformat-parser": "npm:3.5.23"
-  checksum: 10c0/a3c5598217469392c0f720c18d0d8ace18730f9b2853393af1315cc5837738e9bf39bcf75f3981cc8e4fb704421bd0750385af088ac5b176c29f5d0632150aad
+    "@formatjs/icu-messageformat-parser": "npm:3.5.24"
+  checksum: 10c0/0e9db52290029a5cf901cc20e54acc2099b4f58e3b6eec4d2c739ad409ccb8cf13584b4fe9b2f5afc611292469ece73154ac3623ebfaac3b73b47a11fd6eea52
   languageName: node
   linkType: hard
 
@@ -18718,7 +18718,7 @@ __metadata:
     react-force-graph-2d: "npm:1.29.4"
     react-force-graph-3d: "npm:1.30.0"
     react-grid-layout: "npm:3.1.0"
-    react-intl: "npm:13.0.0"
+    react-intl: "npm:13.0.1"
     react-markdown: "npm:10.1.0"
     react-material-ui-carousel: "npm:3.4.2"
     react-mde: "npm:11.5.0"
@@ -20439,17 +20439,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-intl@npm:13.0.0":
-  version: 13.0.0
-  resolution: "react-intl@npm:13.0.0"
+"react-intl@npm:13.0.1":
+  version: 13.0.1
+  resolution: "react-intl@npm:13.0.1"
   dependencies:
-    "@formatjs/icu-messageformat-parser": "npm:3.5.23"
-    "@formatjs/intl": "npm:6.2.3"
-    intl-messageformat: "npm:13.0.0"
+    "@formatjs/icu-messageformat-parser": "npm:3.5.24"
+    "@formatjs/intl": "npm:6.2.4"
+    intl-messageformat: "npm:13.1.0"
   peerDependencies:
     "@types/react": ">=18.0.0"
     react: ">=18.0.0"
-  checksum: 10c0/59bad7833b4f540e776389e91ad995d0beaabd5c1344e0bc052d408259f02133b5c7c679962fd14680f2ef769e92418414582117ef47b009e8120340a421475a
+  checksum: 10c0/3ddcb56630d7223bec552880856fec5dee7a7237bd8df9a4de4d081b7dd697542dc897376f34db52efb75e9122ede13a25c000b74b875955c014c9c47d0934ca
   languageName: node
   linkType: hard
 
