@@ -41,7 +41,11 @@ vi.mock('../../../../src/database/middleware-loader', () => ({
 import { internalLoadById } from '../../../../src/database/middleware-loader';
 import { notify } from '../../../../src/database/redis';
 import { elLoadBy } from '../../../../src/database/engine';
-import { validateAndNormalizeEmailInput } from '../../../../src/modules/user/user-domain';
+import { lockAccountAfterFailedAttempts, validateAndNormalizeEmailInput } from '../../../../src/modules/user/user-domain';
+
+vi.mock('../../../../src/database/session', () => ({
+  killUserSessions: vi.fn(),
+}));
 
 describe('User Domain', () => {
   const context = {
@@ -228,9 +232,28 @@ describe('User Domain', () => {
       expect(publishUserAction).toHaveBeenCalled();
     });
 
+    it('should still publish the audit when the cache invalidation fails', async () => {
+      const userWithToken = { ...user, api_tokens: [{ id: 'token-id', name: 'Test Token' }] } as unknown as AuthUser;
+      (notify as any).mockRejectedValueOnce(new Error('Cache unavailable'));
+
+      await expect(revokeUserToken(context, userWithToken, 'token-id'))
+        .rejects.toThrow('Cache unavailable');
+
+      expect(updateAttribute).toHaveBeenCalledOnce();
+      expect(publishUserAction).toHaveBeenCalledOnce();
+    });
+
     it('should throw if token not found', async () => {
-      await expect(revokeUserToken(context, user, 'non-existent')).rejects.toThrow('Token not found');
-      await expect(revokeUserToken(context, user, 'non-existent')).rejects.toThrow('Token not found');
+      await expect(revokeUserToken(context, user, 'token-id'))
+        .rejects.toThrow('Token not found');
+    });
+
+    it('should re-send cache invalidation before throwing if token already removed from storage', async () => {
+      await expect(revokeUserToken(context, user, 'token-id'))
+        .rejects.toThrow('Token not found');
+
+      expect(updateAttribute).not.toHaveBeenCalled();
+      expect(notify).toHaveBeenCalledWith(expect.anything(), user, user);
     });
   });
 });
@@ -309,5 +332,29 @@ describe('validateAndNormalizeEmailInput', () => {
 
     await expect(validateAndNormalizeEmailInput(context, userId, input))
       .rejects.toThrow('User already exists');
+  });
+});
+
+describe('lockAccountAfterFailedAttempts', () => {
+  const lockable = { id: 'user-id', account_status: 'Active', user_service_account: false, external: false };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (internalLoadById as any).mockResolvedValue(lockable);
+    (isUserHasCapability as any).mockReturnValue(true);
+  });
+
+  // The lock is already set in Redis: the caller must still get to publish it and throw the lock error
+  it('should not throw when the account cannot be set to Locked', async () => {
+    (updateAttribute as any).mockRejectedValueOnce(new Error('Lock timeout'));
+    await expect(lockAccountAfterFailedAttempts(lockable)).resolves.toBeUndefined();
+    expect(updateAttribute).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      'user-id',
+      ENTITY_TYPE_USER,
+      expect.arrayContaining([expect.objectContaining({ key: 'account_status', value: ['Locked'] })]),
+      expect.anything(),
+    );
   });
 });

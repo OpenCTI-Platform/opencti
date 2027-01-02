@@ -281,6 +281,15 @@ describe('userMerge engine', () => {
     expect(apply).not.toHaveBeenCalled();
   });
 
+  it('should journal the refusal over an unacknowledged blocking alert', async () => {
+    registerUserMergeHandler(mockHandler('handler-a'));
+    registerUserMergeHandler(mockHandler('handler-b', { compute: async () => blockingPlan('handler-b') }));
+    await execute(false);
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0].handler).toEqual('handler-b');
+    expect(refusals[0].message).toContain('unacknowledged');
+  });
+
   it('should write when the blocking alert is acknowledged', async () => {
     const apply = vi.fn(async () => 3);
     registerUserMergeHandler(mockHandler('handler-a', { compute: async () => blockingPlan('handler-a'), apply }));
