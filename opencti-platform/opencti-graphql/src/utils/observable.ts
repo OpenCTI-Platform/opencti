@@ -162,6 +162,7 @@ export const detectObservableType = (value: string): string => {
         /^0x[a-fA-F0-9]{40}$/, // Ethereum address
         /^[LM3][a-km-zA-HJ-NP-Z1-9]{25,34}$/, // Litecoin address
         /^bc1[a-z0-9]{39,59}$/, // Bitcoin Bech32 address
+        /^(nano|xrb)_[13][13-9a-km-uw-z]{59}$/, // Nano (XNO) address
       ],
       priority: 8,
     },
