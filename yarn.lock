@@ -18003,10 +18003,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"node-forge@npm:1.5.0":
-  version: 1.5.0
-  resolution: "node-forge@npm:1.5.0"
-  checksum: 10c0/bdde87875077b7c970de1c460446a2b0658818ee6e8da98de1dc249c6ee897eb5c9784918e2e506e629765976bfd526f541a90fdd571adcd9998d6a91473285d
+"node-forge@npm:1.7.0":
+  version: 1.7.0
+  resolution: "node-forge@npm:1.7.0"
+  checksum: 10c0/ccdfc587c9df8b803acf63d0cfaf552ceda280bed83ad7c96a66e7168d7620bb97e0373f29b3fa8cd07c969ed7291afb312b2de21a15ef07934bf0ec757b5632
   languageName: node
   linkType: hard
 
@@ -18899,7 +18899,7 @@ __metadata:
     nconf: "npm:0.13.0"
     node-calls-python: "npm:1.13.0"
     node-fetch: "npm:3.3.2"
-    node-forge: "npm:1.5.0"
+    node-forge: "npm:1.7.0"
     node-gyp-build: "npm:4.8.4"
     nodemailer: "npm:10.6.11"
     openai: "npm:7.82.1"
