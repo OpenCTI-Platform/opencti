@@ -131,7 +131,7 @@
     "graphql-ws": "6.5.0",
     "helmet": "9.0.0",
     "http-proxy-agent": "9.1.1",
-    "https-proxy-agent": "9.1.1",
+    "https-proxy-agent": "9.1.2",
     "ioredis": "6.2.0",
     "ipaddr.js": "2.5.0",
     "jose": "6.3.1",
